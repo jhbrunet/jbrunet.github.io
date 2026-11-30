@@ -1,16 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRunStore } from '@/data/runStore';
-
-type InquiryRole = 'SPONSOR' | 'CLUB' | 'ATHLETE' | 'MEDIA';
-
-const CONTACT_EMAIL = 'julian@jbrunet.com';
+import { CONTACT_EMAIL, SOCIAL_CHANNELS } from '@/data/shopData';
 
 const PARTNERS_COPY = {
   en: {
-    tag: 'FINISH AREA / PARTNERS & COACHING',
+    tag: 'FINISH AREA / CONTACT & PARTNERS',
     title: 'PARTNERS',
     lead: 'Head Coach, U18 FIS Men (eight first-year athletes, 2026–27) at Club de Ski Mont Garceau. Former Équipe du Québec GS specialist.',
     focalLeftLabel: 'BEST GS RACE',
@@ -26,37 +23,22 @@ const PARTNERS_COPY = {
       { label: 'FIS TOTALS', value: '147 ENTRIES · 96 FIN (65%) · 6 PODIUMS' },
       { label: 'CLUB', value: 'CLUB DE SKI MONT GARCEAU, QC' },
     ],
-    inquiryHeading: 'DIRECT INQUIRY',
-    inquiryBody:
-      'Equipment partnerships, U18/U21 coaching mandates, club hardware fabrication, and alpine timing/video collaborations.',
-    roleLabel: 'INQUIRY TYPE',
-    roles: [
-      { id: 'SPONSOR' as InquiryRole, label: 'SPONSOR / BRAND' },
-      { id: 'CLUB' as InquiryRole, label: 'SKI CLUB' },
-      { id: 'ATHLETE' as InquiryRole, label: 'ATHLETE / PARENT' },
-      { id: 'MEDIA' as InquiryRole, label: 'MEDIA' },
-    ],
-    nameLabel: 'YOUR NAME / ORGANIZATION',
-    emailLabel: 'REPLY EMAIL',
-    messageLabel: 'PROJECT OR MANDATE DETAILS',
-    messagePlaceholder: 'Share timeline, goals, discipline, or partnership scope...',
-    ctaInquiry: 'PREPARE INQUIRY / CONTACT →',
-    ctaDirectMail: 'SEND VIA EMAIL CLIENT →',
-    ctaCopyBrief: 'COPY INQUIRY BRIEF',
+    contactHeading: 'DIRECT CONTACT (EMAIL)',
+    contactBody:
+      'Coaching questions, club collaborations, equipment partnerships, and media inquiries go directly by email. No contact forms or personal data are collected on this site.',
+    emailLabel: 'COACH EMAIL',
+    ctaEmail: 'CONTACT · COACH@JBRUNET.COM →',
+    ctaCopy: 'COPY EMAIL',
     ctaCopied: 'COPIED ✓',
-    ctaReset: 'EDIT MESSAGE',
     ctaDossier: 'PRINT 1-PAGE DOSSIER',
-    readyTitle: 'INQUIRY BRIEF READY',
-    readySub:
-      'Dispatch directly via email or copy the structured brief below for immediate response.',
-    channelsHeading: 'VERIFIED CHANNELS & ECOSYSTEM',
+    socialsHeading: 'SOCIALS',
+    recordsHeading: 'VERIFIED RECORD & TOOLS',
     fisBioLabel: 'OFFICIAL FIS BIO · ID 256564 →',
     hubLabel: 'LIVE FIS TIMING ROOM →',
-    shopLabel: 'ALPINE LAB & COACHING PACKAGES →',
-    githubLabel: 'GITHUB · JHBRUNET →',
+    interestLabel: 'COACHING INTEREST VOTE →',
   },
   fr: {
-    tag: 'AIRE D’ARRIVÉE / PARTENAIRES & COACHING',
+    tag: 'AIRE D’ARRIVÉE / CONTACT & PARTENAIRES',
     title: 'PARTENAIRES',
     lead: 'Entraîneur-chef U18 FIS masculin (huit coureurs de première année, 2026–27) au Club de Ski Mont Garceau. Ancien spécialiste de GS d’Équipe du Québec.',
     focalLeftLabel: 'RECORD GS COURSE',
@@ -72,65 +54,30 @@ const PARTNERS_COPY = {
       { label: 'BILAN FIS', value: '147 INSCRIPTIONS · 96 FIN (65 %) · 6 PODIUMS' },
       { label: 'CLUB', value: 'CLUB DE SKI MONT GARCEAU, QC' },
     ],
-    inquiryHeading: 'CONTACT DIRECT',
-    inquiryBody:
-      'Partenariats d’équipement, mandats d’entraînement U18/U21, fabrication d’outillage club et collaborations de chronométrage alpin.',
-    roleLabel: 'TYPE DE DEMANDE',
-    roles: [
-      { id: 'SPONSOR' as InquiryRole, label: 'COMMANDITAIRE' },
-      { id: 'CLUB' as InquiryRole, label: 'CLUB DE SKI' },
-      { id: 'ATHLETE' as InquiryRole, label: 'ATHLÈTE / PARENT' },
-      { id: 'MEDIA' as InquiryRole, label: 'MÉDIA' },
-    ],
-    nameLabel: 'NOM / ORGANISATION',
-    emailLabel: 'COURRIEL DE RÉPONSE',
-    messageLabel: 'DÉTAILS DU PROJET OU MANDAT',
-    messagePlaceholder: 'Précisez l’échéancier, la discipline ou la portée du partenariat...',
-    ctaInquiry: 'PRÉPARER LE CONTACT →',
-    ctaDirectMail: 'OUVRIR DANS MON COURRIEL →',
-    ctaCopyBrief: 'COPIER LE MESSAGE',
+    contactHeading: 'CONTACT DIRECT (COURRIEL)',
+    contactBody:
+      'Coaching, collaborations de clubs, partenariats d’équipement et demandes médias passent directement par courriel. Aucun formulaire ni donnée personnelle n’est collecté sur ce site.',
+    emailLabel: 'COURRIEL COACH',
+    ctaEmail: 'CONTACT · COACH@JBRUNET.COM →',
+    ctaCopy: 'COPIER LE COURRIEL',
     ctaCopied: 'COPIÉ ✓',
-    ctaReset: 'MODIFIER',
     ctaDossier: 'IMPRIMER DOSSIER 1 PAGE',
-    readyTitle: 'MESSAGE PRÊT À ENVOYER',
-    readySub:
-      'Envoyez directement par courriel ou copiez le résumé structuré ci-dessous.',
-    channelsHeading: 'CANAUX VÉRIFIÉS & ÉCOSYSTÈME',
+    socialsHeading: 'RÉSEAUX SOCIAUX',
+    recordsHeading: 'DOSSIER VÉRIFIÉ & OUTILS',
     fisBioLabel: 'FICHE FIS OFFICIELLE · ID 256564 →',
     hubLabel: 'SALLE DE CHRONO FIS EN DIRECT →',
-    shopLabel: 'LABO ALPIN & FORFAITS COACHING →',
-    githubLabel: 'GITHUB · JHBRUNET →',
+    interestLabel: 'SONDAGE D’INTÉRÊT COACHING →',
   },
 } as const;
 
 export function PartnersView() {
   const locale = useRunStore((s) => s.locale);
   const t = PARTNERS_COPY[locale];
-
-  const [role, setRole] = useState<InquiryRole>('SPONSOR');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const briefText = useMemo(() => {
-    return [
-      `JBRUNET.COM INQUIRY [${role}]`,
-      `From: ${name.trim() || '—'}`,
-      `Email: ${email.trim() || '—'}`,
-      `Message:`,
-      message.trim() || '—',
-    ].join('\n');
-  }, [role, name, email, message]);
-
-  const mailtoHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-    `[${role}] Inquiry for Julian Brunet — ${name.trim() || 'jbrunet.com'}`
-  )}&body=${encodeURIComponent(briefText)}`;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(briefText);
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -172,7 +119,7 @@ export function PartnersView() {
         </div>
       </section>
 
-      <section className="finish-grid" aria-label={t.inquiryHeading}>
+      <section className="finish-grid" aria-label={t.contactHeading}>
         <div className="finish-stats-col">
           <h2 className="hub-subhead">{t.statsHeading}</h2>
           <dl className="finish-dl">
@@ -185,7 +132,7 @@ export function PartnersView() {
           </dl>
 
           <div className="finish-channels">
-            <span className="hub-field-label">{t.channelsHeading}</span>
+            <span className="hub-field-label">{t.recordsHeading}</span>
             <a
               href="https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564"
               target="_blank"
@@ -198,126 +145,50 @@ export function PartnersView() {
               {t.hubLabel}
             </Link>
             <Link href="/shop" className="finish-channel-link">
-              {t.shopLabel}
+              {t.interestLabel}
             </Link>
-            <a
-              href="https://github.com/jhbrunet"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="finish-channel-link"
-            >
-              {t.githubLabel}
-            </a>
           </div>
         </div>
 
         <aside className="finish-inquiry-col">
-          <h2 className="hub-subhead">{t.inquiryHeading}</h2>
-          <p className="finish-body">{t.inquiryBody}</p>
+          <h2 className="hub-subhead">{t.contactHeading}</h2>
+          <p className="finish-body">{t.contactBody}</p>
 
-          {!submitted ? (
-            <form
-              className="partners-inquiry-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setSubmitted(true);
-              }}
+          <div className="partners-email-plate">
+            <span className="hub-field-label">{t.emailLabel}</span>
+            <span className="partners-email-address">{CONTACT_EMAIL}</span>
+          </div>
+
+          <div className="finish-actions">
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="hub-btn hub-btn-accent"
             >
-              <div className="hub-field">
-                <span className="hub-field-label">{t.roleLabel}</span>
-                <div className="partners-role-grid" role="group" aria-label={t.roleLabel}>
-                  {t.roles.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      className={`shop-variant-btn ${role === r.id ? 'is-active' : ''}`}
-                      aria-pressed={role === r.id}
-                      onClick={() => setRole(r.id)}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {t.ctaEmail}
+            </a>
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary"
+              onClick={() => void handleCopy()}
+            >
+              {copied ? t.ctaCopied : t.ctaCopy}
+            </button>
+          </div>
 
-              <div className="hub-field">
-                <label htmlFor="partner-name" className="hub-field-label">
-                  {t.nameLabel}
-                </label>
-                <input
-                  id="partner-name"
-                  type="text"
-                  required
-                  className="hub-input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
-
-              <div className="hub-field">
-                <label htmlFor="partner-email" className="hub-field-label">
-                  {t.emailLabel}
-                </label>
-                <input
-                  id="partner-email"
-                  type="email"
-                  required
-                  className="hub-input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-
-              <div className="hub-field">
-                <label htmlFor="partner-msg" className="hub-field-label">
-                  {t.messageLabel}
-                </label>
-                <textarea
-                  id="partner-msg"
-                  rows={4}
-                  required
-                  className="hub-input shop-textarea"
-                  placeholder={t.messagePlaceholder}
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                />
-              </div>
-
-              <div className="finish-actions">
-                <button type="submit" className="hub-btn hub-btn-accent">
-                  {t.ctaInquiry}
-                </button>
-                <a href={mailtoHref} className="hub-btn hub-btn-secondary">
-                  {CONTACT_EMAIL}
-                </a>
-              </div>
-            </form>
-          ) : (
-            <div className="partners-submitted-card">
-              <div className="hub-card-title">{t.readyTitle}</div>
-              <p className="finish-body">{t.readySub}</p>
-              <pre className="shop-order-preview">{briefText}</pre>
-              <div className="finish-actions">
-                <a href={mailtoHref} className="hub-btn hub-btn-accent">
-                  {t.ctaDirectMail}
-                </a>
-                <button
-                  type="button"
-                  className="hub-btn hub-btn-secondary"
-                  onClick={() => void handleCopy()}
-                >
-                  {copied ? t.ctaCopied : t.ctaCopyBrief}
-                </button>
-                <button
-                  type="button"
-                  className="hub-btn hub-btn-secondary"
-                  onClick={() => setSubmitted(false)}
-                >
-                  {t.ctaReset}
-                </button>
-              </div>
-            </div>
-          )}
+          <div className="finish-channels partners-socials-section">
+            <span className="hub-field-label">{t.socialsHeading}</span>
+            {SOCIAL_CHANNELS.map((s) => (
+              <a
+                key={s.id}
+                href={s.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="finish-channel-link"
+              >
+                {s.platform} · {s.handle} →
+              </a>
+            ))}
+          </div>
         </aside>
       </section>
     </div>

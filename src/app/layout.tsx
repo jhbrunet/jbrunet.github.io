@@ -88,9 +88,12 @@ const STRUCTURED_DATA = {
       },
       nationality: 'Canada',
       identifier: 'FIS 6100596',
+      email: 'mailto:coach@jbrunet.com',
       sameAs: [
         'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564',
-        'https://github.com/jhbrunet',
+        'https://www.instagram.com/julian.hyun.brunet/',
+        'https://www.instagram.com/kingjulianhq/',
+        'https://www.tiktok.com/@kingjulianhq',
       ],
     },
     {

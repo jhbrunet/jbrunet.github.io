@@ -2,125 +2,159 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useBagStore } from '@/data/bagStore';
 import { useRunStore } from '@/data/runStore';
 import {
-  SHOP_CATEGORIES,
-  SHOP_COPY,
-  SHOP_PRODUCTS,
-  type ShopCategory,
-  type ShopProduct,
+  CONTACT_EMAIL,
+  INTEREST_COPY,
+  INTEREST_TOPICS,
+  SOCIAL_CHANNELS,
+  type InterestTopicId,
 } from '@/data/shopData';
 
-type CheckoutStep = 'bag' | 'form' | 'done';
+const LOCAL_VOTES_KEY = 'jb_interest_votes_v1';
 
-const CONTACT_EMAIL = 'julian@jbrunet.com';
+declare global {
+  interface Window {
+    va?: (event: string, payload?: Record<string, unknown>) => void;
+  }
+}
+
+type CountsMap = Record<InterestTopicId, number>;
+
+const EMPTY_COUNTS: CountsMap = {
+  'private-on-snow': 0,
+  'video-line-review': 0,
+  'fis-points-strategy': 0,
+  'alpine-lab-projects': 0,
+};
+
+function readLocalVotedIds(): InterestTopicId[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_VOTES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const allowed = new Set<string>(INTEREST_TOPICS.map((t) => t.id));
+    return parsed.filter(
+      (x): x is InterestTopicId => typeof x === 'string' && allowed.has(x)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalVotedIds(ids: InterestTopicId[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_VOTES_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore private browsing storage errors
+  }
+}
 
 export function ShopView() {
   const locale = useRunStore((s) => s.locale);
-  const items = useBagStore((s) => s.items);
-  const drawerOpen = useBagStore((s) => s.drawerOpen);
-  const addItem = useBagStore((s) => s.addItem);
-  const updateQty = useBagStore((s) => s.updateQty);
-  const removeItem = useBagStore((s) => s.removeItem);
-  const clearBag = useBagStore((s) => s.clearBag);
-  const setDrawerOpen = useBagStore((s) => s.setDrawerOpen);
+  const t = INTEREST_COPY[locale];
 
-  const t = SHOP_COPY[locale];
-  const [category, setCategory] = useState<ShopCategory>('ALL');
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>(
-    () =>
-      Object.fromEntries(SHOP_PRODUCTS.map((p) => [p.id, p.variants[0]]))
-  );
-  const [justAddedId, setJustAddedId] = useState<string | null>(null);
-  const [step, setStep] = useState<CheckoutStep>('bag');
-  const [buyerName, setBuyerName] = useState('');
-  const [buyerEmail, setBuyerEmail] = useState('');
-  const [buyerNotes, setBuyerNotes] = useState('');
-  const [copiedSummary, setCopiedSummary] = useState(false);
-
-  const visibleProducts = useMemo(() => {
-    if (category === 'ALL') return SHOP_PRODUCTS;
-    return SHOP_PRODUCTS.filter((p) => p.category === category);
-  }, [category]);
-
-  const productMap = useMemo(
-    () => new Map<string, ShopProduct>(SHOP_PRODUCTS.map((p) => [p.id, p])),
-    []
-  );
-
-  const bagCount = useMemo(
-    () => items.reduce((sum, line) => sum + line.quantity, 0),
-    [items]
-  );
-
-  const bagSubtotal = useMemo(
-    () =>
-      items.reduce((sum, line) => {
-        const prod = productMap.get(line.productId);
-        return sum + (prod ? prod.priceCad * line.quantity : 0);
-      }, 0),
-    [items, productMap]
-  );
+  const [counts, setCounts] = useState<CountsMap>(EMPTY_COUNTS);
+  const [votedIds, setVotedIds] = useState<InterestTopicId[]>([]);
+  const [pendingId, setPendingId] = useState<InterestTopicId | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
-    if (!drawerOpen) {
-      setStep('bag');
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDrawerOpen(false);
+    setVotedIds(readLocalVotedIds());
+    let active = true;
+
+    const loadCounts = async () => {
+      try {
+        const res = await fetch('/api/hub/interest', { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok?: boolean;
+          counts?: Partial<CountsMap>;
+        };
+        if (active && json.counts) {
+          setCounts({
+            ...EMPTY_COUNTS,
+            ...json.counts,
+          });
+        }
+      } catch {
+        // Keep zero-state fallback gracefully if API is unreachable
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen, setDrawerOpen]);
 
-  const handleAdd = (product: ShopProduct) => {
-    const variant = selectedVariants[product.id] ?? product.variants[0];
-    addItem(product.id, variant);
-    setJustAddedId(product.id);
-    window.setTimeout(() => {
-      setJustAddedId((prev) => (prev === product.id ? null : prev));
-    }, 1200);
-  };
+    void loadCounts();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const getStatusLabel = (status: ShopProduct['status']) => {
-    if (status === 'MADE_TO_ORDER') return t.statusMadeToOrder;
-    if (status === 'DROP_01') return t.statusDrop;
-    return t.statusAvailable;
-  };
+  const totalSignals = useMemo(
+    () =>
+      INTEREST_TOPICS.reduce(
+        (sum, topic) => sum + Math.max(0, counts[topic.id] ?? 0),
+        0
+      ),
+    [counts]
+  );
 
-  const orderSummaryText = useMemo(() => {
-    const lines = items.map((line) => {
-      const prod = productMap.get(line.productId);
-      const label = prod ? `${prod.sku} · ${prod.name[locale]}` : line.productId;
-      const lineTotal = prod ? prod.priceCad * line.quantity : 0;
-      return `- ${line.quantity}x ${label} [${line.variantLabel}] — $${lineTotal} CAD`;
-    });
-    return [
-      `JBRUNET.COM / ALPINE LAB ORDER`,
-      `Name: ${buyerName.trim() || '—'}`,
-      `Email: ${buyerEmail.trim() || '—'}`,
-      `Items:`,
-      ...lines,
-      `Estimated Total: $${bagSubtotal} CAD`,
-      `Notes: ${buyerNotes.trim() || '—'}`,
-    ].join('\n');
-  }, [items, productMap, locale, buyerName, buyerEmail, bagSubtotal, buyerNotes]);
+  const handleToggleVote = async (topicId: InterestTopicId) => {
+    if (pendingId === topicId) return;
+    const alreadyVoted = votedIds.includes(topicId);
+    const action = alreadyVoted ? 'unvote' : 'vote';
+    const delta = alreadyVoted ? -1 : 1;
 
-  const mailtoHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-    `Alpine Lab Order — ${buyerName.trim() || 'Reservation'}`
-  )}&body=${encodeURIComponent(orderSummaryText)}`;
+    const nextVoted = alreadyVoted
+      ? votedIds.filter((id) => id !== topicId)
+      : [...votedIds, topicId];
 
-  const handleCopySummary = async () => {
+    // Optimistic update (strictly anonymous count + local browser toggle)
+    setVotedIds(nextVoted);
+    saveLocalVotedIds(nextVoted);
+    setCounts((prev) => ({
+      ...prev,
+      [topicId]: Math.max(0, (prev[topicId] ?? 0) + delta),
+    }));
+    setPendingId(topicId);
+
+    // Optional Vercel Web Analytics aggregate event (zero PII)
     try {
-      await navigator.clipboard.writeText(orderSummaryText);
-      setCopiedSummary(true);
-      window.setTimeout(() => setCopiedSummary(false), 1800);
+      window.va?.('event', { name: `interest_${action}`, topic: topicId });
     } catch {
-      // Ignore clipboard failures
+      // Ignore analytics absence
+    }
+
+    try {
+      const res = await fetch('/api/hub/interest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic_id: topicId, action }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { counts?: Partial<CountsMap> };
+        if (json.counts) {
+          setCounts({
+            ...EMPTY_COUNTS,
+            ...json.counts,
+          });
+        }
+      }
+    } catch {
+      // Retain optimistic local count cleanly
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 1800);
+    } catch {
+      // Ignore clipboard restriction
     }
   };
 
@@ -129,126 +163,90 @@ export function ShopView() {
       <header className="shop-header">
         <div className="shop-header-top">
           <span className="hub-page-tag">{t.tag}</span>
-          <button
-            type="button"
-            className={`shop-bag-trigger tabular-nums ${
-              bagCount > 0 ? 'has-items' : ''
-            }`}
-            onClick={() => setDrawerOpen(true)}
-          >
-            <span>{t.bagBtn}</span>
-            <span className="shop-bag-count">[{bagCount}]</span>
-          </button>
+          <div className="interest-total-pill tabular-nums">
+            <span className="interest-total-label">{t.totalVotesLabel}</span>
+            <span className="interest-total-val">{totalSignals}</span>
+          </div>
         </div>
 
         <h1 className="shop-title">{t.title}</h1>
         <p className="shop-lead">{t.lead}</p>
 
-        <div className="hub-switchboard shop-filter-bar" role="tablist" aria-label={t.filterAria}>
-          {SHOP_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              role="tab"
-              aria-selected={category === cat.id}
-              className={`hub-mode-btn ${category === cat.id ? 'is-active' : ''}`}
-              onClick={() => setCategory(cat.id)}
-            >
-              {cat.label[locale]}
-            </button>
-          ))}
+        <div className="interest-privacy-banner" role="note">
+          {t.privacyStrip}
         </div>
       </header>
 
-      <section className="shop-grid" aria-label={t.title}>
-        {visibleProducts.map((product) => {
-          const activeVariant =
-            selectedVariants[product.id] ?? product.variants[0];
-          const isAdded = justAddedId === product.id;
+      <section className="interest-grid" aria-label={t.title}>
+        {INTEREST_TOPICS.map((topic) => {
+          const count = Math.max(0, counts[topic.id] ?? 0);
+          const isVoted = votedIds.includes(topic.id);
+          const isPending = pendingId === topic.id;
+          const pct = Math.min(100, Math.round((count / topic.signalGoal) * 100));
 
           return (
-            <article key={product.id} className="shop-card">
-              <div className="shop-card-head tabular-nums">
-                <span className="shop-sku">{product.sku}</span>
-                <span
-                  className={`hub-badge ${
-                    product.status === 'DROP_01' ? 'hub-badge-accent' : ''
-                  }`}
-                >
-                  {getStatusLabel(product.status)}
+            <article
+              key={topic.id}
+              className={`interest-card ${isVoted ? 'is-voted' : ''}`}
+            >
+              <div className="interest-card-head tabular-nums">
+                <span className="interest-card-code">
+                  {topic.index} / {topic.category[locale]}
                 </span>
+                <span className="hub-badge">{topic.statusTag[locale]}</span>
               </div>
 
-              <figure className="shop-media-frame">
-                <picture className="media-slot-picture">
-                  <source srcSet={product.imageAvif} type="image/avif" />
-                  <source srcSet={product.imageWebp} type="image/webp" />
-                  <img
-                    src={product.imageWebp}
-                    alt={product.imageAlt[locale]}
-                    width={1200}
-                    height={900}
-                    loading="lazy"
-                    decoding="async"
-                    className="media-slot-img pos-center"
-                  />
-                </picture>
-              </figure>
+              <div className="interest-card-body">
+                <h2 className="interest-card-title">{topic.title[locale]}</h2>
+                <p className="interest-card-question">{topic.question[locale]}</p>
+                <p className="interest-card-desc">{topic.description[locale]}</p>
 
-              <div className="shop-card-body">
-                <div className="shop-title-row">
-                  <h2 className="shop-product-title">{product.name[locale]}</h2>
-                  <span className="shop-price tabular-nums">
-                    ${product.priceCad} <span className="shop-currency">CAD</span>
-                  </span>
-                </div>
-
-                <p className="shop-product-tagline">{product.tagline[locale]}</p>
-                <p className="shop-product-desc">{product.description[locale]}</p>
-
-                <dl className="shop-spec-sheet tabular-nums">
-                  {product.specs.map((spec) => (
-                    <div key={spec.label.en} className="shop-spec-row">
-                      <dt>{spec.label[locale]}</dt>
-                      <dd>{spec.value[locale]}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                <div className="shop-variants-block">
-                  <span className="hub-field-label">{t.variantLabel}</span>
-                  <div className="shop-variant-row" role="group" aria-label={t.variantLabel}>
-                    {product.variants.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        className={`shop-variant-btn ${
-                          activeVariant === v ? 'is-active' : ''
-                        }`}
-                        aria-pressed={activeVariant === v}
-                        onClick={() =>
-                          setSelectedVariants((prev) => ({
-                            ...prev,
-                            [product.id]: v,
-                          }))
-                        }
-                      >
-                        {v}
-                      </button>
-                    ))}
+                <div className="interest-meter-block tabular-nums">
+                  <div className="interest-meter-row">
+                    <span className="interest-count-big">{count}</span>
+                    <span className="interest-count-unit">{t.interestedUnit}</span>
+                    <span className="interest-goal-meta">
+                      {t.goalPrefix} · {topic.signalGoal}
+                    </span>
                   </div>
+
+                  <svg
+                    viewBox="0 0 100 4"
+                    preserveAspectRatio="none"
+                    className="interest-meter-svg"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="0"
+                      y="0"
+                      width="100"
+                      height="4"
+                      className="interest-meter-track"
+                    />
+                    <rect
+                      x="0"
+                      y="0"
+                      width={pct}
+                      height="4"
+                      className="interest-meter-fill"
+                    />
+                  </svg>
                 </div>
 
                 <button
                   type="button"
-                  className="hub-btn hub-btn-accent shop-add-btn"
-                  onClick={() => handleAdd(product)}
+                  className={`hub-btn interest-vote-btn ${
+                    isVoted ? 'hub-btn-accent is-voted' : 'hub-btn-secondary'
+                  }`}
+                  aria-pressed={isVoted}
+                  disabled={isPending}
+                  onClick={() => void handleToggleVote(topic.id)}
                 >
-                  {isAdded
-                    ? t.addedLabel
-                    : product.status === 'DROP_01'
-                    ? `${t.reserveDrop} · $${product.priceCad}`
-                    : `${t.addToBag} · $${product.priceCad}`}
+                  {isPending
+                    ? t.syncingLabel
+                    : isVoted
+                    ? t.votedBtn
+                    : t.voteBtn}
                 </button>
               </div>
             </article>
@@ -256,234 +254,54 @@ export function ShopView() {
         })}
       </section>
 
-      {/* Ecosystem Bridges: Tools & Custom Club Inquiries */}
-      <section className="shop-footer-bridges" aria-label="Related services">
-        <div className="hub-shop-bridge">
-          <p className="hub-shop-bridge-lead">{t.toolsBridgeLabel}</p>
-          <Link href="/hub?mode=calc" className="hub-btn hub-btn-secondary">
-            {t.toolsBridgeCta}
-          </Link>
+      {/* Contact (Email Only) + Socials + Timing Room Bridge — Zero Forms / Zero PII */}
+      <section className="interest-footer-grid" aria-label={t.contactTitle}>
+        <div className="interest-contact-box">
+          <span className="hub-field-label">{t.contactTitle}</span>
+          <p className="interest-contact-lead">{t.contactLead}</p>
+          <div className="interest-contact-actions">
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="hub-btn hub-btn-accent"
+            >
+              {t.emailCta}
+            </a>
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary"
+              onClick={() => void handleCopyEmail()}
+            >
+              {copiedEmail ? t.copiedEmailBtn : t.copyEmailBtn}
+            </button>
+          </div>
         </div>
-        <div className="hub-shop-bridge">
-          <p className="hub-shop-bridge-lead">{t.clubBannerLabel}</p>
-          <Link href="/partners" className="hub-btn hub-btn-secondary">
-            {t.clubBannerCta}
-          </Link>
+
+        <div className="interest-socials-box">
+          <span className="hub-field-label">{t.socialsTitle}</span>
+          <div className="finish-channels is-compact">
+            {SOCIAL_CHANNELS.map((s) => (
+              <a
+                key={s.id}
+                href={s.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="finish-channel-link"
+              >
+                {s.platform} · {s.handle} →
+              </a>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Slide-Up / Slide-Over Swiss Architectural Bag & Express Reservation Sheet */}
-      {drawerOpen && (
-        <div
-          className="shop-bag-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerOpen(false);
-          }}
-        >
-          <aside
-            className="shop-bag-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.bagTitle}
-            data-lenis-prevent
-          >
-            <div className="shop-bag-head">
-              <h2 className="shop-bag-title tabular-nums">
-                {step === 'bag'
-                  ? `${t.bagTitle} [${bagCount}]`
-                  : step === 'form'
-                  ? t.checkoutTitle
-                  : t.checkoutDoneTitle}
-              </h2>
-              <button
-                type="button"
-                className="mobile-drawer-close-btn"
-                onClick={() => setDrawerOpen(false)}
-              >
-                {t.bagClose} ×
-              </button>
-            </div>
-
-            {step === 'bag' && (
-              <div className="shop-bag-body">
-                {items.length === 0 ? (
-                  <p className="shop-bag-empty">{t.bagEmpty}</p>
-                ) : (
-                  <>
-                    <ul className="shop-bag-list">
-                      {items.map((line) => {
-                        const prod = productMap.get(line.productId);
-                        if (!prod) return null;
-                        return (
-                          <li
-                            key={`${line.productId}-${line.variantLabel}`}
-                            className="shop-bag-item"
-                          >
-                            <div className="shop-bag-item-info">
-                              <div className="shop-bag-item-name">
-                                {prod.name[locale]}
-                              </div>
-                              <div className="shop-bag-item-meta tabular-nums">
-                                {prod.sku} · {line.variantLabel} · $
-                                {prod.priceCad * line.quantity} CAD
-                              </div>
-                            </div>
-
-                            <div className="shop-bag-qty-controls tabular-nums">
-                              <button
-                                type="button"
-                                className="shop-qty-btn"
-                                aria-label="Decrease quantity"
-                                onClick={() =>
-                                  updateQty(line.productId, line.variantLabel, -1)
-                                }
-                              >
-                                −
-                              </button>
-                              <span className="shop-qty-val">{line.quantity}</span>
-                              <button
-                                type="button"
-                                className="shop-qty-btn"
-                                aria-label="Increase quantity"
-                                onClick={() =>
-                                  updateQty(line.productId, line.variantLabel, 1)
-                                }
-                              >
-                                +
-                              </button>
-                              <button
-                                type="button"
-                                className="shop-remove-btn"
-                                onClick={() =>
-                                  removeItem(line.productId, line.variantLabel)
-                                }
-                              >
-                                {t.bagRemove}
-                              </button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-
-                    <div className="shop-bag-summary tabular-nums">
-                      <div className="shop-bag-total-row">
-                        <span>{t.bagSubtotal}</span>
-                        <span className="shop-bag-total-val">
-                          ${bagSubtotal} CAD
-                        </span>
-                      </div>
-                      <p className="shop-bag-note">{t.bagExpressNote}</p>
-                      <div className="shop-bag-actions">
-                        <button
-                          type="button"
-                          className="hub-btn hub-btn-accent shop-add-btn"
-                          onClick={() => setStep('form')}
-                        >
-                          {t.bagCheckoutBtn}
-                        </button>
-                        <button
-                          type="button"
-                          className="hub-btn hub-btn-secondary"
-                          onClick={clearBag}
-                        >
-                          {t.bagClearBtn}
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {step === 'form' && (
-              <form
-                className="shop-bag-body shop-checkout-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setStep('done');
-                }}
-              >
-                <p className="shop-bag-note">{t.checkoutLead}</p>
-
-                <div className="hub-field">
-                  <label htmlFor="shop-buyer-name" className="hub-field-label">
-                    {t.checkoutName}
-                  </label>
-                  <input
-                    id="shop-buyer-name"
-                    type="text"
-                    required
-                    className="hub-input"
-                    value={buyerName}
-                    onChange={(e) => setBuyerName(e.target.value)}
-                  />
-                </div>
-
-                <div className="hub-field">
-                  <label htmlFor="shop-buyer-email" className="hub-field-label">
-                    {t.checkoutEmail}
-                  </label>
-                  <input
-                    id="shop-buyer-email"
-                    type="email"
-                    required
-                    className="hub-input"
-                    value={buyerEmail}
-                    onChange={(e) => setBuyerEmail(e.target.value)}
-                  />
-                </div>
-
-                <div className="hub-field">
-                  <label htmlFor="shop-buyer-notes" className="hub-field-label">
-                    {t.checkoutNotes}
-                  </label>
-                  <textarea
-                    id="shop-buyer-notes"
-                    rows={3}
-                    className="hub-input shop-textarea"
-                    value={buyerNotes}
-                    onChange={(e) => setBuyerNotes(e.target.value)}
-                  />
-                </div>
-
-                <div className="shop-bag-actions">
-                  <button type="submit" className="hub-btn hub-btn-accent shop-add-btn">
-                    {t.checkoutSubmit}
-                  </button>
-                  <button
-                    type="button"
-                    className="hub-btn hub-btn-secondary"
-                    onClick={() => setStep('bag')}
-                  >
-                    {t.checkoutBack}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {step === 'done' && (
-              <div className="shop-bag-body shop-checkout-done">
-                <p className="shop-bag-note">{t.checkoutDoneBody}</p>
-                <pre className="shop-order-preview">{orderSummaryText}</pre>
-                <div className="shop-bag-actions">
-                  <a href={mailtoHref} className="hub-btn hub-btn-accent shop-add-btn">
-                    {t.checkoutMailto}
-                  </a>
-                  <button
-                    type="button"
-                    className="hub-btn hub-btn-secondary"
-                    onClick={() => void handleCopySummary()}
-                  >
-                    {copiedSummary ? t.checkoutCopied : t.checkoutCopy}
-                  </button>
-                </div>
-              </div>
-            )}
-          </aside>
+      <section className="shop-footer-bridges" aria-label={t.toolsBridgeCta}>
+        <div className="hub-shop-bridge">
+          <p className="hub-shop-bridge-lead">{t.toolsBridgeLead}</p>
+          <Link href="/hub" className="hub-btn hub-btn-secondary">
+            {t.toolsBridgeCta}
+          </Link>
         </div>
-      )}
+      </section>
     </div>
   );
 }

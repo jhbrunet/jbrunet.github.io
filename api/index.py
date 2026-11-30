@@ -29,12 +29,15 @@ from api.hub.fis_math import (
     parse_time_to_ms,
     simulate_next_list,
 )
+from api.hub.interest import get_interest_counts, record_interest_vote
 from api.hub.live_timing import fetch_live_race, fetch_races_for_date
 from api.hub.models import (
     AthleteDetailResponse,
     AthleteSearchResponse,
     FisRaceResponse,
     HealthResponse,
+    InterestCountsResponse,
+    InterestVoteRequest,
     ListSimRequest,
     ListSimResponse,
     LiveRaceResponse,
@@ -297,3 +300,18 @@ def hub_calc_list_sim(req: ListSimRequest) -> ListSimResponse:
         base_list_points=req.base_list_points,
     )
     return ListSimResponse(**out)
+
+
+@app.get("/api/hub/interest", response_model=InterestCountsResponse)
+def hub_interest_counts() -> InterestCountsResponse:
+    """Return anonymous aggregate interest counts only (zero PII stored)."""
+    payload = get_interest_counts()
+    return InterestCountsResponse(**payload)
+
+
+@app.post("/api/hub/interest", response_model=InterestCountsResponse)
+def hub_interest_vote(req: InterestVoteRequest) -> InterestCountsResponse:
+    """Record an anonymous interest click count increment/decrement (zero PII)."""
+    payload = record_interest_vote(topic_id=req.topic_id, action=req.action)
+    return InterestCountsResponse(**payload)
+

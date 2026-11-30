@@ -3,23 +3,23 @@ import { PartnersView } from '@/components/PartnersView';
 import { TimingRail } from '@/components/TimingRail';
 
 export const metadata: Metadata = {
-  title: 'Finish Area / Partners',
+  title: 'Finish Area / Partners & Contact',
   description:
-    'Partners, direct coaching & sponsor inquiry form, printable dossier, and verified alpine career record for Julian Brunet (FIS 6100596).',
+    'Direct email contact (coach@jbrunet.com), official Instagram & TikTok socials, printable 1-page dossier, and verified alpine career record for Julian Brunet (FIS 6100596).',
   alternates: {
     canonical: '/partners',
   },
   openGraph: {
     url: 'https://www.jbrunet.com/partners',
-    title: 'Finish Area / Partners — Julian Brunet',
+    title: 'Finish Area / Partners & Contact — Julian Brunet',
     description:
-      'Equipment partnerships, U18 FIS coaching inquiries, and verified alpine career dossier for Julian Brunet (FIS 6100596).',
+      'Direct email contact (coach@jbrunet.com), official socials, and verified alpine career dossier for Julian Brunet (FIS 6100596).',
     images: [
       {
         url: '/media/og/og-partners.png',
         width: 1200,
         height: 630,
-        alt: 'Julian Brunet — Partners, Coaching & Verified FIS Dossier',
+        alt: 'Julian Brunet — Partners, Direct Contact & Verified FIS Dossier',
       },
     ],
   },

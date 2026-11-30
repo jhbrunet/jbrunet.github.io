@@ -3,6 +3,11 @@
 from typing import Any, Dict, List, Optional, Union
 from pydantic import BaseModel, Field
 
+try:
+    from pydantic import ConfigDict
+except ImportError:  # pragma: no cover - Pydantic v1 compatibility
+    ConfigDict = None  # type: ignore[assignment]
+
 
 def model_to_dict(model: BaseModel) -> Dict[str, Any]:
     """Return a dict across Pydantic v1 (.dict) and Pydantic v2 (.model_dump)."""
@@ -415,3 +420,24 @@ class ListSimResponse(BaseModel):
     simulated_points: Optional[float] = None
     current_list_points: Optional[float] = None
     delta_vs_current: Optional[float] = None
+
+
+class InterestVoteRequest(BaseModel):
+    """Count-only anonymous vote request; rejects any extra/PII fields with 422."""
+
+    topic_id: str
+    action: str = "vote"
+
+    if ConfigDict is not None:
+        model_config = ConfigDict(extra="forbid")
+    else:  # pragma: no cover - Pydantic v1 compatibility
+        class Config:
+            extra = "forbid"
+
+
+class InterestCountsResponse(BaseModel):
+    ok: bool = True
+    counts: Dict[str, int] = Field(default_factory=dict)
+    storage: str
+    privacy: str = "counts_only_no_pii"
+

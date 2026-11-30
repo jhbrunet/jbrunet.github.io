@@ -4,7 +4,6 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
-import { useBagStore } from '@/data/bagStore';
 import {
   BIB_IDENTITY,
   COURSE_GATE_STATUSES,
@@ -34,11 +33,6 @@ export function TimingRail() {
   const setMobileNavOpen = useRunStore((s) => s.setMobileNavOpen);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
 
-  const bagCount = useBagStore((s) =>
-    s.items.reduce((acc, item) => acc + item.quantity, 0)
-  );
-  const hydrateBag = useBagStore((s) => s.hydrateBag);
-
   const copy = HERO_COPY[locale];
   const currentGateStatus =
     COURSE_GATE_STATUSES.find((g) => g.gate === activeGate) ??
@@ -52,8 +46,7 @@ export function TimingRail() {
 
   useEffect(() => {
     hydrateLocale();
-    hydrateBag();
-  }, [hydrateLocale, hydrateBag]);
+  }, [hydrateLocale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -287,7 +280,7 @@ export function TimingRail() {
           aria-current={pathname.startsWith('/shop') ? 'page' : undefined}
         >
           <span className="dock-code" aria-hidden="true">
-            {bagCount > 0 ? `[${bagCount}]` : '02'}
+            02
           </span>
           <span className="dock-label">{copy.dockShop}</span>
         </Link>
@@ -374,11 +367,7 @@ export function TimingRail() {
                   >
                     <span>{item.label[locale]}</span>
                     <span className="rail-nav-gate-num">
-                      {item.href === '/shop' && bagCount > 0
-                        ? `${item.gateTag ? item.gateTag[locale] : item.gate} (${bagCount})`
-                        : item.gateTag
-                        ? item.gateTag[locale]
-                        : item.gate}
+                      {item.gateTag ? item.gateTag[locale] : item.gate}
                     </span>
                   </Link>
                 );
@@ -474,12 +463,7 @@ export function TimingRail() {
           <nav className="rail-nav" aria-label="Course gate navigation">
             {COURSE_NAV_ITEMS.map((item) => {
               const isActive = isNavItemActive(item);
-              const tagText =
-                item.href === '/shop' && bagCount > 0
-                  ? `${item.gateTag ? item.gateTag[locale] : item.gate} [${bagCount}]`
-                  : item.gateTag
-                  ? item.gateTag[locale]
-                  : item.gate;
+              const tagText = item.gateTag ? item.gateTag[locale] : item.gate;
               return (
                 <Link
                   key={item.gate}

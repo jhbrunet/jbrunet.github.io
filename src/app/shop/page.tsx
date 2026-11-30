@@ -3,23 +3,23 @@ import { ShopView } from '@/components/ShopView';
 import { TimingRail } from '@/components/TimingRail';
 
 export const metadata: Metadata = {
-  title: 'Alpine Lab & Coaching',
+  title: 'Alpine Lab / Interest Gauge',
   description:
-    'Remote FIS video line-geometry review, 2026/27 points strategy consultations, 3D-engineered carbon-composite ski-tech hardware, and field gear from Julian Brunet.',
+    'Nothing is for sale yet. Anonymous interest voting board for potential private alpine ski coaching, remote video line-geometry review, and future FIS projects from Julian Brunet.',
   alternates: {
     canonical: '/shop',
   },
   openGraph: {
     url: 'https://www.jbrunet.com/shop',
-    title: 'Alpine Lab & Coaching — Julian Brunet',
+    title: 'Alpine Lab / Interest Gauge — Julian Brunet',
     description:
-      'Remote video line-geometry diagnostics, carbon-composite 3D-printed ski tuning tools, and technical field gear engineered at Mont Garceau.',
+      'Interested in private alpine coaching or video review? Vote anonymously to gauge demand—zero emails or personal data collected.',
     images: [
       {
         url: '/media/og/og-shop.png',
         width: 1200,
         height: 630,
-        alt: 'Julian Brunet Alpine Lab — Coaching, 3D Ski Hardware & Field Gear',
+        alt: 'Julian Brunet Alpine Lab — Anonymous Coaching Interest Gauge',
       },
     ],
   },

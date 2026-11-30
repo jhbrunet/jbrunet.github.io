@@ -1053,6 +1053,42 @@ export function TheCourse() {
                 {copy.gates.g08.ctaPartners}
               </Link>
             </div>
+
+            <footer
+              className="gate-08-colophon"
+              aria-label={locale === 'en' ? 'Direct contact and socials' : 'Contact direct et réseaux'}
+            >
+              <a
+                href="mailto:coach@jbrunet.com"
+                className="gate-08-colophon-link is-email"
+              >
+                COACH@JBRUNET.COM
+              </a>
+              <a
+                href="https://www.instagram.com/julian.hyun.brunet/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gate-08-colophon-link"
+              >
+                IG @JULIAN.HYUN.BRUNET
+              </a>
+              <a
+                href="https://www.instagram.com/kingjulianhq/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gate-08-colophon-link"
+              >
+                IG @KINGJULIANHQ
+              </a>
+              <a
+                href="https://www.tiktok.com/@kingjulianhq"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gate-08-colophon-link"
+              >
+                TIKTOK @KINGJULIANHQ
+              </a>
+            </footer>
           </article>
 
           <CourseGateConnector

@@ -153,8 +153,8 @@ export const HUB_COPY = {
       penNameAria: 'Name',
       penPtsAria: 'List points',
       penTimeAria: 'Time',
-      shopBridgeLead: 'Chasing sub-40 FIS GS? Get a 2-run video line-geometry breakdown or 3D-printed edge tools.',
-      shopBridgeCta: 'EXPLORE ALPINE LAB →',
+      shopBridgeLead: 'Interested in private coaching or remote video line-geometry review later? Vote anonymously—nothing is for sale yet.',
+      shopBridgeCta: 'VOTE ON COACHING INTEREST →',
     },
     athletes: {
       sectionAria: 'Athlete lookup',
@@ -183,8 +183,8 @@ export const HUB_COPY = {
       colRank: 'RK',
       colFisPts: 'FIS PTS',
       colList: 'LIST',
-      shopBridgeLead: 'Planning a 2026/27 FIS points drop? Book a 1-on-1 season calendar & video review.',
-      shopBridgeCta: 'ALPINE LAB COACHING →',
+      shopBridgeLead: 'Would you be interested in 2026/27 FIS points strategy or private coaching? Cast an anonymous interest vote.',
+      shopBridgeCta: 'SIGNAL INTEREST →',
     },
   },
   fr: {
@@ -331,8 +331,8 @@ export const HUB_COPY = {
       penNameAria: 'Nom',
       penPtsAria: 'Points liste',
       penTimeAria: 'Temps',
-      shopBridgeLead: 'Objectif sous 40 pts FIS GS ? Obtenez un audit vidéo de trajectoire ou des outils d’affûtage 3D.',
-      shopBridgeCta: 'VOIR LE LABO ALPIN →',
+      shopBridgeLead: 'Intéressé par du coaching privé ou une analyse vidéo plus tard ? Votez anonymement — rien n’est en vente pour l’instant.',
+      shopBridgeCta: 'VOTER POUR LE COACHING →',
     },
     athletes: {
       sectionAria: 'Recherche d’athlète',
@@ -361,8 +361,8 @@ export const HUB_COPY = {
       colRank: 'RG',
       colFisPts: 'PTS FIS',
       colList: 'LISTE',
-      shopBridgeLead: 'En préparation pour baisser vos points FIS 2026/27 ? Réservez une analyse vidéo et calendrier.',
-      shopBridgeCta: 'COACHING LABO ALPIN →',
+      shopBridgeLead: 'Intéressé par un accompagnement sur les points FIS 2026/27 ou du coaching privé ? Indiquez votre intérêt anonymement.',
+      shopBridgeCta: 'SIGNALER MON INTÉRÊT →',
     },
   },
 } as const;
