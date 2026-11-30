@@ -23,7 +23,7 @@ const DNF_COPY = {
 } as const;
 
 export function NotFoundView() {
-  const { locale } = useRunStore();
+  const locale = useRunStore((s) => s.locale);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

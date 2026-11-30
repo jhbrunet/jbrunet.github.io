@@ -45,6 +45,7 @@ export function CourseGateConnector({
         isOddTarget ? 'is-side-right' : toGate === 'FINISH' ? 'is-side-finish' : 'is-side-left'
       } ${isActive ? 'is-active' : ''} ${isReached ? 'is-reached' : ''}`}
       data-connector={`${fromGate}-${toGate}`}
+      data-variant={variant}
       aria-hidden="true"
     >
       <svg
@@ -66,16 +67,25 @@ export function CourseGateConnector({
           vectorEffect="non-scaling-stroke"
           className="connector-arc-path"
         />
+        {variant !== 'bypass' && (
+          <path
+            d={arcPath}
+            pathLength={100}
+            vectorEffect="non-scaling-stroke"
+            className="connector-carve-trace"
+            data-scrub-arc
+          />
+        )}
       </svg>
 
       {toGate === 'FINISH' ? (
         <div className="connector-finish-corral">
           <span className="connector-finish-line" />
-          <span className="connector-gate-marker is-finish-left">
+          <span className="connector-gate-marker is-finish-left" data-gate-marker>
             <span className="gate-pole" />
             <span className="gate-panel" />
           </span>
-          <span className="connector-gate-marker is-finish-right">
+          <span className="connector-gate-marker is-finish-right" data-gate-marker>
             <span className="gate-pole" />
             <span className="gate-panel" />
           </span>
@@ -85,6 +95,7 @@ export function CourseGateConnector({
           className={`connector-gate-marker ${
             isOddTarget ? 'is-odd-gate' : 'is-even-gate'
           }`}
+          data-gate-marker
         >
           <span className="gate-pole" />
           <span className="gate-panel" />

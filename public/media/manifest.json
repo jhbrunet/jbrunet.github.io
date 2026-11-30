@@ -74,5 +74,14 @@
       "expectedBasename": "gate-08-mont-garceau"
     }
   },
-  "motion": []
+  "motion": [
+    {
+      "id": "carve-spray-loop",
+      "src": "/media/motion/carve-spray-loop.mp4",
+      "posterSrc": "/media/motion/carve-spray-loop-poster.webp",
+      "width": 1280,
+      "height": 720,
+      "durationSeconds": 5.0
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -11,10 +11,18 @@ import {
   COURSE_GATE_STATUSES,
   COURSE_TOTAL_RUN_SECONDS,
   DLS_SEASONS,
-  getMatchedFisCurvePoint,
+  HERO_COPY,
 } from '@/data/careerData';
-import { getMediaSlot, type MediaSlotId } from '@/data/mediaManifest';
-import { useRunStore, type Locale } from '@/data/runStore';
+import {
+  getMediaSlot,
+  MOTION_CLIPS,
+  type MediaSlotId,
+} from '@/data/mediaManifest';
+import {
+  publishRunTelemetry,
+  useRunStore,
+  type Locale,
+} from '@/data/runStore';
 import { CourseGateConnector } from './CourseGateConnector';
 import { SplitCurveD3 } from './SplitCurveD3';
 import { TelemetryContextBay } from './TelemetryContextBay';
@@ -40,6 +48,7 @@ interface GateMediaFigureProps {
   locale: Locale;
   reducedMotion: boolean;
   placeholderLabel: string;
+  useMotionLoop?: boolean;
 }
 
 function GateMediaFigure({
@@ -48,16 +57,33 @@ function GateMediaFigure({
   locale,
   reducedMotion,
   placeholderLabel,
+  useMotionLoop = false,
 }: GateMediaFigureProps) {
   const slot = getMediaSlot(slotId);
+  const ambientClip = useMotionLoop && !reducedMotion ? MOTION_CLIPS[0] : null;
 
   if (slot.available && (slot.webpSrc || slot.src)) {
     return (
       <figure
         className={`gate-media-placeholder ${ratioClass} has-media`}
         aria-label={slot.caption[locale]}
+        data-parallax-frame
       >
-        {slot.mediaType === 'video' && slot.src ? (
+        {ambientClip ? (
+          <video
+            autoPlay
+            muted
+            loop
+            playsInline
+            poster={slot.webpSrc ?? ambientClip.posterSrc}
+            width={slot.width}
+            height={slot.height}
+            aria-label={slot.alt[locale]}
+            className="media-slot-video"
+          >
+            <source src={ambientClip.src} type="video/mp4" />
+          </video>
+        ) : slot.mediaType === 'video' && slot.src ? (
           <video
             autoPlay={!reducedMotion}
             muted
@@ -105,35 +131,21 @@ function GateMediaFigure({
 }
 
 export function TheCourse() {
-  const {
-    locale,
-    activeGate,
-    courseProgress,
-    mobileNavOpen,
-    setActiveGate,
-    setCourseProgress,
-    setElapsedSeconds,
-  } = useRunStore();
+  // Atomic Zustand selectors — scrolling NEVER re-renders TheCourse!
+  const locale = useRunStore((s) => s.locale);
+  const activeGate = useRunStore((s) => s.activeGate);
+  const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
+  const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const setActiveGate = useRunStore((s) => s.setActiveGate);
+  const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
 
   const courseRef = useRef<HTMLElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
+  const pbCounterRef = useRef<HTMLDivElement | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [mobileStickyOpen, setMobileStickyOpen] = useState(false);
 
   const copy = COURSE_COPY[locale];
-
-  const activeDatum = useMemo(
-    () => getMatchedFisCurvePoint(activeGate, courseProgress),
-    [activeGate, courseProgress]
-  );
-
-  const activeMobileGateStatus = useMemo(() => {
-    const targetGate = activeGate === '00' ? '01' : activeGate;
-    return (
-      COURSE_GATE_STATUSES.find((g) => g.gate === targetGate) ??
-      COURSE_GATE_STATUSES[1]
-    );
-  }, [activeGate]);
+  const heroCopy = HERO_COPY[locale];
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -146,7 +158,7 @@ export function TheCourse() {
     mediaQuery.addEventListener('change', onMediaChange);
 
     if (isReduced) {
-      setCourseProgress(1);
+      publishRunTelemetry(1, COURSE_TOTAL_RUN_SECONDS);
 
       const gateNodes = Array.from(
         document.querySelectorAll<HTMLElement>('[data-gate-id]')
@@ -163,7 +175,7 @@ export function TheCourse() {
               setActiveGate(id);
             } else if (entry.target.id === 'start-gate') {
               setActiveGate('00');
-              setElapsedSeconds(0);
+              publishRunTelemetry(0, 0);
             }
           }
         },
@@ -199,50 +211,68 @@ export function TheCourse() {
       };
     }
 
-    const lenis = new Lenis({
-      duration: 1.05,
-      easing: (t) => 1 - Math.pow(1 - t, 3),
-      smoothWheel: true,
-      touchMultiplier: 1.4,
-    });
-    lenisRef.current = lenis;
+    // Restrict Lenis smooth-scroll RAF loop strictly to fine-pointer desktop (>=960px)
+    // so mobile viewports use native momentum scrolling with zero scroll interception.
+    const isFinePointer =
+      window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 960;
+    let lenis: Lenis | null = null;
+    let onTick: ((time: number) => void) | null = null;
 
-    lenis.on('scroll', ScrollTrigger.update);
+    if (isFinePointer) {
+      lenis = new Lenis({
+        duration: 1.0,
+        easing: (t) => 1 - Math.pow(1 - t, 3),
+        smoothWheel: true,
+      });
+      lenisRef.current = lenis;
+      lenis.on('scroll', ScrollTrigger.update);
+      onTick = (time: number) => {
+        lenis?.raf(time * 1000);
+      };
+      gsap.ticker.add(onTick);
+      gsap.ticker.lagSmoothing(0);
+    }
 
-    const onTick = (time: number) => {
-      lenis.raf(time * 1000);
+    const scrollToSelector = (href: string, immediate = false) => {
+      const targetEl = document.querySelector<HTMLElement>(href);
+      if (!targetEl) return;
+      document.documentElement.classList.remove('is-drawer-locked');
+      document.body.classList.remove('is-drawer-locked');
+      lenis?.start();
+      const isMobile = window.innerWidth < 960;
+      const offset = isMobile ? -52 : -16;
+      if (lenis) {
+        lenis.scrollTo(targetEl, { offset, immediate });
+      } else {
+        const top = Math.max(
+          0,
+          targetEl.getBoundingClientRect().top + window.scrollY + offset
+        );
+        window.scrollTo({
+          top,
+          behavior: immediate ? 'auto' : 'smooth',
+        });
+      }
     };
-    gsap.ticker.add(onTick);
-    gsap.ticker.lagSmoothing(0);
 
     const handleScrollTo = (ev: Event) => {
       const href = (ev as CustomEvent<string>).detail;
-      const targetEl = document.querySelector<HTMLElement>(href);
-      if (targetEl) {
-        // Clear scroll-lock and resume Lenis synchronously before scrolling
-        document.documentElement.classList.remove('is-drawer-locked');
-        document.body.classList.remove('is-drawer-locked');
-        lenis.start();
-        const isMobile = window.innerWidth < 960;
-        const offset = isMobile
-          ? href === '#start-gate' || href === '#course-gates'
-            ? -48
-            : -104
-          : -16;
-        lenis.scrollTo(targetEl, { offset });
-      }
+      scrollToSelector(href, false);
     };
     window.addEventListener('run:scroll-to', handleScrollTo);
 
     const ctx = gsap.context(() => {
+      // Master descent progress & run clock — zero React state updates!
       ScrollTrigger.create({
         trigger: courseRef.current,
         start: 'top 62%',
         end: 'bottom 88%',
         scrub: true,
         onUpdate: (self) => {
-          setCourseProgress(self.progress);
-          setElapsedSeconds(self.progress * COURSE_TOTAL_RUN_SECONDS);
+          publishRunTelemetry(
+            self.progress,
+            self.progress * COURSE_TOTAL_RUN_SECONDS
+          );
         },
       });
 
@@ -257,6 +287,7 @@ export function TheCourse() {
         });
       }
 
+      // Active gate tracking + crisp gate header hairline draws
       const gateEls = gsap.utils.toArray<HTMLElement>('[data-gate-id]');
       gateEls.forEach((el) => {
         const id = el.dataset.gateId;
@@ -269,35 +300,145 @@ export function TheCourse() {
           onEnterBack: () => setActiveGate(id),
         });
       });
-    }, courseRef);
 
-    if (window.location.hash && window.location.hash.startsWith('#')) {
-      const initialTarget = document.querySelector<HTMLElement>(
-        window.location.hash
-      );
-      if (initialTarget) {
-        const isMobile = window.innerWidth < 960;
-        const offset = isMobile
-          ? window.location.hash === '#start-gate' ||
-            window.location.hash === '#course-gates'
-            ? -48
-            : -104
-          : -16;
-        requestAnimationFrame(() => {
-          lenis.scrollTo(initialTarget, { offset, immediate: true });
+      // Signature Physics #1: Scroll-scrubbed ski-edge carve connectors + flexing breakaway gate poles
+      const connectors = gsap.utils.toArray<HTMLElement>('[data-connector]');
+      connectors.forEach((conn) => {
+        const arc = conn.querySelector<SVGPathElement>('[data-scrub-arc]');
+        const markers = conn.querySelectorAll<HTMLElement>('[data-gate-marker]');
+        const isOdd = conn.classList.contains('is-side-right');
+
+        if (arc) {
+          gsap.fromTo(
+            arc,
+            { strokeDashoffset: 102 },
+            {
+              strokeDashoffset: 0,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: conn,
+                start: 'top 78%',
+                end: 'bottom 42%',
+                scrub: 0.25,
+              },
+            }
+          );
+        }
+
+        if (markers.length > 0) {
+          ScrollTrigger.create({
+            trigger: conn,
+            start: 'top 62%',
+            onEnter: () => {
+              gsap.fromTo(
+                markers,
+                { rotate: 0, transformOrigin: 'bottom center' },
+                {
+                  keyframes: [
+                    { rotate: isOdd ? 13 : -13, duration: 0.14, ease: 'power2.out' },
+                    { rotate: isOdd ? -4.5 : 4.5, duration: 0.18, ease: 'power2.inOut' },
+                    { rotate: isOdd ? 1.5 : -1.5, duration: 0.14, ease: 'power1.inOut' },
+                    { rotate: 0, duration: 0.16, ease: 'power2.out' },
+                  ],
+                  overwrite: 'auto',
+                }
+              );
+            },
+          });
+        }
+      });
+
+      // Signature Physics #2: Subtle alpine photographic depth parallax (desktop >=960px only to keep 320px boxes flush)
+      if (isFinePointer && window.innerWidth >= 960) {
+        const mediaFrames = gsap.utils.toArray<HTMLElement>(
+          '[data-parallax-frame]'
+        );
+        mediaFrames.forEach((frame) => {
+          const mediaEl = frame.querySelector<HTMLElement>(
+            '.media-slot-img, .media-slot-video'
+          );
+          if (!mediaEl) return;
+          gsap.fromTo(
+            mediaEl,
+            { scale: 1.07, yPercent: -3.5 },
+            {
+              scale: 1.07,
+              yPercent: 3.5,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: frame,
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: true,
+              },
+            }
+          );
         });
       }
+
+      // Signature Physics #3: Tactile monospace odometer roll on 34.95 PB
+      if (pbCounterRef.current) {
+        const counterObj = { val: 46.35 };
+        ScrollTrigger.create({
+          trigger: pbCounterRef.current,
+          start: 'top 80%',
+          once: true,
+          onEnter: () => {
+            gsap.to(counterObj, {
+              val: 34.95,
+              duration: 0.95,
+              ease: 'power3.out',
+              onUpdate: () => {
+                if (pbCounterRef.current) {
+                  pbCounterRef.current.textContent = counterObj.val.toFixed(2);
+                }
+              },
+              onComplete: () => {
+                if (pbCounterRef.current) {
+                  pbCounterRef.current.textContent = '34.95';
+                }
+              },
+            });
+          },
+        });
+      }
+    }, courseRef);
+
+    // Synchronous native scroll telemetry bridge (guarantees instant programmatic scrolls update clock & active gate without RAF lag)
+    const onNativeScroll = () => {
+      const el = courseRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const vh = window.innerHeight || 900;
+        const startPx = rect.top - vh * 0.62;
+        const endPx = rect.bottom - vh * 0.88;
+        const span = Math.max(1, endPx - startPx);
+        const progress = Math.min(1, Math.max(0, -startPx / span));
+        publishRunTelemetry(progress, progress * COURSE_TOTAL_RUN_SECONDS);
+      }
+      ScrollTrigger.update();
+    };
+    window.addEventListener('scroll', onNativeScroll, { passive: true });
+    onNativeScroll();
+    const mountSyncRaf = requestAnimationFrame(onNativeScroll);
+
+    if (window.location.hash && window.location.hash.startsWith('#')) {
+      requestAnimationFrame(() => {
+        scrollToSelector(window.location.hash, true);
+      });
     }
 
     return () => {
+      cancelAnimationFrame(mountSyncRaf);
       mediaQuery.removeEventListener('change', onMediaChange);
       window.removeEventListener('run:scroll-to', handleScrollTo);
+      window.removeEventListener('scroll', onNativeScroll);
       ctx.revert();
-      gsap.ticker.remove(onTick);
-      lenis.destroy();
+      if (onTick) gsap.ticker.remove(onTick);
+      lenis?.destroy();
       lenisRef.current = null;
     };
-  }, [setActiveGate, setCourseProgress, setElapsedSeconds]);
+  }, [setActiveGate]);
 
   useEffect(() => {
     if (!lenisRef.current) return;
@@ -309,16 +450,16 @@ export function TheCourse() {
   }, [mobileNavOpen]);
 
   useEffect(() => {
-    if (!mobileStickyOpen) return;
+    if (!mobileCurveOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMobileStickyOpen(false);
+        setMobileCurveOpen(false);
       }
     };
     const desktopMedia = window.matchMedia('(min-width: 960px)');
     const onViewportChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
-        setMobileStickyOpen(false);
+        setMobileCurveOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -327,11 +468,13 @@ export function TheCourse() {
       window.removeEventListener('keydown', onKeyDown);
       desktopMedia.removeEventListener('change', onViewportChange);
     };
-  }, [mobileStickyOpen]);
+  }, [mobileCurveOpen, setMobileCurveOpen]);
 
-  const progressPct = Math.round(
-    (reducedMotion ? 1 : courseProgress) * 100
-  );
+  const handleQuickJump = (gateId: string) => {
+    setMobileCurveOpen(false);
+    const hash = `#gate-${gateId}`;
+    window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
+  };
 
   return (
     <section
@@ -340,7 +483,62 @@ export function TheCourse() {
       className="course-section"
       aria-labelledby="course-heading"
     >
-      {/* LEFT COLUMN / MOBILE SPLIT STATION */}
+      {/* Mobile-only Master Split Curve & Gate Scrubber Sheet (Triggered from unified 44px topbar — ZERO duplication!) */}
+      {mobileCurveOpen && (
+        <div
+          id="mobile-telemetry-drawer"
+          className="mobile-curve-sheet"
+          role="dialog"
+          aria-label={copy.boardTitle}
+          data-lenis-prevent
+        >
+          <div className="mobile-drawer-curve-head">
+            <span className="mobile-drawer-curve-title">{copy.boardTitle}</span>
+            <div className="split-legend-inline">
+              <span className="legend-item legend-gs">
+                <span className="legend-swatch-gs" aria-hidden="true" />
+                {copy.curveLegendGs}
+              </span>
+              <span className="legend-item legend-sl">
+                <span className="legend-swatch-sl" aria-hidden="true" />
+                {copy.curveLegendSl}
+              </span>
+            </div>
+          </div>
+
+          <SplitCurveD3
+            locale={locale}
+            activeGate={activeGate}
+            reducedMotion={reducedMotion}
+            compact
+          />
+
+          <div className="mobile-curve-scrubber">
+            <div className="mobile-drawer-scrubber-label">
+              {heroCopy.scrubberTitle}
+            </div>
+            <div className="mobile-scrubber-grid">
+              {COURSE_GATE_STATUSES.slice(1).map((g) => (
+                <button
+                  key={g.gate}
+                  type="button"
+                  className={`mobile-scrubber-chip ${
+                    activeGate === g.gate ? 'is-active' : ''
+                  }`}
+                  onClick={() => handleQuickJump(g.gate)}
+                >
+                  <span className="scrubber-chip-num">G{g.gate}</span>
+                  <span className="scrubber-chip-sub">
+                    {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LEFT COLUMN / DESKTOP STICKY SPLIT STATION */}
       <div className="course-layout">
         <aside className="split-board-col" aria-label={copy.boardTitle}>
           <div className="split-board">
@@ -362,7 +560,6 @@ export function TheCourse() {
 
             <SplitCurveD3
               locale={locale}
-              progress={courseProgress}
               activeGate={activeGate}
               reducedMotion={reducedMotion}
             />
@@ -378,85 +575,6 @@ export function TheCourse() {
           </div>
         </aside>
 
-        {/* Mobile-only Slim 44px Sticky Telemetry Strip during Gates 01-08 (< 960px) */}
-        <div className="mobile-course-bar" aria-label={copy.boardTitle}>
-          <div className="mobile-course-bar-row">
-            <div className="mobile-course-bar-telemetry tabular-nums">
-              <span className="mobile-course-tag">
-                {activeMobileGateStatus.mobileShort[locale]}
-              </span>
-              <span className="mobile-course-split">
-                {activeDatum.gsPoints.toFixed(2)} GS
-              </span>
-            </div>
-            <button
-              type="button"
-              className="split-mobile-toggle"
-              aria-expanded={mobileStickyOpen}
-              aria-controls="mobile-telemetry-drawer"
-              onClick={() => setMobileStickyOpen((open) => !open)}
-            >
-              {mobileStickyOpen
-                ? copy.mobileCollapseChart
-                : copy.mobileExpandChart}
-            </button>
-          </div>
-
-          <svg
-            className="mobile-progress-line"
-            viewBox="0 0 100 2"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <rect x={0} y={0} width={100} height={2} className="progress-track" />
-            <rect
-              x={0}
-              y={0}
-              width={Math.max(4, progressPct)}
-              height={2}
-              className="progress-fill"
-            />
-          </svg>
-
-          {mobileStickyOpen && (
-            <div
-              id="mobile-telemetry-drawer"
-              className="mobile-sticky-drawer"
-              data-lenis-prevent
-            >
-              <div className="mobile-drawer-curve-head">
-                <span className="mobile-drawer-curve-title">
-                  {copy.boardTitle}
-                </span>
-                <div className="split-legend-inline">
-                  <span className="legend-item legend-gs">
-                    <span className="legend-swatch-gs" aria-hidden="true" />
-                    {copy.curveLegendGs}
-                  </span>
-                  <span className="legend-item legend-sl">
-                    <span className="legend-swatch-sl" aria-hidden="true" />
-                    {copy.curveLegendSl}
-                  </span>
-                </div>
-              </div>
-              <SplitCurveD3
-                locale={locale}
-                progress={courseProgress}
-                activeGate={activeGate}
-                reducedMotion={reducedMotion}
-                compact
-              />
-              <div className="mobile-drawer-divider" />
-              <TelemetryContextBay
-                activeGate={activeGate}
-                locale={locale}
-                reducedMotion={reducedMotion}
-                compact
-              />
-            </div>
-          )}
-        </div>
-
         {/* RIGHT COLUMN (Desktop Cols 5-10 Stepped Asymmetric Gates 01-08) */}
         <div className="gates-track">
           <CourseGateConnector
@@ -467,7 +585,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 01 — U12 to U16 DLS CIRCUIT (Dense Sequential Progression Ledger) */}
+          {/* GATE 01 — U12 to U16 DLS CIRCUIT */}
           <article
             id="gate-01"
             data-gate-id="01"
@@ -495,6 +613,30 @@ export function TheCourse() {
               />
             </div>
 
+            {/* Mobile Horizontal Snap-Scroll Telemetry Track (Slashes mobile scroll fatigue) */}
+            <div className="mobile-snap-section">
+              <div className="mobile-snap-hint">{copy.swipeLedgerHint}</div>
+              <div className="dls-snap-track tabular-nums">
+                {DLS_SEASONS.map((s) => (
+                  <div key={s.season} className="dls-snap-card">
+                    <div className="dls-snap-top">
+                      <span className="dls-season-yr">{s.season}</span>
+                      <span className="dls-rank">{s.overallRank}</span>
+                    </div>
+                    <div className="dls-season-sub">
+                      {s.bracket[locale]} · {s.finalDate[locale]}
+                    </div>
+                    <div className="dls-snap-stats">
+                      <span>2004: {s.cohortRank}</span>
+                      <span>{s.points} PTS</span>
+                    </div>
+                    <div className="dls-snap-note">{s.meta[locale]}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Desktop Full Architectural Ledger Table */}
             <table className="dls-table tabular-nums">
               <thead>
                 <tr>
@@ -537,7 +679,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 02 — 2020-2021 COVID ZERO STARTS (Sparse Indented Typographic Pause) */}
+          {/* GATE 02 — 2020-2021 COVID ZERO STARTS */}
           <article
             id="gate-02"
             data-gate-id="02"
@@ -622,7 +764,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 04 — 2022-2024 S1 RACING / EUROPE / 3 PODIUMS (Uneven Dual Column Log) */}
+          {/* GATE 04 — 2022-2024 S1 RACING / EUROPE / 3 PODIUMS */}
           <article
             id="gate-04"
             data-gate-id="04"
@@ -650,6 +792,7 @@ export function TheCourse() {
               />
             </div>
 
+            <div className="mobile-snap-hint">{copy.swipeLedgerHint}</div>
             <div className="gate-04-dual">
               <div className="gate-04-podiums">
                 <div className="gate-subhead">{copy.gates.g04.leftHead}</div>
@@ -685,7 +828,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 05 — 2024-2025 EQUIPE DU QUEBEC / #459 / NOR-AM & ADSTOCK CRASH + 16:9 */}
+          {/* GATE 05 — 2024-2025 EQUIPE DU QUEBEC / #459 / NOR-AM & ADSTOCK CRASH + 16:9 MOTION */}
           <article
             id="gate-05"
             data-gate-id="05"
@@ -722,6 +865,7 @@ export function TheCourse() {
               locale={locale}
               reducedMotion={reducedMotion}
               placeholderLabel={copy.gates.g05.placeholderLabel}
+              useMotionLoop
             />
           </article>
 
@@ -733,7 +877,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 06 — NINE MONTHS OFF GATES (Quiet Interrupted Gap Before Finish) */}
+          {/* GATE 06 — NINE MONTHS OFF GATES */}
           <article
             id="gate-06"
             data-gate-id="06"
@@ -765,7 +909,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 07 — 34.95 COMEBACK SPLIT (Biggest Gate on the Page per Rule 12) */}
+          {/* GATE 07 — 34.95 COMEBACK SPLIT + DEEP LINK TO VERIFIED CODEX 0484 RACE */}
           <article
             id="gate-07"
             data-gate-id="07"
@@ -782,7 +926,12 @@ export function TheCourse() {
 
             <div className="gate-07-apex-row">
               <div className="gate-07-pb-col">
-                <div className="gate-07-pb-display tabular-nums">34.95</div>
+                <div
+                  ref={pbCounterRef}
+                  className="gate-07-pb-display tabular-nums"
+                >
+                  34.95
+                </div>
                 <div className="gate-07-pb-sub tabular-nums">
                   {copy.gates.g07.pbSubLine}
                 </div>
@@ -790,6 +939,12 @@ export function TheCourse() {
               <div>
                 <h3 className="gate-title">{copy.gates.g07.title}</h3>
                 <p className="gate-copy">{copy.gates.g07.copy}</p>
+                <Link
+                  href="/hub?mode=race&lt=309223&season=2026"
+                  className="gate-07-telemetry-bridge"
+                >
+                  {copy.gates.g07.ctaInspectRace}
+                </Link>
               </div>
             </div>
 
@@ -857,7 +1012,7 @@ export function TheCourse() {
             reducedMotion={reducedMotion}
           />
 
-          {/* GATE 08 — 2026-2027 HEAD COACH U18 FIS MEN + 1:1 SLOT + ROUTE HANDOFF */}
+          {/* GATE 08 — 2026-2027 HEAD COACH U18 FIS MEN + WAX BENCH 1:1 + ECOSYSTEM HANDOFF */}
           <article
             id="gate-08"
             data-gate-id="08"
@@ -888,18 +1043,13 @@ export function TheCourse() {
             </div>
 
             <div className="gate-08-handoff">
-              <Link
-                href="/hub"
-                prefetch={false}
-                className="course-handoff-link is-primary"
-              >
+              <Link href="/hub" className="course-handoff-link is-primary">
                 {copy.gates.g08.ctaHub}
               </Link>
-              <Link
-                href="/partners"
-                prefetch={false}
-                className="course-handoff-link"
-              >
+              <Link href="/shop" className="course-handoff-link">
+                {copy.gates.g08.ctaShop}
+              </Link>
+              <Link href="/partners" className="course-handoff-link">
                 {copy.gates.g08.ctaPartners}
               </Link>
             </div>

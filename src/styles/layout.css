@@ -1,24 +1,26 @@
 /* ==========================================================================
-   LAYOUT — PERSISTENT TIMING RAIL + 12-COLUMN PITCH SHELL
+   LAYOUT — PERSISTENT TIMING RAIL + FIXED MOBILE SHELL + 12-COLUMN PITCH
    ========================================================================== */
 
 .course-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 100dvh;
 }
 
-/* Mobile collapses the timing rail into a slim sticky top bar */
+/* Mobile: Fixed Single 44px Telemetry Top Bar (Immune to sticky detachment when drawer opens) */
 .timing-topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 60;
-  min-height: var(--topbar-height);
+  left: 0;
+  right: 0;
+  z-index: 70;
+  min-height: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
   padding-top: env(safe-area-inset-top, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  background-color: var(--color-bg);
+  background-color: var(--color-bg-glass);
   border-bottom: var(--border-thin);
   display: flex;
   align-items: stretch;
@@ -32,15 +34,17 @@
 .course-main {
   min-width: 0;
   position: relative;
+  padding-top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(var(--dock-height) + env(safe-area-inset-bottom, 0px));
 }
 
-/* Deliberate visible 10-column working grid inside the pitch (Cols 3-12 of 12-col shell) */
+/* Mobile-First Full-Viewport Editorial Hero (No leaking course bar on screen 1) */
 .pitch-hero {
   position: relative;
-  min-height: auto;
+  min-height: calc(100svh - var(--topbar-height) - var(--dock-height));
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: auto auto auto auto;
+  grid-template-rows: auto auto auto 1fr;
   column-gap: var(--space-3);
   padding: var(--space-3) var(--space-3) var(--space-4);
   border-bottom: var(--border-thin);
@@ -61,6 +65,11 @@
 
   .timing-topbar {
     display: none;
+  }
+
+  .course-main {
+    padding-top: 0;
+    padding-bottom: 0;
   }
 
   .timing-rail {
@@ -84,22 +93,12 @@
   }
 }
 
-/* ---------- Step 2 Layout: Option 2 (Pinned Split-Board + Stepped Gates) ---------- */
+/* ---------- The Course: Pinned Split-Board + Stepped Asymmetric Gates ---------- */
 .course-section {
   position: relative;
   padding: var(--space-4) var(--space-3) var(--space-6);
   border-bottom: var(--border-thin);
-  scroll-margin-top: var(--topbar-height);
-}
-
-.mobile-course-bar {
-  position: sticky;
-  top: var(--topbar-height);
-  z-index: 45;
-  margin-inline: calc(var(--space-3) * -1);
-  background-color: var(--color-bg);
-  border-top: var(--border-thin);
-  border-bottom: var(--border-strong);
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-2));
 }
 
 .course-layout {
@@ -125,20 +124,12 @@
   .course-section {
     padding-inline: var(--space-2);
   }
-
-  .mobile-course-bar {
-    margin-inline: calc(var(--space-2) * -1);
-  }
 }
 
 @media (min-width: 960px) {
   .course-section {
     padding: var(--space-6) var(--space-5) var(--space-7);
     scroll-margin-top: var(--space-4);
-  }
-
-  .mobile-course-bar {
-    display: none;
   }
 
   .course-layout {
@@ -162,4 +153,3 @@
     gap: 0;
   }
 }
-

@@ -267,6 +267,34 @@ def save_manifest(manifest_path: Path, data: dict[str, Any]) -> None:
     manifest_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+def build_alpine_grade_ops(grade: str) -> list[str]:
+    """Return ImageMagick color-grade operators for cohesive alpine minimalism."""
+    if grade == "none":
+        return []
+    if grade == "mono-slate":
+        return [
+            "-modulate",
+            "98,28,100",
+            "-sigmoidal-contrast",
+            "4.5,52%",
+            "-color-matrix",
+            "0.96 0.00 0.00  0.00 0.98 0.02  0.00 0.02 1.04",
+            "-unsharp",
+            "0x1.0+0.6+0.02",
+        ]
+    # Default 'alpine': deep obsidian slate shadows, controlled sky saturation, warm orange/skin retention
+    return [
+        "-modulate",
+        "98,86,100",
+        "-sigmoidal-contrast",
+        "3.2,48%",
+        "-level",
+        "2%,99%,0.96",
+        "-unsharp",
+        "0x0.9+0.45+0.02",
+    ]
+
+
 def encode_image_slot(
     src_path: Path,
     out_dir: Path,
@@ -274,6 +302,7 @@ def encode_image_slot(
     width: int,
     height: int,
     gravity: str,
+    grade: str = "none",
 ) -> tuple[Path, Path]:
     im_cmd = find_imagemagick()
     ffmpeg_bin, _ = find_ffmpeg()
@@ -294,6 +323,7 @@ def encode_image_slot(
         f"{width}x{height}^",
         "-extent",
         f"{width}x{height}",
+        *build_alpine_grade_ops(grade),
     ]
 
     # Encode WebP primary/fallback
@@ -424,6 +454,7 @@ def process_slot(
     manifest: dict[str, Any],
     media_root: Path,
     gravity_override: str | None = None,
+    grade: str = "alpine",
 ) -> dict[str, Any]:
     assert_not_reference_screenshot(input_path)
     if slot_id not in manifest["slots"]:
@@ -451,7 +482,7 @@ def process_slot(
 
     if ext in IMAGE_EXTS:
         webp_path, avif_path = encode_image_slot(
-            input_path, category_dir, basename, width, height, gravity
+            input_path, category_dir, basename, width, height, gravity, grade=grade
         )
         slot["available"] = True
         slot["mediaType"] = "image"
@@ -599,6 +630,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional crop gravity override (defaults to North for 4:5 portrait, Center otherwise).",
     )
     parser.add_argument(
+        "--grade",
+        choices=["alpine", "mono-slate", "none"],
+        default="alpine",
+        help="Editorial color grade LUT preset (default: alpine).",
+    )
+    parser.add_argument(
         "--sync",
         action="store_true",
         help="Scan public/media/{hero,gates,motion}/, optimize any valid assets, and sync manifest.json.",
@@ -634,7 +671,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.slot or args.input:
             if not (args.slot and args.input):
                 raise MediaPipelineError("--slot and --input must be provided together.")
-            updated = process_slot(args.slot, args.input, manifest, media_root, args.gravity)
+            updated = process_slot(
+                args.slot, args.input, manifest, media_root, args.gravity, grade=args.grade
+            )
             save_manifest(manifest_path, manifest)
             print(json.dumps(updated, indent=2))
             return 0

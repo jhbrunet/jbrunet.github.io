@@ -4,20 +4,26 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 
-type LoaderPhase = 'playing' | 'exiting' | 'done';
+type LoaderPhase = 'idle' | 'playing' | 'exiting' | 'done';
 
-const MIN_PLAY_MS = 1220;
-const MAX_WAIT_MS = 1750;
-const EXIT_DUR_MS = 380;
+const SESSION_INTRO_KEY = 'jb_intro_played_v1';
+const MIN_PLAY_MS = 820;
+const MAX_WAIT_MS = 1200;
+const EXIT_DUR_MS = 320;
 
 export function SiteLoader() {
   const pathname = usePathname();
-  const [phase, setPhase] = useState<LoaderPhase>('playing');
+  const [phase, setPhase] = useState<LoaderPhase>('idle');
 
-  const isUnlinkedSig = pathname === '/sig' || pathname?.startsWith('/sig/');
+  const isHomeRoute = pathname === '/';
 
   useEffect(() => {
-    if (isUnlinkedSig) {
+    const emitReady = () => {
+      window.dispatchEvent(new CustomEvent('jb:hero-ready'));
+    };
+
+    // Never block /hub, /shop, /partners, /sig, or any sub-route
+    if (!isHomeRoute) {
       setPhase('done');
       return;
     }
@@ -27,8 +33,23 @@ export function SiteLoader() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
       setPhase('done');
+      emitReady();
       return;
     }
+
+    // Play full ski-gate carve splash strictly once per browser session on /
+    try {
+      if (window.sessionStorage.getItem(SESSION_INTRO_KEY) === '1') {
+        setPhase('done');
+        emitReady();
+        return;
+      }
+      window.sessionStorage.setItem(SESSION_INTRO_KEY, '1');
+    } catch {
+      // Proceed normally if sessionStorage is unavailable
+    }
+
+    setPhase('playing');
 
     let cancelled = false;
     let exitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -37,6 +58,7 @@ export function SiteLoader() {
     const startExit = () => {
       if (cancelled) return;
       setPhase('exiting');
+      emitReady();
       unmountTimer = setTimeout(() => {
         if (!cancelled) setPhase('done');
       }, EXIT_DUR_MS);
@@ -69,9 +91,9 @@ export function SiteLoader() {
       if (exitTimer) clearTimeout(exitTimer);
       if (unmountTimer) clearTimeout(unmountTimer);
     };
-  }, [isUnlinkedSig]);
+  }, [isHomeRoute]);
 
-  if (isUnlinkedSig || phase === 'done') {
+  if (!isHomeRoute || phase === 'idle' || phase === 'done') {
     return null;
   }
 

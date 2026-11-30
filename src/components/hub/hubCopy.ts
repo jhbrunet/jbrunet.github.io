@@ -104,6 +104,8 @@ export const HUB_COPY = {
       formulaLabel: 'FORMULA',
       appliedLabel: 'APPLIED',
       threatsEmpty: 'No active penalty threats detected.',
+      shareBtn: 'COPY LINK',
+      shareCopied: 'COPIED ✓',
     },
     calc: {
       sectionAria: 'FIS calculators',
@@ -115,6 +117,8 @@ export const HUB_COPY = {
       targetLeader: 'LEADER TIME (MM:SS.HH)',
       targetPenalty: 'RACE PENALTY',
       targetPts: 'TARGET FIS PTS',
+      targetSliderLabel: 'SLIDE TARGET FIS POINTS',
+      targetLiveTag: 'INSTANT MATH',
       targetRun1: 'RUN 1 TIME (OPTIONAL)',
       targetBtn: 'COMPUTE TARGET',
       targetTotalOut: 'TARGET TOTAL',
@@ -149,6 +153,8 @@ export const HUB_COPY = {
       penNameAria: 'Name',
       penPtsAria: 'List points',
       penTimeAria: 'Time',
+      shopBridgeLead: 'Chasing sub-40 FIS GS? Get a 2-run video line-geometry breakdown or 3D-printed edge tools.',
+      shopBridgeCta: 'EXPLORE ALPINE LAB →',
     },
     athletes: {
       sectionAria: 'Athlete lookup',
@@ -177,6 +183,8 @@ export const HUB_COPY = {
       colRank: 'RK',
       colFisPts: 'FIS PTS',
       colList: 'LIST',
+      shopBridgeLead: 'Planning a 2026/27 FIS points drop? Book a 1-on-1 season calendar & video review.',
+      shopBridgeCta: 'ALPINE LAB COACHING →',
     },
   },
   fr: {
@@ -274,6 +282,8 @@ export const HUB_COPY = {
       formulaLabel: 'FORMULE',
       appliedLabel: 'APPLIQUÉE',
       threatsEmpty: 'Aucune menace active sur la pénalité.',
+      shareBtn: 'COPIER LIEN',
+      shareCopied: 'COPIÉ ✓',
     },
     calc: {
       sectionAria: 'Calculateurs FIS',
@@ -285,6 +295,8 @@ export const HUB_COPY = {
       targetLeader: 'TEMPS MENEUR (MM:SS.HH)',
       targetPenalty: 'PÉNALITÉ COURSE',
       targetPts: 'PTS FIS CIBLES',
+      targetSliderLabel: 'AJUSTER LES POINTS FIS CIBLES',
+      targetLiveTag: 'CALCUL INSTANTANÉ',
       targetRun1: 'TEMPS MANCHE 1 (OPTIONNEL)',
       targetBtn: 'CALCULER CIBLE',
       targetTotalOut: 'TOTAL CIBLE',
@@ -319,6 +331,8 @@ export const HUB_COPY = {
       penNameAria: 'Nom',
       penPtsAria: 'Points liste',
       penTimeAria: 'Temps',
+      shopBridgeLead: 'Objectif sous 40 pts FIS GS ? Obtenez un audit vidéo de trajectoire ou des outils d’affûtage 3D.',
+      shopBridgeCta: 'VOIR LE LABO ALPIN →',
     },
     athletes: {
       sectionAria: 'Recherche d’athlète',
@@ -347,6 +361,8 @@ export const HUB_COPY = {
       colRank: 'RG',
       colFisPts: 'PTS FIS',
       colList: 'LISTE',
+      shopBridgeLead: 'En préparation pour baisser vos points FIS 2026/27 ? Réservez une analyse vidéo et calendrier.',
+      shopBridgeCta: 'COACHING LABO ALPIN →',
     },
   },
 } as const;

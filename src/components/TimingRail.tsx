@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { BrandLogoMark } from '@/components/BrandLogoMark';
+import { useBagStore } from '@/data/bagStore';
 import {
   BIB_IDENTITY,
   COURSE_GATE_STATUSES,
@@ -10,40 +12,70 @@ import {
   HERO_COPY,
   type NavGateItem,
 } from '@/data/careerData';
-import { formatRunClock, useRunStore } from '@/data/runStore';
+import {
+  formatRunClock,
+  subscribeRunTelemetry,
+  useRunStore,
+} from '@/data/runStore';
 
 export function TimingRail() {
   const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopClockRef = useRef<HTMLSpanElement | null>(null);
+  const mobileClockRef = useRef<HTMLSpanElement | null>(null);
 
-  const {
-    locale,
-    elapsedSeconds,
-    activeGate,
-    mobileNavOpen,
-    toggleLocale,
-    setMobileNavOpen,
-  } = useRunStore();
+  // Atomic Zustand selectors — zero re-renders on scroll pixels!
+  const locale = useRunStore((s) => s.locale);
+  const activeGate = useRunStore((s) => s.activeGate);
+  const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
+  const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const toggleLocale = useRunStore((s) => s.toggleLocale);
+  const hydrateLocale = useRunStore((s) => s.hydrateLocale);
+  const setMobileNavOpen = useRunStore((s) => s.setMobileNavOpen);
+  const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
+
+  const bagCount = useBagStore((s) =>
+    s.items.reduce((acc, item) => acc + item.quantity, 0)
+  );
+  const hydrateBag = useBagStore((s) => s.hydrateBag);
 
   const copy = HERO_COPY[locale];
-  const clockFormatted = formatRunClock(elapsedSeconds);
   const currentGateStatus =
     COURSE_GATE_STATUSES.find((g) => g.gate === activeGate) ??
     COURSE_GATE_STATUSES[0];
+
+  const isHome = pathname === '/';
   const mobileTopLabel =
-    pathname !== '/'
+    !isHome || activeGate === '00'
       ? BIB_IDENTITY.mobileSlimBib
-      : activeGate === '00'
-      ? BIB_IDENTITY.mobileSlimBib
-      : `FIS ${BIB_IDENTITY.fisCode} · ${locale === 'fr' ? 'P' : 'G'}${activeGate}`;
+      : currentGateStatus.mobileShort[locale];
+
+  useEffect(() => {
+    hydrateLocale();
+    hydrateBag();
+  }, [hydrateLocale, hydrateBag]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
+  // Drive run clocks directly through DOM refs at 60–120fps without React re-renders
+  useEffect(() => {
+    return subscribeRunTelemetry(({ elapsedSeconds }) => {
+      const formatted = formatRunClock(elapsedSeconds);
+      if (desktopClockRef.current) {
+        desktopClockRef.current.textContent = formatted;
+      }
+      if (mobileClockRef.current) {
+        mobileClockRef.current.textContent = formatted;
+      }
+    });
+  }, [isHome]);
+
   useEffect(() => {
     setMobileNavOpen(false);
-  }, [pathname, setMobileNavOpen]);
+    setMobileCurveOpen(false);
+  }, [pathname, setMobileNavOpen, setMobileCurveOpen]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('is-drawer-locked', mobileNavOpen);
@@ -126,41 +158,169 @@ export function TimingRail() {
     }
   };
 
+  const handleQuickGateJump = (gateId: string) => {
+    setMobileNavOpen(false);
+    setMobileCurveOpen(false);
+    const hash = gateId === '00' ? '#start-gate' : `#gate-${gateId}`;
+    if (pathname === '/') {
+      window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
+      if (window.location.hash !== hash) {
+        window.history.replaceState(null, '', `/${hash}`);
+      }
+    } else {
+      window.location.href = `/${hash}`;
+    }
+  };
+
+  const routeSectorName = pathname.startsWith('/hub')
+    ? copy.routeHub
+    : pathname.startsWith('/shop')
+    ? copy.routeShop
+    : pathname.startsWith('/partners')
+    ? copy.routePartners
+    : copy.routeNotFound;
+
   return (
     <>
-      {/* Mobile: Collapsed Slim Top Bar (< 960px) */}
+      {/* Mobile: Single Unified Fixed 44px Telemetry Top Bar (< 960px) */}
       <header className="timing-topbar" aria-label="Timing bar and navigation">
-        <div className="topbar-bib">{mobileTopLabel}</div>
+        <div className="topbar-left">
+          <Link
+            href="/"
+            className="topbar-home-link"
+            aria-label="Start Gate Home"
+            onClick={(e) => {
+              if (isHome) {
+                e.preventDefault();
+                window.dispatchEvent(
+                  new CustomEvent('run:scroll-to', { detail: '#start-gate' })
+                );
+              }
+            }}
+          >
+            <BrandLogoMark variant="nav" />
+          </Link>
+          <span className="topbar-bib">{mobileTopLabel}</span>
+        </div>
 
         <div className="topbar-right">
-          {pathname === '/' && (
-            <div className="topbar-clock" aria-label={copy.runTimeLabel}>
-              {clockFormatted}
-            </div>
+          {isHome && (
+            <>
+              <span
+                ref={mobileClockRef}
+                className="topbar-clock tabular-nums"
+                aria-label={copy.runTimeLabel}
+              >
+                00:00.00
+              </span>
+              <button
+                type="button"
+                className={`topbar-curve-btn ${
+                  mobileCurveOpen ? 'is-active' : ''
+                }`}
+                aria-pressed={mobileCurveOpen}
+                aria-controls="mobile-telemetry-drawer"
+                onClick={() => setMobileCurveOpen(!mobileCurveOpen)}
+              >
+                {mobileCurveOpen ? copy.curveCloseLabel : copy.curveLabel}
+              </button>
+            </>
           )}
-          <button
-            ref={menuBtnRef}
-            type="button"
-            className="topbar-menu-btn"
-            aria-expanded={mobileNavOpen}
-            aria-controls="mobile-gate-drawer"
-            aria-label={
-              mobileNavOpen
-                ? locale === 'en'
-                  ? 'Close navigation menu'
-                  : 'Fermer le menu de navigation'
-                : locale === 'en'
-                ? 'Open navigation menu'
-                : 'Ouvrir le menu de navigation'
-            }
-            onClick={() => setMobileNavOpen(!mobileNavOpen)}
-          >
-            {mobileNavOpen ? copy.closeLabel : copy.menuLabel}
-          </button>
+          {!isHome && (
+            <button
+              type="button"
+              className="topbar-lang-btn"
+              onClick={toggleLocale}
+              aria-label="Toggle language between English and French"
+            >
+              {locale === 'en' ? 'FR' : 'EN'}
+            </button>
+          )}
         </div>
+
+        {/* Baked-in 2px Run Progress Hairline driven via --course-progress CSS var */}
+        {isHome && (
+          <div className="topbar-progress-track" aria-hidden="true">
+            <span className="topbar-progress-fill" />
+          </div>
+        )}
       </header>
 
-      {/* Mobile Full-Height Architectural Gate Menu Drawer */}
+      {/* Mobile: Thumb-Zone Floating Bottom Command Dock (< 960px) */}
+      <nav
+        className="mobile-bottom-dock"
+        aria-label="Mobile primary navigation"
+      >
+        <Link
+          href="/"
+          className={`dock-item ${isHome ? 'is-active' : ''}`}
+          aria-current={isHome ? 'page' : undefined}
+          onClick={(e) => {
+            setMobileNavOpen(false);
+            setMobileCurveOpen(false);
+            if (isHome) {
+              e.preventDefault();
+              window.dispatchEvent(
+                new CustomEvent('run:scroll-to', { detail: '#start-gate' })
+              );
+            }
+          }}
+        >
+          <span className="dock-code" aria-hidden="true">
+            00
+          </span>
+          <span className="dock-label">{copy.dockRun}</span>
+        </Link>
+
+        <Link
+          href="/hub"
+          className={`dock-item ${pathname.startsWith('/hub') ? 'is-active' : ''}`}
+          aria-current={pathname.startsWith('/hub') ? 'page' : undefined}
+        >
+          <span className="dock-live-sq" aria-hidden="true" />
+          <span className="dock-label">{copy.dockTools}</span>
+        </Link>
+
+        <Link
+          href="/shop"
+          className={`dock-item ${pathname.startsWith('/shop') ? 'is-active' : ''}`}
+          aria-current={pathname.startsWith('/shop') ? 'page' : undefined}
+        >
+          <span className="dock-code" aria-hidden="true">
+            {bagCount > 0 ? `[${bagCount}]` : '02'}
+          </span>
+          <span className="dock-label">{copy.dockShop}</span>
+        </Link>
+
+        <button
+          ref={menuBtnRef}
+          type="button"
+          className={`dock-item dock-menu-trigger ${
+            mobileNavOpen ? 'is-active' : ''
+          }`}
+          aria-expanded={mobileNavOpen}
+          aria-controls="mobile-gate-drawer"
+          aria-label={
+            mobileNavOpen
+              ? locale === 'en'
+                ? 'Close navigation menu'
+                : 'Fermer le menu de navigation'
+              : locale === 'en'
+              ? 'Open navigation menu'
+              : 'Ouvrir le menu de navigation'
+          }
+          onClick={() => setMobileNavOpen(!mobileNavOpen)}
+        >
+          <span className="dock-code" aria-hidden="true">
+            {mobileNavOpen ? '×' : '≡'}
+          </span>
+          <span className="dock-label">
+            {mobileNavOpen ? copy.closeLabel : copy.dockMenu}
+          </span>
+        </button>
+      </nav>
+
+      {/* Mobile Full-Viewport Architectural Gate & Route Drawer (Immune to scroll detachment) */}
       {mobileNavOpen && (
         <div
           id="mobile-gate-drawer"
@@ -170,16 +330,31 @@ export function TimingRail() {
           aria-label="Course gates navigation"
           data-lenis-prevent
         >
-          <div>
-            <div className="rail-bib-block">
-              <div className="rail-bib-code">
-                {BIB_IDENTITY.nation} · FIS {BIB_IDENTITY.fisCode}
-              </div>
-              <div className="rail-bib-role">
-                {BIB_IDENTITY.disciplineRole[locale]}
+          <div className="mobile-drawer-topbar">
+            <div className="mobile-drawer-brand">
+              <BrandLogoMark variant="nav" />
+              <div className="mobile-drawer-bib-text">
+                <div className="rail-bib-code">
+                  {BIB_IDENTITY.nation} · FIS {BIB_IDENTITY.fisCode}
+                </div>
+                <div className="rail-bib-role">
+                  {BIB_IDENTITY.disciplineRole[locale]}
+                </div>
               </div>
             </div>
+            <button
+              type="button"
+              className="mobile-drawer-close-btn"
+              onClick={() => {
+                setMobileNavOpen(false);
+                requestAnimationFrame(() => menuBtnRef.current?.focus());
+              }}
+            >
+              {copy.closeLabel} ×
+            </button>
+          </div>
 
+          <div className="mobile-drawer-scroll">
             <nav className="mobile-gate-list" aria-label="Primary course gates">
               {COURSE_NAV_ITEMS.map((item) => {
                 const isActive = isNavItemActive(item);
@@ -187,7 +362,6 @@ export function TimingRail() {
                   <Link
                     key={item.gate}
                     href={item.href}
-                    prefetch={item.href.startsWith('/#') ? undefined : false}
                     aria-current={
                       isActive
                         ? item.href.startsWith('/#')
@@ -200,12 +374,39 @@ export function TimingRail() {
                   >
                     <span>{item.label[locale]}</span>
                     <span className="rail-nav-gate-num">
-                      {item.gateTag ? item.gateTag[locale] : item.gate}
+                      {item.href === '/shop' && bagCount > 0
+                        ? `${item.gateTag ? item.gateTag[locale] : item.gate} (${bagCount})`
+                        : item.gateTag
+                        ? item.gateTag[locale]
+                        : item.gate}
                     </span>
                   </Link>
                 );
               })}
             </nav>
+
+            <div className="mobile-drawer-scrubber">
+              <div className="mobile-drawer-scrubber-label">
+                {copy.scrubberTitle}
+              </div>
+              <div className="mobile-scrubber-grid">
+                {COURSE_GATE_STATUSES.slice(1).map((g) => (
+                  <button
+                    key={g.gate}
+                    type="button"
+                    className={`mobile-scrubber-chip ${
+                      isHome && activeGate === g.gate ? 'is-active' : ''
+                    }`}
+                    onClick={() => handleQuickGateJump(g.gate)}
+                  >
+                    <span className="scrubber-chip-num">G{g.gate}</span>
+                    <span className="scrubber-chip-sub">
+                      {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="rail-footer-bar">
@@ -224,8 +425,18 @@ export function TimingRail() {
       {/* Desktop: Persistent Timing & Gate Navigation Rail (Cols 1-2) */}
       <aside className="timing-rail" aria-label="Course timing and gate navigation">
         <div>
-          {/* Compact Bib Block at Top of Rail */}
+          {/* Brand Monogram + Compact Bib Block at Top of Rail */}
           <div className="rail-bib-block">
+            <div className="rail-brand-row">
+              <Link
+                href="/"
+                className="rail-bib-home-link"
+                aria-label="Start Gate Home"
+              >
+                <BrandLogoMark variant="nav" />
+              </Link>
+              <span className="rail-brand-domain">JBRUNET.COM</span>
+            </div>
             <div className="rail-bib-code">
               {BIB_IDENTITY.nation} · FIS {BIB_IDENTITY.fisCode}
             </div>
@@ -235,38 +446,44 @@ export function TimingRail() {
           </div>
 
           {/* Persistent Timing-Board Clock on /, static route indicator elsewhere */}
-          {pathname === '/' ? (
+          {isHome ? (
             <div className="rail-clock-box">
               <span className="rail-clock-label">{copy.runTimeLabel}</span>
-              <span className="rail-clock-digits" aria-live="off">
-                {clockFormatted}
+              <span
+                ref={desktopClockRef}
+                className="rail-clock-digits tabular-nums"
+                aria-live="off"
+              >
+                00:00.00
               </span>
               <span className="rail-gate-status">
                 {currentGateStatus.label[locale]}
               </span>
+              <div className="rail-progress-bar" aria-hidden="true">
+                <span className="rail-progress-bar-fill" />
+              </div>
             </div>
           ) : (
             <div className="rail-route-box">
               <span className="rail-route-kicker">{copy.sectorLabel}</span>
-              <span className="rail-route-name">
-                {pathname.startsWith('/hub')
-                  ? copy.routeHub
-                  : pathname.startsWith('/partners')
-                  ? copy.routePartners
-                  : copy.routeNotFound}
-              </span>
+              <span className="rail-route-name">{routeSectorName}</span>
             </div>
           )}
 
-          {/* Persistent Gate Navigation */}
+          {/* Persistent Gate & Ecosystem Navigation */}
           <nav className="rail-nav" aria-label="Course gate navigation">
             {COURSE_NAV_ITEMS.map((item) => {
               const isActive = isNavItemActive(item);
+              const tagText =
+                item.href === '/shop' && bagCount > 0
+                  ? `${item.gateTag ? item.gateTag[locale] : item.gate} [${bagCount}]`
+                  : item.gateTag
+                  ? item.gateTag[locale]
+                  : item.gate;
               return (
                 <Link
                   key={item.gate}
                   href={item.href}
-                  prefetch={item.href.startsWith('/#') ? undefined : false}
                   aria-current={
                     isActive
                       ? item.href.startsWith('/#')
@@ -278,9 +495,7 @@ export function TimingRail() {
                   className={`rail-nav-link ${isActive ? 'is-active' : ''}`}
                 >
                   <span>{item.label[locale]}</span>
-                  <span className="rail-nav-gate-num">
-                    {item.gateTag ? item.gateTag[locale] : item.gate}
-                  </span>
+                  <span className="rail-nav-gate-num">{tagText}</span>
                 </Link>
               );
             })}
@@ -288,7 +503,7 @@ export function TimingRail() {
         </div>
 
         <div className="rail-footer-bar">
-          <span>JBRUNET.COM</span>
+          <span>{copy.locationTag}</span>
           <button
             type="button"
             className="lang-toggle-btn"

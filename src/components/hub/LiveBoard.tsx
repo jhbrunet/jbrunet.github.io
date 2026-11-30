@@ -72,6 +72,11 @@ export function LiveBoard({
     };
   }, [date, loadRaces]);
 
+  const liveCount = useMemo(
+    () => (data ? data.races.filter((r) => r.zone_status === 'L').length : 0),
+    [data]
+  );
+
   const filteredRaces = useMemo(() => {
     if (!data) return [];
     return data.races.filter((r) => {
@@ -122,6 +127,7 @@ export function LiveBoard({
   const showDegradedStrip = Boolean(
     data && (!data.sources.live_timing_ok || !data.sources.fis_calendar_ok)
   );
+  const hasBoardRaces = Boolean(data && data.races.length > 0);
 
   return (
     <section className="hub-panel" aria-label={t.boardAria}>
@@ -147,9 +153,12 @@ export function LiveBoard({
           </button>
         </div>
 
+        {/* Quiet sample chip when races are active; orange highlight only when board is empty */}
         <button
           type="button"
-          className="hub-btn hub-btn-accent"
+          className={`hub-btn ${
+            hasBoardRaces ? 'hub-btn-ghost-demo' : 'hub-btn-accent'
+          }`}
           onClick={() => {
             setDate('2026-04-11');
             onLoadDemoMsa();
@@ -162,7 +171,7 @@ export function LiveBoard({
       <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
         {(
           [
-            ['LIVE', t.filters.LIVE],
+            ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
             ['FIS', t.filters.FIS],
             ['NA', t.filters.NA],
             ['ALL', t.filters.ALL],
@@ -171,7 +180,9 @@ export function LiveBoard({
           <button
             key={key}
             type="button"
-            className={`hub-filter-btn ${filter === key ? 'is-active' : ''}`}
+            className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
+              key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
+            }`}
             onClick={() => setFilter(key)}
             aria-pressed={filter === key}
           >

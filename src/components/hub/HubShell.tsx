@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useRunStore } from '@/data/runStore';
 import { AthleteLookup } from './AthleteLookup';
 import { CalcSuite } from './CalcSuite';
@@ -26,8 +27,18 @@ export interface TargetPrefill {
   nonce: number;
 }
 
+function parseModeParam(raw: string | null): HubMode | null {
+  const up = (raw || '').trim().toUpperCase();
+  if (up === 'LIVE' || up === 'RACE' || up === 'CALC' || up === 'ATHLETES') {
+    return up;
+  }
+  return null;
+}
+
 export function HubShell() {
-  const { locale } = useRunStore();
+  const locale = useRunStore((s) => s.locale);
+  const searchParams = useSearchParams();
+  const initializedFromUrlRef = useRef(false);
   const t = HUB_COPY[locale];
 
   const [mode, setMode] = useState<HubMode>('LIVE');
@@ -42,6 +53,92 @@ export function HubShell() {
   const [cachedRaceKey, setCachedRaceKey] = useState<string | null>(null);
   const [prefillTarget, setPrefillTarget] = useState<TargetPrefill | null>(null);
   const [athleteQuery, setAthleteQuery] = useState<string | null>(null);
+
+  // Hydrate deep-linked URL state (e.g. /hub?mode=race&lt=309223&season=2026)
+  useEffect(() => {
+    if (initializedFromUrlRef.current) return;
+    initializedFromUrlRef.current = true;
+
+    const urlMode = parseModeParam(searchParams.get('mode'));
+    const ltParam = searchParams.get('lt') || searchParams.get('race');
+    const fisParam = searchParams.get('fis');
+    const seasonParam = searchParams.get('season');
+    const catParam = searchParams.get('cat');
+    const qParam = searchParams.get('q');
+
+    if (ltParam && /^\d+$/.test(ltParam)) {
+      const ltId = Number(ltParam);
+      setSelectedRace({
+        kind: 'live',
+        ltId,
+        sourceType: 'U',
+        fisRaceId: ltId === 309223 ? 130671 : null,
+        label:
+          ltId === 309223
+            ? 'Mont Sainte-Anne · GS (2026-04-11)'
+            : `Live Race #${ltId}`,
+      });
+      if (seasonParam && /^\d{4}$/.test(seasonParam)) {
+        setRaceSeasonOverride(Number(seasonParam));
+      }
+      if (catParam) {
+        setRaceCategoryOverride(catParam.toUpperCase());
+      }
+      setMode('RACE');
+      return;
+    }
+
+    if (fisParam && /^\d+$/.test(fisParam)) {
+      const fisId = Number(fisParam);
+      setSelectedRace({
+        kind: 'fis',
+        fisRaceId: fisId,
+        label: `FIS Race #${fisId}`,
+      });
+      setMode('RACE');
+      return;
+    }
+
+    if (qParam && qParam.trim()) {
+      setAthleteQuery(qParam.trim());
+      setMode('ATHLETES');
+      return;
+    }
+
+    if (urlMode) {
+      setMode(urlMode);
+    }
+  }, [searchParams]);
+
+  // Keep URL search params cleanly synchronized for sharing
+  useEffect(() => {
+    if (typeof window === 'undefined' || !initializedFromUrlRef.current) return;
+    const qs = new URLSearchParams();
+    if (mode !== 'LIVE') {
+      qs.set('mode', mode.toLowerCase());
+    }
+    if (mode === 'RACE' && selectedRace) {
+      if (selectedRace.kind === 'live') {
+        qs.set('lt', String(selectedRace.ltId));
+        if (raceSeasonOverride !== null) {
+          qs.set('season', String(raceSeasonOverride));
+        }
+        if (raceCategoryOverride !== null) {
+          qs.set('cat', raceCategoryOverride);
+        }
+      } else {
+        qs.set('fis', String(selectedRace.fisRaceId));
+      }
+    }
+    if (mode === 'ATHLETES' && athleteQuery) {
+      qs.set('q', athleteQuery);
+    }
+    const nextUrl = qs.toString() ? `/hub?${qs.toString()}` : '/hub';
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== nextUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [mode, selectedRace, raceSeasonOverride, raceCategoryOverride, athleteQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,7 +185,9 @@ export function HubShell() {
 
   return (
     <div className="hub-container">
-      <header className="hub-header">
+      <header
+        className={`hub-header ${mode === 'RACE' ? 'is-race-compact' : ''}`}
+      >
         <div className="hub-header-meta">
           <span className="hub-page-tag">{t.pageTag}</span>
           <span

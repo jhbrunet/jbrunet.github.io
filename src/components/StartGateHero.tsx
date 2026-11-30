@@ -1,13 +1,88 @@
 'use client';
 
-import { HERO_COPY } from '@/data/careerData';
+import { useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import Link from 'next/link';
+import { BIB_IDENTITY, HERO_COPY } from '@/data/careerData';
 import { getMediaSlot } from '@/data/mediaManifest';
 import { useRunStore } from '@/data/runStore';
 
 export function StartGateHero() {
-  const { locale } = useRunStore();
+  const locale = useRunStore((s) => s.locale);
+  const heroRef = useRef<HTMLElement | null>(null);
   const copy = HERO_COPY[locale];
   const heroMedia = getMediaSlot('heroPortrait');
+
+  useEffect(() => {
+    const root = heroRef.current;
+    if (!root) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    let played = false;
+    const runEntrance = () => {
+      if (played) return;
+      played = true;
+
+      const ctx = gsap.context(() => {
+        const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+
+        tl.fromTo(
+          '.pitch-horizon-rule',
+          { scaleX: 0, transformOrigin: 'left center' },
+          { scaleX: 1, duration: 0.72 },
+          0
+        )
+          .fromTo(
+            '.pitch-portrait-frame .media-slot-img',
+            { scale: 1.07 },
+            { scale: 1, duration: 0.95, ease: 'power2.out' },
+            0.04
+          )
+          .fromTo(
+            '.pitch-h1-line',
+            { yPercent: 18, clipPath: 'inset(0 0 100% 0)' },
+            {
+              yPercent: 0,
+              clipPath: 'inset(0 0 0% 0)',
+              duration: 0.68,
+              stagger: 0.09,
+            },
+            0.06
+          )
+          .fromTo(
+            '.pitch-telemetry-strip, .pitch-bottom-band',
+            { y: 12 },
+            { y: 0, duration: 0.56, stagger: 0.08 },
+            0.18
+          )
+          .fromTo(
+            '.fall-line-rule',
+            { scaleY: 0, transformOrigin: 'top center' },
+            { scaleY: 1, duration: 0.52 },
+            0.28
+          );
+      }, root);
+
+      return () => ctx.revert();
+    };
+
+    const onReady = () => {
+      runEntrance();
+    };
+
+    window.addEventListener('jb:hero-ready', onReady, { once: true });
+    // Safety fallback if intro already completed before mount
+    const fallbackTimer = window.setTimeout(() => {
+      runEntrance();
+    }, 1150);
+
+    return () => {
+      window.removeEventListener('jb:hero-ready', onReady);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, []);
 
   const handleFallLineClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const target = document.querySelector('#course-gates');
@@ -22,9 +97,13 @@ export function StartGateHero() {
   return (
     <section
       id="start-gate"
+      ref={heroRef}
       className="pitch-hero"
       aria-labelledby="hero-athlete-name"
     >
+      {/* Subtle Full-Bleed Alpine Carve Atmospheric Layer (CSS background, zero extra <img>) */}
+      <div className="pitch-hero-atmosphere" aria-hidden="true" />
+
       {/* Registration Corner Marks in Dedicated Perimeter Margins */}
       <div className="pitch-grid-trace" aria-hidden="true">
         <span className="reg-mark reg-mark-bl">+</span>
@@ -38,11 +117,33 @@ export function StartGateHero() {
       <div className="pitch-meta-top">
         <div className="meta-slash-group">
           <span>{copy.specLeft}</span>
+          <span className="meta-slash-divider" aria-hidden="true">
+            /
+          </span>
+          <span className="meta-bib-inline">
+            {BIB_IDENTITY.nation} · FIS {BIB_IDENTITY.fisCode}
+          </span>
         </div>
         <div className="meta-location">{copy.specRight}</div>
       </div>
 
-      {/* 4:5 Portrait Slot (Real AVIF/WebP when supplied, minimal 4:5 plate otherwise) */}
+      {/* Mobile Left Editorial Telemetry Column (Eliminates mobile 163x223px dead void) */}
+      <div className="pitch-mobile-side-stats tabular-nums" aria-hidden="true">
+        <div className="mobile-side-stat">
+          <span className="mobile-side-k">GS PB</span>
+          <span className="mobile-side-v is-accent">34.95</span>
+        </div>
+        <div className="mobile-side-stat">
+          <span className="mobile-side-k">WORLD</span>
+          <span className="mobile-side-v">#459</span>
+        </div>
+        <div className="mobile-side-stat">
+          <span className="mobile-side-k">ROLE</span>
+          <span className="mobile-side-v">U18 HC</span>
+        </div>
+      </div>
+
+      {/* 4:5 Graded Borderless Portrait Slot (Melts seamlessly into obsidian) */}
       <figure
         className={`pitch-portrait-frame ${
           heroMedia.available ? 'has-media' : ''
@@ -87,22 +188,46 @@ export function StartGateHero() {
         )}
       </figure>
 
-      {/* Deliberate Grid Break: Oversized H1 cutting across columns + BEST GS 34.95 directly beneath */}
+      {/* Oversized H1 Display Statement + Swiss Tabular Credential Callout */}
       <div className="pitch-title-block">
         <h1 id="hero-athlete-name" className="pitch-h1">
-          {copy.h1First}{' '}
-          <span className="pitch-h1-italic">{copy.h1Last}</span>
+          <span className="pitch-h1-line">{copy.h1First}</span>{' '}
+          <span className="pitch-h1-line pitch-h1-italic">{copy.h1Last}</span>
         </h1>
 
-        <div className="pitch-best-gs">
-          <span className="pitch-best-gs-value">{copy.bestGsLabel}</span>
+        <div className="pitch-telemetry-strip tabular-nums">
+          <div className="pitch-best-gs">
+            <span className="pitch-best-gs-value">{copy.bestGsLabel}</span>
+          </div>
+          <span className="pitch-cred-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="pitch-cred-item">{copy.worldPeakLabel}</span>
+          <span className="pitch-cred-sep is-desktop-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="pitch-cred-item is-desktop-sep">
+            {copy.coachRoleShort}
+          </span>
         </div>
       </div>
 
-      {/* Bottom Row: Factual Statement + Clickable Vertical Fall Line Dropping to Gate 01 */}
+      {/* Bottom Row: Statement + Direct Tools CTA + Clickable Vertical Fall Line */}
       <div className="pitch-bottom-band">
         <div className="pitch-statement-wrap">
           <p className="pitch-statement">{copy.statement}</p>
+          <div className="pitch-cta-row">
+            <a
+              href="#course-gates"
+              className="pitch-cta-btn is-primary"
+              onClick={handleFallLineClick}
+            >
+              {copy.fallLineCta}
+            </a>
+            <Link href="/hub" className="pitch-cta-btn is-secondary">
+              {copy.toolsCta}
+            </Link>
+          </div>
         </div>
 
         <a

@@ -69,6 +69,7 @@ export function RaceTelemetry({
   const [error, setError] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const stampRef = useRef<number>(liveData?.server_stamp ?? 0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -176,6 +177,18 @@ export function RaceTelemetry({
     return () => window.clearInterval(id);
   }, [selection, currentRaceKey, polling, liveData, fetchRace]);
 
+  const handleCopyRaceLink = async () => {
+    if (typeof window === 'undefined') return;
+    const shareUrl = window.location.href;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Ignore clipboard failures in restricted contexts
+    }
+  };
+
   if (!selection) {
     return (
       <section className="hub-panel" aria-label={t.telemetryAria}>
@@ -261,88 +274,117 @@ export function RaceTelemetry({
   const isOfflineArchived = Boolean(liveData && !liveData.online);
 
   return (
-    <section className="hub-panel" aria-label={t.telemetryAria}>
-      <div className="hub-race-header">
+    <section className="hub-panel hub-race-panel" aria-label={t.telemetryAria}>
+      {/* Compressed Race-Day Header: ~140px overhead on mobile so 6–8 racer rows sit above the fold */}
+      <div className="hub-race-header is-compact">
         <div className="hub-race-header-top">
           <button
             type="button"
-            className="hub-btn hub-btn-secondary"
+            className="hub-btn hub-btn-secondary hub-btn-compact"
             onClick={onBackToLive}
           >
             {t.backToLive}
           </button>
 
-          {selection.kind === 'live' && (
-            <div className="hub-poll-controls">
-              {isOfflineArchived ? (
-                <span className="hub-badge">{t.finalTag}</span>
-              ) : (
-                <button
-                  type="button"
-                  className={`hub-btn ${
-                    polling ? 'hub-btn-accent' : 'hub-btn-secondary'
-                  }`}
-                  onClick={() => setPolling((p) => !p)}
-                >
-                  {polling ? t.pollOn : t.pollOff}
-                </button>
-              )}
+          <div className="hub-poll-controls">
+            {displayPenaltyValue !== null && leaderDisplay !== '—' && (
               <button
                 type="button"
-                className="hub-btn hub-btn-secondary"
+                className="hub-btn hub-btn-secondary hub-btn-compact"
                 onClick={() =>
-                  currentRaceKey && void fetchRace(selection, currentRaceKey, true)
+                  onOpenTargetCalc({
+                    discipline: disciplineForCalc,
+                    leaderDisplay,
+                    penalty: displayPenaltyValue,
+                  })
                 }
-                disabled={loading}
               >
-                {t.refreshNow}
+                {t.targetShortcut}
               </button>
+            )}
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary hub-btn-compact"
+              onClick={() => void handleCopyRaceLink()}
+            >
+              {copiedLink ? t.shareCopied : t.shareBtn}
+            </button>
+            {selection.kind === 'live' && (
+              <>
+                {isOfflineArchived ? (
+                  <span className="hub-badge">{t.finalTag}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`hub-btn hub-btn-compact ${
+                      polling ? 'hub-btn-accent' : 'hub-btn-secondary'
+                    }`}
+                    onClick={() => setPolling((p) => !p)}
+                  >
+                    {polling ? t.pollOn : t.pollOff}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="hub-btn hub-btn-secondary hub-btn-compact"
+                  onClick={() =>
+                    currentRaceKey && void fetchRace(selection, currentRaceKey, true)
+                  }
+                  disabled={loading}
+                >
+                  {t.refreshNow}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="hub-race-title-bar">
+          <div className="hub-race-title-group">
+            <h2 className="hub-race-heading">{raceTitle}</h2>
+            {raceMetaLine && <div className="hub-race-subline">{raceMetaLine}</div>}
+          </div>
+
+          {selection.kind === 'live' && (
+            <div className="hub-override-row">
+              <div className="hub-field-inline is-compact">
+                <label htmlFor="hub-race-season" className="hub-field-label">
+                  {t.seasonLabel}
+                </label>
+                <select
+                  id="hub-race-season"
+                  className="hub-select is-compact"
+                  value={displayedSeason}
+                  onChange={(e) => onSeasonChange(Number(e.target.value))}
+                >
+                  {seasonOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="hub-field-inline is-compact">
+                <label htmlFor="hub-race-cat" className="hub-field-label">
+                  {t.catLabel}
+                </label>
+                <select
+                  id="hub-race-cat"
+                  className="hub-select is-compact"
+                  value={displayedCategory}
+                  onChange={(e) => onCategoryChange(e.target.value)}
+                >
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
         </div>
-
-        <h2 className="hub-race-heading">{raceTitle}</h2>
-        {raceMetaLine && <div className="hub-race-subline">{raceMetaLine}</div>}
-
-        {selection.kind === 'live' && (
-          <div className="hub-override-row">
-            <div className="hub-field-inline">
-              <label htmlFor="hub-race-season" className="hub-field-label">
-                {t.seasonLabel}
-              </label>
-              <select
-                id="hub-race-season"
-                className="hub-select"
-                value={displayedSeason}
-                onChange={(e) => onSeasonChange(Number(e.target.value))}
-              >
-                {seasonOptions.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="hub-field-inline">
-              <label htmlFor="hub-race-cat" className="hub-field-label">
-                {t.catLabel}
-              </label>
-              <select
-                id="hub-race-cat"
-                className="hub-select"
-                value={displayedCategory}
-                onChange={(e) => onCategoryChange(e.target.value)}
-              >
-                {categoryOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
 
         {liveData && liveData.hide_times_mode === 1 && (
           <div className="hub-note-bar" role="status">
@@ -356,11 +398,11 @@ export function RaceTelemetry({
         )}
       </div>
 
-      {/* 4-cell Penalty / To / F / Status Strip */}
-      <div className="hub-telemetry-strip">
+      {/* Compact 4-Column Horizontal Swiss Telemetry Ribbon */}
+      <div className="hub-telemetry-strip is-ribbon tabular-nums">
         <div className="hub-stat-cell">
           <span className="hub-stat-label">{t.cellPenalty}</span>
-          <span className="hub-stat-value">
+          <span className="hub-stat-value is-accent">
             {displayPenaltyValue !== null ? displayPenaltyValue.toFixed(2) : '—'}
           </span>
           <div className="hub-badge-row">
@@ -379,21 +421,6 @@ export function RaceTelemetry({
         <div className="hub-stat-cell">
           <span className="hub-stat-label">{t.cellLeader}</span>
           <span className="hub-stat-value">{leaderDisplay}</span>
-          {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-            <button
-              type="button"
-              className="hub-inline-link"
-              onClick={() =>
-                onOpenTargetCalc({
-                  discipline: disciplineForCalc,
-                  leaderDisplay,
-                  penalty: displayPenaltyValue,
-                })
-              }
-            >
-              {t.targetShortcut}
-            </button>
-          )}
         </div>
 
         <div className="hub-stat-cell">

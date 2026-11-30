@@ -69,8 +69,8 @@ const SLOT_TEXT: Record<
     aspectRatio: '4:5',
     objectPosition: 'top',
     alt: {
-      en: 'Julian Brunet carrying Rossignol giant slalom race skis under an alpine sky',
-      fr: 'Julian Brunet portant des skis de slalom géant Rossignol sous un ciel alpin',
+      en: 'Julian Brunet carrying Rossignol giant slalom race skis under a deep alpine slate sky',
+      fr: 'Julian Brunet portant des skis de slalom géant Rossignol sous un ciel alpin ardoise',
     },
     caption: {
       en: 'JULIAN BRUNET · CAN · FIS 6100596',
@@ -85,8 +85,8 @@ const SLOT_TEXT: Record<
       fr: 'Julian Brunet en combinaison de course contournant une porte bleue de slalom géant EDLS',
     },
     caption: {
-      en: 'EDLS · GIANT SLALOM',
-      fr: 'EDLS · SLALOM GÉANT',
+      en: 'EDLS · GIANT SLALOM · SUPER SERIES',
+      fr: 'EDLS · SLALOM GÉANT · SUPER SÉRIE',
     },
   },
   gate05EquipeQuebec: {
@@ -97,20 +97,20 @@ const SLOT_TEXT: Record<
       fr: 'Julian Brunet en appui de slalom géant dans une gerbe de neige le long des filets B',
     },
     caption: {
-      en: 'GS TRAINING · HIGH-PITCH CARVE',
-      fr: 'GS · APPUI EN PENTE',
+      en: 'ÉQUIPE DU QUÉBEC · HIGH-PITCH CARVE',
+      fr: 'ÉQUIPE DU QUÉBEC · APPUI EN PENTE',
     },
   },
   gate08MontGarceau: {
     aspectRatio: '1:1',
     objectPosition: 'center',
     alt: {
-      en: 'Julian Brunet tuning race skis at the wax bench with race quiver behind',
-      fr: 'Julian Brunet préparant des skis de course à l’établi avec des skis alignés',
+      en: 'Giant slalom race ski clamped in a black anodized vise on dark slate beside a diamond edge stone and tuning brush',
+      fr: 'Ski de slalom géant fixé dans un étau anodisé noir sur ardoise avec pierre diamantée et brosse d’atelier',
     },
     caption: {
-      en: 'WAX ROOM · RACE PREP',
-      fr: 'ATELIER · PRÉP. SKIS',
+      en: 'WAX BENCH · EDGE TUNING & PREP',
+      fr: 'ATELIER · AFFÛTAGE & PRÉP.',
     },
   },
 };

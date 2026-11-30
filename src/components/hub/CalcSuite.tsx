@@ -1,7 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
+import {
+  computeTargetTimeLocal,
+  simulateNextListLocal,
+} from '@/lib/fisMathClient';
 import { HUB_COPY } from './hubCopy';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
 import type {
@@ -43,11 +48,12 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
 
   // Target Time state
   const [targetDisc, setTargetDisc] = useState<string>('GS');
-  const [leaderTime, setLeaderTime] = useState<string>('1:52.40');
-  const [targetPenalty, setTargetPenalty] = useState<string>('23.50');
+  const [leaderTime, setLeaderTime] = useState<string>('1:49.47');
+  const [targetPenalty, setTargetPenalty] = useState<string>('24.25');
   const [targetPts, setTargetPts] = useState<string>('34.95');
-  const [run1Time, setRun1Time] = useState<string>('56.10');
-  const [targetOut, setTargetOut] = useState<TargetTimeResponse | null>(null);
+  const [run1Time, setRun1Time] = useState<string>('56.96');
+  const [serverTargetOut, setServerTargetOut] =
+    useState<TargetTimeResponse | null>(null);
   const [targetErr, setTargetErr] = useState<string | null>(null);
   const [targetBusy, setTargetBusy] = useState<boolean>(false);
 
@@ -56,7 +62,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const [simSeason, setSimSeason] = useState<number>(2027);
   const [simResultsStr, setSimResultsStr] = useState<string>('42.95, 54.35');
   const [simCurrentPts, setSimCurrentPts] = useState<string>('');
-  const [simOut, setSimOut] = useState<ListSimResponse | null>(null);
+  const [serverSimOut, setServerSimOut] = useState<ListSimResponse | null>(null);
   const [simErr, setSimErr] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState<boolean>(false);
 
@@ -76,6 +82,49 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
     const num = Number(trimmed);
     return Number.isFinite(num) ? num : undefined;
   };
+
+  // Zero-latency instant client-side Target Time computation
+  const liveTargetOut = useMemo(() => {
+    const penVal = parseOptionalNumber(targetPenalty);
+    const ptsVal = parseOptionalNumber(targetPts);
+    if (penVal === undefined || ptsVal === undefined) return null;
+    return computeTargetTimeLocal({
+      discipline: targetDisc,
+      leaderDisplay: leaderTime,
+      penalty: penVal,
+      targetFisPoints: ptsVal,
+      run1Display: run1Time || undefined,
+    });
+  }, [targetDisc, leaderTime, targetPenalty, targetPts, run1Time]);
+
+  // Zero-latency instant client-side Next-List Simulator computation
+  const liveSimOut = useMemo(() => {
+    const parsed = simResultsStr
+      .split(/[,\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => Number(s))
+      .filter((n) => Number.isFinite(n) && n >= 0);
+
+    return simulateNextListLocal({
+      discipline: simDisc,
+      season: simSeason,
+      results: parsed,
+      currentListPoints: parseOptionalNumber(simCurrentPts),
+    });
+  }, [simDisc, simSeason, simResultsStr, simCurrentPts]);
+
+  // Prefer live calculation on every keystroke/drag, falling back to server verification result
+  const displayedTargetOut = liveTargetOut ?? serverTargetOut;
+  const displayedSimOut = liveSimOut ?? serverSimOut;
+
+  const penaltyNum = parseOptionalNumber(targetPenalty) ?? 23;
+  const sliderMin = Math.max(0, Math.floor(penaltyNum * 2) / 2);
+  const sliderMax = Math.max(sliderMin + 80, Math.ceil((penaltyNum + 80) / 5) * 5);
+  const sliderVal = Math.min(
+    sliderMax,
+    Math.max(sliderMin, parseOptionalNumber(targetPts) ?? sliderMin)
+  );
 
   useEffect(() => {
     if (!prefillTarget) return;
@@ -123,7 +172,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
         return (await res.json()) as TargetTimeResponse;
       })
       .then((json) => {
-        if (active) setTargetOut(json);
+        if (active) setServerTargetOut(json);
       })
       .catch((err) => {
         if (active) {
@@ -160,7 +209,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${res.status}`);
       }
-      setTargetOut((await res.json()) as TargetTimeResponse);
+      setServerTargetOut((await res.json()) as TargetTimeResponse);
     } catch (err) {
       setTargetErr(err instanceof Error ? err.message : t.targetError);
     } finally {
@@ -194,7 +243,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${res.status}`);
       }
-      setSimOut((await res.json()) as ListSimResponse);
+      setServerSimOut((await res.json()) as ListSimResponse);
     } catch (err) {
       setSimErr(err instanceof Error ? err.message : t.simError);
     } finally {
@@ -242,16 +291,73 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
 
   return (
     <section className="hub-panel hub-calc-grid" aria-label={t.sectionAria}>
-      {/* Race Points vs List Points Explainer */}
-      <article className="hub-card hub-explainer-card">
-        <h2 className="hub-card-title">{t.explainerTitle}</h2>
-        <p className="hub-explainer-body">{t.explainerBody}</p>
-      </article>
-
-      {/* Target Time + Run 2 Calculator */}
+      {/* Target Time + Interactive Run 2 Slider (Primary Tool — Above the Fold) */}
       <article className="hub-card">
-        <h2 className="hub-card-title">{t.targetTitle}</h2>
-        <form className="hub-form" onSubmit={handleTargetSubmit}>
+        <div className="hub-card-head-row">
+          <h2 className="hub-card-title">{t.targetTitle}</h2>
+          <span className="hub-badge hub-badge-accent">{t.targetLiveTag}</span>
+        </div>
+
+        {/* Instant Live Result Telemetry Readout */}
+        {displayedTargetOut && (
+          <div className="hub-result-strip is-top-readout tabular-nums">
+            {!displayedTargetOut.achievable ? (
+              <div className="hub-state-box hub-state-error">
+                {t.targetUnachievable}
+              </div>
+            ) : (
+              <div className="hub-telemetry-strip">
+                <div className="hub-stat-cell">
+                  <span className="hub-stat-label">{t.targetTotalOut}</span>
+                  <span className="hub-stat-value is-accent">
+                    {displayedTargetOut.target_time_display}
+                  </span>
+                </div>
+                <div className="hub-stat-cell">
+                  <span className="hub-stat-label">{t.targetDiffOut}</span>
+                  <span className="hub-stat-value">
+                    {displayedTargetOut.diff_behind_leader_display}
+                  </span>
+                </div>
+                <div className="hub-stat-cell">
+                  <span className="hub-stat-label">{t.targetRun2Out}</span>
+                  <span className="hub-stat-value is-accent">
+                    {displayedTargetOut.run2_needed_display ?? '—'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Draggable Target FIS Points Range Slider */}
+        <div className="hub-slider-band tabular-nums">
+          <div className="hub-slider-head">
+            <label htmlFor="target-pts-slider" className="hub-field-label">
+              {t.targetSliderLabel}
+            </label>
+            <span className="hub-slider-val">
+              {sliderVal.toFixed(2)} FIS PTS
+            </span>
+          </div>
+          <input
+            id="target-pts-slider"
+            type="range"
+            className="hub-range-slider"
+            min={sliderMin}
+            max={sliderMax}
+            step={0.05}
+            value={sliderVal}
+            onChange={(e) => setTargetPts(Number(e.target.value).toFixed(2))}
+          />
+          <div className="hub-slider-scale">
+            <span>{sliderMin.toFixed(0)}</span>
+            <span>{((sliderMin + sliderMax) / 2).toFixed(0)}</span>
+            <span>{sliderMax.toFixed(0)}</span>
+          </div>
+        </div>
+
+        <form id="target-form" className="hub-form" onSubmit={handleTargetSubmit}>
           <div className="hub-form-grid">
             <div className="hub-field">
               <label htmlFor="target-disc" className="hub-field-label">
@@ -343,42 +449,15 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             {targetErr}
           </div>
         )}
-
-        {targetOut && (
-          <div className="hub-result-strip">
-            {!targetOut.achievable ? (
-              <div className="hub-state-box hub-state-error">
-                {t.targetUnachievable}
-              </div>
-            ) : (
-              <div className="hub-telemetry-strip">
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetTotalOut}</span>
-                  <span className="hub-stat-value">
-                    {targetOut.target_time_display}
-                  </span>
-                </div>
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetDiffOut}</span>
-                  <span className="hub-stat-value">
-                    {targetOut.diff_behind_leader_display}
-                  </span>
-                </div>
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetRun2Out}</span>
-                  <span className="hub-stat-value">
-                    {targetOut.run2_needed_display ?? '—'}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </article>
 
       {/* Season 2027 Next-List Simulator (#sim-form) */}
       <article className="hub-card">
-        <h2 className="hub-card-title">{t.simTitle}</h2>
+        <div className="hub-card-head-row">
+          <h2 className="hub-card-title">{t.simTitle}</h2>
+          <span className="hub-badge">{t.targetLiveTag}</span>
+        </div>
+
         <form id="sim-form" className="hub-form" onSubmit={handleSimSubmit}>
           <div className="hub-form-grid">
             <div className="hub-field">
@@ -463,42 +542,42 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
           </div>
         )}
 
-        {simOut && (
-          <div className="hub-result-strip">
+        {displayedSimOut && (
+          <div className="hub-result-strip tabular-nums">
             <div className="hub-telemetry-strip">
               <div className="hub-stat-cell">
                 <span className="hub-stat-label">{t.simOutPts}</span>
-                <span className="hub-stat-value">
-                  {simOut.simulated_points !== null
-                    ? simOut.simulated_points.toFixed(2)
+                <span className="hub-stat-value is-accent">
+                  {displayedSimOut.simulated_points !== null
+                    ? displayedSimOut.simulated_points.toFixed(2)
                     : '—'}
                 </span>
               </div>
               <div className="hub-stat-cell">
                 <span className="hub-stat-label">{t.simOutAvg}</span>
                 <span className="hub-stat-value">
-                  {simOut.raw_average !== null
-                    ? simOut.raw_average.toFixed(2)
+                  {displayedSimOut.raw_average !== null
+                    ? displayedSimOut.raw_average.toFixed(2)
                     : '—'}
                 </span>
               </div>
               <div className="hub-stat-cell">
                 <span className="hub-stat-label">{t.simOutMult}</span>
                 <span className="hub-stat-value">
-                  ×{simOut.multiplier.toFixed(2)}
+                  ×{displayedSimOut.multiplier.toFixed(2)}
                 </span>
               </div>
               <div className="hub-stat-cell">
                 <span className="hub-stat-label">{t.simOutDelta}</span>
                 <span className="hub-stat-value">
-                  {simOut.delta_vs_current !== null
-                    ? `${simOut.delta_vs_current > 0 ? '+' : ''}${simOut.delta_vs_current.toFixed(2)}`
+                  {displayedSimOut.delta_vs_current !== null
+                    ? `${displayedSimOut.delta_vs_current > 0 ? '+' : ''}${displayedSimOut.delta_vs_current.toFixed(2)}`
                     : '—'}
                 </span>
               </div>
             </div>
-            {simOut.penalty_note && (
-              <div className="hub-note-bar">{simOut.penalty_note}</div>
+            {displayedSimOut.penalty_note && (
+              <div className="hub-note-bar">{displayedSimOut.penalty_note}</div>
             )}
           </div>
         )}
@@ -715,6 +794,20 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
           )}
         </div>
       </details>
+
+      {/* Compact Race Points vs List Points Reference Strip (Below Tools) */}
+      <article className="hub-card hub-explainer-card">
+        <h2 className="hub-card-title">{t.explainerTitle}</h2>
+        <p className="hub-explainer-body">{t.explainerBody}</p>
+      </article>
+
+      {/* Earned Contextual Utility-to-Store Cross-Link */}
+      <aside className="hub-shop-bridge" aria-label={t.shopBridgeCta}>
+        <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
+        <Link href="/shop" className="hub-btn hub-btn-secondary">
+          {t.shopBridgeCta}
+        </Link>
+      </aside>
     </section>
   );
 }

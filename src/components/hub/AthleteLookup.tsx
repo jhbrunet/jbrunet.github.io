@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
 import { HUB_COPY } from './hubCopy';
@@ -456,6 +457,13 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
           )}
         </article>
       )}
+
+      <aside className="hub-shop-bridge" aria-label={t.shopBridgeCta}>
+        <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
+        <Link href="/shop" className="hub-btn hub-btn-secondary">
+          {t.shopBridgeCta}
+        </Link>
+      </aside>
     </section>
   );
 }

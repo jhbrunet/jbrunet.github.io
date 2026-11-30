@@ -7,11 +7,14 @@ import {
   getMatchedFisCurvePoint,
   type FisCurvePoint,
 } from '@/data/careerData';
-import type { Locale } from '@/data/runStore';
+import {
+  getRunTelemetry,
+  subscribeRunTelemetry,
+  type Locale,
+} from '@/data/runStore';
 
 interface SplitCurveD3Props {
   locale: Locale;
-  progress: number;
   activeGate: string;
   reducedMotion: boolean;
   compact?: boolean;
@@ -24,17 +27,18 @@ const Y_TICKS = [120, 90, 60, 35];
 
 export function SplitCurveD3({
   locale,
-  progress,
   activeGate,
   reducedMotion,
   compact = false,
 }: SplitCurveD3Props) {
   const clipId = useId();
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const gsPathRef = useRef<SVGPathElement | null>(null);
   const slPathRef = useRef<SVGPathElement | null>(null);
+  const pbClipRectRef = useRef<SVGRectElement | null>(null);
+  const apexTagRef = useRef<SVGTextElement | null>(null);
+  const draggingRef = useRef<boolean>(false);
 
-  const [gsLen, setGsLen] = useState(0);
-  const [slLen, setSlLen] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const innerW = SVG_WIDTH - MARGIN.left - MARGIN.right;
@@ -79,49 +83,127 @@ export function SplitCurveD3({
     };
   }, [innerH, innerW]);
 
-  useEffect(() => {
-    if (gsPathRef.current) {
-      setGsLen(gsPathRef.current.getTotalLength());
-    }
-    if (slPathRef.current) {
-      setSlLen(slPathRef.current.getTotalLength());
-    }
-  }, [gsListPath, slListPath]);
-
-  // Synchronize D3 list curve drawing strictly to descent scroll (Gates 01-07)
-  // Reduced-motion mode immediately displays the entire trace statically.
-  const isComebackGateReached = activeGate === '07' || activeGate === '08';
-  const effectiveListDraw = reducedMotion
-    ? 1
-    : Math.min(1, Math.max(0.06, (progress - 0.08) / 0.62));
-  const effectivePbDraw = reducedMotion
-    ? 1
-    : isComebackGateReached
-    ? Math.min(1, Math.max(0.78, (progress - 0.68) / 0.14))
-    : 0;
-
-  const gsDashOffset = gsLen > 0 ? gsLen * (1 - effectiveListDraw) : 0;
-  const slDashOffset = slLen > 0 ? slLen * (1 - effectiveListDraw) : 0;
-
   const pbStartX = coords[4]?.cx ?? xScale(4);
   const pbEndX = coords[5]?.cx ?? xScale(5);
-  const pbClipWidth = Math.max(
-    0,
-    (pbEndX - pbStartX + 12) * effectivePbDraw
-  );
+  const pbSpan = pbEndX - pbStartX + 12;
 
-  // Pick highlighted datum from manual inspection or current gate progression
+  // Drive SVG stroke-dashoffset and PB clip width directly via DOM refs (0 React re-renders on scroll!)
+  useEffect(() => {
+    const gsEl = gsPathRef.current;
+    const slEl = slPathRef.current;
+    const gsLen = gsEl ? gsEl.getTotalLength() : 0;
+    const slLen = slEl ? slEl.getTotalLength() : 0;
+
+    if (gsEl && gsLen > 0) {
+      gsEl.setAttribute('stroke-dasharray', String(gsLen));
+    }
+    if (slEl && slLen > 0) {
+      slEl.setAttribute('stroke-dasharray', String(slLen));
+    }
+
+    const applyProgress = (progress: number) => {
+      const isComebackGateReached =
+        activeGate === '07' || activeGate === '08' || progress >= 0.72;
+      const effectiveListDraw = reducedMotion
+        ? 1
+        : Math.min(1, Math.max(0.08, (progress - 0.06) / 0.62));
+      const effectivePbDraw = reducedMotion
+        ? 1
+        : isComebackGateReached
+        ? Math.min(1, Math.max(0.82, (progress - 0.66) / 0.14))
+        : 0;
+
+      if (gsEl && gsLen > 0) {
+        gsEl.setAttribute(
+          'stroke-dashoffset',
+          String(gsLen * (1 - effectiveListDraw))
+        );
+      }
+      if (slEl && slLen > 0) {
+        slEl.setAttribute(
+          'stroke-dashoffset',
+          String(slLen * (1 - effectiveListDraw))
+        );
+      }
+      if (pbClipRectRef.current) {
+        pbClipRectRef.current.setAttribute(
+          'width',
+          String(Math.max(0, pbSpan * effectivePbDraw))
+        );
+      }
+      if (apexTagRef.current) {
+        apexTagRef.current.classList.toggle('is-visible', effectivePbDraw > 0.7);
+      }
+    };
+
+    applyProgress(getRunTelemetry().progress);
+    return subscribeRunTelemetry(({ progress }) => {
+      applyProgress(progress);
+    });
+  }, [activeGate, reducedMotion, pbSpan, gsListPath, slListPath]);
+
+  // Pick highlighted datum from manual/scrub inspection or current active gate
   const scrollMatchedPoint: FisCurvePoint = useMemo(
-    () => getMatchedFisCurvePoint(activeGate, progress),
-    [activeGate, progress]
+    () => getMatchedFisCurvePoint(activeGate, activeGate === '04' ? 0.5 : 0.3),
+    [activeGate]
   );
 
   const activeDatum =
     FIS_CURVE_POINTS.find((p) => p.id === selectedId) ?? scrollMatchedPoint;
+  const activeCoord =
+    coords.find((c) => c.point.id === activeDatum.id) ?? coords[0];
+
+  // Continuous finger-drag & pointer scrubbing across the SVG plot area
+  const selectNearestFromClientX = (clientX: number) => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((clientX - rect.left) / rect.width) * SVG_WIDTH;
+    let nearest = coords[0];
+    let bestDist = Infinity;
+    for (const c of coords) {
+      const dist = Math.abs(c.cx - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = c;
+      }
+    }
+    setSelectedId(nearest.point.id);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    draggingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors on synthetic events
+    }
+    selectNearestFromClientX(e.clientX);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (draggingRef.current || e.pointerType === 'mouse') {
+      selectNearestFromClientX(e.clientX);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    draggingRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+  };
 
   return (
     <div className={`split-curve-wrap ${compact ? 'is-compact' : ''}`}>
       <svg
+        ref={svgRef}
         id={compact ? undefined : 'split-curve-svg'}
         viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
         className="split-curve-svg"
@@ -131,13 +213,22 @@ export function SplitCurveD3({
             ? 'FIS GS and SL list-points progression curve from 127.09 down to 36.84 (#459 world rank) and 34.95 personal best race score.'
             : 'Courbe de progression des points FIS en GS et SL de 127.09 jusqu’à 36.84 (#459 mondial) et record à 34.95.'
         }
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={() => {
+          draggingRef.current = false;
+          setSelectedId(null);
+        }}
       >
         <defs>
           <clipPath id={clipId}>
             <rect
+              ref={pbClipRectRef}
               x={pbStartX}
               y={0}
-              width={pbClipWidth}
+              width={reducedMotion ? pbSpan : 0}
               height={SVG_HEIGHT}
             />
           </clipPath>
@@ -167,27 +258,26 @@ export function SplitCurveD3({
           );
         })}
 
+        {/* Vertical Swiss Timing Scrub Crosshair */}
+        {activeCoord && (
+          <line
+            x1={activeCoord.cx}
+            x2={activeCoord.cx}
+            y1={MARGIN.top}
+            y2={MARGIN.top + innerH}
+            className={`curve-scrub-crosshair ${selectedId ? 'is-scrubbing' : ''}`}
+          />
+        )}
+
         {/* Ghost under-trace for spatial context prior to gate pass */}
         <path d={slListPath} className="curve-path-ghost" />
         <path d={gsListPath} className="curve-path-ghost" />
 
         {/* Secondary SL List Points Path */}
-        <path
-          ref={slPathRef}
-          d={slListPath}
-          className="curve-path-sl"
-          strokeDasharray={slLen > 0 ? slLen : undefined}
-          strokeDashoffset={slLen > 0 ? slDashOffset : undefined}
-        />
+        <path ref={slPathRef} d={slListPath} className="curve-path-sl" />
 
         {/* Primary GS List Points Path (Scroll-scrubbed Signature Trace) */}
-        <path
-          ref={gsPathRef}
-          d={gsListPath}
-          className="curve-path-gs"
-          strokeDasharray={gsLen > 0 ? gsLen : undefined}
-          strokeDashoffset={gsLen > 0 ? gsDashOffset : undefined}
-        />
+        <path ref={gsPathRef} d={gsListPath} className="curve-path-gs" />
 
         {/* Comeback Single-Race 34.95 PB Dashed Tail */}
         <path
@@ -197,14 +287,13 @@ export function SplitCurveD3({
         />
 
         {/* X Axis Tick Labels & Square Nodes */}
-        {coords.map((item, idx) => {
+        {coords.map((item) => {
           const isSelected = activeDatum.id === item.point.id;
           const isPressed = selectedId === item.point.id;
+          const isComebackGate = activeGate === '07' || activeGate === '08';
           const isReached = item.point.isRacePbExtension
-            ? reducedMotion || isComebackGateReached
-            : reducedMotion ||
-              progress >= 0.05 + idx * 0.14 ||
-              Number(activeGate) >= Number(item.point.gate);
+            ? reducedMotion || isComebackGate
+            : reducedMotion || Number(activeGate) >= Number(item.point.gate);
 
           return (
             <g key={item.point.id}>
@@ -254,8 +343,6 @@ export function SplitCurveD3({
                     : item.point.gsRank
                 })`}
                 className="curve-hit-zone"
-                onMouseEnter={() => setSelectedId(item.point.id)}
-                onMouseLeave={() => setSelectedId(null)}
                 onFocus={() => setSelectedId(item.point.id)}
                 onBlur={() => setSelectedId(null)}
                 onClick={() =>
@@ -278,10 +365,11 @@ export function SplitCurveD3({
 
         {/* Terminal 34.95 Apex Callout */}
         <text
+          ref={apexTagRef}
           x={(coords[5]?.cx ?? xScale(5)) - 6}
           y={(coords[5]?.gsY ?? yScale(34.95)) - 10}
           textAnchor="end"
-          className={`curve-apex-tag ${effectivePbDraw > 0.7 ? 'is-visible' : ''}`}
+          className={`curve-apex-tag ${reducedMotion ? 'is-visible' : ''}`}
         >
           {locale === 'en' ? '34.95 PB' : '34.95 REC'}
         </text>

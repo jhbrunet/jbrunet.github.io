@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BASE — FONT FACES, RESET, ACCESSIBILITY & FOCUS STATES
+   BASE — FONT FACES, RESET, ACCESSIBILITY, VIEW TRANSITIONS & PRINT DOSSIER
    ========================================================================== */
 
 @font-face {
@@ -32,6 +32,10 @@
   font-weight: 700;
   font-style: italic;
   font-display: swap;
+}
+
+@view-transition {
+  navigation: auto;
 }
 
 *,
@@ -87,6 +91,7 @@ a,
 button,
 input,
 select,
+textarea,
 summary,
 [role='button'],
 [role='tab'] {
@@ -117,6 +122,26 @@ summary,
 .skip-link:focus {
   left: var(--space-3);
   top: var(--space-3);
+}
+
+@media print {
+  .timing-topbar,
+  .timing-rail,
+  .mobile-bottom-dock,
+  .site-loader,
+  .finish-print-btn,
+  .partners-inquiry-form,
+  .finish-actions {
+    display: none;
+  }
+
+  .course-shell {
+    display: block;
+  }
+
+  .course-main {
+    padding: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
