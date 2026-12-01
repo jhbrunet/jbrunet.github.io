@@ -3,14 +3,19 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import Link from 'next/link';
-import { BIB_IDENTITY, HERO_COPY } from '@/data/careerData';
+import { BIB_IDENTITY, HERO_COPY, RUN_EXPERIENCE_COPY } from '@/data/careerData';
 import { getMediaSlot } from '@/data/mediaManifest';
 import { useRunStore } from '@/data/runStore';
+import { playStartWand } from '@/lib/alpineAudio';
 
 export function StartGateHero() {
   const locale = useRunStore((s) => s.locale);
+  const soundEnabled = useRunStore((s) => s.soundEnabled);
+  const toggleSound = useRunStore((s) => s.toggleSound);
+  const recordRunStart = useRunStore((s) => s.recordRunStart);
   const heroRef = useRef<HTMLElement | null>(null);
   const copy = HERO_COPY[locale];
+  const runCopy = RUN_EXPERIENCE_COPY[locale];
   const heroMedia = getMediaSlot('heroPortrait');
 
   useEffect(() => {
@@ -85,6 +90,8 @@ export function StartGateHero() {
   }, []);
 
   const handleFallLineClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    recordRunStart();
+    playStartWand(soundEnabled);
     const target = document.querySelector('#course-gates');
     if (target) {
       e.preventDefault();
@@ -92,6 +99,11 @@ export function StartGateHero() {
         new CustomEvent('run:scroll-to', { detail: '#course-gates' })
       );
     }
+  };
+
+  const handleToggleSound = () => {
+    const next = toggleSound();
+    if (next) playStartWand(true);
   };
 
   return (
@@ -227,6 +239,17 @@ export function StartGateHero() {
             <Link href="/hub" className="pitch-cta-btn is-secondary">
               {copy.toolsCta}
             </Link>
+            <button
+              type="button"
+              className={`pitch-cta-btn pitch-audio-btn ${
+                soundEnabled ? 'is-sound-on' : ''
+              }`}
+              aria-pressed={soundEnabled}
+              onClick={handleToggleSound}
+            >
+              <span className="audio-dot" aria-hidden="true" />
+              {soundEnabled ? runCopy.sfxHeroOn : runCopy.sfxHeroOff}
+            </button>
           </div>
         </div>
 

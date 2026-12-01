@@ -12,6 +12,7 @@ const LOCALE_STORAGE_KEY = 'jb_locale_v1';
 export interface RunTelemetrySnapshot {
   progress: number;
   elapsedSeconds: number;
+  velocity: number;
 }
 
 type TelemetryListener = (snapshot: RunTelemetrySnapshot) => void;
@@ -19,6 +20,7 @@ type TelemetryListener = (snapshot: RunTelemetrySnapshot) => void;
 const telemetryState: RunTelemetrySnapshot = {
   progress: 0,
   elapsedSeconds: 0,
+  velocity: 0,
 };
 
 const telemetryListeners = new Set<TelemetryListener>();
@@ -35,33 +37,69 @@ export function subscribeRunTelemetry(listener: TelemetryListener): () => void {
   };
 }
 
-export function publishRunTelemetry(progress: number, elapsedSeconds: number): void {
+export function publishRunTelemetry(
+  progress: number,
+  elapsedSeconds: number,
+  velocity?: number
+): void {
   const clamped = Math.min(1, Math.max(0, progress));
   const clampedSec = Math.max(0, elapsedSeconds);
   telemetryState.progress = clamped;
   telemetryState.elapsedSeconds = clampedSec;
+  if (typeof velocity === 'number') {
+    telemetryState.velocity = Math.min(1, Math.max(0, velocity));
+  }
 
   if (typeof document !== 'undefined') {
     document.documentElement.style.setProperty(
       '--course-progress',
       clamped.toFixed(4)
     );
+    document.documentElement.style.setProperty(
+      '--carve-speed',
+      telemetryState.velocity.toFixed(3)
+    );
   }
 
   telemetryListeners.forEach((fn) => fn(telemetryState));
 }
+
+export function publishCarveVelocity(velocity: number): void {
+  const clampedVel = Math.min(1, Math.max(0, velocity));
+  telemetryState.velocity = clampedVel;
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.setProperty(
+      '--carve-speed',
+      clampedVel.toFixed(3)
+    );
+  }
+  telemetryListeners.forEach((fn) => fn(telemetryState));
+}
+
+const VALID_COURSE_GATES = new Set(['01', '02', '03', '04', '05', '06', '07', '08']);
 
 interface RunState {
   locale: Locale;
   activeGate: string;
   mobileNavOpen: boolean;
   mobileCurveOpen: boolean;
+  soundEnabled: boolean;
+  visitedGates: string[];
+  runStartMs: number | null;
+  runFinishSec: number | null;
+  hoveredDlsSeason: string | null;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   hydrateLocale: () => void;
   setActiveGate: (gate: string) => void;
   setMobileNavOpen: (open: boolean) => void;
   setMobileCurveOpen: (open: boolean) => void;
+  toggleSound: () => boolean;
+  markGateVisited: (gate: string) => void;
+  recordRunStart: () => void;
+  recordRunFinish: () => void;
+  resetCourseRun: () => void;
+  setHoveredDlsSeason: (seasonId: string | null) => void;
 }
 
 function persistLocale(locale: Locale) {
@@ -73,11 +111,16 @@ function persistLocale(locale: Locale) {
   }
 }
 
-export const useRunStore = create<RunState>((set) => ({
+export const useRunStore = create<RunState>((set, get) => ({
   locale: 'en',
   activeGate: '00',
   mobileNavOpen: false,
   mobileCurveOpen: false,
+  soundEnabled: false,
+  visitedGates: [],
+  runStartMs: null,
+  runFinishSec: null,
+  hoveredDlsSeason: null,
   setLocale: (locale) => {
     persistLocale(locale);
     set({ locale });
@@ -111,6 +154,47 @@ export const useRunStore = create<RunState>((set) => ({
       mobileCurveOpen,
       mobileNavOpen: mobileCurveOpen ? false : state.mobileNavOpen,
     })),
+  toggleSound: () => {
+    const next = !get().soundEnabled;
+    set({ soundEnabled: next });
+    return next;
+  },
+  markGateVisited: (gate) => {
+    if (!VALID_COURSE_GATES.has(gate)) return;
+    set((state) => {
+      if (state.visitedGates.includes(gate)) return state;
+      const nextVisited = [...state.visitedGates, gate];
+      const started = state.runStartMs ?? performance.now();
+      return {
+        visitedGates: nextVisited,
+        runStartMs: started,
+      };
+    });
+  },
+  recordRunStart: () =>
+    set((state) =>
+      state.runStartMs !== null ? state : { runStartMs: performance.now() }
+    ),
+  recordRunFinish: () =>
+    set((state) => {
+      if (state.runFinishSec !== null) return state;
+      const start = state.runStartMs ?? performance.now();
+      const elapsed = Math.max(0.5, (performance.now() - start) / 1000);
+      return {
+        runStartMs: start,
+        runFinishSec: Number(elapsed.toFixed(2)),
+      };
+    }),
+  resetCourseRun: () =>
+    set({
+      visitedGates: [],
+      runStartMs: null,
+      runFinishSec: null,
+    }),
+  setHoveredDlsSeason: (hoveredDlsSeason) =>
+    set((state) =>
+      state.hoveredDlsSeason === hoveredDlsSeason ? state : { hoveredDlsSeason }
+    ),
 }));
 
 export function formatRunClock(totalSeconds: number): string {

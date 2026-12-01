@@ -10,8 +10,10 @@ import {
 import {
   getRunTelemetry,
   subscribeRunTelemetry,
+  useRunStore,
   type Locale,
 } from '@/data/runStore';
+import { playSplitTick } from '@/lib/alpineAudio';
 
 interface SplitCurveD3Props {
   locale: Locale;
@@ -169,7 +171,12 @@ export function SplitCurveD3({
         nearest = c;
       }
     }
-    setSelectedId(nearest.point.id);
+    setSelectedId((prev) => {
+      if (prev !== nearest.point.id) {
+        playSplitTick(useRunStore.getState().soundEnabled);
+      }
+      return nearest.point.id;
+    });
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {

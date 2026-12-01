@@ -68,13 +68,22 @@ export function CourseGateConnector({
           className="connector-arc-path"
         />
         {variant !== 'bypass' && (
-          <path
-            d={arcPath}
-            pathLength={100}
-            vectorEffect="non-scaling-stroke"
-            className="connector-carve-trace"
-            data-scrub-arc
-          />
+          <>
+            <path
+              d={arcPath}
+              pathLength={100}
+              vectorEffect="non-scaling-stroke"
+              className="connector-carve-trace"
+              data-scrub-arc
+            />
+            {!reducedMotion && (
+              <polygon
+                points="0,-5 2.4,0 0,5 -2.4,0"
+                className="connector-edge-puck"
+                data-edge-puck
+              />
+            )}
+          </>
         )}
       </svg>
 

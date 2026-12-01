@@ -123,19 +123,20 @@ export interface CourseGateStatus {
   gate: string;
   label: Record<Locale, string>;
   mobileShort: Record<Locale, string>;
+  splitDelta: Record<Locale, string>;
   splitTargetSeconds: number;
 }
 
 export const COURSE_GATE_STATUSES: CourseGateStatus[] = [
-  { gate: '00', label: { en: 'START WAND / GATE 00', fr: 'PORTILLON / PORTE 00' }, mobileShort: { en: 'G00 · START', fr: 'P00 · DÉPART' }, splitTargetSeconds: 0 },
-  { gate: '01', label: { en: 'GATE 01 / 2014–20 DLS', fr: 'PORTE 01 / 2014–20 DLS' }, mobileShort: { en: 'G01 · 2014–20', fr: 'P01 · 2014–20' }, splitTargetSeconds: 6.4 },
-  { gate: '02', label: { en: 'GATE 02 / 2020–21 U18', fr: 'PORTE 02 / 2020–21 U18' }, mobileShort: { en: 'G02 · 2020–21', fr: 'P02 · 2020–21' }, splitTargetSeconds: 15.2 },
-  { gate: '03', label: { en: 'GATE 03 / 2021–22 CHAMP', fr: 'PORTE 03 / 2021–22 CHAMP' }, mobileShort: { en: 'G03 · 2021–22', fr: 'P03 · 2021–22' }, splitTargetSeconds: 24.8 },
-  { gate: '04', label: { en: 'GATE 04 / 2022–24 BREAKOUT', fr: 'PORTE 04 / 2022–24 PERCÉE' }, mobileShort: { en: 'G04 · 2022–24', fr: 'P04 · 2022–24' }, splitTargetSeconds: 36.1 },
-  { gate: '05', label: { en: 'GATE 05 / 2024–25 #459', fr: 'PORTE 05 / 2024–25 #459' }, mobileShort: { en: 'G05 · 2024–25', fr: 'P05 · 2024–25' }, splitTargetSeconds: 47.5 },
-  { gate: '06', label: { en: 'GATE 06 / 9-MO GAP', fr: 'PORTE 06 / ARRÊT 9 MOIS' }, mobileShort: { en: 'G06 · 9 MO', fr: 'P06 · 9 MOIS' }, splitTargetSeconds: 56.2 },
-  { gate: '07', label: { en: 'GATE 07 / 34.95 PB', fr: 'PORTE 07 / 34.95 RECORD' }, mobileShort: { en: 'G07 · APR 26', fr: 'P07 · AVR 26' }, splitTargetSeconds: 63.8 },
-  { gate: '08', label: { en: 'GATE 08 / U18 HEAD COACH', fr: 'PORTE 08 / COACH U18' }, mobileShort: { en: 'G08 · 2026–27', fr: 'P08 · 2026–27' }, splitTargetSeconds: 71.2 },
+  { gate: '00', label: { en: 'START WAND / GATE 00', fr: 'PORTILLON / PORTE 00' }, mobileShort: { en: 'G00 · START', fr: 'P00 · DÉPART' }, splitDelta: { en: 'READY', fr: 'PRÊT' }, splitTargetSeconds: 0 },
+  { gate: '01', label: { en: 'GATE 01 / 2014–20 DLS', fr: 'PORTE 01 / 2014–20 DLS' }, mobileShort: { en: 'G01 · 2014–20', fr: 'P01 · 2014–20' }, splitDelta: { en: '+25 DLS', fr: '+25 DLS' }, splitTargetSeconds: 6.4 },
+  { gate: '02', label: { en: 'GATE 02 / 2020–21 U18', fr: 'PORTE 02 / 2020–21 U18' }, mobileShort: { en: 'G02 · 2020–21', fr: 'P02 · 2020–21' }, splitDelta: { en: '0 STARTS', fr: '0 DÉPART' }, splitTargetSeconds: 15.2 },
+  { gate: '03', label: { en: 'GATE 03 / 2021–22 CHAMP', fr: 'PORTE 03 / 2021–22 CHAMP' }, mobileShort: { en: 'G03 · 2021–22', fr: 'P03 · 2021–22' }, splitDelta: { en: '#1 U18', fr: '#1 U18' }, splitTargetSeconds: 24.8 },
+  { gate: '04', label: { en: 'GATE 04 / 2022–24 BREAKOUT', fr: 'PORTE 04 / 2022–24 PERCÉE' }, mobileShort: { en: 'G04 · 2022–24', fr: 'P04 · 2022–24' }, splitDelta: { en: '42.66 SL', fr: '42.66 SL' }, splitTargetSeconds: 36.1 },
+  { gate: '05', label: { en: 'GATE 05 / 2024–25 #459', fr: 'PORTE 05 / 2024–25 #459' }, mobileShort: { en: 'G05 · 2024–25', fr: 'P05 · 2024–25' }, splitDelta: { en: '#459 GS', fr: '#459 GS' }, splitTargetSeconds: 47.5 },
+  { gate: '06', label: { en: 'GATE 06 / 9-MO GAP', fr: 'PORTE 06 / ARRÊT 9 MOIS' }, mobileShort: { en: 'G06 · 9 MO', fr: 'P06 · 9 MOIS' }, splitDelta: { en: '284 DAYS', fr: '284 JOURS' }, splitTargetSeconds: 56.2 },
+  { gate: '07', label: { en: 'GATE 07 / 34.95 PB', fr: 'PORTE 07 / 34.95 RECORD' }, mobileShort: { en: 'G07 · APR 26', fr: 'P07 · AVR 26' }, splitDelta: { en: '−1.17 PB', fr: '−1.17 REC' }, splitTargetSeconds: 63.8 },
+  { gate: '08', label: { en: 'GATE 08 / U18 HEAD COACH', fr: 'PORTE 08 / COACH U18' }, mobileShort: { en: 'G08 · 2026–27', fr: 'P08 · 2026–27' }, splitDelta: { en: 'FINISH', fr: 'ARRIVÉE' }, splitTargetSeconds: 71.2 },
 ];
 
 export const COURSE_TOTAL_RUN_SECONDS = 71.2;
@@ -287,6 +288,7 @@ export const DISCIPLINE_SPLITS: DisciplineSplitRow[] = [
 ];
 
 export interface DlsSeasonRow {
+  ladderId: string;
   season: string;
   bracket: Record<Locale, string>;
   finalDate: Record<Locale, string>;
@@ -298,6 +300,7 @@ export interface DlsSeasonRow {
 
 export const DLS_SEASONS: DlsSeasonRow[] = [
   {
+    ladderId: '14-15',
     season: '2014–15',
     bracket: { en: 'U12 Yr 1', fr: 'U12 An 1' },
     finalDate: { en: 'Mar 8, 2015', fr: '8 mar 2015' },
@@ -307,6 +310,7 @@ export const DLS_SEASONS: DlsSeasonRow[] = [
     meta: { en: 'TREMB baseline', fr: 'TREMB recrue' },
   },
   {
+    ladderId: '15-16',
     season: '2015–16',
     bracket: { en: 'U12 Yr 2', fr: 'U12 An 2' },
     finalDate: { en: 'Mar 6, 2016', fr: '6 mar 2016' },
@@ -316,6 +320,7 @@ export const DLS_SEASONS: DlsSeasonRow[] = [
     meta: { en: '+25 overall', fr: '+25 général' },
   },
   {
+    ladderId: '16-17',
     season: '2016–17',
     bracket: { en: 'U14 Yr 1', fr: 'U14 An 1' },
     finalDate: { en: 'Mar 13, 2017', fr: '13 mar 2017' },
@@ -325,6 +330,7 @@ export const DLS_SEASONS: DlsSeasonRow[] = [
     meta: { en: 'U14 baseline', fr: 'U14 recrue' },
   },
   {
+    ladderId: '17-18',
     season: '2017–18',
     bracket: { en: 'U14 Yr 2', fr: 'U14 An 2' },
     finalDate: { en: 'Mar 19, 2018', fr: '19 mar 2018' },
@@ -334,6 +340,7 @@ export const DLS_SEASONS: DlsSeasonRow[] = [
     meta: { en: 'Overall podium', fr: 'Podium général' },
   },
   {
+    ladderId: '18-19',
     season: '2018–19',
     bracket: { en: 'U16 Yr 1', fr: 'U16 An 1' },
     finalDate: { en: 'Mar 3, 2019', fr: '3 mar 2019' },
@@ -343,6 +350,7 @@ export const DLS_SEASONS: DlsSeasonRow[] = [
     meta: { en: 'U16 baseline', fr: 'U16 recrue' },
   },
   {
+    ladderId: '19-20',
     season: '2019–20',
     bracket: { en: 'U16 Yr 2', fr: 'U16 An 2' },
     finalDate: { en: 'Mar 12, 2020', fr: '12 mar 2020' },
@@ -997,4 +1005,36 @@ export const TELEMETRY_BAY_COPY = {
     },
   },
 } as const;
+
+export const RUN_EXPERIENCE_COPY = {
+  en: {
+    sfxOn: 'SFX ON',
+    sfxOff: 'SFX OFF',
+    sfxHeroOn: 'AUDIO ON',
+    sfxHeroOff: 'AUDIO OFF',
+    edgeLoad: 'EDGE',
+    gatesUnit: 'GATES',
+    keysHint: 'KEYS 0–8 · [ ]',
+    finishBeam: 'FINISH BEAM',
+    paceDownhill: 'DOWNHILL PACE',
+    paceRace: 'GS RACE PACE',
+    paceInspect: 'COURSE INSPECTION',
+    rerunBtn: '↺ RE-RUN',
+  },
+  fr: {
+    sfxOn: 'SON ON',
+    sfxOff: 'SON OFF',
+    sfxHeroOn: 'AUDIO ON',
+    sfxHeroOff: 'AUDIO OFF',
+    edgeLoad: 'CARRE',
+    gatesUnit: 'PORTES',
+    keysHint: 'TOUCHES 0–8 · [ ]',
+    finishBeam: 'CELLULE ARRIVÉE',
+    paceDownhill: 'DESCENTE RAPIDE',
+    paceRace: 'RYTHME GS',
+    paceInspect: 'RECONNAISSANCE',
+    rerunBtn: '↺ RELANCER',
+  },
+} as const;
+
 

@@ -9,6 +9,7 @@ import {
   COURSE_GATE_STATUSES,
   COURSE_NAV_ITEMS,
   HERO_COPY,
+  RUN_EXPERIENCE_COPY,
   type NavGateItem,
 } from '@/data/careerData';
 import {
@@ -16,24 +17,30 @@ import {
   subscribeRunTelemetry,
   useRunStore,
 } from '@/data/runStore';
+import { playSplitTick, playStartWand } from '@/lib/alpineAudio';
 
 export function TimingRail() {
   const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const desktopClockRef = useRef<HTMLSpanElement | null>(null);
   const mobileClockRef = useRef<HTMLSpanElement | null>(null);
+  const edgeBarsRef = useRef<HTMLDivElement | null>(null);
 
   // Atomic Zustand selectors — zero re-renders on scroll pixels!
   const locale = useRunStore((s) => s.locale);
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const soundEnabled = useRunStore((s) => s.soundEnabled);
+  const visitedGates = useRunStore((s) => s.visitedGates);
   const toggleLocale = useRunStore((s) => s.toggleLocale);
+  const toggleSound = useRunStore((s) => s.toggleSound);
   const hydrateLocale = useRunStore((s) => s.hydrateLocale);
   const setMobileNavOpen = useRunStore((s) => s.setMobileNavOpen);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
 
   const copy = HERO_COPY[locale];
+  const runCopy = RUN_EXPERIENCE_COPY[locale];
   const currentGateStatus =
     COURSE_GATE_STATUSES.find((g) => g.gate === activeGate) ??
     COURSE_GATE_STATUSES[0];
@@ -44,6 +51,11 @@ export function TimingRail() {
       ? BIB_IDENTITY.mobileSlimBib
       : currentGateStatus.mobileShort[locale];
 
+  const handleToggleSound = () => {
+    const next = toggleSound();
+    if (next) playStartWand(true);
+  };
+
   useEffect(() => {
     hydrateLocale();
   }, [hydrateLocale]);
@@ -52,15 +64,22 @@ export function TimingRail() {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  // Drive run clocks directly through DOM refs at 60–120fps without React re-renders
+  // Drive run clocks & 5-bar Edge-Load meter directly through DOM refs at 60–120fps without React re-renders
   useEffect(() => {
-    return subscribeRunTelemetry(({ elapsedSeconds }) => {
+    return subscribeRunTelemetry(({ elapsedSeconds, velocity }) => {
       const formatted = formatRunClock(elapsedSeconds);
       if (desktopClockRef.current) {
         desktopClockRef.current.textContent = formatted;
       }
       if (mobileClockRef.current) {
         mobileClockRef.current.textContent = formatted;
+      }
+      if (edgeBarsRef.current) {
+        const litCount = Math.round(velocity * 5);
+        const bars = edgeBarsRef.current.children;
+        for (let i = 0; i < bars.length; i += 1) {
+          bars[i].classList.toggle('is-lit', i < litCount);
+        }
       }
     });
   }, [isHome]);
@@ -400,13 +419,24 @@ export function TimingRail() {
 
           <div className="rail-footer-bar">
             <span>{copy.locationTag}</span>
-            <button
-              type="button"
-              className="lang-toggle-btn"
-              onClick={toggleLocale}
-            >
-              {locale === 'en' ? 'FR' : 'EN'}
-            </button>
+            <div className="rail-footer-controls">
+              <button
+                type="button"
+                className={`rail-sfx-btn ${soundEnabled ? 'is-sound-on' : ''}`}
+                aria-pressed={soundEnabled}
+                onClick={handleToggleSound}
+              >
+                <span className="audio-dot" aria-hidden="true" />
+                {soundEnabled ? runCopy.sfxOn : runCopy.sfxOff}
+              </button>
+              <button
+                type="button"
+                className="lang-toggle-btn"
+                onClick={toggleLocale}
+              >
+                {locale === 'en' ? 'FR' : 'EN'}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -437,7 +467,17 @@ export function TimingRail() {
           {/* Persistent Timing-Board Clock on /, static route indicator elsewhere */}
           {isHome ? (
             <div className="rail-clock-box">
-              <span className="rail-clock-label">{copy.runTimeLabel}</span>
+              <div className="rail-clock-head-row">
+                <span className="rail-clock-label">{copy.runTimeLabel}</span>
+                <span
+                  key={activeGate}
+                  className={`rail-split-delta tabular-nums ${
+                    activeGate === '07' || activeGate === '08' ? 'is-peak' : ''
+                  }`}
+                >
+                  {currentGateStatus.splitDelta[locale]}
+                </span>
+              </div>
               <span
                 ref={desktopClockRef}
                 className="rail-clock-digits tabular-nums"
@@ -445,12 +485,65 @@ export function TimingRail() {
               >
                 00:00.00
               </span>
+
+              {/* Live 5-bar Edge-Load Velocity Meter + Gate Completion Tally */}
+              <div className="rail-edge-row tabular-nums">
+                <span className="rail-edge-label">{runCopy.edgeLoad}</span>
+                <div
+                  ref={edgeBarsRef}
+                  className="rail-edge-bars"
+                  aria-hidden="true"
+                >
+                  <span className="rail-edge-bar" />
+                  <span className="rail-edge-bar" />
+                  <span className="rail-edge-bar" />
+                  <span className="rail-edge-bar" />
+                  <span className="rail-edge-bar" />
+                </div>
+                <span className="rail-gates-tally">
+                  {visitedGates.length}/8 {runCopy.gatesUnit}
+                </span>
+              </div>
+
               <span className="rail-gate-status">
                 {currentGateStatus.label[locale]}
               </span>
+
+              {/* Clickable 8-Gate Completion Pip Matrix (Zeigarnik progress loop) */}
+              <div
+                className="rail-gate-pips"
+                role="group"
+                aria-label={copy.scrubberTitle}
+              >
+                {COURSE_GATE_STATUSES.slice(1).map((g) => {
+                  const isCurrent = activeGate === g.gate;
+                  const isVisited = visitedGates.includes(g.gate);
+                  return (
+                    <button
+                      key={g.gate}
+                      type="button"
+                      className={`rail-gate-pip ${
+                        isCurrent ? 'is-active' : isVisited ? 'is-visited' : ''
+                      }`}
+                      title={g.label[locale]}
+                      aria-label={g.label[locale]}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      onClick={() => {
+                        playSplitTick(soundEnabled);
+                        handleQuickGateJump(g.gate);
+                      }}
+                    >
+                      {g.gate}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="rail-progress-bar" aria-hidden="true">
                 <span className="rail-progress-bar-fill" />
               </div>
+
+              <div className="rail-keys-hint">{runCopy.keysHint}</div>
             </div>
           ) : (
             <div className="rail-route-box">
@@ -486,16 +579,27 @@ export function TimingRail() {
           </nav>
         </div>
 
-        <div className="rail-footer-bar">
-          <span>{copy.locationTag}</span>
-          <button
-            type="button"
-            className="lang-toggle-btn"
-            onClick={toggleLocale}
-            aria-label="Toggle language between English and French"
-          >
-            {locale === 'en' ? 'FR' : 'EN'}
-          </button>
+        <div className="rail-footer-bar is-desktop-stacked">
+          <span className="rail-footer-loc">{copy.locationTag}</span>
+          <div className="rail-footer-controls">
+            <button
+              type="button"
+              className={`rail-sfx-btn ${soundEnabled ? 'is-sound-on' : ''}`}
+              aria-pressed={soundEnabled}
+              onClick={handleToggleSound}
+            >
+              <span className="audio-dot" aria-hidden="true" />
+              {soundEnabled ? runCopy.sfxOn : runCopy.sfxOff}
+            </button>
+            <button
+              type="button"
+              className="lang-toggle-btn"
+              onClick={toggleLocale}
+              aria-label="Toggle language between English and French"
+            >
+              {locale === 'en' ? 'FR' : 'EN'}
+            </button>
+          </div>
         </div>
       </aside>
     </>

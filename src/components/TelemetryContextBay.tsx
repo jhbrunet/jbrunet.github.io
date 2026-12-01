@@ -10,7 +10,8 @@ import {
   DLS_TO_U18_LADDER,
   TELEMETRY_BAY_COPY,
 } from '@/data/careerData';
-import type { Locale } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
+import { playSplitTick } from '@/lib/alpineAudio';
 
 interface TelemetryContextBayProps {
   activeGate: string;
@@ -54,10 +55,30 @@ export function TelemetryContextBay({
 }: TelemetryContextBayProps) {
   const gate = forcedGate ?? (activeGate || '00');
   const copy = TELEMETRY_BAY_COPY[locale];
+  const hoveredDlsSeason = useRunStore((s) => s.hoveredDlsSeason);
 
   const [selectedLadderId, setSelectedLadderId] = useState<string>('21-22');
   const [selectedConsId, setSelectedConsId] = useState<string>('23-24');
   const [selectedComebackId, setSelectedComebackId] = useState<string>('apr-11');
+
+  const pickLadder = (id: string) => {
+    setSelectedLadderId((prev) => {
+      if (prev !== id) playSplitTick(useRunStore.getState().soundEnabled);
+      return id;
+    });
+  };
+  const pickCons = (id: string) => {
+    setSelectedConsId((prev) => {
+      if (prev !== id) playSplitTick(useRunStore.getState().soundEnabled);
+      return id;
+    });
+  };
+  const pickComeback = (id: string) => {
+    setSelectedComebackId((prev) => {
+      if (prev !== id) playSplitTick(useRunStore.getState().soundEnabled);
+      return id;
+    });
+  };
 
   // Gate 01 D3 Ladder Geometry
   const ladderGeom = useMemo(() => {
@@ -174,8 +195,9 @@ export function TelemetryContextBay({
     };
   }, []);
 
+  const effectiveLadderId = hoveredDlsSeason ?? selectedLadderId;
   const inspectedLadder =
-    DLS_TO_U18_LADDER.find((p) => p.id === selectedLadderId) ??
+    DLS_TO_U18_LADDER.find((p) => p.id === effectiveLadderId) ??
     DLS_TO_U18_LADDER[DLS_TO_U18_LADDER.length - 1];
 
   const inspectedCons =
@@ -367,13 +389,13 @@ export function TelemetryContextBay({
                         : item.pointsText[locale]
                     }`}
                     className="curve-hit-zone"
-                    onMouseEnter={() => setSelectedLadderId(item.id)}
-                    onFocus={() => setSelectedLadderId(item.id)}
-                    onClick={() => setSelectedLadderId(item.id)}
+                    onMouseEnter={() => pickLadder(item.id)}
+                    onFocus={() => pickLadder(item.id)}
+                    onClick={() => pickLadder(item.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedLadderId(item.id);
+                        pickLadder(item.id);
                       } else if (e.key === 'Escape') {
                         setSelectedLadderId('21-22');
                       }
@@ -572,13 +594,13 @@ export function TelemetryContextBay({
                     aria-pressed={isSelected}
                     aria-label={`${item.season}: avg ${item.avgPts.toFixed(1)}, best ${item.bestPts.toFixed(2)}, ${item.top10} top-10`}
                     className="curve-hit-zone"
-                    onMouseEnter={() => setSelectedConsId(item.id)}
-                    onFocus={() => setSelectedConsId(item.id)}
-                    onClick={() => setSelectedConsId(item.id)}
+                    onMouseEnter={() => pickCons(item.id)}
+                    onFocus={() => pickCons(item.id)}
+                    onClick={() => pickCons(item.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedConsId(item.id);
+                        pickCons(item.id);
                       } else if (e.key === 'Escape') {
                         setSelectedConsId('23-24');
                       }
@@ -765,13 +787,13 @@ export function TelemetryContextBay({
                     aria-pressed={isSelected}
                     aria-label={`${item.dateLabel[locale]} ${item.venue}: ${item.statusLabel[locale]}`}
                     className="curve-hit-zone"
-                    onMouseEnter={() => setSelectedComebackId(item.id)}
-                    onFocus={() => setSelectedComebackId(item.id)}
-                    onClick={() => setSelectedComebackId(item.id)}
+                    onMouseEnter={() => pickComeback(item.id)}
+                    onFocus={() => pickComeback(item.id)}
+                    onClick={() => pickComeback(item.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedComebackId(item.id);
+                        pickComeback(item.id);
                       } else if (e.key === 'Escape') {
                         setSelectedComebackId('apr-11');
                       }

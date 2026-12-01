@@ -12,6 +12,7 @@ import {
   COURSE_TOTAL_RUN_SECONDS,
   DLS_SEASONS,
   HERO_COPY,
+  RUN_EXPERIENCE_COPY,
 } from '@/data/careerData';
 import {
   getMediaSlot,
@@ -19,10 +20,19 @@ import {
   type MediaSlotId,
 } from '@/data/mediaManifest';
 import {
+  formatRunClock,
+  publishCarveVelocity,
   publishRunTelemetry,
   useRunStore,
   type Locale,
 } from '@/data/runStore';
+import {
+  playFinishBeam,
+  playGateSlap,
+  playLatchClick,
+  playSplitTick,
+  playStartWand,
+} from '@/lib/alpineAudio';
 import { CourseGateConnector } from './CourseGateConnector';
 import { SplitCurveD3 } from './SplitCurveD3';
 import { TelemetryContextBay } from './TelemetryContextBay';
@@ -136,16 +146,30 @@ export function TheCourse() {
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const visitedGates = useRunStore((s) => s.visitedGates);
+  const runFinishSec = useRunStore((s) => s.runFinishSec);
+  const hoveredDlsSeason = useRunStore((s) => s.hoveredDlsSeason);
   const setActiveGate = useRunStore((s) => s.setActiveGate);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
+  const markGateVisited = useRunStore((s) => s.markGateVisited);
+  const recordRunStart = useRunStore((s) => s.recordRunStart);
+  const recordRunFinish = useRunStore((s) => s.recordRunFinish);
+  const resetCourseRun = useRunStore((s) => s.resetCourseRun);
+  const setHoveredDlsSeason = useRunStore((s) => s.setHoveredDlsSeason);
 
   const courseRef = useRef<HTMLElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const pbCounterRef = useRef<HTMLDivElement | null>(null);
+  const gapCounterRef = useRef<HTMLDivElement | null>(null);
+  const pbChimedRef = useRef<boolean>(false);
+  const finishChimedRef = useRef<boolean>(false);
+  const rerunningRef = useRef<boolean>(false);
+  const rerunTimerRef = useRef<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const copy = COURSE_COPY[locale];
   const heroCopy = HERO_COPY[locale];
+  const runCopy = RUN_EXPERIENCE_COPY[locale];
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -157,8 +181,28 @@ export function TheCourse() {
     };
     mediaQuery.addEventListener('change', onMediaChange);
 
+    const onGateActivated = (id: string) => {
+      if (rerunningRef.current) return;
+      setActiveGate(id);
+      markGateVisited(id);
+      if (id === '01') {
+        recordRunStart();
+      }
+      if (id === '07' && !pbChimedRef.current) {
+        pbChimedRef.current = true;
+        playFinishBeam(useRunStore.getState().soundEnabled);
+      }
+      if (id === '08') {
+        recordRunFinish();
+        if (!finishChimedRef.current) {
+          finishChimedRef.current = true;
+          playFinishBeam(useRunStore.getState().soundEnabled);
+        }
+      }
+    };
+
     if (isReduced) {
-      publishRunTelemetry(1, COURSE_TOTAL_RUN_SECONDS);
+      publishRunTelemetry(1, COURSE_TOTAL_RUN_SECONDS, 0);
 
       const gateNodes = Array.from(
         document.querySelectorAll<HTMLElement>('[data-gate-id]')
@@ -172,10 +216,10 @@ export function TheCourse() {
             if (!entry.isIntersecting) continue;
             const id = entry.target.getAttribute('data-gate-id');
             if (id) {
-              setActiveGate(id);
+              onGateActivated(id);
             } else if (entry.target.id === 'start-gate') {
               setActiveGate('00');
-              publishRunTelemetry(0, 0);
+              publishRunTelemetry(0, 0, 0);
             }
           }
         },
@@ -282,12 +326,18 @@ export function TheCourse() {
           trigger: startGateEl,
           start: 'top bottom',
           end: 'bottom 52%',
-          onEnter: () => setActiveGate('00'),
-          onEnterBack: () => setActiveGate('00'),
+          onEnter: () => {
+            rerunningRef.current = false;
+            setActiveGate('00');
+          },
+          onEnterBack: () => {
+            rerunningRef.current = false;
+            setActiveGate('00');
+          },
         });
       }
 
-      // Active gate tracking + crisp gate header hairline draws
+      // Active gate tracking + crisp gate photocell beam trigger
       const gateEls = gsap.utils.toArray<HTMLElement>('[data-gate-id]');
       gateEls.forEach((el) => {
         const id = el.dataset.gateId;
@@ -296,19 +346,21 @@ export function TheCourse() {
           trigger: el,
           start: 'top 56%',
           end: 'bottom 52%',
-          onEnter: () => setActiveGate(id),
-          onEnterBack: () => setActiveGate(id),
+          onEnter: () => onGateActivated(id),
+          onEnterBack: () => onGateActivated(id),
         });
       });
 
-      // Signature Physics #1: Scroll-scrubbed ski-edge carve connectors + flexing breakaway gate poles
+      // Signature Physics #1: Scroll-scrubbed ski-edge carve connectors, live Bezier edge rider & flexing breakaway gate poles
       const connectors = gsap.utils.toArray<HTMLElement>('[data-connector]');
       connectors.forEach((conn) => {
         const arc = conn.querySelector<SVGPathElement>('[data-scrub-arc]');
+        const puck = conn.querySelector<SVGPolygonElement>('[data-edge-puck]');
         const markers = conn.querySelectorAll<HTMLElement>('[data-gate-marker]');
         const isOdd = conn.classList.contains('is-side-right');
 
         if (arc) {
+          const arcTotalLen = arc.getTotalLength();
           gsap.fromTo(
             arc,
             { strokeDashoffset: 102 },
@@ -320,6 +372,18 @@ export function TheCourse() {
                 start: 'top 78%',
                 end: 'bottom 42%',
                 scrub: 0.25,
+                onUpdate: (self) => {
+                  if (!puck || arcTotalLen <= 0) return;
+                  const pt = arc.getPointAtLength(self.progress * arcTotalLen);
+                  puck.setAttribute(
+                    'transform',
+                    `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`
+                  );
+                  puck.classList.toggle(
+                    'is-carving',
+                    self.progress > 0.03 && self.progress < 0.97
+                  );
+                },
               },
             }
           );
@@ -330,14 +394,17 @@ export function TheCourse() {
             trigger: conn,
             start: 'top 62%',
             onEnter: () => {
+              if (!rerunningRef.current) {
+                playGateSlap(useRunStore.getState().soundEnabled, isOdd);
+              }
               gsap.fromTo(
                 markers,
                 { rotate: 0, transformOrigin: 'bottom center' },
                 {
                   keyframes: [
-                    { rotate: isOdd ? 13 : -13, duration: 0.14, ease: 'power2.out' },
-                    { rotate: isOdd ? -4.5 : 4.5, duration: 0.18, ease: 'power2.inOut' },
-                    { rotate: isOdd ? 1.5 : -1.5, duration: 0.14, ease: 'power1.inOut' },
+                    { rotate: isOdd ? 15 : -15, duration: 0.13, ease: 'power2.out' },
+                    { rotate: isOdd ? -5.5 : 5.5, duration: 0.17, ease: 'power2.inOut' },
+                    { rotate: isOdd ? 1.8 : -1.8, duration: 0.14, ease: 'power1.inOut' },
                     { rotate: 0, duration: 0.16, ease: 'power2.out' },
                   ],
                   overwrite: 'auto',
@@ -376,7 +443,35 @@ export function TheCourse() {
         });
       }
 
-      // Signature Physics #3: Tactile monospace odometer roll on 34.95 PB
+      // Signature Physics #3: Mechanical split-board odometer rolls on Gate 06 (9 MO) & Gate 07 (34.95 PB)
+      if (gapCounterRef.current) {
+        const gapObj = { val: 0 };
+        ScrollTrigger.create({
+          trigger: gapCounterRef.current,
+          start: 'top 82%',
+          once: true,
+          onEnter: () => {
+            const unit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
+            gsap.to(gapObj, {
+              val: 9,
+              duration: 0.72,
+              ease: 'power2.out',
+              onUpdate: () => {
+                if (gapCounterRef.current) {
+                  gapCounterRef.current.textContent = `${Math.round(gapObj.val)} ${unit}`;
+                }
+              },
+              onComplete: () => {
+                if (gapCounterRef.current) {
+                  const finalUnit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
+                  gapCounterRef.current.textContent = `9 ${finalUnit}`;
+                }
+              },
+            });
+          },
+        });
+      }
+
       if (pbCounterRef.current) {
         const counterObj = { val: 46.35 };
         ScrollTrigger.create({
@@ -396,6 +491,7 @@ export function TheCourse() {
               onComplete: () => {
                 if (pbCounterRef.current) {
                   pbCounterRef.current.textContent = '34.95';
+                  pbCounterRef.current.classList.add('is-pb-locked');
                 }
               },
             });
@@ -404,8 +500,38 @@ export function TheCourse() {
       }
     }, courseRef);
 
-    // Synchronous native scroll telemetry bridge (guarantees instant programmatic scrolls update clock & active gate without RAF lag)
+    // Synchronous native scroll telemetry & real-time Edge-Load velocity bridge (zero React renders)
+    let lastScrollY = window.scrollY;
+    let lastScrollTs = performance.now();
+    let smoothedVelocity = 0;
+    let velocityDecayTimer: number | null = null;
+
+    const scheduleVelocityDecay = () => {
+      if (velocityDecayTimer !== null) {
+        window.clearTimeout(velocityDecayTimer);
+      }
+      velocityDecayTimer = window.setTimeout(() => {
+        smoothedVelocity *= 0.42;
+        if (smoothedVelocity < 0.04) {
+          smoothedVelocity = 0;
+          publishCarveVelocity(0);
+          velocityDecayTimer = null;
+        } else {
+          publishCarveVelocity(smoothedVelocity);
+          scheduleVelocityDecay();
+        }
+      }, 85);
+    };
+
     const onNativeScroll = () => {
+      const now = performance.now();
+      const dy = Math.abs(window.scrollY - lastScrollY);
+      const dt = Math.max(8, now - lastScrollTs);
+      const rawSpeed = Math.min(1, (dy / dt) * 0.42);
+      smoothedVelocity = Math.max(rawSpeed, smoothedVelocity * 0.72);
+      lastScrollY = window.scrollY;
+      lastScrollTs = now;
+
       const el = courseRef.current;
       if (el) {
         const rect = el.getBoundingClientRect();
@@ -414,8 +540,13 @@ export function TheCourse() {
         const endPx = rect.bottom - vh * 0.88;
         const span = Math.max(1, endPx - startPx);
         const progress = Math.min(1, Math.max(0, -startPx / span));
-        publishRunTelemetry(progress, progress * COURSE_TOTAL_RUN_SECONDS);
+        publishRunTelemetry(
+          progress,
+          progress * COURSE_TOTAL_RUN_SECONDS,
+          smoothedVelocity
+        );
       }
+      scheduleVelocityDecay();
       ScrollTrigger.update();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
@@ -430,6 +561,7 @@ export function TheCourse() {
 
     return () => {
       cancelAnimationFrame(mountSyncRaf);
+      if (velocityDecayTimer !== null) window.clearTimeout(velocityDecayTimer);
       mediaQuery.removeEventListener('change', onMediaChange);
       window.removeEventListener('run:scroll-to', handleScrollTo);
       window.removeEventListener('scroll', onNativeScroll);
@@ -438,7 +570,44 @@ export function TheCourse() {
       lenis?.destroy();
       lenisRef.current = null;
     };
-  }, [setActiveGate]);
+  }, [setActiveGate, markGateVisited, recordRunStart, recordRunFinish]);
+
+  // Keyboard Race Controls: press 0–8 to carve straight to a gate, or [ / ] to step gate-by-gate
+  useEffect(() => {
+    const gateOrder = ['00', '01', '02', '03', '04', '05', '06', '07', '08'];
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      let nextGate: string | null = null;
+      if (e.key >= '0' && e.key <= '8') {
+        nextGate = `0${e.key}`;
+      } else if (e.key === ']') {
+        const curIdx = gateOrder.indexOf(useRunStore.getState().activeGate);
+        nextGate = gateOrder[Math.min(gateOrder.length - 1, Math.max(0, curIdx) + 1)];
+      } else if (e.key === '[') {
+        const curIdx = gateOrder.indexOf(useRunStore.getState().activeGate);
+        nextGate = gateOrder[Math.max(0, (curIdx < 0 ? 0 : curIdx) - 1)];
+      }
+
+      if (nextGate) {
+        const hash = nextGate === '00' ? '#start-gate' : `#gate-${nextGate}`;
+        playSplitTick(useRunStore.getState().soundEnabled);
+        window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!lenisRef.current) return;
@@ -473,8 +642,34 @@ export function TheCourse() {
   const handleQuickJump = (gateId: string) => {
     setMobileCurveOpen(false);
     const hash = `#gate-${gateId}`;
+    playSplitTick(useRunStore.getState().soundEnabled);
     window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
   };
+
+  const handleRerunCourse = () => {
+    rerunningRef.current = true;
+    if (rerunTimerRef.current !== null) {
+      window.clearTimeout(rerunTimerRef.current);
+    }
+    pbChimedRef.current = false;
+    finishChimedRef.current = false;
+    resetCourseRun();
+    playStartWand(useRunStore.getState().soundEnabled);
+    window.dispatchEvent(
+      new CustomEvent('run:scroll-to', { detail: '#start-gate' })
+    );
+    rerunTimerRef.current = window.setTimeout(() => {
+      rerunningRef.current = false;
+      rerunTimerRef.current = null;
+    }, 1250);
+  };
+
+  const finishPaceLabel =
+    runFinishSec !== null && runFinishSec < 9
+      ? runCopy.paceDownhill
+      : runFinishSec !== null && runFinishSec <= 28
+      ? runCopy.paceRace
+      : runCopy.paceInspect;
 
   return (
     <section
@@ -651,22 +846,34 @@ export function TheCourse() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {DLS_SEASONS.map((s) => (
-                  <tr key={s.season}>
-                    <td>
-                      <div className="dls-season-yr">{s.season}</div>
-                      <div className="dls-season-sub">
-                        {s.bracket[locale]}
-                      </div>
-                      <div className="dls-mobile-note">{s.meta[locale]}</div>
-                    </td>
-                    <td className="dls-rank">{s.overallRank}</td>
-                    <td>{s.cohortRank}</td>
-                    <td>{s.points}</td>
-                    <td className="dls-meta">{s.meta[locale]}</td>
-                  </tr>
-                ))}
+              <tbody onMouseLeave={() => setHoveredDlsSeason(null)}>
+                {DLS_SEASONS.map((s) => {
+                  const isSynced = hoveredDlsSeason === s.ladderId;
+                  return (
+                    <tr
+                      key={s.season}
+                      className={`dls-interactive-row ${
+                        isSynced ? 'is-synced' : ''
+                      }`}
+                      onMouseEnter={() => {
+                        setHoveredDlsSeason(s.ladderId);
+                        playSplitTick(useRunStore.getState().soundEnabled);
+                      }}
+                    >
+                      <td>
+                        <div className="dls-season-yr">{s.season}</div>
+                        <div className="dls-season-sub">
+                          {s.bracket[locale]}
+                        </div>
+                        <div className="dls-mobile-note">{s.meta[locale]}</div>
+                      </td>
+                      <td className="dls-rank">{s.overallRank}</td>
+                      <td>{s.cohortRank}</td>
+                      <td>{s.points}</td>
+                      <td className="dls-meta">{s.meta[locale]}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </article>
@@ -744,7 +951,15 @@ export function TheCourse() {
                   ))}
                 </ul>
 
-                <details className="gate-log-disclosure">
+                <details
+                  className="gate-log-disclosure"
+                  onToggle={(e) =>
+                    playLatchClick(
+                      useRunStore.getState().soundEnabled,
+                      e.currentTarget.open
+                    )
+                  }
+                >
                   <summary className="gate-log-summary">
                     {copy.gates.g03.logToggle}
                   </summary>
@@ -815,7 +1030,15 @@ export function TheCourse() {
               />
             </div>
 
-            <details className="gate-log-disclosure">
+            <details
+                  className="gate-log-disclosure"
+                  onToggle={(e) =>
+                    playLatchClick(
+                      useRunStore.getState().soundEnabled,
+                      e.currentTarget.open
+                    )
+                  }
+                >
               <summary className="gate-log-summary">
                 {copy.gates.g04.logToggle}
               </summary>
@@ -922,7 +1145,9 @@ export function TheCourse() {
             </header>
 
             <div className="gate-06-inner">
-              <div className="gate-06-metric">{copy.gates.g06.bigValue}</div>
+              <div ref={gapCounterRef} className="gate-06-metric tabular-nums">
+                {copy.gates.g06.bigValue}
+              </div>
               <div>
                 <h3 className="gate-title">{copy.gates.g06.title}</h3>
                 <p className="gate-copy">{copy.gates.g06.copy}</p>
@@ -987,7 +1212,15 @@ export function TheCourse() {
               />
             </div>
 
-            <details className="gate-log-disclosure">
+            <details
+                  className="gate-log-disclosure"
+                  onToggle={(e) =>
+                    playLatchClick(
+                      useRunStore.getState().soundEnabled,
+                      e.currentTarget.open
+                    )
+                  }
+                >
               <summary className="gate-log-summary">
                 {copy.gates.g07.logToggle}
               </summary>
@@ -1078,6 +1311,35 @@ export function TheCourse() {
                 reducedMotion={reducedMotion}
                 placeholderLabel={copy.gates.g08.placeholderLabel}
               />
+            </div>
+
+            {/* Earned FIS Finish Beam Run Telemetry Payoff + Instant Re-Run Loop */}
+            <div
+              className={`gate-08-finish-strip tabular-nums ${
+                visitedGates.length >= 8 ? 'is-clean-sweep' : ''
+              }`}
+            >
+              <div className="finish-strip-metrics">
+                <span className="finish-strip-tag">{runCopy.finishBeam}</span>
+                <span className="finish-strip-gates">
+                  {visitedGates.length}/8 {runCopy.gatesUnit}
+                </span>
+                {runFinishSec !== null && (
+                  <>
+                    <span className="finish-strip-time">
+                      {formatRunClock(runFinishSec)}
+                    </span>
+                    <span className="finish-strip-pace">{finishPaceLabel}</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="finish-rerun-btn"
+                onClick={handleRerunCourse}
+              >
+                {runCopy.rerunBtn}
+              </button>
             </div>
 
             <div className="gate-08-handoff">
