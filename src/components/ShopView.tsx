@@ -193,21 +193,20 @@ export function ShopView() {
                 <span className="interest-card-code">
                   {topic.index} / {topic.category[locale]}
                 </span>
-                <span className="hub-badge">{topic.statusTag[locale]}</span>
+                <span className="interest-goal-meta">
+                  {t.goalPrefix} {topic.signalGoal}
+                </span>
               </div>
 
               <div className="interest-card-body">
                 <h2 className="interest-card-title">{topic.title[locale]}</h2>
-                <p className="interest-card-question">{topic.question[locale]}</p>
-                <p className="interest-card-desc">{topic.description[locale]}</p>
+                <p className="interest-card-desc">{topic.summary[locale]}</p>
 
                 <div className="interest-meter-block tabular-nums">
                   <div className="interest-meter-row">
                     <span className="interest-count-big">{count}</span>
                     <span className="interest-count-unit">{t.interestedUnit}</span>
-                    <span className="interest-goal-meta">
-                      {t.goalPrefix} · {topic.signalGoal}
-                    </span>
+                    <span className="interest-goal-meta">{pct}%</span>
                   </div>
 
                   <svg

@@ -5914,3 +5914,161 @@
     flex: 1 1 320px;
   }
 }
+
+/* ==========================================================================
+   OPTION 1 — TEXTOLOGY & SCANNABLE RHYTHM (HIGHLIGHT RIBBONS + <details> LOGS)
+   ========================================================================== */
+
+.gate-stat-ribbon {
+  list-style: none;
+  margin-top: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.gate-stat-pill {
+  padding: 6px var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: 1.3;
+  color: var(--color-ink);
+  letter-spacing: 0.02em;
+}
+
+.gate-log-disclosure {
+  margin-top: var(--space-3);
+  border-top: var(--border-thin);
+  border-bottom: var(--border-thin);
+}
+
+.gate-log-summary {
+  list-style: none;
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-muted);
+  user-select: none;
+  transition: color var(--dur-fast) var(--ease-physical);
+}
+
+.gate-log-summary::-webkit-details-marker {
+  display: none;
+}
+
+.gate-log-summary::after {
+  content: '+';
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  line-height: 1;
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.gate-log-disclosure[open] > .gate-log-summary {
+  color: var(--color-ink);
+  border-bottom: var(--border-thin);
+}
+
+.gate-log-disclosure[open] > .gate-log-summary::after {
+  content: '−';
+}
+
+.gate-log-summary:hover {
+  color: var(--color-ink);
+}
+
+.gate-log-summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.gate-log-body {
+  padding: var(--space-3) 0;
+}
+
+.gate-log-disclosure:not([open]) > .gate-log-body {
+  display: none;
+}
+
+.gate-log-body .gate-kv-list,
+.gate-log-body .gate-04-dual,
+.gate-log-body .comeback-table {
+  margin-top: 0;
+}
+
+@media (max-width: 639px) {
+  .gate-log-body .gate-04-dual {
+    display: grid;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+    scroll-snap-type: none;
+    gap: var(--space-3);
+    padding-bottom: 0;
+  }
+}
+
+/* Gate 05 Media-First Micro Telemetry Strip */
+.gate-05-micro-strip {
+  margin-top: var(--space-3);
+  border-top: var(--border-thin);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+}
+
+.gate-05-micro-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gate-05-micro-cell dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: 0.08em;
+  color: var(--color-ink-faint);
+}
+
+.gate-05-micro-cell dd {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: 1.45;
+  color: var(--color-ink-muted);
+}
+
+@media (min-width: 720px) {
+  .gate-05-micro-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .gate-05-micro-cell + .gate-05-micro-cell {
+    border-left: var(--border-thin);
+    padding-left: var(--space-3);
+  }
+}
+
+/* Tighter, cleaner /shop card vertical rhythm after cutting copy in half */
+.interest-card-body {
+  gap: var(--space-2);
+}
+
+.interest-card-desc {
+  max-width: 44ch;
+}
+

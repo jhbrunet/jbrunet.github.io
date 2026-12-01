@@ -624,7 +624,7 @@ export function TheCourse() {
                       <span className="dls-rank">{s.overallRank}</span>
                     </div>
                     <div className="dls-season-sub">
-                      {s.bracket[locale]} · {s.finalDate[locale]}
+                      {s.bracket[locale]}
                     </div>
                     <div className="dls-snap-stats">
                       <span>2004: {s.cohortRank}</span>
@@ -657,7 +657,7 @@ export function TheCourse() {
                     <td>
                       <div className="dls-season-yr">{s.season}</div>
                       <div className="dls-season-sub">
-                        {s.bracket[locale]} · {s.finalDate[locale]}
+                        {s.bracket[locale]}
                       </div>
                       <div className="dls-mobile-note">{s.meta[locale]}</div>
                     </td>
@@ -736,14 +736,29 @@ export function TheCourse() {
                 <h3 className="gate-title">{copy.gates.g03.title}</h3>
                 <p className="gate-copy">{copy.gates.g03.copy}</p>
 
-                <dl className="gate-kv-list">
-                  {copy.gates.g03.rows.map((item) => (
-                    <div key={item.k} className="gate-kv-row">
-                      <dt>{item.k}</dt>
-                      <dd>{item.v}</dd>
-                    </div>
+                <ul className="gate-stat-ribbon tabular-nums">
+                  {copy.gates.g03.highlights.map((chip) => (
+                    <li key={chip} className="gate-stat-pill">
+                      {chip}
+                    </li>
                   ))}
-                </dl>
+                </ul>
+
+                <details className="gate-log-disclosure">
+                  <summary className="gate-log-summary">
+                    {copy.gates.g03.logToggle}
+                  </summary>
+                  <div className="gate-log-body">
+                    <dl className="gate-kv-list">
+                      {copy.gates.g03.rows.map((item) => (
+                        <div key={item.k} className="gate-kv-row">
+                          <dt>{item.k}</dt>
+                          <dd>{item.v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </details>
               </div>
 
               <GateMediaFigure
@@ -782,6 +797,14 @@ export function TheCourse() {
             <h3 className="gate-title">{copy.gates.g04.title}</h3>
             <p className="gate-copy">{copy.gates.g04.copy}</p>
 
+            <ul className="gate-stat-ribbon tabular-nums">
+              {copy.gates.g04.highlights.map((chip) => (
+                <li key={chip} className="gate-stat-pill">
+                  {chip}
+                </li>
+              ))}
+            </ul>
+
             <div className="gate-mobile-bay">
               <TelemetryContextBay
                 activeGate={activeGate}
@@ -792,32 +815,38 @@ export function TheCourse() {
               />
             </div>
 
-            <div className="mobile-snap-hint">{copy.swipeLedgerHint}</div>
-            <div className="gate-04-dual">
-              <div className="gate-04-podiums">
-                <div className="gate-subhead">{copy.gates.g04.leftHead}</div>
-                <ul className="podium-log-list tabular-nums">
-                  {copy.gates.g04.leftRows.map((row) => (
-                    <li key={row.d + row.r} className="podium-log-item">
-                      <span className="podium-date">{row.d}</span>
-                      <span className="podium-res">{row.r}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            <details className="gate-log-disclosure">
+              <summary className="gate-log-summary">
+                {copy.gates.g04.logToggle}
+              </summary>
+              <div className="gate-log-body">
+                <div className="gate-04-dual">
+                  <div className="gate-04-podiums">
+                    <div className="gate-subhead">{copy.gates.g04.leftHead}</div>
+                    <ul className="podium-log-list tabular-nums">
+                      {copy.gates.g04.leftRows.map((row) => (
+                        <li key={row.d + row.r} className="podium-log-item">
+                          <span className="podium-date">{row.d}</span>
+                          <span className="podium-res">{row.r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-              <div className="gate-04-europe">
-                <div className="gate-subhead">{copy.gates.g04.rightHead}</div>
-                <dl className="gate-kv-list">
-                  {copy.gates.g04.rightRows.map((item) => (
-                    <div key={item.k} className="gate-kv-row">
-                      <dt>{item.k}</dt>
-                      <dd>{item.v}</dd>
-                    </div>
-                  ))}
-                </dl>
+                  <div className="gate-04-europe">
+                    <div className="gate-subhead">{copy.gates.g04.rightHead}</div>
+                    <dl className="gate-kv-list">
+                      {copy.gates.g04.rightRows.map((item) => (
+                        <div key={item.k} className="gate-kv-row">
+                          <dt>{item.k}</dt>
+                          <dd>{item.v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </div>
               </div>
-            </div>
+            </details>
           </article>
 
           <CourseGateConnector
@@ -850,15 +879,6 @@ export function TheCourse() {
               {renderWithNorAmNowrap(copy.gates.g05.copy)}
             </p>
 
-            <dl className="gate-kv-list">
-              {copy.gates.g05.blocks.map((b) => (
-                <div key={b.k} className="gate-kv-row">
-                  <dt>{b.k}</dt>
-                  <dd>{renderWithNorAmNowrap(b.v)}</dd>
-                </div>
-              ))}
-            </dl>
-
             <GateMediaFigure
               slotId="gate05EquipeQuebec"
               ratioClass="ratio-16-9"
@@ -867,6 +887,15 @@ export function TheCourse() {
               placeholderLabel={copy.gates.g05.placeholderLabel}
               useMotionLoop
             />
+
+            <dl className="gate-05-micro-strip tabular-nums">
+              {copy.gates.g05.blocks.map((b) => (
+                <div key={b.k} className="gate-05-micro-cell">
+                  <dt>{b.k}</dt>
+                  <dd>{renderWithNorAmNowrap(b.v)}</dd>
+                </div>
+              ))}
+            </dl>
           </article>
 
           <CourseGateConnector
@@ -958,42 +987,51 @@ export function TheCourse() {
               />
             </div>
 
-            <table className="comeback-table tabular-nums">
-              <thead>
-                <tr>
-                  {copy.gates.g07.cols.map((col, idx) => (
-                    <th
-                      key={col}
-                      scope="col"
-                      className={idx === 2 ? 'comeback-col-event' : ''}
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {COMEBACK_LOG_2026.map((race) => (
-                  <tr
-                    key={race.date.en + race.venue + race.points.en}
-                    className={race.isBest ? 'is-best-row' : ''}
-                  >
-                    <td>{race.date[locale]}</td>
-                    <td>
-                      <div>{race.venue}</div>
-                      <div className="comeback-mobile-event">
-                        {race.event[locale]}
-                      </div>
-                    </td>
-                    <td className="comeback-col-event">{race.event[locale]}</td>
-                    <td>{race.result[locale]}</td>
-                    <td className={race.isBest ? 'cell-best' : ''}>
-                      {race.points[locale]}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <details className="gate-log-disclosure">
+              <summary className="gate-log-summary">
+                {copy.gates.g07.logToggle}
+              </summary>
+              <div className="gate-log-body">
+                <table className="comeback-table tabular-nums">
+                  <thead>
+                    <tr>
+                      {copy.gates.g07.cols.map((col, idx) => (
+                        <th
+                          key={col}
+                          scope="col"
+                          className={idx === 2 ? 'comeback-col-event' : ''}
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {COMEBACK_LOG_2026.map((race) => (
+                      <tr
+                        key={race.date.en + race.venue + race.points.en}
+                        className={race.isBest ? 'is-best-row' : ''}
+                      >
+                        <td>{race.date[locale]}</td>
+                        <td>
+                          <div>{race.venue}</div>
+                          <div className="comeback-mobile-event">
+                            {race.event[locale]}
+                          </div>
+                        </td>
+                        <td className="comeback-col-event">
+                          {race.event[locale]}
+                        </td>
+                        <td>{race.result[locale]}</td>
+                        <td className={race.isBest ? 'cell-best' : ''}>
+                          {race.points[locale]}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
 
             <div className="gate-07-totals tabular-nums">
               {copy.gates.g07.totalsCells.map((cell) => (
