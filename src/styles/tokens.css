@@ -4,22 +4,46 @@
    ========================================================================== */
 
 :root {
-  /* Palette (5 base colors + derived surfaces, hairlines, scrims & muted ink) */
+  /* Palette (5 base colors + 3-tier surface depth + calibrated Swiss semantic signals) */
   --color-bg: #0a0a0a;
   --color-surface-deep: #111110;
   --color-surface: #161615;
   --color-surface-elevated: #1e1e1c;
+  --color-surface-active: #252522;
   --color-ink: #f5f4f0;
   --color-accent: #e07119;
   --color-accent-secondary: #c29136;
 
-  --color-ink-muted: color-mix(in srgb, var(--color-ink) 76%, var(--color-bg));
-  --color-ink-faint: color-mix(in srgb, var(--color-ink) 58%, var(--color-bg));
+  /* Calibrated Swiss Instrument Semantic Signals (WCAG AA+ outdoor chairlift contrast) */
+  --color-signal-positive: #47b881;
+  --color-signal-warning: #c29136;
+  --color-signal-danger: #e85d5d;
+
+  /* Ink & Hairline Hierarchy (bumped faint ink to 64% for snow-glare legibility) */
+  --color-ink-muted: color-mix(in srgb, var(--color-ink) 78%, var(--color-bg));
+  --color-ink-faint: color-mix(in srgb, var(--color-ink) 64%, var(--color-bg));
+  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 44%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 8%, var(--color-bg));
   --color-line: color-mix(in srgb, var(--color-ink) 14%, var(--color-bg));
   --color-line-strong: color-mix(in srgb, var(--color-ink) 32%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 48%, var(--color-bg));
+
+  /* Semantic Surface Tints & Borders */
   --color-accent-dim: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg));
   --color-accent-subtle: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg));
   --color-accent-border: color-mix(in srgb, var(--color-accent) 52%, var(--color-bg));
+
+  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 16%, var(--color-bg));
+  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 8%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 48%, var(--color-bg));
+
+  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 18%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 9%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 52%, var(--color-bg));
+
+  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 18%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 9%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 52%, var(--color-bg));
 
   --color-bg-glass: var(--color-bg);
   --color-bg-scrim-strong: color-mix(in srgb, var(--color-bg) 86%, transparent);
@@ -40,11 +64,13 @@
   --space-6: 72px;
   --space-7: 120px;
 
-  /* Type Scale (Refined micro metadata + editorial lead + display apex) */
+  /* Type Scale (Refined micro metadata + editorial lead + telemetry KPI + display apex) */
   --text-micro: 11px;
   --text-small: 13px;
   --text-body: 17px;
   --text-lead: clamp(18px, 1.55vw, 21px);
+  --text-kpi-ribbon: clamp(17px, 2.8vw, 28px);
+  --text-kpi-hero: clamp(30px, 4.2vw, 46px);
   --text-h3: clamp(24px, 2.5vw, 34px);
   --text-clock: 32px;
   --text-h2: clamp(34px, 4.2vw, 48px);
@@ -54,9 +80,14 @@
 
   /* Borders & Shape (Razor-sharp Swiss square geometry, zero radius) */
   --radius: 0px;
+  --border-subtle: 1px solid var(--color-line-subtle);
   --border-thin: 1px solid var(--color-line);
   --border-strong: 1px solid var(--color-line-strong);
+  --border-emphasis: 1px solid var(--color-line-emphasis);
   --border-accent: 1px solid var(--color-accent);
+  --border-positive: 1px solid var(--color-positive-border);
+  --border-warning: 1px solid var(--color-warning-border);
+  --border-danger: 1px solid var(--color-danger-border);
 
   /* Structural Dimensions */
   --rail-width: 228px;

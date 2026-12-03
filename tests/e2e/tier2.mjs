@@ -962,10 +962,11 @@ export async function runTier2(ctx) {
 
   await check('T2-F12-UI-UNACHIEVABLE', '#12 Hub CALC & Athletes', '/hub CALC UI handles unachievable target (target < penalty) without page errors', async () => {
     await switchHubTab(cdp, 'CALC');
+    await clickButtonMatching(cdp, '^TARGET TIME$|^TEMPS CIBLE$').catch(() => {});
     await fillFieldMatching(cdp, 'Leader Time', '109.47');
     await fillFieldMatching(cdp, 'Penalty', '24.25');
     await fillFieldMatching(cdp, 'Target FIS', '15.00');
-    await clickButtonMatching(cdp, 'CALCULATE TARGET|COMPUTE TARGET');
+    await clickButtonMatching(cdp, 'CALCULATE TARGET|COMPUTE TARGET').catch(() => {});
     await waitForCondition(cdp, () => /unachievable|impossible|below|< penalty|non réalisable/i.test(document.body.innerText), 3000, 50);
     assert(cdp.pageErrors.length === 0, `Page errors on unachievable target: ${JSON.stringify(cdp.pageErrors)}`);
     return 'unachievable target UI notice verified';

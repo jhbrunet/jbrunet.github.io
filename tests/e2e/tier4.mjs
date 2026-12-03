@@ -44,14 +44,17 @@ export async function runTier4(ctx) {
     assert(/1:50\.63|110\.63/.test(txt) && /53\.67/.test(txt), 'Target time calculation failed');
 
     // Run Next-List 58.38 sim
+    await clickButtonMatching(cdp, '^LIST SIM$|^SIM\\. LISTE$').catch(() => {});
+    await waitForCondition(cdp, () => Boolean(document.querySelector('#sim-form')), 3000, 50);
     await fillFieldMatching(cdp, '^Discipline$', 'GS', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Discipline|^Discipline$', 'GS', 'i', '#sim-form')
     );
     await fillFieldMatching(cdp, '^Season$', '2027', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Season|^Season$', '2027', 'i', '#sim-form')
     );
+    await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
     await fillFieldMatching(cdp, 'Race Scores|^Results$', '42.95, 54.35', 'i', '#sim-form');
-    await clickButtonMatching(cdp, 'SIMULATE LIST');
+    await clickButtonMatching(cdp, '^ADD$|^AJOUTER$|SIMULATE LIST', 'i', '#sim-form');
     await waitForCondition(cdp, () => /58\.38/.test(document.body.innerText), 3000, 50);
     txt = await getBodyText(cdp);
     assert(/58\.38/.test(txt), 'Next-List 58.38 sim failed');
@@ -209,22 +212,26 @@ export async function runTier4(ctx) {
     assert(/58\.38/.test(athTxt) && /135\.54/.test(athTxt) && /Not active|NOT ACTIVE|INACTIVE/i.test(athTxt));
 
     await switchHubTab(cdp, 'CALC');
+    await clickButtonMatching(cdp, '^LIST SIM$|^SIM\\. LISTE$').catch(() => {});
+    await waitForCondition(cdp, () => Boolean(document.querySelector('#sim-form')), 3000, 50);
     await fillFieldMatching(cdp, '^Discipline$', 'GS', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Discipline|^Discipline$', 'GS', 'i', '#sim-form')
     );
     await fillFieldMatching(cdp, '^Season$', '2027', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Season|^Season$', '2027', 'i', '#sim-form')
     );
+    await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
     await fillFieldMatching(cdp, 'Race Scores|^Results$', '34.95, 36.12, 37.00, 46.35', 'i', '#sim-form');
-    await clickButtonMatching(cdp, 'SIMULATE LIST');
+    await clickButtonMatching(cdp, '^ADD$|^AJOUTER$|SIMULATE LIST', 'i', '#sim-form');
     await waitForCondition(cdp, () => /36\.02/.test(document.body.innerText), 3000, 50);
     assert(/36\.02/.test(await getBodyText(cdp)), 'GS Best-3 planning sim failed (expected 36.02)');
 
     await fillFieldMatching(cdp, '^Discipline$', 'SG', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Discipline|^Discipline$', 'SG', 'i', '#sim-form')
     );
+    await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
     await fillFieldMatching(cdp, 'Race Scores|^Results$', '85.50', 'i', '#sim-form');
-    await clickButtonMatching(cdp, 'SIMULATE LIST');
+    await clickButtonMatching(cdp, '^ADD$|^AJOUTER$|SIMULATE LIST', 'i', '#sim-form');
     await waitForCondition(cdp, () => /102\.60/.test(document.body.innerText), 3000, 50);
     assert(/102\.60/.test(await getBodyText(cdp)), 'SG Best-2 planning sim failed (expected 102.60)');
     return 'Workflow 6 complete';
@@ -310,6 +317,264 @@ export async function runTier4(ctx) {
       assert(px.accentPct < 10.0, `Accent > 10% on ${p}: ${px.accentPct}%`);
     }
     return 'holistic clean tour complete';
+  });
+
+  await check('T4-REG-01', 'Regression', 'Mid-Run-1 live sort order, localized statuses, HIDDEN exclusion, pdf_reports validation, and Flip-30 (30->1 + 31+)', async () => {
+    await cdp.setViewport(1440, 900);
+    const makeRacer = (overrides) => ({
+      bib: 1,
+      name: 'RACER',
+      nation: 'CAN',
+      club: 'GARCEAU',
+      category_class: 'U21',
+      fis_code: null,
+      fis_points: 45.0,
+      points_enriched: false,
+      national_id: null,
+      national_points: null,
+      r1_display: '',
+      r1_ms: null,
+      r2_display: '',
+      r2_ms: null,
+      r3_display: '',
+      r3_ms: null,
+      total_display: '',
+      total_ms: null,
+      diff_ms: null,
+      rank: null,
+      status: 'NOT_STARTED',
+      is_on_course: false,
+      elapsed_live_ms: null,
+      intermediates_cs: {},
+      speeds: {},
+      race_points: null,
+      expected_fis_points: null,
+      ...overrides,
+    });
+
+    // Build 32 qualifying Run 1 finishers (scrambled bib order) + ON_COURSE + PENDING_R2 + NOT_STARTED + DSQ1/DNF1/DNS1/DNQ2/NPS/HIDDEN
+    const run1Racers = Array.from({ length: 32 }, (_, idx) => {
+      const r1Ms = 54000 + idx * 120;
+      const bib = ((idx * 7) % 60) + 1;
+      const sec = (r1Ms / 1000).toFixed(2);
+      return makeRacer({
+        bib,
+        fis_code: String(800000 + idx),
+        name: `R1FIN_${String(idx + 1).padStart(2, '0')}`,
+        r1_display: sec,
+        r1_ms: r1Ms,
+        status: 'RUN1_FINISHED',
+      });
+    });
+
+    const mockLive = {
+      lt_id: 990099,
+      source_type: 'U',
+      server_stamp: 1001,
+      requested_m: 0,
+      online: true,
+      is_delta: false,
+      refresh_seconds: 10,
+      num_runs: 2,
+      hide_times_mode: 0,
+      race: {
+        name: 'MID-RUN-1 REGRESSION GS',
+        discipline: 'Giant Slalom',
+        discipline_code: 'GS',
+        gender: 'M',
+        resort: 'Mont Garceau',
+        country: 'CAN',
+        region: 'QC',
+        start_time: '12/03/2026 9:30 AM',
+        fis_codex: '9999',
+        national_codex: null,
+        fis_race_id: null,
+        category: 'FIS',
+        season: 2027,
+        f_value: 1010,
+        max_points: 220,
+        adder: 8.0,
+        z_value: 0.0,
+        message: '',
+        source_type: 'U',
+        pdf_reports: [
+          { report_id: 'bad1', label: 'XSS Report', url: 'javascript:alert(1)', is_pdf: true },
+          { report_id: 'bad2', label: 'Empty Report', url: '   ', is_pdf: true },
+          { report_id: 'ok1', label: 'Official Start List', url: 'https://www.live-timing.com/report/990099.pdf', is_pdf: true },
+        ],
+      },
+      penalty: {
+        status: 'LIVE',
+        provisional_calc: null,
+        raw_calc: null,
+        adder: 8.0,
+        z_value: 0.0,
+        applied_penalty: null,
+        category_min: 23.0,
+        category_max: 999.0,
+        clamped: false,
+        double_max_triggered: false,
+        sum_a: 0,
+        sum_b: 0,
+        sum_c: 0,
+        a_pool: [],
+        b_pool: [],
+        finishers_count: 0,
+        starters_count: 38,
+        fis_finishers_top10_count: 0,
+        fis_starters_count: 32,
+        confidence_note: 'Run 1 in progress',
+        threats: [],
+      },
+      leader_time_ms: null,
+      leader_time_display: null,
+      racers: [
+        makeRacer({ bib: 80, fis_code: '900080', name: 'LIVE_ON_COURSE', status: 'ON_COURSE', is_on_course: true }),
+        ...run1Racers.slice().reverse(),
+        makeRacer({ bib: 81, fis_code: '900081', name: 'WAIT_R2_SKIER', r1_display: '59.90', r1_ms: 59900, status: 'PENDING_R2' }),
+        makeRacer({ bib: 82, fis_code: '900082', name: 'UNSTARTED_SKIER', status: 'NOT_STARTED' }),
+        makeRacer({ bib: 83, fis_code: '900083', name: 'EXCLUDED_DSQ1', r1_display: '53.50', r1_ms: 53500, status: 'DSQ1' }),
+        makeRacer({ bib: 84, fis_code: '900084', name: 'EXCLUDED_DNF1', r1_display: '53.60', r1_ms: 53600, status: 'DNF1' }),
+        makeRacer({ bib: 85, fis_code: '900085', name: 'EXCLUDED_DNQ2', r1_display: '53.70', r1_ms: 53700, status: 'DNQ2' }),
+        makeRacer({ bib: 86, fis_code: '900086', name: 'EXCLUDED_NPS', r1_display: '53.80', r1_ms: 53800, status: 'NPS' }),
+        makeRacer({ bib: 99, fis_code: '900099', name: 'SECRET_HIDDEN_ROW', r1_display: '50.00', r1_ms: 50000, status: 'HIDDEN' }),
+      ],
+    };
+
+    try {
+      await cdp.mockJsonRoutes([
+        { match: /\/api\/hub\/races\/990099\/live/, body: mockLive },
+      ]);
+      await cdp.navigate(`${baseUrl}/hub?mode=race&lt=990099`);
+      await waitForCondition(cdp, () => /MID-RUN-1 REGRESSION GS/.test(document.body.innerText) && /R1FIN_01/.test(document.body.innerText), 4000, 50);
+
+      const sheetCheck = await cdp.evaluate(`(() => {
+        const names = Array.from(document.querySelectorAll('#race-view-results .hub-racer-name')).map((el) => el.innerText.trim());
+        const bodyTxt = document.body.innerText;
+        return { names, bodyTxt };
+      })()`);
+
+      assert(sheetCheck.names[0] === 'LIVE_ON_COURSE', `Expected ON_COURSE first, got ${sheetCheck.names.slice(0, 5)}`);
+      assert(sheetCheck.names[1] === 'R1FIN_01' && sheetCheck.names[2] === 'R1FIN_02' && sheetCheck.names[3] === 'R1FIN_03', `Run 1 time order scrambled: ${sheetCheck.names.slice(0, 6)}`);
+      const idxWait = sheetCheck.names.indexOf('WAIT_R2_SKIER');
+      const idxNotStarted = sheetCheck.names.indexOf('UNSTARTED_SKIER');
+      const idxDsq = sheetCheck.names.indexOf('EXCLUDED_DSQ1');
+      assert(idxWait > sheetCheck.names.indexOf('R1FIN_32') && idxNotStarted > idxWait && idxDsq > idxNotStarted, `Wrong live tier ordering: wait=${idxWait} unstarted=${idxNotStarted} dsq=${idxDsq}`);
+      assert(!sheetCheck.names.includes('SECRET_HIDDEN_ROW'), 'HIDDEN row leaked into public timing sheet');
+      assert(!/\b(NOT_STARTED|RUN1_FINISHED|PENDING_R2|PENDING_R3)\b/.test(sheetCheck.bodyTxt), 'Raw underscore status leaked into UI');
+
+      // Validate PDF reports menu strips malformed/javascript URLs and enforces rel="noopener noreferrer"
+      await clickButtonMatching(cdp, 'REPORTS');
+      const links = await cdp.evaluate(`Array.from(document.querySelectorAll('.hub-reports-menu a')).map((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.innerText.trim() }))`);
+      assert(links.length === 1 && links[0].href === 'https://www.live-timing.com/report/990099.pdf', `pdf_reports validation failed: ${JSON.stringify(links)}`);
+      assert(links[0].target === '_blank' && /noopener/.test(links[0].rel || '') && /noreferrer/.test(links[0].rel || ''), `pdf_reports rel/target unsafe: ${JSON.stringify(links[0])}`);
+      await cdp.pressKey('Escape');
+
+      // Verify Flip-30 excludes DSQ1/DNF1/DNQ2/NPS/HIDDEN and flips 30->1 then 31+ ascending
+      await clickButtonMatching(cdp, '^THREATS', 'i', '[role="tablist"]');
+      await waitForCondition(cdp, () => /PROJECTED RUN 2 FLIP-30/i.test(document.body.innerText), 3000, 50);
+      const flipNames = await cdp.evaluate(`Array.from(document.querySelectorAll('.hub-threats-wrap table tbody tr .hub-cell-primary')).map((el) => el.innerText.trim())`);
+      assert(!flipNames.some((n) => /EXCLUDED_|SECRET_HIDDEN_ROW/.test(n)), `Excluded status leaked into Flip-30: ${JSON.stringify(flipNames)}`);
+      assert(flipNames[0] === 'R1FIN_30' && flipNames[29] === 'R1FIN_01', `Flip-30 did not flip 30->1: start=${flipNames[0]}, pos30=${flipNames[29]}`);
+      assert(flipNames[30] === 'R1FIN_31' && flipNames[31] === 'R1FIN_32', `Flip-30 31+ not ascending: pos31=${flipNames[30]}, pos32=${flipNames[31]}`);
+
+      return `mid-Run-1 order + pdf_reports + Flip-30 (${flipNames.length} rows) verified`;
+    } finally {
+      await cdp.clearMockRoutes();
+    }
+  });
+
+  await check('T4-REG-02', 'Regression', 'Browser Back/Forward history sync + List Sim comma-separated paste', async () => {
+    await cdp.setViewport(1440, 900);
+    await cdp.navigate(`${baseUrl}/hub`);
+    await fillFieldMatching(cdp, 'DATE', '2026-04-11');
+    await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 4000, 50);
+
+    // LIVE -> RACE -> CALC -> ATHLETES
+    await clickButtonMatching(cdp, '309223|0484');
+    await waitForCondition(cdp, () => /lt=309223/.test(location.search), 3000, 50);
+    await switchHubTab(cdp, 'CALC');
+    await waitForCondition(cdp, () => /mode=calc/i.test(location.search), 3000, 50);
+
+    // Test comma-separated paste into List Sim chip input
+    await clickButtonMatching(cdp, '^LIST SIM$|^SIM\\. LISTE$');
+    await waitForCondition(cdp, () => Boolean(document.querySelector('#sim-results')), 3000, 50);
+    await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
+    await cdp.evaluate(`(() => {
+      const el = document.querySelector('#sim-results');
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '42.5, 38.1, 45.0');
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+    })()`);
+    await waitForCondition(cdp, () => /38\.10/.test(document.body.innerText) && /42\.50/.test(document.body.innerText) && /45\.00/.test(document.body.innerText), 3000, 50);
+
+    await switchHubTab(cdp, 'ATHLETES');
+    await waitForCondition(cdp, () => /mode=athletes/i.test(location.search), 3000, 50);
+
+    // Back: ATHLETES -> CALC -> RACE -> LIVE, then Forward -> RACE
+    await cdp.evaluate(`history.back()`);
+    await waitForCondition(cdp, () => /mode=calc/i.test(location.search) && /CALC|CALCUL/i.test(document.querySelector('[role="tab"][aria-selected="true"]')?.innerText || ''), 3000, 50);
+    await cdp.evaluate(`history.back()`);
+    await waitForCondition(cdp, () => /lt=309223/.test(location.search) && /RACE|COURSE/i.test(document.querySelector('[role="tab"][aria-selected="true"]')?.innerText || ''), 3000, 50);
+    await cdp.evaluate(`history.back()`);
+    await waitForCondition(cdp, () => location.search === '' && /LIVE|DIRECT/i.test(document.querySelector('[role="tab"][aria-selected="true"]')?.innerText || ''), 3000, 50);
+    await cdp.evaluate(`history.forward()`);
+    await waitForCondition(cdp, () => /lt=309223/.test(location.search) && /RACE|COURSE/i.test(document.querySelector('[role="tab"][aria-selected="true"]')?.innerText || ''), 3000, 50);
+
+    return 'Back/Forward history sync + comma-paste chips verified';
+  });
+
+  await check('T4-REG-03', 'Regression', 'Transient 502 stale-feed recovery preserves leaderboard and clears banner on next 200', async () => {
+    await cdp.setViewport(1440, 900);
+    const livePayload = (await apiJson(apiUrl, '/races/309223/live?season=2026&category=FIS')).json;
+    let shouldFail = false;
+
+    try {
+      await cdp.mockJsonRoutes([
+        {
+          match: /\/api\/hub\/races\/309223\/live/,
+          status: 200,
+          body: () => {
+            if (shouldFail) throw new Error('use 502 route');
+            return { ...livePayload, online: true };
+          },
+        },
+      ]);
+
+      await cdp.navigate(`${baseUrl}/hub?mode=race&lt=309223&season=2026&cat=FIS`);
+      await waitForCondition(cdp, () => /BRUNET,\s*Julian/i.test(document.body.innerText), 4000, 50);
+
+      // Inject transient 502 on next sync
+      shouldFail = true;
+      await cdp.mockJsonRoutes([
+        {
+          match: /\/api\/hub\/races\/309223\/live/,
+          status: 502,
+          body: { ok: false, error: 'upstream_error', detail: 'Upstream live-timing 502' },
+        },
+      ]);
+      await clickButtonMatching(cdp, '^SYNC$|^SYNCHRO$');
+      await waitForCondition(cdp, () => /FEED INTERRUPTED|STALE FEED/i.test(document.body.innerText), 3000, 50);
+      const staleTxt = await getBodyText(cdp);
+      assert(/BRUNET,\s*Julian/i.test(staleTxt), 'Cached leaderboard disappeared during 502 stale state');
+
+      // Recover with HTTP 200
+      shouldFail = false;
+      await cdp.mockJsonRoutes([
+        {
+          match: /\/api\/hub\/races\/309223\/live/,
+          status: 200,
+          body: { ...livePayload, online: true, server_stamp: (livePayload.server_stamp || 0) + 1 },
+        },
+      ]);
+      await clickButtonMatching(cdp, '^RETRY$|^RÉESSAYER$');
+      await waitForCondition(cdp, () => !/FEED INTERRUPTED/i.test(document.body.innerText) && /SYNCED NOW/i.test(document.body.innerText), 3000, 50);
+
+      return '502 stale-feed resilience + 200 recovery verified';
+    } finally {
+      await cdp.clearMockRoutes();
+    }
   });
 
   return runner.finish();

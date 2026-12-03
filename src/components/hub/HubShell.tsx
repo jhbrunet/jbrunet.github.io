@@ -1,118 +1,146 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useRunStore } from '@/data/runStore';
 import { AthleteLookup } from './AthleteLookup';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
+import {
+  useHubStore,
+  type RaceSubTab,
+  type TargetPrefill,
+} from './hubStore';
 import { LiveBoard } from './LiveBoard';
 import { RaceTelemetry } from './RaceTelemetry';
-import type {
-  FisRaceResponse,
-  HealthResponse,
-  HubMode,
-  LiveRaceResponse,
-  RaceSelection,
-} from './types';
+import type { HealthResponse } from './types';
 
-export type RaceSubTab = 'SHEET' | 'PENALTY' | 'THREATS';
-
-export interface TargetPrefill {
-  discipline: string;
-  leaderDisplay: string;
-  penalty: number;
-  run1Display?: string;
-  targetPts?: number;
-  nonce: number;
-}
-
-function parseModeParam(raw: string | null): HubMode | null {
-  const up = (raw || '').trim().toUpperCase();
-  if (up === 'LIVE' || up === 'RACE' || up === 'CALC' || up === 'ATHLETES') {
-    return up;
-  }
-  return null;
-}
+export type { RaceSubTab, TargetPrefill };
 
 export function HubShell() {
   const locale = useRunStore((s) => s.locale);
   const searchParams = useSearchParams();
+  const syncFromUrlParams = useHubStore((s) => s.syncFromUrlParams);
   const initializedFromUrlRef = useRef(false);
+  const isApplyingPopstateRef = useRef(false);
+  const lastNavSigRef = useRef<string>('');
   const t = HUB_COPY[locale];
 
-  const [mode, setMode] = useState<HubMode>('LIVE');
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthErr, setHealthErr] = useState<boolean>(false);
-  const [selectedRace, setSelectedRace] = useState<RaceSelection | null>(null);
-  const [raceSeasonOverride, setRaceSeasonOverride] = useState<number | null>(null);
-  const [raceCategoryOverride, setRaceCategoryOverride] = useState<string | null>(null);
-  const [raceSubTab, setRaceSubTab] = useState<RaceSubTab>('SHEET');
-  const [cachedLiveData, setCachedLiveData] = useState<LiveRaceResponse | null>(null);
-  const [cachedFisData, setCachedFisData] = useState<FisRaceResponse | null>(null);
-  const [cachedRaceKey, setCachedRaceKey] = useState<string | null>(null);
-  const [prefillTarget, setPrefillTarget] = useState<TargetPrefill | null>(null);
-  const [athleteQuery, setAthleteQuery] = useState<string | null>(null);
+  const mode = useHubStore((s) => s.mode);
+  const setMode = useHubStore((s) => s.setMode);
+  const health = useHubStore((s) => s.health);
+  const healthErr = useHubStore((s) => s.healthErr);
+  const setHealth = useHubStore((s) => s.setHealth);
+  const hydrateLocalPrefs = useHubStore((s) => s.hydrateLocalPrefs);
 
-  // Hydrate deep-linked URL state (e.g. /hub?mode=race&lt=309223&season=2026)
+  const myFisCode = useHubStore((s) => s.myFisCode);
+  const setMyFisCode = useHubStore((s) => s.setMyFisCode);
+
+  const liveRacesData = useHubStore((s) => s.liveRacesData);
+
+  const selectedRace = useHubStore((s) => s.selectedRace);
+  const selectRace = useHubStore((s) => s.selectRace);
+  const openDemoMsa = useHubStore((s) => s.openDemoMsa);
+  const raceSeasonOverride = useHubStore((s) => s.raceSeasonOverride);
+  const setRaceSeasonOverride = useHubStore((s) => s.setRaceSeasonOverride);
+  const raceCategoryOverride = useHubStore((s) => s.raceCategoryOverride);
+  const setRaceCategoryOverride = useHubStore((s) => s.setRaceCategoryOverride);
+  const raceSubTab = useHubStore((s) => s.raceSubTab);
+  const setRaceSubTab = useHubStore((s) => s.setRaceSubTab);
+  const cachedLiveData = useHubStore((s) => s.cachedLiveData);
+  const cachedFisData = useHubStore((s) => s.cachedFisData);
+  const cachedRaceKey = useHubStore((s) => s.cachedRaceKey);
+  const setRaceDataLoaded = useHubStore((s) => s.setRaceDataLoaded);
+
+  const prefillTarget = useHubStore((s) => s.prefillTarget);
+  const openTargetCalc = useHubStore((s) => s.openTargetCalc);
+
+  const athleteQuery = useHubStore((s) => s.athleteQuery);
+  const lookupAthlete = useHubStore((s) => s.lookupAthlete);
+
+  const [myFisOpen, setMyFisOpen] = useState(false);
+  const [myFisDraft, setMyFisDraft] = useState('');
+  const myFisInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
-    if (initializedFromUrlRef.current) return;
-    initializedFromUrlRef.current = true;
+    hydrateLocalPrefs();
+  }, [hydrateLocalPrefs]);
 
-    const urlMode = parseModeParam(searchParams.get('mode'));
-    const ltParam = searchParams.get('lt') || searchParams.get('race');
-    const fisParam = searchParams.get('fis');
-    const seasonParam = searchParams.get('season');
-    const catParam = searchParams.get('cat');
-    const qParam = searchParams.get('q');
+  useEffect(() => {
+    if (myFisOpen) {
+      setMyFisDraft(myFisCode);
+      requestAnimationFrame(() => myFisInputRef.current?.focus());
+    }
+  }, [myFisOpen, myFisCode]);
 
-    if (ltParam && /^\d+$/.test(ltParam)) {
-      const ltId = Number(ltParam);
-      setSelectedRace({
-        kind: 'live',
-        ltId,
-        sourceType: 'U',
-        fisRaceId: ltId === 309223 ? 130671 : null,
-        label:
-          ltId === 309223
-            ? 'Mont Sainte-Anne · GS (2026-04-11)'
-            : `Live Race #${ltId}`,
-      });
-      if (seasonParam && /^\d{4}$/.test(seasonParam)) {
-        setRaceSeasonOverride(Number(seasonParam));
+  // Hydrate initial deep-linked URL state & wire browser Back/Forward popstate sync
+  useEffect(() => {
+    if (!initializedFromUrlRef.current) {
+      initializedFromUrlRef.current = true;
+      const initialParams =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search)
+          : new URLSearchParams(searchParams.toString());
+      if (initialParams.toString().length > 0) {
+        isApplyingPopstateRef.current = true;
+        syncFromUrlParams(initialParams);
       }
-      if (catParam) {
-        setRaceCategoryOverride(catParam.toUpperCase());
-      }
-      setMode('RACE');
-      return;
+      const st = useHubStore.getState();
+      lastNavSigRef.current = [
+        st.mode,
+        st.selectedRace
+          ? st.selectedRace.kind === 'live'
+            ? `lt:${st.selectedRace.ltId}`
+            : `fis:${st.selectedRace.fisRaceId}`
+          : '',
+        st.raceSeasonOverride ?? '',
+        st.raceCategoryOverride ?? '',
+      ].join('|');
     }
 
-    if (fisParam && /^\d+$/.test(fisParam)) {
-      const fisId = Number(fisParam);
-      setSelectedRace({
-        kind: 'fis',
-        fisRaceId: fisId,
-        label: `FIS Race #${fisId}`,
-      });
-      setMode('RACE');
-      return;
-    }
+    const onPopState = () => {
+      const nextParams = new URLSearchParams(window.location.search);
+      isApplyingPopstateRef.current = true;
+      syncFromUrlParams(nextParams);
+      const st = useHubStore.getState();
+      lastNavSigRef.current = [
+        st.mode,
+        st.selectedRace
+          ? st.selectedRace.kind === 'live'
+            ? `lt:${st.selectedRace.ltId}`
+            : `fis:${st.selectedRace.fisRaceId}`
+          : '',
+        st.raceSeasonOverride ?? '',
+        st.raceCategoryOverride ?? '',
+      ].join('|');
+    };
 
-    if (qParam && qParam.trim()) {
-      setAthleteQuery(qParam.trim());
-      setMode('ATHLETES');
-      return;
-    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncFromUrlParams]);
 
-    if (urlMode) {
-      setMode(urlMode);
-    }
-  }, [searchParams]);
-
-  // Keep URL search params cleanly synchronized for sharing
+  // Keep URL search params synchronized: pushState for navigation, replaceState for ephemeral q typing
   useEffect(() => {
     if (typeof window === 'undefined' || !initializedFromUrlRef.current) return;
+
+    const navSig = [
+      mode,
+      selectedRace
+        ? selectedRace.kind === 'live'
+          ? `lt:${selectedRace.ltId}`
+          : `fis:${selectedRace.fisRaceId}`
+        : '',
+      raceSeasonOverride ?? '',
+      raceCategoryOverride ?? '',
+    ].join('|');
+
+    if (isApplyingPopstateRef.current) {
+      isApplyingPopstateRef.current = false;
+      lastNavSigRef.current = navSig;
+      return;
+    }
+
     const qs = new URLSearchParams();
     if (mode !== 'LIVE') {
       qs.set('mode', mode.toLowerCase());
@@ -130,16 +158,30 @@ export function HubShell() {
         qs.set('fis', String(selectedRace.fisRaceId));
       }
     }
-    if (mode === 'ATHLETES' && athleteQuery) {
-      qs.set('q', athleteQuery);
+    if (mode === 'ATHLETES' && athleteQuery.trim()) {
+      qs.set('q', athleteQuery.trim());
     }
+
     const nextUrl = qs.toString() ? `/hub?${qs.toString()}` : '/hub';
     const currentUrl = `${window.location.pathname}${window.location.search}`;
+    const isNavChange = navSig !== lastNavSigRef.current;
+    lastNavSigRef.current = navSig;
+
     if (currentUrl !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
+      const prevState =
+        window.history.state && typeof window.history.state === 'object'
+          ? window.history.state
+          : {};
+      const nextState = { ...prevState, hubNav: navSig };
+      if (isNavChange) {
+        window.history.pushState(nextState, '', nextUrl);
+      } else {
+        window.history.replaceState(nextState, '', nextUrl);
+      }
     }
   }, [mode, selectedRace, raceSeasonOverride, raceCategoryOverride, athleteQuery]);
 
+  // Fetch FIS list health once per mount (kept in store across transitions)
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/hub/health', { cache: 'no-store', signal: controller.signal })
@@ -148,34 +190,48 @@ export function HubShell() {
         return res.json() as Promise<HealthResponse>;
       })
       .then((json) => {
-        setHealth(json);
-        setHealthErr(false);
+        setHealth(json, false);
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        setHealthErr(true);
+        setHealth(null, true);
       });
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [setHealth]);
 
-  const selectRace = (sel: RaceSelection) => {
-    setSelectedRace(sel);
-    setRaceSeasonOverride(null);
-    setRaceCategoryOverride(null);
-    setMode('RACE');
-  };
+  // Global keyboard shortcuts: '/' focuses active panel search; 'Escape' closes My FIS popover
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
 
-  const handleLoadDemoMsa = () => {
-    selectRace({
-      kind: 'live',
-      ltId: 309223,
-      sourceType: 'U',
-      fisRaceId: 130671,
-      label: 'Mont Sainte-Anne · GS (2026-04-11)',
-    });
-  };
+      if (e.key === 'Escape' && myFisOpen) {
+        e.preventDefault();
+        setMyFisOpen(false);
+        return;
+      }
+
+      if (e.key === '/' && !isEditing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const searchEl = document.querySelector<HTMLInputElement>(
+          '[data-hub-search="true"]'
+        );
+        if (searchEl) {
+          e.preventDefault();
+          searchEl.focus();
+          searchEl.select();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [myFisOpen]);
 
   const isDegraded = Boolean(
     health?.upstream_sources &&
@@ -183,45 +239,156 @@ export function HubShell() {
         health.upstream_sources.fis_ski !== 'ok')
   );
 
+  const liveNowCount = useMemo(
+    () =>
+      liveRacesData
+        ? liveRacesData.races.filter((r) => r.zone_status === 'L').length
+        : 0,
+    [liveRacesData]
+  );
+
+  const healthToneClass = healthErr
+    ? 'is-danger'
+    : isDegraded
+    ? 'is-warning'
+    : health
+    ? 'is-positive'
+    : '';
+
+  const handleSaveMyFis = (e: React.FormEvent) => {
+    e.preventDefault();
+    setMyFisCode(myFisDraft);
+    setMyFisOpen(false);
+  };
+
   return (
-    <div className="hub-container">
+    <div className="hub-container hub-cockpit">
       <header
-        className={`hub-header ${mode === 'RACE' ? 'is-race-compact' : ''}`}
+        className={`hub-header hub-cockpit-header ${
+          mode === 'RACE' ? 'is-race-compact' : ''
+        }`}
       >
         <div className="hub-header-meta">
-          <span className="hub-page-tag">{t.pageTag}</span>
-          <span
-            className={`hub-health-pill ${
-              isDegraded || healthErr ? 'is-degraded' : ''
-            }`}
-          >
-            {health
-              ? `${health.fis_list.list_name}${
-                  isDegraded ? ` · ${t.degradedTag}` : ''
-                }`
-              : healthErr
-              ? t.listOffline
-              : t.listLoading}
-          </span>
+          <div className="hub-meta-left">
+            <span className="hub-page-tag">{t.pageTag}</span>
+            <span className="hub-kbd-hint" aria-hidden="true">
+              {t.kbdHint}
+            </span>
+          </div>
+
+          <div className="hub-meta-right">
+            <button
+              type="button"
+              className={`hub-myfis-trigger ${myFisCode ? 'is-set' : ''}`}
+              aria-expanded={myFisOpen}
+              onClick={() => setMyFisOpen((v) => !v)}
+            >
+              <span className="hub-myfis-label">
+                {myFisCode ? `${t.myFisLabel} ${myFisCode}` : t.myFisSet}
+              </span>
+            </button>
+
+            <span className={`hub-health-pill ${healthToneClass}`}>
+              <span className="hub-status-sq" aria-hidden="true" />
+              <span className="hub-health-text">
+                {health
+                  ? `${health.fis_list.list_name}${
+                      isDegraded ? ` · ${t.degradedTag}` : ''
+                    }`
+                  : healthErr
+                  ? t.listOffline
+                  : t.listLoading}
+              </span>
+            </span>
+          </div>
         </div>
+
+        {myFisOpen && (
+          <form
+            className="hub-myfis-bar"
+            aria-label={t.myFisDialogAria}
+            onSubmit={handleSaveMyFis}
+          >
+            <label htmlFor="hub-myfis-input" className="hub-field-label">
+              {t.myFisLabel}
+            </label>
+            <input
+              ref={myFisInputRef}
+              id="hub-myfis-input"
+              type="text"
+              inputMode="numeric"
+              className="hub-input hub-myfis-input"
+              placeholder={t.myFisPlaceholder}
+              value={myFisDraft}
+              onChange={(e) => setMyFisDraft(e.target.value)}
+            />
+            <div className="hub-myfis-actions">
+              <button type="submit" className="hub-btn hub-btn-accent hub-btn-sm">
+                {t.myFisSave}
+              </button>
+              {myFisCode && (
+                <button
+                  type="button"
+                  className="hub-btn hub-btn-secondary hub-btn-sm"
+                  onClick={() => {
+                    setMyFisCode('');
+                    setMyFisDraft('');
+                    setMyFisOpen(false);
+                  }}
+                >
+                  {t.myFisClear}
+                </button>
+              )}
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary hub-btn-sm"
+                aria-label={t.race.inspectorCloseAria}
+                onClick={() => setMyFisOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+          </form>
+        )}
+
         <h1 className="hub-title">{t.pageTitle}</h1>
 
-        {/* Single-Mode Switchboard */}
-        <div className="hub-switchboard" role="tablist" aria-label={t.modesAria}>
-          {HUB_MODES.map((m) => (
-            <button
-              key={m.id}
-              id={`hub-tab-${m.id}`}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.id}
-              aria-controls={`hub-panel-${m.id}`}
-              className={`hub-mode-btn ${mode === m.id ? 'is-active' : ''}`}
-              onClick={() => setMode(m.id)}
-            >
-              {m.label[locale]}
-            </button>
-          ))}
+        {/* Architectural Underline Switchboard */}
+        <div
+          className="hub-switchboard hub-underline-switchboard"
+          role="tablist"
+          aria-label={t.modesAria}
+        >
+          {HUB_MODES.map((m) => {
+            const isActive = mode === m.id;
+            const showLiveDot = m.id === 'LIVE' && liveNowCount > 0;
+            const showRaceLoaded = m.id === 'RACE' && selectedRace !== null;
+            return (
+              <button
+                key={m.id}
+                id={`hub-tab-${m.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`hub-panel-${m.id}`}
+                className={`hub-mode-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => setMode(m.id)}
+              >
+                {showLiveDot && (
+                  <span className="hub-tab-pulse-sq" aria-hidden="true" />
+                )}
+                {showRaceLoaded && !showLiveDot && (
+                  <span className="hub-tab-loaded-sq" aria-hidden="true" />
+                )}
+                <span>{m.label[locale]}</span>
+                {showLiveDot && (
+                  <span className="hub-tab-count tabular-nums">
+                    {liveNowCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </header>
 
@@ -234,8 +401,8 @@ export function HubShell() {
         {mode === 'LIVE' && (
           <LiveBoard
             locale={locale}
-            onSelectRace={selectRace}
-            onLoadDemoMsa={handleLoadDemoMsa}
+            onSelectRace={(sel) => selectRace(sel)}
+            onLoadDemoMsa={openDemoMsa}
           />
         )}
 
@@ -252,21 +419,11 @@ export function HubShell() {
             liveData={cachedLiveData}
             fisData={cachedFisData}
             loadedRaceKey={cachedRaceKey}
-            onRaceDataLoaded={(key, live, fis) => {
-              setCachedRaceKey(key);
-              setCachedLiveData(live);
-              setCachedFisData(fis);
-            }}
+            onRaceDataLoaded={setRaceDataLoaded}
             onBackToLive={() => setMode('LIVE')}
-            onLoadDemoMsa={handleLoadDemoMsa}
-            onOpenTargetCalc={(params) => {
-              setPrefillTarget({ ...params, nonce: Date.now() });
-              setMode('CALC');
-            }}
-            onLookupAthlete={(fisCode) => {
-              setAthleteQuery(fisCode);
-              setMode('ATHLETES');
-            }}
+            onLoadDemoMsa={openDemoMsa}
+            onOpenTargetCalc={(params) => openTargetCalc(params)}
+            onLookupAthlete={(fisCode) => lookupAthlete(fisCode)}
           />
         )}
 
@@ -275,7 +432,7 @@ export function HubShell() {
         )}
 
         {mode === 'ATHLETES' && (
-          <AthleteLookup locale={locale} initialQuery={athleteQuery} />
+          <AthleteLookup locale={locale} initialQuery={athleteQuery || null} />
         )}
       </div>
     </div>

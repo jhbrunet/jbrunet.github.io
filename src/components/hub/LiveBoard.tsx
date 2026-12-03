@@ -1,12 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
 import { HUB_COPY } from './hubCopy';
+import {
+  getTodayIso,
+  shiftIsoDate,
+  useHubStore,
+  type LiveDisciplineFilter,
+  type LiveFilter,
+  type LiveGenderFilter,
+} from './hubStore';
 import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
-
-type LiveFilter = 'ALL' | 'LIVE' | 'FIS' | 'NA';
 
 const NA_COUNTRIES = new Set(['CAN', 'CANADA', 'USA', 'UNITED STATES']);
 
@@ -16,12 +21,40 @@ interface LiveBoardProps {
   onLoadDemoMsa: () => void;
 }
 
-function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+type UrgencyGroupKey = 'LIVE' | 'START_LIST' | 'RESULTS' | 'SCHEDULED';
+
+function normalizeRaceDisc(race: RaceSummary): string {
+  const code = (race.discipline_code || '').trim().toUpperCase();
+  if (code === 'SL' || code === 'GS' || code === 'SG' || code === 'DH' || code === 'AC') {
+    return code;
+  }
+  const raw = (race.discipline || '').trim().toUpperCase();
+  if (raw.includes('GIANT') || raw.includes('GÉANT') || raw.includes('GEANT') || raw.includes('GS')) {
+    return 'GS';
+  }
+  if (raw.includes('SUPER') || raw.includes('SG')) return 'SG';
+  if (raw.includes('DOWNHILL') || raw.includes('DESCENTE') || raw.includes('DH')) return 'DH';
+  if (raw.includes('SLALOM') || raw.includes('SL')) return 'SL';
+  return code || raw;
+}
+
+function normalizeRaceGender(race: RaceSummary): 'M' | 'W' | '' {
+  const g = (race.gender || '').trim().toUpperCase();
+  if (g === 'M' || g.startsWith('MEN') || g.startsWith('HOM')) return 'M';
+  if (g === 'W' || g === 'F' || g === 'L' || g.startsWith('WOM') || g.startsWith('LAD') || g.startsWith('DAM')) {
+    return 'W';
+  }
+  return '';
+}
+
+function classifyUrgency(race: RaceSummary): UrgencyGroupKey {
+  const zone = (race.zone_status || '').trim().toUpperCase();
+  const isCancelled = zone === 'X' || race.message?.trim().toLowerCase() === 'cancelled';
+  if (isCancelled) return 'SCHEDULED';
+  if (zone === 'L') return 'LIVE';
+  if (zone === 'C') return 'START_LIST';
+  if (zone === 'R') return 'RESULTS';
+  return 'SCHEDULED';
 }
 
 export function LiveBoard({
@@ -30,47 +63,88 @@ export function LiveBoard({
   onLoadDemoMsa,
 }: LiveBoardProps) {
   const t = HUB_COPY[locale].live;
-  const [date, setDate] = useState<string>(getTodayIso);
-  const [filter, setFilter] = useState<LiveFilter>('ALL');
-  const [data, setData] = useState<RacesListResponse | null>(null);
+
+  const date = useHubStore((s) => s.liveDate);
+  const setDate = useHubStore((s) => s.setLiveDate);
+  const filter = useHubStore((s) => s.liveFilter);
+  const setFilter = useHubStore((s) => s.setLiveFilter);
+  const discFilter = useHubStore((s) => s.liveDiscipline);
+  const setDiscFilter = useHubStore((s) => s.setLiveDiscipline);
+  const genderFilter = useHubStore((s) => s.liveGender);
+  const setGenderFilter = useHubStore((s) => s.setLiveGender);
+  const search = useHubStore((s) => s.liveSearch);
+  const setSearch = useHubStore((s) => s.setLiveSearch);
+  const data = useHubStore((s) => s.liveRacesData);
+  const loadedDate = useHubStore((s) => s.liveRacesLoadedDate);
+  const setLiveRacesData = useHubStore((s) => s.setLiveRacesData);
+
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadRaces = useCallback(async (targetDate: string) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+  const loadRaces = useCallback(
+    async (targetDate: string) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/hub/races?date=${encodeURIComponent(targetDate)}&fis_only=false`,
-        { cache: 'no-store', signal: controller.signal }
-      );
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.detail || `HTTP ${res.status}`);
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(
+          `/api/hub/races?date=${encodeURIComponent(targetDate)}&fis_only=false`,
+          { cache: 'no-store', signal: controller.signal }
+        );
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.detail || `HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as RacesListResponse;
+        if (controller.signal.aborted) return;
+        setLiveRacesData(targetDate, json);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
+        setError(err instanceof Error ? err.message : t.loadError);
+      } finally {
+        if (abortRef.current === controller) {
+          setLoading(false);
+        }
       }
-      const json = (await res.json()) as RacesListResponse;
-      setData(json);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setError(err instanceof Error ? err.message : t.loadError);
-    } finally {
-      if (abortRef.current === controller) {
-        setLoading(false);
-      }
-    }
-  }, [t.loadError]);
+    },
+    [setLiveRacesData, t.loadError]
+  );
 
+  // Only fetch when date changes or cache is empty (preserves state across tab switches!)
   useEffect(() => {
+    if (loadedDate === date && data !== null) {
+      return;
+    }
     void loadRaces(date);
+  }, [date, loadedDate, data, loadRaces]);
+
+  // Unconditional unmount abort — even on cached early-returns or manual retry clicks
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
     };
-  }, [date, loadRaces]);
+  }, []);
+
+  // Escape clears search when focused inside search input
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        if (search) {
+          setSearch('');
+        } else {
+          searchInputRef.current?.blur();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [search, setSearch]);
 
   const liveCount = useMemo(
     () => (data ? data.races.filter((r) => r.zone_status === 'L').length : 0),
@@ -79,19 +153,64 @@ export function LiveBoard({
 
   const filteredRaces = useMemo(() => {
     if (!data) return [];
+    const q = search.trim().toLowerCase();
     return data.races.filter((r) => {
-      if (filter === 'LIVE') return r.zone_status === 'L';
-      if (filter === 'FIS') {
-        return Boolean(
-          r.fis_codex || r.fis_race_id || r.source_type === 'FIS_CALENDAR'
-        );
+      if (filter === 'LIVE' && r.zone_status !== 'L') return false;
+      if (
+        filter === 'FIS' &&
+        !(r.fis_codex || r.fis_race_id || r.source_type === 'FIS_CALENDAR')
+      ) {
+        return false;
       }
-      if (filter === 'NA') {
-        return NA_COUNTRIES.has((r.country || '').trim().toUpperCase());
+      if (
+        filter === 'NA' &&
+        !NA_COUNTRIES.has((r.country || '').trim().toUpperCase())
+      ) {
+        return false;
+      }
+      if (discFilter !== 'ALL' && normalizeRaceDisc(r) !== discFilter) {
+        return false;
+      }
+      if (genderFilter !== 'ALL' && normalizeRaceGender(r) !== genderFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = [
+          r.name,
+          r.resort,
+          r.country,
+          r.region,
+          r.fis_codex,
+          r.national_codex,
+          r.discipline,
+          r.discipline_code,
+          r.fis_category,
+          r.lt_id !== null ? String(r.lt_id) : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data, filter]);
+  }, [data, filter, discFilter, genderFilter, search]);
+
+  const groupedRaces = useMemo(() => {
+    const buckets: Record<UrgencyGroupKey, RaceSummary[]> = {
+      LIVE: [],
+      START_LIST: [],
+      RESULTS: [],
+      SCHEDULED: [],
+    };
+    for (const race of filteredRaces) {
+      buckets[classifyUrgency(race)].push(race);
+    }
+    const order: UrgencyGroupKey[] = ['LIVE', 'START_LIST', 'RESULTS', 'SCHEDULED'];
+    return order
+      .map((key) => ({ key, races: buckets[key] }))
+      .filter((g) => g.races.length > 0);
+  }, [filteredRaces]);
 
   const handleOpenRace = (race: RaceSummary) => {
     if (race.lt_id !== null) {
@@ -113,50 +232,112 @@ export function LiveBoard({
     }
   };
 
-  const getZoneLabel = (race: RaceSummary) => {
+  const getZoneMeta = (race: RaceSummary) => {
     const zone = (race.zone_status || '').toUpperCase();
     if (zone === 'X' || race.message?.trim().toLowerCase() === 'cancelled') {
-      return t.statusCancelled;
+      return { label: t.statusCancelled, tone: 'is-danger' };
     }
-    if (zone === 'L') return t.statusLive;
-    if (zone === 'R') return t.statusResults;
-    if (zone === 'C') return t.statusStartList;
-    return t.statusUpcoming;
+    if (zone === 'L') return { label: t.statusLive, tone: 'is-live' };
+    if (zone === 'C') return { label: t.statusStartList, tone: 'is-positive' };
+    if (zone === 'R') return { label: t.statusResults, tone: 'is-neutral' };
+    return { label: t.statusUpcoming, tone: 'is-warning' };
   };
+
+  const resetAllFilters = () => {
+    setFilter('ALL');
+    setDiscFilter('ALL');
+    setGenderFilter('ALL');
+    setSearch('');
+  };
+
+  const hasActiveSubFilters =
+    filter !== 'ALL' ||
+    discFilter !== 'ALL' ||
+    genderFilter !== 'ALL' ||
+    search.trim().length > 0;
 
   const showDegradedStrip = Boolean(
     data && (!data.sources.live_timing_ok || !data.sources.fis_calendar_ok)
   );
   const hasBoardRaces = Boolean(data && data.races.length > 0);
+  const todayIso = getTodayIso();
 
   return (
-    <section className="hub-panel" aria-label={t.boardAria}>
-      <div className="hub-toolbar">
-        <div className="hub-field-inline">
-          <label htmlFor="hub-race-date" className="hub-field-label">
+    <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
+      {/* Command Bar: Date Steppers + Instant Search + Demo Shortcut */}
+      <div className="hub-live-command">
+        <div className="hub-date-stepper-wrap">
+          <label htmlFor="hub-race-date" className="sr-only">
             {t.dateLabel}
           </label>
-          <input
-            id="hub-race-date"
-            type="date"
-            className="hub-input"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <div className="hub-date-stepper">
+            <button
+              type="button"
+              className="hub-stepper-btn"
+              aria-label={t.datePrevAria}
+              onClick={() => setDate(shiftIsoDate(date, -1))}
+            >
+              ←
+            </button>
+            <input
+              id="hub-race-date"
+              type="date"
+              className="hub-input hub-date-input"
+              aria-label={t.dateLabel}
+              value={date}
+              onChange={(e) => {
+                if (e.target.value) setDate(e.target.value);
+              }}
+            />
+            <button
+              type="button"
+              className="hub-stepper-btn"
+              aria-label={t.dateNextAria}
+              onClick={() => setDate(shiftIsoDate(date, 1))}
+            >
+              →
+            </button>
+          </div>
           <button
             type="button"
-            className="hub-btn hub-btn-secondary"
-            onClick={() => void loadRaces(date)}
-            disabled={loading}
+            className={`hub-btn hub-btn-sm ${
+              date === todayIso ? 'hub-btn-secondary is-current-day' : 'hub-btn-secondary'
+            }`}
+            onClick={() => setDate(todayIso)}
           >
-            {t.loadBtn}
+            {t.todayBtn}
           </button>
         </div>
 
-        {/* Quiet sample chip when races are active; orange highlight only when board is empty */}
+        <div className="hub-live-search-wrap">
+          <label htmlFor="hub-live-search" className="sr-only">
+            {t.searchLabel}
+          </label>
+          <input
+            ref={searchInputRef}
+            id="hub-live-search"
+            type="search"
+            data-hub-search="true"
+            className="hub-input hub-search-input"
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              type="button"
+              className="hub-search-clear-btn"
+              aria-label={t.clearSearchAria}
+              onClick={() => setSearch('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
         <button
           type="button"
-          className={`hub-btn ${
+          className={`hub-btn hub-btn-sm hub-demo-chip ${
             hasBoardRaces ? 'hub-btn-ghost-demo' : 'hub-btn-accent'
           }`}
           onClick={() => {
@@ -168,44 +349,101 @@ export function LiveBoard({
         </button>
       </div>
 
-      <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
-        {(
-          [
-            ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
-            ['FIS', t.filters.FIS],
-            ['NA', t.filters.NA],
-            ['ALL', t.filters.ALL],
-          ] as Array<[LiveFilter, string]>
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
-              key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
-            }`}
-            onClick={() => setFilter(key)}
-            aria-pressed={filter === key}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Multi-Dimensional Filter Rail */}
+      <div className="hub-live-filters-stack">
+        <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
+          {(
+            [
+              ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
+              ['FIS', t.filters.FIS],
+              ['NA', t.filters.NA],
+              ['ALL', t.filters.ALL],
+            ] as Array<[LiveFilter, string]>
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
+                key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
+              }`}
+              onClick={() => setFilter(key)}
+              aria-pressed={filter === key}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="hub-subfilter-row">
+          <div className="hub-chip-group" role="group" aria-label={t.discFiltersAria}>
+            {(['ALL', 'SL', 'GS', 'SG', 'DH'] as LiveDisciplineFilter[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
+                aria-pressed={discFilter === d}
+                onClick={() => setDiscFilter(d)}
+              >
+                {t.disciplines[d]}
+              </button>
+            ))}
+          </div>
+
+          <div className="hub-chip-group" role="group" aria-label={t.genderFiltersAria}>
+            {(['ALL', 'M', 'W'] as LiveGenderFilter[]).map((g) => (
+              <button
+                key={g}
+                type="button"
+                className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
+                aria-pressed={genderFilter === g}
+                onClick={() => setGenderFilter(g)}
+              >
+                {t.genders[g]}
+              </button>
+            ))}
+          </div>
+
+          <span className="hub-board-tally tabular-nums">
+            {!loading && data
+              ? `${filteredRaces.length}/${data.races.length} ${t.racesCountUnit}`
+              : `— ${t.racesCountUnit}`}
+          </span>
+        </div>
 
         {showDegradedStrip && data && (
-          <div className="hub-sources-strip">
+          <div className="hub-sources-banner">
             {!data.sources.live_timing_ok && (
-              <span className="hub-source-tag is-err">{t.sourceLtDown}</span>
+              <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
             )}
             {!data.sources.fis_calendar_ok && (
-              <span className="hub-source-tag is-err">{t.sourceFisDown}</span>
+              <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
             )}
           </div>
         )}
       </div>
 
+      {/* Geometry-Matched Skeleton Loaders (Zero CLS) */}
       {loading && (
-        <div className="hub-state-box hub-state-loading" role="status" aria-live="polite">
-          <BrandLogoMark variant="inline" loop />
-          <span>{t.loading}</span>
+        <div
+          className="hub-race-grid"
+          role="status"
+          aria-live="polite"
+          aria-label={t.loading}
+        >
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="hub-race-card hub-race-skeleton" aria-hidden="true">
+              <div className="hub-race-top">
+                <span className="hub-skel-bar hub-skel-w20 hub-skel-h16" />
+                <span className="hub-skel-bar hub-skel-w35 hub-skel-h14" />
+                <span className="hub-skel-bar hub-skel-w15 hub-skel-h14" />
+              </div>
+              <span className="hub-skel-bar hub-skel-w80 hub-skel-h20" />
+              <div className="hub-race-bottom">
+                <span className="hub-skel-bar hub-skel-w45 hub-skel-h14" />
+                <span className="hub-skel-bar hub-skel-w10 hub-skel-h14" />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -240,11 +478,11 @@ export function LiveBoard({
         <div className="hub-state-box">
           <div>{t.empty}</div>
           <div className="hub-empty-actions">
-            {filter !== 'ALL' && (
+            {hasActiveSubFilters && (
               <button
                 type="button"
                 className="hub-btn hub-btn-secondary"
-                onClick={() => setFilter('ALL')}
+                onClick={resetAllFilters}
               >
                 {t.resetFiltersBtn}
               </button>
@@ -263,79 +501,122 @@ export function LiveBoard({
         </div>
       )}
 
-      {!loading && filteredRaces.length > 0 && (
-        <ul className="hub-race-list">
-          {filteredRaces.map((race, idx) => {
-            const key = `${race.lt_id ?? 'fis'}-${race.fis_race_id ?? idx}`;
-            const isOpenable = race.lt_id !== null || race.fis_race_id !== null;
-            const metaLine = [
-              race.discipline_code || race.discipline,
-              race.gender,
-              race.fis_category,
-              race.country,
-            ]
-              .map((part) => (part || '').trim())
-              .filter(Boolean)
-              .join(' · ');
-            const cleanName = (race.name || '').trim();
-            const cleanResort = (race.resort || '').trim();
-            const isResortInName =
-              Boolean(cleanResort) &&
-              cleanName.toLowerCase().includes(cleanResort.toLowerCase());
-            const resortLine = [
-              isResortInName ? '' : cleanResort,
-              race.fis_codex ? `CODEX ${race.fis_codex}` : '',
-            ]
-              .map((part) => (part || '').trim())
-              .filter(Boolean)
-              .join(' · ');
-
-            const content = (
-              <>
-                <div className="hub-race-top">
-                  <span
-                    className={`hub-zone-badge ${
-                      race.zone_status === 'L' ? 'is-live' : ''
+      {/* Urgency-Grouped Race Sections */}
+      {!loading && !error && groupedRaces.length > 0 && (
+        <div className="hub-race-groups">
+          {groupedRaces.map((group) => (
+            <div key={group.key} className="hub-race-group">
+              <div className="hub-group-head">
+                <div className="hub-group-title-wrap">
+                  {group.key === 'LIVE' && (
+                    <span className="hub-tab-pulse-sq" aria-hidden="true" />
+                  )}
+                  <h2
+                    className={`hub-group-title ${
+                      group.key === 'LIVE' ? 'is-live' : ''
                     }`}
                   >
-                    {getZoneLabel(race)}
-                  </span>
-                  {metaLine && <span className="hub-race-meta">{metaLine}</span>}
-                  <span className="hub-race-time">{race.start_time || '--:--'}</span>
+                    {t.groups[group.key]}
+                  </h2>
                 </div>
+                <span className="hub-group-count tabular-nums">
+                  {group.races.length}
+                </span>
+              </div>
 
-                <div className="hub-race-name">{race.name}</div>
+              <ul className="hub-race-grid">
+                {group.races.map((race, idx) => {
+                  const key = `${race.lt_id ?? 'fis'}-${race.fis_race_id ?? idx}`;
+                  const isOpenable = race.lt_id !== null || race.fis_race_id !== null;
+                  const zoneMeta = getZoneMeta(race);
+                  const discCode = normalizeRaceDisc(race);
+                  const metaTags = [
+                    discCode,
+                    race.gender,
+                    race.fis_category,
+                    race.country,
+                  ]
+                    .map((part) => (part || '').trim())
+                    .filter(Boolean);
 
-                {(resortLine || isOpenable) && (
-                  <div className="hub-race-bottom">
-                    <span className="hub-race-resort">{resortLine}</span>
-                    {isOpenable && (
-                      <span className="hub-race-cta" aria-hidden="true">
-                        →
-                      </span>
-                    )}
-                  </div>
-                )}
-              </>
-            );
+                  const cleanName = (race.name || '').trim();
+                  const cleanResort = (race.resort || '').trim();
+                  const isResortInName =
+                    Boolean(cleanResort) &&
+                    cleanName.toLowerCase().includes(cleanResort.toLowerCase());
+                  const resortLine = [
+                    isResortInName ? '' : cleanResort,
+                    race.fis_codex ? `CODEX ${race.fis_codex}` : '',
+                  ]
+                    .map((part) => (part || '').trim())
+                    .filter(Boolean)
+                    .join(' · ');
 
-            return (
-              <li key={key} className="hub-race-item">
-                {isOpenable ? (
-                  <button
-                    type="button"
-                    className="hub-race-btn"
-                    onClick={() => handleOpenRace(race)}
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <div className="hub-race-info">{content}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  const pdfCount = race.pdf_reports?.length ?? 0;
+
+                  const content = (
+                    <>
+                      <div className="hub-race-top">
+                        <span className={`hub-zone-badge ${zoneMeta.tone}`}>
+                          {zoneMeta.label}
+                        </span>
+                        <div className="hub-race-tags">
+                          {metaTags.map((tag, ti) => (
+                            <span
+                              key={`${tag}-${ti}`}
+                              className={`hub-race-tag ${ti === 0 ? 'is-disc' : ''}`}
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        <span className="hub-race-time tabular-nums">
+                          {race.start_time || '--:--'}
+                        </span>
+                      </div>
+
+                      <div className="hub-race-name">{race.name}</div>
+
+                      <div className="hub-race-bottom">
+                        <span className="hub-race-resort">{resortLine || '—'}</span>
+                        <span className="hub-race-bottom-right">
+                          {pdfCount > 0 && (
+                            <span className="hub-race-pdf-tag">
+                              {pdfCount} {t.pdfCountLabel}
+                            </span>
+                          )}
+                          {isOpenable && (
+                            <span className="hub-race-cta" aria-hidden="true">
+                              {t.openRaceCta} →
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </>
+                  );
+
+                  return (
+                    <li key={key} className="hub-race-item">
+                      {isOpenable ? (
+                        <button
+                          type="button"
+                          className={`hub-race-card hub-race-btn ${zoneMeta.tone}`}
+                          onClick={() => handleOpenRace(race)}
+                        >
+                          {content}
+                        </button>
+                      ) : (
+                        <div className={`hub-race-card hub-race-info ${zoneMeta.tone}`}>
+                          {content}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
     </section>
   );

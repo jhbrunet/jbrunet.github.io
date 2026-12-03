@@ -1,11 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
-import type { RaceSubTab } from './HubShell';
 import { HUB_COPY } from './hubCopy';
+import { useHubStore, type RaceSubTab } from './hubStore';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
+import {
+  RaceHeaderBar,
+  RaceLiveStrips,
+  RaceSubTabs,
+  RaceTelemetryRibbon,
+} from './RaceHeaderStrips';
+import {
+  buildSandboxRows,
+  formatSyncAge,
+  normalizeRacers,
+  sanitizePdfReports,
+  sortNormalizedRacers,
+} from './raceTelemetryUtils';
+import { RaceTimingSheet } from './RaceTimingSheet';
 import type {
   FisRaceResponse,
   LiveRaceResponse,
@@ -64,14 +78,45 @@ export function RaceTelemetry({
   onLookupAthlete,
 }: RaceTelemetryProps) {
   const t = HUB_COPY[locale].race;
-  const [polling, setPolling] = useState<boolean>(true);
+
+  const polling = useHubStore((s) => s.pollingEnabled);
+  const setPolling = useHubStore((s) => s.setPollingEnabled);
+  const lastSyncAt = useHubStore((s) => s.lastSyncAt);
+  const search = useHubStore((s) => s.raceSearch);
+  const setSearch = useHubStore((s) => s.setRaceSearch);
+  const statusFilter = useHubStore((s) => s.raceStatusFilter);
+  const setStatusFilter = useHubStore((s) => s.setRaceStatusFilter);
+  const sortKey = useHubStore((s) => s.raceSortKey);
+  const sortDir = useHubStore((s) => s.raceSortDir);
+  const toggleRaceSort = useHubStore((s) => s.toggleRaceSort);
+  const timeMode = useHubStore((s) => s.raceTimeMode);
+  const setTimeMode = useHubStore((s) => s.setRaceTimeMode);
+  const selectedRacerKey = useHubStore((s) => s.selectedRacerKey);
+  const setSelectedRacerKey = useHubStore((s) => s.setSelectedRacerKey);
+  const pinnedTokens = useHubStore((s) => s.pinnedTokens);
+  const togglePinnedToken = useHubStore((s) => s.togglePinnedToken);
+  const clearPinnedTokens = useHubStore((s) => s.clearPinnedTokens);
+  const myFisCode = useHubStore((s) => s.myFisCode);
+  const sendFieldToPenaltySandbox = useHubStore(
+    (s) => s.sendFieldToPenaltySandbox
+  );
+
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [reportsOpen, setReportsOpen] = useState<boolean>(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [flashedKeys, setFlashedKeys] = useState<Record<string, boolean>>({});
+  const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(false);
+  const [showDesktopPin, setShowDesktopPin] = useState<boolean>(false);
+
   const stampRef = useRef<number>(liveData?.server_stamp ?? 0);
   const abortRef = useRef<AbortController | null>(null);
+  const prevSigsRef = useRef<Map<string, string>>(new Map());
+  const flashTimerRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentRaceKey = selection
     ? selection.kind === 'live'
@@ -79,6 +124,39 @@ export function RaceTelemetry({
       : `fis-${selection.fisRaceId}`
     : null;
 
+  // Track responsive breakpoints cleanly (avoids duplicate drawer/inspector DOM)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const splitMq = window.matchMedia('(min-width: 1200px)');
+    const pinMq = window.matchMedia('(min-width: 480px)');
+    const update = () => {
+      setIsDesktopSplit(splitMq.matches);
+      setShowDesktopPin(pinMq.matches);
+    };
+    update();
+    splitMq.addEventListener('change', update);
+    pinMq.addEventListener('change', update);
+    return () => {
+      splitMq.removeEventListener('change', update);
+      pinMq.removeEventListener('change', update);
+    };
+  }, []);
+
+  // Lightweight 5s ticker for Sync Age badge
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Unconditional unmount abort — guarantees zero in-flight fetches survive mode switches
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
+  // Stable fetchRace reading cached store state via getState() so polling interval never churns
   const fetchRace = useCallback(
     async (sel: RaceSelection, reqKey: string, useDelta: boolean) => {
       abortRef.current?.abort();
@@ -89,7 +167,7 @@ export function RaceTelemetry({
         setLoading(true);
         setError(null);
       }
-      setPollError(null);
+
       try {
         if (sel.kind === 'live') {
           const m = useDelta ? stampRef.current : 0;
@@ -112,6 +190,7 @@ export function RaceTelemetry({
             throw new Error(errBody.detail || `HTTP ${res.status}`);
           }
           const json = (await res.json()) as LiveRaceResponse;
+          if (controller.signal.aborted) return;
           stampRef.current = json.server_stamp;
           setError(null);
           setPollError(null);
@@ -126,14 +205,17 @@ export function RaceTelemetry({
             throw new Error(errBody.detail || `HTTP ${res.status}`);
           }
           const json = (await res.json()) as FisRaceResponse;
+          if (controller.signal.aborted) return;
           setError(null);
           setPollError(null);
           onRaceDataLoaded(reqKey, null, json);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         const msg = err instanceof Error ? err.message : t.loadError;
-        if (useDelta && (liveData || fisData)) {
+        const { cachedLiveData, cachedFisData } = useHubStore.getState();
+        if (cachedLiveData || cachedFisData) {
           setPollError(msg);
         } else {
           setError(msg);
@@ -144,44 +226,237 @@ export function RaceTelemetry({
         }
       }
     },
-    [seasonOverride, categoryOverride, onRaceDataLoaded, t.loadError, liveData, fisData]
+    [seasonOverride, categoryOverride, onRaceDataLoaded, t.loadError]
   );
 
+  // Initial load on race/override change (reuses cache when returning to RACE)
   useEffect(() => {
-    if (!selection || !currentRaceKey) {
-      return;
-    }
-    if (loadedRaceKey === currentRaceKey && (liveData || fisData)) {
+    if (!selection || !currentRaceKey) return;
+    const { cachedLiveData, cachedFisData } = useHubStore.getState();
+    if (loadedRaceKey === currentRaceKey && (cachedLiveData || cachedFisData)) {
+      stampRef.current = cachedLiveData?.server_stamp ?? 0;
       return;
     }
     stampRef.current = 0;
-    setExpandedKey(null);
+    prevSigsRef.current.clear();
     void fetchRace(selection, currentRaceKey, false);
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, [selection, currentRaceKey, loadedRaceKey, liveData, fisData, fetchRace]);
+  }, [selection, currentRaceKey, loadedRaceKey, fetchRace]);
+
+  // Stable 10s Live Delta Polling (starts once liveData loads; keyed only on primitives so interval never churns)
+  const hasLiveData = Boolean(liveData);
+  const isLiveOnline = Boolean(liveData?.online);
+  const refreshSeconds = Math.min(
+    15,
+    Math.max(5, liveData?.refresh_seconds || 10)
+  );
 
   useEffect(() => {
-    if (!selection || !currentRaceKey || selection.kind !== 'live' || !polling) {
+    if (
+      !selection ||
+      !currentRaceKey ||
+      selection.kind !== 'live' ||
+      !polling ||
+      !hasLiveData ||
+      !isLiveOnline
+    ) {
       return;
     }
-    if (liveData && !liveData.online) return;
-    const intervalSec = Math.min(
-      15,
-      Math.max(5, liveData?.refresh_seconds || 10)
-    );
     const id = window.setInterval(() => {
       void fetchRace(selection, currentRaceKey, true);
-    }, intervalSec * 1000);
-    return () => window.clearInterval(id);
-  }, [selection, currentRaceKey, polling, liveData, fetchRace]);
+    }, refreshSeconds * 1000);
+    return () => {
+      window.clearInterval(id);
+      abortRef.current?.abort();
+    };
+  }, [
+    selection,
+    currentRaceKey,
+    polling,
+    hasLiveData,
+    isLiveOnline,
+    refreshSeconds,
+    fetchRace,
+  ]);
+
+  const normalizedRacers = useMemo(
+    () => normalizeRacers(liveData, fisData),
+    [liveData, fisData]
+  );
+
+  // Detect poll tick row updates -> subtle <200ms highlight flash
+  useEffect(() => {
+    if (normalizedRacers.length === 0) return;
+    const prev = prevSigsRef.current;
+    const changed: Record<string, boolean> = {};
+    if (prev.size > 0) {
+      for (const r of normalizedRacers) {
+        const oldSig = prev.get(r.rowKey);
+        if (oldSig !== undefined && oldSig !== r.signature) {
+          changed[r.rowKey] = true;
+        }
+      }
+    }
+    const nextMap = new Map<string, string>();
+    for (const r of normalizedRacers) {
+      nextMap.set(r.rowKey, r.signature);
+    }
+    prevSigsRef.current = nextMap;
+
+    if (Object.keys(changed).length > 0) {
+      setFlashedKeys(changed);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => {
+        setFlashedKeys({});
+      }, 190);
+    }
+  }, [normalizedRacers]);
+
+  const pinnedSet = useMemo(() => new Set(pinnedTokens), [pinnedTokens]);
+
+  const onCourseRacers = useMemo(
+    () => normalizedRacers.filter((r) => r.isOnCourse),
+    [normalizedRacers]
+  );
+
+  const myWatchlistRacers = useMemo(
+    () =>
+      normalizedRacers.filter(
+        (r) =>
+          pinnedSet.has(r.pinToken) ||
+          (myFisCode !== '' && r.fisCode === myFisCode)
+      ),
+    [normalizedRacers, pinnedSet, myFisCode]
+  );
+
+  const displayedRacers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = normalizedRacers.filter((r) => {
+      if (statusFilter === 'QLF' && (r.isDnfDnsDsq || r.rank === null)) {
+        return false;
+      }
+      if (statusFilter === 'ON_COURSE' && !r.isOnCourse) {
+        return false;
+      }
+      if (statusFilter === 'DNF_DNS' && !r.isDnfDnsDsq) {
+        return false;
+      }
+      if (q) {
+        const hay = [
+          r.name,
+          r.bib !== null ? String(r.bib) : '',
+          r.club,
+          r.nation,
+          r.fisCode ?? '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return sortNormalizedRacers(filtered, sortKey, sortDir);
+  }, [normalizedRacers, search, statusFilter, sortKey, sortDir]);
+
+  const selectedRacer = useMemo(
+    () => normalizedRacers.find((r) => r.rowKey === selectedRacerKey) ?? null,
+    [normalizedRacers, selectedRacerKey]
+  );
+
+  const safePdfReports = useMemo(
+    () => sanitizePdfReports(liveData?.race.pdf_reports),
+    [liveData?.race.pdf_reports]
+  );
+
+  const sandboxCandidateRows = useMemo(
+    () => buildSandboxRows(normalizedRacers),
+    [normalizedRacers]
+  );
+
+  // Keyboard navigation: ↑↓ scans leaderboard rows; Esc closes popovers/drawer/inspector
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isEditing =
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (reportsOpen) {
+          e.preventDefault();
+          setReportsOpen(false);
+          return;
+        }
+        if (mobileFiltersOpen) {
+          e.preventDefault();
+          setMobileFiltersOpen(false);
+          return;
+        }
+        if (activeEl === searchInputRef.current) {
+          if (search) setSearch('');
+          else searchInputRef.current?.blur();
+          return;
+        }
+        if (selectedRacerKey) {
+          e.preventDefault();
+          setSelectedRacerKey(null);
+        }
+        return;
+      }
+
+      if (
+        subTab === 'SHEET' &&
+        !isEditing &&
+        (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
+        displayedRacers.length > 0
+      ) {
+        e.preventDefault();
+        const curIdx = displayedRacers.findIndex(
+          (r) => r.rowKey === selectedRacerKey
+        );
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? curIdx < 0
+              ? 0
+              : Math.min(displayedRacers.length - 1, curIdx + 1)
+            : curIdx <= 0
+            ? 0
+            : curIdx - 1;
+        const nextKey = displayedRacers[nextIdx].rowKey;
+        setSelectedRacerKey(nextKey);
+        const rowEl = document.querySelector<HTMLElement>(
+          `[data-racer-key="${CSS.escape(nextKey)}"]`
+        );
+        rowEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    subTab,
+    reportsOpen,
+    mobileFiltersOpen,
+    search,
+    setSearch,
+    selectedRacerKey,
+    setSelectedRacerKey,
+    displayedRacers,
+  ]);
+
+  const handleSelectRow = useCallback(
+    (rowKey: string) => {
+      setSelectedRacerKey(selectedRacerKey === rowKey ? null : rowKey);
+    },
+    [selectedRacerKey, setSelectedRacerKey]
+  );
 
   const handleCopyRaceLink = async () => {
     if (typeof window === 'undefined') return;
-    const shareUrl = window.location.href;
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      await navigator.clipboard.writeText(window.location.href);
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
     } catch {
@@ -239,6 +514,7 @@ export function RaceTelemetry({
         liveData.race.discipline_code || liveData.race.discipline,
         liveData.race.gender,
         liveData.race.category,
+        liveData.race.fis_codex ? `CODEX ${liveData.race.fis_codex}` : '',
       ]
         .map((p) => (p || '').trim())
         .filter(Boolean)
@@ -260,232 +536,113 @@ export function RaceTelemetry({
     liveData?.leader_time_display ?? fisData?.leader_time_display ?? '—';
   const fValue = liveData?.race.f_value ?? fisData?.f_value ?? null;
   const maxPoints = liveData?.race.max_points ?? null;
-
   const displayPenaltyValue =
     penalty?.applied_penalty ??
     penalty?.provisional_calc ??
     fisData?.applied_penalty ??
     fisData?.calculated_penalty ??
     null;
-
   const disciplineForCalc =
     liveData?.race.discipline_code ?? fisData?.discipline_code ?? 'GS';
-
+  const genderForCalc = liveData?.race.gender ?? fisData?.gender ?? 'M';
   const isOfflineArchived = Boolean(liveData && !liveData.online);
+  const syncAgeText = formatSyncAge(lastSyncAt, nowTick, t);
+
+  const handleSendToSandbox = () => {
+    if (sandboxCandidateRows.length === 0) return;
+    sendFieldToPenaltySandbox({
+      discipline: disciplineForCalc,
+      gender: genderForCalc,
+      category: displayedCategory,
+      season: displayedSeason,
+      rows: sandboxCandidateRows,
+      sourceLabel: raceTitle,
+    });
+  };
+
+  const canShowFlip30Divider =
+    sortKey === 'rank' &&
+    sortDir === 'asc' &&
+    statusFilter === 'ALL' &&
+    !search.trim();
+
+  const statusToneClass =
+    penalty?.status === 'OFFICIAL' || (!penalty && fisData)
+      ? 'is-positive'
+      : penalty?.status === 'LIVE'
+      ? 'is-accent'
+      : 'is-warning';
+
+  const hasSheetData = Boolean(liveData || fisData);
 
   return (
     <section className="hub-panel hub-race-panel" aria-label={t.telemetryAria}>
-      {/* Compressed Race-Day Header: ~140px overhead on mobile so 6–8 racer rows sit above the fold */}
-      <div className="hub-race-header is-compact">
-        <div className="hub-race-header-top">
-          <button
-            type="button"
-            className="hub-btn hub-btn-secondary hub-btn-compact"
-            onClick={onBackToLive}
-          >
-            {t.backToLive}
-          </button>
+      <RaceHeaderBar
+        t={t}
+        selection={selection}
+        liveData={liveData}
+        raceTitle={raceTitle}
+        raceMetaLine={raceMetaLine}
+        syncAgeText={syncAgeText}
+        pollError={pollError}
+        displayedSeason={displayedSeason}
+        displayedCategory={displayedCategory}
+        seasonOptions={seasonOptions}
+        categoryOptions={categoryOptions}
+        displayPenaltyValue={displayPenaltyValue}
+        leaderDisplay={leaderDisplay}
+        disciplineForCalc={disciplineForCalc}
+        canSendToSandbox={sandboxCandidateRows.length > 0}
+        pdfReports={safePdfReports}
+        reportsOpen={reportsOpen}
+        copiedLink={copiedLink}
+        isOfflineArchived={isOfflineArchived}
+        polling={polling}
+        loading={loading}
+        onBackToLive={onBackToLive}
+        onOpenTargetCalc={onOpenTargetCalc}
+        onSendToSandbox={handleSendToSandbox}
+        onToggleReports={() => setReportsOpen((o) => !o)}
+        onCloseReports={() => setReportsOpen(false)}
+        onCopyLink={() => void handleCopyRaceLink()}
+        onTogglePolling={() => setPolling(!polling)}
+        onManualRefresh={() =>
+          currentRaceKey && void fetchRace(selection, currentRaceKey, true)
+        }
+        onSeasonChange={onSeasonChange}
+        onCategoryChange={onCategoryChange}
+      />
 
-          <div className="hub-poll-controls">
-            {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-              <button
-                type="button"
-                className="hub-btn hub-btn-secondary hub-btn-compact"
-                onClick={() =>
-                  onOpenTargetCalc({
-                    discipline: disciplineForCalc,
-                    leaderDisplay,
-                    penalty: displayPenaltyValue,
-                  })
-                }
-              >
-                {t.targetShortcut}
-              </button>
-            )}
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary hub-btn-compact"
-              onClick={() => void handleCopyRaceLink()}
-            >
-              {copiedLink ? t.shareCopied : t.shareBtn}
-            </button>
-            {selection.kind === 'live' && (
-              <>
-                {isOfflineArchived ? (
-                  <span className="hub-badge">{t.finalTag}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className={`hub-btn hub-btn-compact ${
-                      polling ? 'hub-btn-accent' : 'hub-btn-secondary'
-                    }`}
-                    onClick={() => setPolling((p) => !p)}
-                  >
-                    {polling ? t.pollOn : t.pollOff}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="hub-btn hub-btn-secondary hub-btn-compact"
-                  onClick={() =>
-                    currentRaceKey && void fetchRace(selection, currentRaceKey, true)
-                  }
-                  disabled={loading}
-                >
-                  {t.refreshNow}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+      <RaceTelemetryRibbon
+        t={t}
+        displayPenaltyValue={displayPenaltyValue}
+        leaderDisplay={leaderDisplay}
+        fValue={fValue}
+        maxPoints={maxPoints}
+        penalty={penalty}
+        fisData={fisData}
+        statusToneClass={statusToneClass}
+      />
 
-        <div className="hub-race-title-bar">
-          <div className="hub-race-title-group">
-            <h2 className="hub-race-heading">{raceTitle}</h2>
-            {raceMetaLine && <div className="hub-race-subline">{raceMetaLine}</div>}
-          </div>
+      <RaceSubTabs
+        t={t}
+        subTab={subTab}
+        threatsCount={penalty?.threats.length ?? 0}
+        onSubTabChange={onSubTabChange}
+      />
 
-          {selection.kind === 'live' && (
-            <div className="hub-override-row">
-              <div className="hub-field-inline is-compact">
-                <label htmlFor="hub-race-season" className="hub-field-label">
-                  {t.seasonLabel}
-                </label>
-                <select
-                  id="hub-race-season"
-                  className="hub-select is-compact"
-                  value={displayedSeason}
-                  onChange={(e) => onSeasonChange(Number(e.target.value))}
-                >
-                  {seasonOptions.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="hub-field-inline is-compact">
-                <label htmlFor="hub-race-cat" className="hub-field-label">
-                  {t.catLabel}
-                </label>
-                <select
-                  id="hub-race-cat"
-                  className="hub-select is-compact"
-                  value={displayedCategory}
-                  onChange={(e) => onCategoryChange(e.target.value)}
-                >
-                  {categoryOptions.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {liveData && liveData.hide_times_mode === 1 && (
-          <div className="hub-note-bar" role="status">
-            {t.hht1Notice}
-          </div>
-        )}
-        {liveData && liveData.hide_times_mode === 2 && (
-          <div className="hub-note-bar" role="status">
-            {t.hht2Notice}
-          </div>
-        )}
-      </div>
-
-      {/* Compact 4-Column Horizontal Swiss Telemetry Ribbon */}
-      <div className="hub-telemetry-strip is-ribbon tabular-nums">
-        <div className="hub-stat-cell">
-          <span className="hub-stat-label">{t.cellPenalty}</span>
-          <span className="hub-stat-value is-accent">
-            {displayPenaltyValue !== null ? displayPenaltyValue.toFixed(2) : '—'}
-          </span>
-          <div className="hub-badge-row">
-            {penalty && penalty.adder > 0 && (
-              <span className="hub-badge hub-badge-accent">{t.adderBadge}</span>
-            )}
-            {penalty?.clamped && (
-              <span className="hub-badge">{t.clampedBadge}</span>
-            )}
-            {penalty?.double_max_triggered && (
-              <span className="hub-badge">{t.doubleMaxBadge}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="hub-stat-cell">
-          <span className="hub-stat-label">{t.cellLeader}</span>
-          <span className="hub-stat-value">{leaderDisplay}</span>
-        </div>
-
-        <div className="hub-stat-cell">
-          <span className="hub-stat-label">{t.cellFval}</span>
-          <span className="hub-stat-value">{fValue ?? '—'}</span>
-          {maxPoints !== null && (
-            <span className="hub-stat-sub">
-              {t.maxLabel} {maxPoints.toFixed(0)}
-            </span>
-          )}
-        </div>
-
-        <div className="hub-stat-cell">
-          <span className="hub-stat-label">{t.cellStatus}</span>
-          <span className="hub-stat-value">
-            {penalty
-              ? `${penalty.finishers_count}/${penalty.starters_count}`
-              : fisData
-              ? `${fisData.results_count}`
-              : '—'}
-          </span>
-          <span className="hub-stat-sub">
-            {penalty?.status ?? (fisData ? t.statusOfficial : '—')}
-          </span>
-        </div>
-      </div>
-
-      {/* Sub-navigation: Timing Sheet / Penalty Breakdown / Threats */}
-      <div className="hub-subtabs" role="tablist" aria-label={t.viewsAria}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'SHEET'}
-          className={`hub-subtab-btn ${subTab === 'SHEET' ? 'is-active' : ''}`}
-          onClick={() => onSubTabChange('SHEET')}
+      {loading && !hasSheetData && (
+        <div
+          className="hub-state-box hub-state-loading"
+          role="status"
+          aria-live="polite"
         >
-          {t.tabSheet}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'PENALTY'}
-          className={`hub-subtab-btn ${subTab === 'PENALTY' ? 'is-active' : ''}`}
-          onClick={() => onSubTabChange('PENALTY')}
-        >
-          {t.tabPenalty}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'THREATS'}
-          className={`hub-subtab-btn ${subTab === 'THREATS' ? 'is-active' : ''}`}
-          onClick={() => onSubTabChange('THREATS')}
-        >
-          {t.tabThreats}
-        </button>
-      </div>
-
-      {loading && (
-        <div className="hub-state-box hub-state-loading" role="status" aria-live="polite">
           <BrandLogoMark variant="inline" loop />
           <span>{t.loading}</span>
         </div>
       )}
-      {error && (
+
+      {error && !hasSheetData && (
         <div className="hub-state-box hub-state-error" role="alert">
           <div>{error}</div>
           <div className="hub-empty-actions">
@@ -501,14 +658,16 @@ export function RaceTelemetry({
           </div>
         </div>
       )}
-      {pollError && !error && (
-        <div className="hub-poll-error" role="status">
+
+      {/* Resilient Stale-Feed Banner (Keeps Last Leaderboard Intact) */}
+      {pollError && hasSheetData && (
+        <div className="hub-stale-banner" role="status">
           <span>
             {t.pollErrorPrefix} {pollError}
           </span>
           <button
             type="button"
-            className="hub-btn hub-btn-secondary"
+            className="hub-btn hub-btn-sm hub-btn-secondary"
             onClick={() =>
               currentRaceKey && void fetchRace(selection, currentRaceKey, true)
             }
@@ -518,273 +677,71 @@ export function RaceTelemetry({
         </div>
       )}
 
-      {!loading && !error && subTab === 'PENALTY' && penalty && (
+      {hasSheetData && subTab === 'PENALTY' && penalty && (
         <PenaltyBreakdown locale={locale} penalty={penalty} />
       )}
 
-      {!loading && !error && subTab === 'THREATS' && penalty && (
-        <PenaltyBreakdown locale={locale} penalty={penalty} showThreatsOnly />
+      {hasSheetData && subTab === 'THREATS' && penalty && (
+        <PenaltyBreakdown
+          locale={locale}
+          penalty={penalty}
+          showThreatsOnly
+          racers={liveData?.racers ?? []}
+        />
       )}
 
-      {!loading && !error && subTab === 'SHEET' && liveData && (
-        liveData.racers.length === 0 ? (
-          <div className="hub-state-box">{t.emptyField}</div>
-        ) : (
-        <div className="hub-sheet-list">
-          <div className="hub-sheet-head">
-            <span>{t.colRank}</span>
-            <span>{t.colBib}</span>
-            <span>{t.colAthlete}</span>
-            <span>{t.colTotal}</span>
-            <span>{t.colExpPts}</span>
-          </div>
-          {liveData.racers.map((racer, idx) => {
-            const rowKey = `${racer.bib}-${racer.fis_code ?? idx}`;
-            const isOpen = expandedKey === rowKey;
-            const timeText = racer.is_on_course
-              ? t.onCourseTag
-              : racer.total_display || racer.r1_display || racer.status;
-            return (
-              <div key={rowKey} className="hub-racer-row-wrap">
-                <button
-                  type="button"
-                  className={`hub-racer-row ${
-                    racer.is_on_course ? 'is-on-course' : ''
-                  }`}
-                  aria-expanded={isOpen}
-                  onClick={() => setExpandedKey(isOpen ? null : rowKey)}
-                >
-                  <span className="hub-mono">{racer.rank ?? '—'}</span>
-                  <span className="hub-mono">{racer.bib}</span>
-                  <span className="hub-racer-name-col">
-                    <span className="hub-racer-name">{racer.name}</span>
-                    <span className="hub-racer-meta">
-                      {racer.nation}
-                      {racer.fis_points !== null
-                        ? ` · ${racer.fis_points.toFixed(2)}`
-                        : ''}
-                    </span>
-                  </span>
-                  <span className="hub-mono hub-racer-time">{timeText}</span>
-                  <span className="hub-mono hub-racer-pts">
-                    {racer.expected_fis_points !== null
-                      ? racer.expected_fis_points.toFixed(2)
-                      : '—'}
-                  </span>
-                </button>
+      {hasSheetData && subTab === 'SHEET' && (
+        <>
+          <RaceLiveStrips
+            t={t}
+            onCourseRacers={onCourseRacers}
+            myWatchlistRacers={myWatchlistRacers}
+            hasPinnedTokens={pinnedTokens.length > 0}
+            myFisCode={myFisCode}
+            selectedRacerKey={selectedRacerKey}
+            timeMode={timeMode}
+            onSelectRacer={setSelectedRacerKey}
+            onClearPins={clearPinnedTokens}
+          />
 
-                {isOpen && (
-                  <div className="hub-racer-drawer">
-                    <div className="hub-drawer-grid">
-                      <div>
-                        <span className="hub-field-label">{t.drawerR1}</span>
-                        <span className="hub-mono">{racer.r1_display || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerR2}</span>
-                        <span className="hub-mono">{racer.r2_display || '—'}</span>
-                      </div>
-                      {(liveData.num_runs === 3 || racer.r3_display) && (
-                        <div>
-                          <span className="hub-field-label">{t.drawerR3}</span>
-                          <span className="hub-mono">{racer.r3_display || '—'}</span>
-                        </div>
-                      )}
-                      <div>
-                        <span className="hub-field-label">{t.drawerRacePts}</span>
-                        <span className="hub-mono">
-                          {racer.race_points !== null
-                            ? racer.race_points.toFixed(2)
-                            : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerClub}</span>
-                        <span className="hub-mono">{racer.club || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerStatus}</span>
-                        <span className="hub-mono">{racer.status}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerFisCode}</span>
-                        <span className="hub-mono">{racer.fis_code || '—'}</span>
-                      </div>
-                    </div>
-
-                    {Object.keys(racer.intermediates_cs).length > 0 && (
-                      <div className="hub-splits-row">
-                        {Object.entries(racer.intermediates_cs).map(([k, v]) => (
-                          <span key={k} className="hub-badge">
-                            {k}: {(v / 100).toFixed(2)}s
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="hub-drawer-actions">
-                      {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-                        <button
-                          type="button"
-                          className="hub-inline-link"
-                          onClick={() =>
-                            onOpenTargetCalc({
-                              discipline: disciplineForCalc,
-                              leaderDisplay,
-                              penalty: displayPenaltyValue,
-                              run1Display: racer.r1_display || undefined,
-                              targetPts:
-                                racer.expected_fis_points ??
-                                racer.fis_points ??
-                                undefined,
-                            })
-                          }
-                        >
-                          {t.racerTargetBtn}
-                        </button>
-                      )}
-                      {racer.fis_code && (
-                        <button
-                          type="button"
-                          className="hub-inline-link"
-                          onClick={() => onLookupAthlete(racer.fis_code!)}
-                        >
-                          {t.lookupAthlete}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        )
-      )}
-
-      {!loading && !error && subTab === 'SHEET' && fisData && (
-        fisData.results.length === 0 ? (
-          <div className="hub-state-box">{t.emptyField}</div>
-        ) : (
-        <div className="hub-sheet-list">
-          <div className="hub-sheet-head">
-            <span>{t.colRank}</span>
-            <span>{t.colBib}</span>
-            <span>{t.colAthlete}</span>
-            <span>{t.colTotal}</span>
-            <span>{t.colExpPts}</span>
-          </div>
-          {fisData.results.map((racer, idx) => {
-            const rowKey = `${racer.bib ?? idx}-${racer.fis_code ?? idx}`;
-            const isOpen = expandedKey === rowKey;
-            return (
-              <div key={rowKey} className="hub-racer-row-wrap">
-                <button
-                  type="button"
-                  className="hub-racer-row"
-                  aria-expanded={isOpen}
-                  onClick={() => setExpandedKey(isOpen ? null : rowKey)}
-                >
-                  <span className="hub-mono">{racer.rank ?? '—'}</span>
-                  <span className="hub-mono">{racer.bib ?? '—'}</span>
-                  <span className="hub-racer-name-col">
-                    <span className="hub-racer-name">{racer.name}</span>
-                    <span className="hub-racer-meta">
-                      {racer.nation}
-                      {racer.pre_race_points !== null
-                        ? ` · ${racer.pre_race_points.toFixed(2)}`
-                        : ''}
-                    </span>
-                  </span>
-                  <span className="hub-mono hub-racer-time">
-                    {racer.total_display || racer.status}
-                  </span>
-                  <span className="hub-mono hub-racer-pts">
-                    {racer.fis_points !== null
-                      ? racer.fis_points.toFixed(2)
-                      : racer.points_2027 !== null
-                      ? racer.points_2027.toFixed(2)
-                      : '—'}
-                  </span>
-                </button>
-
-                {isOpen && (
-                  <div className="hub-racer-drawer">
-                    <div className="hub-drawer-grid">
-                      <div>
-                        <span className="hub-field-label">{t.drawerR1}</span>
-                        <span className="hub-mono">{racer.r1_display || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerR2}</span>
-                        <span className="hub-mono">{racer.r2_display || '—'}</span>
-                      </div>
-                      {racer.r3_display && (
-                        <div>
-                          <span className="hub-field-label">{t.drawerR3}</span>
-                          <span className="hub-mono">{racer.r3_display}</span>
-                        </div>
-                      )}
-                      <div>
-                        <span className="hub-field-label">{t.drawerDiff}</span>
-                        <span className="hub-mono">{racer.diff_display || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerPts2027}</span>
-                        <span className="hub-mono">
-                          {racer.points_2027 !== null
-                            ? racer.points_2027.toFixed(2)
-                            : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerStatus}</span>
-                        <span className="hub-mono">{racer.status}</span>
-                      </div>
-                      <div>
-                        <span className="hub-field-label">{t.drawerFisCode}</span>
-                        <span className="hub-mono">{racer.fis_code || '—'}</span>
-                      </div>
-                    </div>
-                    <div className="hub-drawer-actions">
-                      {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-                        <button
-                          type="button"
-                          className="hub-inline-link"
-                          onClick={() =>
-                            onOpenTargetCalc({
-                              discipline: disciplineForCalc,
-                              leaderDisplay,
-                              penalty: displayPenaltyValue,
-                              run1Display: racer.r1_display || undefined,
-                              targetPts:
-                                racer.fis_points ??
-                                racer.points_2027 ??
-                                racer.pre_race_points ??
-                                undefined,
-                            })
-                          }
-                        >
-                          {t.racerTargetBtn}
-                        </button>
-                      )}
-                      {racer.fis_code && (
-                        <button
-                          type="button"
-                          className="hub-inline-link"
-                          onClick={() => onLookupAthlete(racer.fis_code!)}
-                        >
-                          {t.lookupAthlete}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        )
+          <RaceTimingSheet
+            t={t}
+            search={search}
+            statusFilter={statusFilter}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            timeMode={timeMode}
+            mobileFiltersOpen={mobileFiltersOpen}
+            isLiveFeed={Boolean(liveData)}
+            isHiddenMode={liveData?.hide_times_mode === 2}
+            isFisArchive={Boolean(!liveData && fisData)}
+            numRuns={liveData?.num_runs ?? 2}
+            disciplineForCalc={disciplineForCalc}
+            leaderDisplay={leaderDisplay}
+            displayPenaltyValue={displayPenaltyValue}
+            normalizedCount={normalizedRacers.length}
+            displayedRacers={displayedRacers}
+            selectedRacerKey={selectedRacerKey}
+            selectedRacer={selectedRacer}
+            pinnedSet={pinnedSet}
+            myFisCode={myFisCode}
+            flashedKeys={flashedKeys}
+            isDesktopSplit={isDesktopSplit}
+            showDesktopPin={showDesktopPin}
+            canShowFlip30Divider={canShowFlip30Divider}
+            searchInputRef={searchInputRef}
+            onSearchChange={setSearch}
+            onStatusFilterChange={setStatusFilter}
+            onToggleSort={toggleRaceSort}
+            onTimeModeChange={setTimeMode}
+            onToggleMobileFilters={() => setMobileFiltersOpen((v) => !v)}
+            onSelectRow={handleSelectRow}
+            onCloseSelected={() => setSelectedRacerKey(null)}
+            onTogglePin={togglePinnedToken}
+            onOpenTargetCalc={onOpenTargetCalc}
+            onLookupAthlete={onLookupAthlete}
+          />
+        </>
       )}
     </section>
   );

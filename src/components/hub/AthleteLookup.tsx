@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
+import { AthleteTrajectoryChart } from './AthleteTrajectoryChart';
 import { HUB_COPY } from './hubCopy';
+import { useHubStore } from './hubStore';
 import type {
   AthleteDetailResponse,
+  AthleteResultEntry,
   AthleteSearchItem,
   AthleteSearchResponse,
 } from './types';
@@ -16,54 +19,84 @@ interface AthleteLookupProps {
   initialQuery?: string | null;
 }
 
-const DISCIPLINES = ['GS', 'SL', 'SG', 'DH', 'AC'];
+const DISCIPLINES = ['GS', 'SL', 'SG', 'DH', 'AC'] as const;
+
+function normalizeShortDisc(raw: string): string {
+  const k = (raw || '').trim().toLowerCase();
+  if (k.includes('giant') || k === 'gs') return 'GS';
+  if (k.includes('super') || k === 'sg') return 'SG';
+  if (k.includes('downhill') || k === 'dh') return 'DH';
+  if (k.includes('combined') || k === 'ac') return 'AC';
+  if (k.includes('slalom') || k === 'sl') return 'SL';
+  return (raw || '').trim().toUpperCase();
+}
 
 export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
   const t = HUB_COPY[locale].athletes;
-  const [query, setQuery] = useState<string>(initialQuery || '');
-  const [results, setResults] = useState<AthleteSearchItem[]>([]);
+
+  const query = useHubStore((s) => s.athleteQuery);
+  const setQuery = useHubStore((s) => s.setAthleteQuery);
+  const searchNonce = useHubStore((s) => s.athleteSearchNonce);
+  const results = useHubStore((s) => s.athleteResults);
+  const hasSearched = useHubStore((s) => s.athleteHasSearched);
+  const setSearchResults = useHubStore((s) => s.setAthleteSearchResults);
+  const detail = useHubStore((s) => s.athleteDetail);
+  const setDetail = useHubStore((s) => s.setAthleteDetail);
+  const h2hBaseline = useHubStore((s) => s.h2hBaseline);
+  const setH2hBaseline = useHubStore((s) => s.setH2hBaseline);
+  const h2hSearchOpen = useHubStore((s) => s.h2hSearchOpen);
+  const setH2hSearchOpen = useHubStore((s) => s.setH2hSearchOpen);
+  const myFisCode = useHubStore((s) => s.myFisCode);
+  const selectRace = useHubStore((s) => s.selectRace);
+  const openListSimFromAthlete = useHubStore((s) => s.openListSimFromAthlete);
+
   const [searching, setSearching] = useState<boolean>(false);
   const [searchErr, setSearchErr] = useState<string | null>(null);
-  const [hasSearched, setHasSearched] = useState<boolean>(false);
-
-  const [detail, setDetail] = useState<AthleteDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailErr, setDetailErr] = useState<string | null>(null);
 
-  const [h2hBaseline, setH2hBaseline] = useState<AthleteDetailResponse | null>(
-    null
-  );
+  // Inline Second-Athlete Search state for instant H2H discovery
+  const [h2hQuery, setH2hQuery] = useState<string>('');
+  const [h2hResults, setH2hResults] = useState<AthleteSearchItem[]>([]);
+  const [h2hSearching, setH2hSearching] = useState<boolean>(false);
 
   const searchAbortRef = useRef<AbortController | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
+  const h2hAbortRef = useRef<AbortController | null>(null);
+  const lastHandledNonceRef = useRef<number>(0);
+  const mainSearchRef = useRef<HTMLInputElement | null>(null);
+  const h2hInputRef = useRef<HTMLInputElement | null>(null);
 
-  const loadDetail = useCallback(async (competitorId: number) => {
-    detailAbortRef.current?.abort();
-    const controller = new AbortController();
-    detailAbortRef.current = controller;
+  const loadDetail = useCallback(
+    async (competitorId: number) => {
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
 
-    setDetailLoading(true);
-    setDetailErr(null);
-    try {
-      const res = await fetch(`/api/hub/athletes/${competitorId}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${res.status}`);
+      setDetailLoading(true);
+      setDetailErr(null);
+      try {
+        const res = await fetch(`/api/hub/athletes/${competitorId}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        setDetail((await res.json()) as AthleteDetailResponse);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setDetail(null);
+        setDetailErr(err instanceof Error ? err.message : t.profileError);
+      } finally {
+        if (detailAbortRef.current === controller) {
+          setDetailLoading(false);
+        }
       }
-      setDetail((await res.json()) as AthleteDetailResponse);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      setDetail(null);
-      setDetailErr(err instanceof Error ? err.message : t.profileError);
-    } finally {
-      if (detailAbortRef.current === controller) {
-        setDetailLoading(false);
-      }
-    }
-  }, [t.profileError]);
+    },
+    [setDetail, t.profileError]
+  );
 
   const runSearch = useCallback(
     async (q: string) => {
@@ -75,7 +108,6 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
 
       setSearching(true);
       setSearchErr(null);
-      setHasSearched(true);
       try {
         const res = await fetch(
           `/api/hub/athletes/search?q=${encodeURIComponent(trimmed)}&limit=25`,
@@ -86,7 +118,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
           throw new Error(err.detail || `HTTP ${res.status}`);
         }
         const json = (await res.json()) as AthleteSearchResponse;
-        setResults(json.athletes);
+        setSearchResults(json.athletes, true);
         if (json.athletes.length === 1) {
           void loadDetail(json.athletes[0].competitor_id);
         }
@@ -99,20 +131,64 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
         }
       }
     },
-    [loadDetail, t.searchError]
+    [loadDetail, setSearchResults, t.searchError]
   );
 
+  // Trigger search on external lookup handoff (from RACE row or ?q= URL param)
   useEffect(() => {
-    if (initialQuery && initialQuery.trim()) {
+    if (
+      searchNonce > 0 &&
+      searchNonce !== lastHandledNonceRef.current &&
+      query.trim()
+    ) {
+      lastHandledNonceRef.current = searchNonce;
+      void runSearch(query);
+    } else if (
+      initialQuery &&
+      initialQuery.trim() &&
+      !hasSearched &&
+      results.length === 0
+    ) {
       setQuery(initialQuery.trim());
       void runSearch(initialQuery.trim());
     }
-  }, [initialQuery, runSearch]);
+  }, [
+    searchNonce,
+    initialQuery,
+    query,
+    hasSearched,
+    results.length,
+    runSearch,
+    setQuery,
+  ]);
+
+  useEffect(() => {
+    if (h2hSearchOpen) {
+      requestAnimationFrame(() => h2hInputRef.current?.focus());
+    }
+  }, [h2hSearchOpen]);
+
+  // Escape closes inline H2H picker
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (h2hSearchOpen) {
+          e.preventDefault();
+          setH2hSearchOpen(false);
+        } else if (document.activeElement === mainSearchRef.current) {
+          mainSearchRef.current?.blur();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [h2hSearchOpen, setH2hSearchOpen]);
 
   useEffect(() => {
     return () => {
       searchAbortRef.current?.abort();
       detailAbortRef.current?.abort();
+      h2hAbortRef.current?.abort();
     };
   }, []);
 
@@ -121,19 +197,193 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
     void runSearch(query);
   };
 
+  const runH2hSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = h2hQuery.trim();
+    if (!trimmed) return;
+    h2hAbortRef.current?.abort();
+    const controller = new AbortController();
+    h2hAbortRef.current = controller;
+
+    setH2hSearching(true);
+    try {
+      const res = await fetch(
+        `/api/hub/athletes/search?q=${encodeURIComponent(trimmed)}&limit=10`,
+        { cache: 'no-store', signal: controller.signal }
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as AthleteSearchResponse;
+      setH2hResults(json.athletes);
+      if (json.athletes.length === 1) {
+        void loadDetail(json.athletes[0].competitor_id);
+        setH2hSearchOpen(false);
+      }
+    } catch {
+      // Ignore abort / network errors
+    } finally {
+      if (h2hAbortRef.current === controller) {
+        setH2hSearching(false);
+      }
+    }
+  };
+
+  const handleOpenRecentRace = (r: AthleteResultEntry) => {
+    if (!r.race_id) return;
+    const shortDisc = normalizeShortDisc(r.discipline);
+    selectRace({
+      kind: 'fis',
+      fisRaceId: r.race_id,
+      label: `${r.place} · ${shortDisc} (${r.date})`,
+    });
+  };
+
+  const handleSimulateDiscipline = (disc: string) => {
+    if (!detail) return;
+    const recentList = Array.isArray(detail.recent_results)
+      ? detail.recent_results
+      : [];
+    const discResults = recentList
+      .filter(
+        (r) =>
+          normalizeShortDisc(r.discipline) === disc &&
+          r.fis_points !== null &&
+          Number.isFinite(r.fis_points)
+      )
+      .map((r) => r.fis_points as number)
+      .slice(0, 6);
+
+    openListSimFromAthlete({
+      discipline: disc,
+      currentPts: detail.current_points?.[disc] ?? null,
+      results: discResults,
+      athleteName: detail.profile.name,
+    });
+  };
+
+  const handleSwapH2h = () => {
+    if (!h2hBaseline || !detail) return;
+    const prevBase = h2hBaseline;
+    setH2hBaseline(detail);
+    setDetail(prevBase);
+  };
+
+  const showActiveH2hTable = Boolean(
+    h2hBaseline &&
+      detail &&
+      h2hBaseline.profile.competitor_id !== detail.profile.competitor_id
+  );
+
+  const detailRecent = Array.isArray(detail?.recent_results)
+    ? detail.recent_results
+    : [];
+  const detailHistory = Array.isArray(detail?.points_history)
+    ? detail.points_history
+    : [];
+
   return (
-    <section className="hub-panel" aria-label={t.sectionAria}>
-      <form className="hub-toolbar" onSubmit={handleSubmit}>
+    <section className="hub-panel hub-athletes-panel" aria-label={t.sectionAria}>
+      {/* Persistent Comparing vs. [Athlete] Bar */}
+      {h2hBaseline && (
+        <div className="hub-h2h-banner">
+          <div className="hub-h2h-banner-info">
+            <span className="hub-badge hub-badge-accent">H2H</span>
+            <span className="hub-mono">
+              {t.h2hComparingBanner}{' '}
+              <strong>{h2hBaseline.profile.name}</strong> (FIS{' '}
+              {h2hBaseline.profile.fis_code})
+            </span>
+          </div>
+          <div className="hub-h2h-banner-actions">
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => setH2hSearchOpen(!h2hSearchOpen)}
+            >
+              {t.h2hPickSecondBtn}
+            </button>
+            {showActiveH2hTable && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-sm hub-btn-secondary"
+                onClick={handleSwapH2h}
+              >
+                {t.h2hSwapBtn}
+              </button>
+            )}
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => {
+                setH2hBaseline(null);
+                setH2hSearchOpen(false);
+                setH2hResults([]);
+              }}
+            >
+              {t.h2hClear}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Second-Athlete Search Picker for H2H */}
+      {h2hBaseline && h2hSearchOpen && (
+        <div className="hub-h2h-picker">
+          <form className="hub-search-row" onSubmit={runH2hSearch}>
+            <input
+              ref={h2hInputRef}
+              type="text"
+              inputMode="search"
+              className="hub-input"
+              placeholder={t.h2hPickSecondPlaceholder}
+              value={h2hQuery}
+              onChange={(e) => setH2hQuery(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="hub-btn hub-btn-accent hub-btn-sm"
+              disabled={h2hSearching}
+            >
+              {t.searchBtn}
+            </button>
+          </form>
+          {h2hResults.length > 0 && (
+            <ul className="hub-h2h-pick-list">
+              {h2hResults.map((ath) => (
+                <li key={ath.competitor_id}>
+                  <button
+                    type="button"
+                    className="hub-h2h-pick-btn"
+                    onClick={() => {
+                      void loadDetail(ath.competitor_id);
+                      setH2hSearchOpen(false);
+                    }}
+                  >
+                    <span className="hub-h2h-pick-name">{ath.name}</span>
+                    <span className="hub-mono">
+                      {ath.nation} · FIS {ath.fis_code}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Primary Athlete Search Command Bar */}
+      <form className="hub-toolbar hub-athlete-toolbar" onSubmit={handleSubmit}>
         <div className="hub-field hub-field-grow">
           <label htmlFor="athlete-search-input" className="hub-field-label">
             {t.searchLabel}
           </label>
           <div className="hub-search-row">
             <input
+              ref={mainSearchRef}
               id="athlete-search-input"
               type="text"
               inputMode="search"
               enterKeyHint="search"
+              data-hub-search="true"
               className="hub-input"
               placeholder={t.searchPlaceholder}
               value={query}
@@ -149,16 +399,30 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
           </div>
         </div>
 
-        <button
-          type="button"
-          className="hub-btn hub-btn-secondary"
-          onClick={() => {
-            setQuery('6100596');
-            void runSearch('6100596');
-          }}
-        >
-          {t.quickJulian}
-        </button>
+        <div className="hub-athlete-shortcuts">
+          <button
+            type="button"
+            className="hub-btn hub-btn-secondary"
+            onClick={() => {
+              setQuery('6100596');
+              void runSearch('6100596');
+            }}
+          >
+            {t.quickJulian}
+          </button>
+          {myFisCode && myFisCode !== '6100596' && (
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary"
+              onClick={() => {
+                setQuery(myFisCode);
+                void runSearch(myFisCode);
+              }}
+            >
+              {t.quickMyFis} · {myFisCode}
+            </button>
+          )}
+        </div>
       </form>
 
       {searchErr && (
@@ -172,7 +436,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
       )}
 
       {results.length > 0 && (
-        <ul className="hub-athlete-results">
+        <ul className="hub-athlete-results hub-athlete-results-grid">
           {results.map((ath) => (
             <li key={ath.competitor_id} className="hub-athlete-item">
               <button
@@ -187,26 +451,35 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                 <div className="hub-race-top">
                   <span className="hub-mono">FIS {ath.fis_code}</span>
                   <span className="hub-mono">
-                    {[ath.nation, ath.gender, ath.birth_year ? String(ath.birth_year) : '']
+                    {[
+                      ath.nation,
+                      ath.gender,
+                      ath.birth_year ? String(ath.birth_year) : '',
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
                   <span
-                    className={`hub-badge ${ath.active ? 'hub-badge-accent' : ''}`}
+                    className={`hub-badge ${
+                      ath.active ? 'hub-badge-positive' : ''
+                    }`}
                   >
                     {ath.active ? t.activeTag : t.inactiveTag}
                   </span>
                 </div>
                 <div className="hub-race-name">{ath.name}</div>
-                <div className="hub-athlete-pts-mini">
-                  {DISCIPLINES.map((d) => (
-                    <span key={d} className="hub-mono">
-                      {d}:{' '}
-                      {ath.points[d] !== null && ath.points[d] !== undefined
-                        ? ath.points[d]!.toFixed(2)
-                        : '—'}
-                    </span>
-                  ))}
+                <div className="hub-athlete-pts-mini tabular-nums">
+                  {DISCIPLINES.map((d) => {
+                    const pVal = ath.points?.[d];
+                    return (
+                      <span key={d} className="hub-mono">
+                        {d}:{' '}
+                        {pVal !== null && pVal !== undefined
+                          ? pVal.toFixed(2)
+                          : '—'}
+                      </span>
+                    );
+                  })}
                 </div>
               </button>
             </li>
@@ -215,7 +488,11 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
       )}
 
       {detailLoading && (
-        <div className="hub-state-box hub-state-loading" role="status" aria-live="polite">
+        <div
+          className="hub-state-box hub-state-loading"
+          role="status"
+          aria-live="polite"
+        >
           <BrandLogoMark variant="inline" loop />
           <span>{t.loadingProfile}</span>
         </div>
@@ -253,7 +530,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
             <div className="hub-profile-actions">
               <span
                 className={`hub-badge ${
-                  detail.profile.active ? 'hub-badge-accent' : ''
+                  detail.profile.active ? 'hub-badge-positive' : ''
                 }`}
               >
                 {detail.profile.active ? t.activeTag : t.inactiveTag}
@@ -261,144 +538,115 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
               <button
                 type="button"
                 className="hub-btn hub-btn-secondary"
-                onClick={() => setH2hBaseline(detail)}
+                onClick={() => {
+                  setH2hBaseline(detail);
+                  setH2hSearchOpen(true);
+                }}
               >
                 {t.h2hBtn}
               </button>
             </div>
           </div>
 
-          <h3 className="hub-subhead">{t.pointsTitle}</h3>
-          <div className="hub-points-grid">
-            {DISCIPLINES.map((d) => (
-              <div key={d} className="hub-stat-cell">
-                <span className="hub-stat-label">{d}</span>
-                <span className="hub-stat-value">
-                  {detail.current_points[d] !== null &&
-                  detail.current_points[d] !== undefined
-                    ? detail.current_points[d]!.toFixed(2)
-                    : '—'}
-                </span>
-                <span className="hub-stat-sub">
-                  {detail.current_ranks[d]
-                    ? `#${detail.current_ranks[d]}`
-                    : '—'}
-                </span>
+          {/* Side-by-Side 5-Discipline FIS Points Matrix + D3 Progression Trajectory */}
+          <div className="hub-scouting-split">
+            <div className="hub-scouting-matrix-col">
+              <h3 className="hub-subhead">{t.pointsTitle}</h3>
+              <div className="hub-scouting-matrix tabular-nums">
+                {DISCIPLINES.map((d) => {
+                  const pts = detail.current_points?.[d] ?? null;
+                  const rk = detail.current_ranks?.[d] ?? null;
+                  const hasRecentInDisc = detailRecent.some(
+                    (r) =>
+                      normalizeShortDisc(r.discipline) === d &&
+                      r.fis_points !== null
+                  );
+                  const canSim = pts !== null || hasRecentInDisc;
+                  return (
+                    <div key={d} className="hub-disc-card">
+                      <div className="hub-disc-card-top">
+                        <span className="hub-stat-label">{d}</span>
+                        <span className="hub-stat-sub">
+                          {rk ? `#${rk}` : '—'}
+                        </span>
+                      </div>
+                      <span className="hub-stat-value">
+                        {pts !== null ? pts.toFixed(2) : '—'}
+                      </span>
+                      {canSim && (
+                        <button
+                          type="button"
+                          className="hub-disc-sim-btn"
+                          aria-label={`${t.simListAriaPrefix} ${d}`}
+                          onClick={() => handleSimulateDiscipline(d)}
+                        >
+                          {t.simListBtn}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            </div>
+
+            <div className="hub-scouting-chart-col">
+              <AthleteTrajectoryChart
+                locale={locale}
+                athleteName={detail.profile.name}
+                history={detailHistory}
+              />
+            </div>
           </div>
 
-          {h2hBaseline &&
-            h2hBaseline.profile.competitor_id !==
-              detail.profile.competitor_id && (
-              <div className="hub-h2h-box">
-                <div className="hub-h2h-head">
-                  <h3 className="hub-subhead">
-                    {t.h2hTitle}: {detail.profile.name} {t.h2hVs}{' '}
-                    {h2hBaseline.profile.name}
-                  </h3>
-                  <button
-                    type="button"
-                    className="hub-btn hub-btn-secondary"
-                    onClick={() => setH2hBaseline(null)}
-                  >
-                    {t.h2hClear}
-                  </button>
-                </div>
-                <div className="hub-table-wrap">
-                  <table className="hub-table">
-                    <thead>
-                      <tr>
-                        <th>{t.colDisc}</th>
-                        <th>{detail.profile.name}</th>
-                        <th>{h2hBaseline.profile.name}</th>
-                        <th>{t.colDelta}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {DISCIPLINES.map((d) => {
-                        const a = detail.current_points[d] ?? null;
-                        const b = h2hBaseline.current_points[d] ?? null;
-                        const delta =
-                          a !== null && b !== null ? a - b : null;
-                        return (
-                          <tr key={d}>
-                            <td className="hub-mono">{d}</td>
-                            <td className="hub-mono">
-                              {a !== null ? a.toFixed(2) : '—'}
-                            </td>
-                            <td className="hub-mono">
-                              {b !== null ? b.toFixed(2) : '—'}
-                            </td>
-                            <td className="hub-mono">
-                              {delta !== null
-                                ? `${delta > 0 ? '+' : ''}${delta.toFixed(2)}`
-                                : '—'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+          {/* Head-to-Head Comparison Table */}
+          {showActiveH2hTable && h2hBaseline && (
+            <div className="hub-h2h-box">
+              <div className="hub-h2h-head">
+                <h3 className="hub-subhead">
+                  {t.h2hTitle}: {detail.profile.name} {t.h2hVs}{' '}
+                  {h2hBaseline.profile.name}
+                </h3>
+                <button
+                  type="button"
+                  className="hub-btn hub-btn-sm hub-btn-secondary"
+                  onClick={() => setH2hBaseline(null)}
+                >
+                  {t.h2hClear}
+                </button>
               </div>
-            )}
-
-          {detail.recent_results.length > 0 && (
-            <div className="hub-pool-block">
-              <h3 className="hub-subhead">{t.recentTitle}</h3>
               <div className="hub-table-wrap">
-                <table className="hub-table hub-recent-table">
+                <table className="hub-table tabular-nums">
                   <thead>
                     <tr>
-                      <th>{t.colDate}</th>
-                      <th>{t.colPlace}</th>
-                      <th className="hub-col-desktop-only">{t.colCat}</th>
-                      <th className="hub-col-desktop-only">{t.colDisc}</th>
-                      <th className="hub-col-num">{t.colRank}</th>
-                      <th className="hub-col-num">{t.colFisPts}</th>
+                      <th>{t.colDisc}</th>
+                      <th className="hub-col-num">{detail.profile.name}</th>
+                      <th className="hub-col-num">{h2hBaseline.profile.name}</th>
+                      <th className="hub-col-num">{t.colDelta}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {detail.recent_results.slice(0, 15).map((r, i) => {
-                      const discKey = (r.discipline || '').trim().toLowerCase();
-                      const shortDisc =
-                        discKey.includes('giant')
-                          ? 'GS'
-                          : discKey.includes('super')
-                          ? 'SG'
-                          : discKey.includes('downhill')
-                          ? 'DH'
-                          : discKey.includes('combined')
-                          ? 'AC'
-                          : discKey.includes('slalom')
-                          ? 'SL'
-                          : r.discipline;
-                      const mobileSub = [r.category, shortDisc]
-                        .filter(Boolean)
-                        .join(' · ');
+                    {DISCIPLINES.map((d) => {
+                      const a = detail.current_points?.[d] ?? null;
+                      const b = h2hBaseline.current_points?.[d] ?? null;
+                      const delta = a !== null && b !== null ? a - b : null;
                       return (
-                        <tr key={`${r.date}-${r.race_id ?? i}`}>
-                          <td className="hub-mono">{r.date}</td>
-                          <td className="hub-cell-name">
-                            <span className="hub-cell-primary">
-                              {r.place}
-                              {r.nation ? ` (${r.nation})` : ''}
-                            </span>
-                            {mobileSub && (
-                              <span className="hub-cell-sub">{mobileSub}</span>
-                            )}
-                          </td>
-                          <td className="hub-mono hub-col-desktop-only">
-                            {r.category}
-                          </td>
-                          <td className="hub-mono hub-col-desktop-only">
-                            {r.discipline}
-                          </td>
-                          <td className="hub-mono hub-col-num">{r.rank}</td>
+                        <tr key={d}>
+                          <td className="hub-mono">{d}</td>
                           <td className="hub-mono hub-col-num">
-                            {r.fis_points !== null
-                              ? r.fis_points.toFixed(2)
+                            {a !== null ? a.toFixed(2) : '—'}
+                          </td>
+                          <td className="hub-mono hub-col-num">
+                            {b !== null ? b.toFixed(2) : '—'}
+                          </td>
+                          <td
+                            className={`hub-mono hub-col-num ${
+                              delta !== null && delta < 0
+                                ? 'hub-pts-delta is-positive'
+                                : ''
+                            }`}
+                          >
+                            {delta !== null
+                              ? `${delta > 0 ? '+' : ''}${delta.toFixed(2)}`
                               : '—'}
                           </td>
                         </tr>
@@ -410,11 +658,90 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
             </div>
           )}
 
-          {detail.points_history.length > 0 && (
+          {/* Clickable Recent FIS Results (race_id -> Jump directly to RACE) */}
+          {detailRecent.length > 0 && (
+            <div className="hub-pool-block">
+              <div className="hub-group-head">
+                <h3 className="hub-subhead">{t.recentTitle}</h3>
+                <span className="hub-mono hub-recent-hint">
+                  {t.recentClickHint}
+                </span>
+              </div>
+              <div className="hub-recent-list tabular-nums">
+                <div className="hub-recent-head">
+                  <span>{t.colDate}</span>
+                  <span>{t.colPlace}</span>
+                  <span className="hub-col-desktop-only">{t.colCat}</span>
+                  <span className="hub-col-desktop-only">{t.colDisc}</span>
+                  <span className="hub-col-num">{t.colRank}</span>
+                  <span className="hub-col-num">{t.colFisPts}</span>
+                </div>
+                {detailRecent.slice(0, 15).map((r, i) => {
+                  const shortDisc = normalizeShortDisc(r.discipline);
+                  const mobileSub = [r.category, shortDisc]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const isClickable = Boolean(r.race_id);
+
+                  const rowCells = (
+                    <>
+                      <span className="hub-mono hub-recent-date">{r.date}</span>
+                      <span className="hub-recent-place">
+                        <span className="hub-cell-primary">
+                          {r.place}
+                          {r.nation ? ` (${r.nation})` : ''}
+                        </span>
+                        {mobileSub && (
+                          <span className="hub-cell-sub">{mobileSub}</span>
+                        )}
+                      </span>
+                      <span className="hub-mono hub-col-desktop-only">
+                        {r.category}
+                      </span>
+                      <span className="hub-mono hub-col-desktop-only">
+                        {r.discipline}
+                      </span>
+                      <span className="hub-mono hub-col-num">{r.rank}</span>
+                      <span className="hub-mono hub-col-num hub-recent-pts">
+                        {r.fis_points !== null && r.fis_points !== undefined
+                          ? r.fis_points.toFixed(2)
+                          : '—'}
+                        {isClickable && (
+                          <span className="hub-recent-arrow" aria-hidden="true">
+                            →
+                          </span>
+                        )}
+                      </span>
+                    </>
+                  );
+
+                  return isClickable ? (
+                    <button
+                      key={`${r.date}-${r.race_id ?? i}`}
+                      type="button"
+                      className="hub-recent-row is-clickable"
+                      onClick={() => handleOpenRecentRace(r)}
+                    >
+                      {rowCells}
+                    </button>
+                  ) : (
+                    <div
+                      key={`${r.date}-${r.race_id ?? i}`}
+                      className="hub-recent-row"
+                    >
+                      {rowCells}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {detailHistory.length > 0 && (
             <div className="hub-pool-block">
               <h3 className="hub-subhead">{t.historyTitle}</h3>
               <div className="hub-table-wrap">
-                <table className="hub-table">
+                <table className="hub-table tabular-nums">
                   <thead>
                     <tr>
                       <th>{t.colList}</th>
@@ -425,31 +752,40 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {detail.points_history.slice(0, 12).map((h, i) => (
-                      <tr key={`${h.list_id ?? h.list_name}-${i}`}>
-                        <td className="hub-mono hub-cell-name">{h.list_name}</td>
-                        <td className="hub-mono hub-col-num">
-                          {h.points.GS !== null && h.points.GS !== undefined
-                            ? h.points.GS.toFixed(2)
-                            : '—'}
-                        </td>
-                        <td className="hub-mono hub-col-num">
-                          {h.points.SL !== null && h.points.SL !== undefined
-                            ? h.points.SL.toFixed(2)
-                            : '—'}
-                        </td>
-                        <td className="hub-mono hub-col-num">
-                          {h.points.SG !== null && h.points.SG !== undefined
-                            ? h.points.SG.toFixed(2)
-                            : '—'}
-                        </td>
-                        <td className="hub-mono hub-col-num hub-col-desktop-only">
-                          {h.points.DH !== null && h.points.DH !== undefined
-                            ? h.points.DH.toFixed(2)
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {detailHistory.slice(0, 12).map((h, i) => {
+                      const listLabel =
+                        h.list_name ||
+                        ((h as unknown as { list?: string; season?: string }).list
+                          ? `${(h as unknown as { list?: string }).list} ${
+                              (h as unknown as { season?: string }).season || ''
+                            }`.trim()
+                          : '—');
+                      return (
+                        <tr key={`${h.list_id ?? listLabel}-${i}`}>
+                          <td className="hub-mono hub-cell-name">{listLabel}</td>
+                          <td className="hub-mono hub-col-num">
+                            {h.points?.GS !== null && h.points?.GS !== undefined
+                              ? h.points.GS.toFixed(2)
+                              : '—'}
+                          </td>
+                          <td className="hub-mono hub-col-num">
+                            {h.points?.SL !== null && h.points?.SL !== undefined
+                              ? h.points.SL.toFixed(2)
+                              : '—'}
+                          </td>
+                          <td className="hub-mono hub-col-num">
+                            {h.points?.SG !== null && h.points?.SG !== undefined
+                              ? h.points.SG.toFixed(2)
+                              : '—'}
+                          </td>
+                          <td className="hub-mono hub-col-num hub-col-desktop-only">
+                            {h.points?.DH !== null && h.points?.DH !== undefined
+                              ? h.points.DH.toFixed(2)
+                              : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

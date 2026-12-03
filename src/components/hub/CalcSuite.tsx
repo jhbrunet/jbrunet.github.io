@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
 import {
@@ -8,12 +8,13 @@ import {
   simulateNextListLocal,
 } from '@/lib/fisMathClient';
 import { HUB_COPY } from './hubCopy';
+import {
+  DEFAULT_PENALTY_ROWS,
+  useHubStore,
+  type CalcSubTab,
+} from './hubStore';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
-import type {
-  ListSimResponse,
-  PenaltyCalcResponse,
-  TargetTimeResponse,
-} from './types';
+import type { PenaltyCalcResponse, TargetTimeResponse } from './types';
 
 interface CalcSuiteProps {
   locale: Locale;
@@ -27,61 +28,127 @@ interface CalcSuiteProps {
   } | null;
 }
 
-interface ManualCompetitorRow {
-  bib: string;
-  name: string;
-  list_points: string;
-  time_display: string;
-  status: string;
+const PENALTY_STATUSES = ['QLF', 'DNF1', 'DNF2', 'DNS', 'DSQ'] as const;
+
+function parseOptionalNumber(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : undefined;
 }
 
-const DEFAULT_PENALTY_ROWS: ManualCompetitorRow[] = [
-  { bib: '1', name: 'RACER A', list_points: '22.50', time_display: '1:42.10', status: 'QLF' },
-  { bib: '2', name: 'RACER B', list_points: '24.80', time_display: '1:42.85', status: 'QLF' },
-  { bib: '3', name: 'RACER C', list_points: '28.10', time_display: '1:43.40', status: 'QLF' },
-  { bib: '4', name: 'RACER D', list_points: '31.40', time_display: '1:44.12', status: 'QLF' },
-  { bib: '5', name: 'RACER E', list_points: '35.90', time_display: '1:44.95', status: 'QLF' },
-];
+/**
+ * Compute the highest single new race score (centisecond precision) that,
+ * when added to `existingScores`, yields a simulated list <= `desiredTarget`.
+ */
+function solveSingleRaceNeeded(params: {
+  discipline: string;
+  season: number;
+  existingScores: number[];
+  desiredTarget: number;
+}): { state: 'achieved' | 'achievable' | 'impossible'; scoreNeeded: number | null } {
+  const { discipline, season, existingScores, desiredTarget } = params;
+  if (!Number.isFinite(desiredTarget) || desiredTarget < 0) {
+    return { state: 'impossible', scoreNeeded: null };
+  }
+
+  const currentSim = simulateNextListLocal({
+    discipline,
+    season,
+    results: existingScores,
+  });
+  if (
+    currentSim.simulated_points !== null &&
+    currentSim.simulated_points <= desiredTarget
+  ) {
+    return { state: 'achieved', scoreNeeded: null };
+  }
+
+  // Verify best possible single race (0.00)
+  const bestPossible = simulateNextListLocal({
+    discipline,
+    season,
+    results: [...existingScores, 0],
+  });
+  if (
+    bestPossible.simulated_points === null ||
+    bestPossible.simulated_points > desiredTarget
+  ) {
+    return { state: 'impossible', scoreNeeded: null };
+  }
+
+  // Binary search in centiseconds [0 .. 99900] for exact highest passing score
+  let lo = 0;
+  let hi = 99900;
+  let bestCs = 0;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const candidate = mid / 100;
+    const sim = simulateNextListLocal({
+      discipline,
+      season,
+      results: [...existingScores, candidate],
+    });
+    if (sim.simulated_points !== null && sim.simulated_points <= desiredTarget) {
+      bestCs = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  return {
+    state: 'achievable',
+    scoreNeeded: Number((bestCs / 100).toFixed(2)),
+  };
+}
 
 export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const t = HUB_COPY[locale].calc;
+  const hatchId = useId();
 
-  // Target Time state
-  const [targetDisc, setTargetDisc] = useState<string>('GS');
-  const [leaderTime, setLeaderTime] = useState<string>('1:49.47');
-  const [targetPenalty, setTargetPenalty] = useState<string>('24.25');
-  const [targetPts, setTargetPts] = useState<string>('34.95');
-  const [run1Time, setRun1Time] = useState<string>('56.96');
+  const subTab = useHubStore((s) => s.calcSubTab);
+  const setSubTab = useHubStore((s) => s.setCalcSubTab);
+
+  // Target Time store fields
+  const targetDisc = useHubStore((s) => s.targetDisc);
+  const leaderTime = useHubStore((s) => s.leaderTime);
+  const targetPenalty = useHubStore((s) => s.targetPenalty);
+  const targetPts = useHubStore((s) => s.targetPts);
+  const run1Time = useHubStore((s) => s.run1Time);
+  const setTargetField = useHubStore((s) => s.setTargetField);
+
+  // List Simulator store fields
+  const simDisc = useHubStore((s) => s.simDisc);
+  const setSimDisc = useHubStore((s) => s.setSimDisc);
+  const simSeason = useHubStore((s) => s.simSeason);
+  const setSimSeason = useHubStore((s) => s.setSimSeason);
+  const simScores = useHubStore((s) => s.simScores);
+  const setSimScores = useHubStore((s) => s.setSimScores);
+  const simCurrentPts = useHubStore((s) => s.simCurrentPts);
+  const setSimCurrentPts = useHubStore((s) => s.setSimCurrentPts);
+  const simReverseTarget = useHubStore((s) => s.simReverseTarget);
+  const setSimReverseTarget = useHubStore((s) => s.setSimReverseTarget);
+  const simAthleteLabel = useHubStore((s) => s.simAthleteLabel);
+
+  // Manual Penalty Sandbox store fields
+  const penDisc = useHubStore((s) => s.penDisc);
+  const penGender = useHubStore((s) => s.penGender);
+  const penCat = useHubStore((s) => s.penCat);
+  const setPenField = useHubStore((s) => s.setPenField);
+  const penSeason = useHubStore((s) => s.penSeason);
+  const setPenSeason = useHubStore((s) => s.setPenSeason);
+  const penRows = useHubStore((s) => s.penRows);
+  const setPenRows = useHubStore((s) => s.setPenRows);
+  const penOut = useHubStore((s) => s.penOut);
+  const setPenOut = useHubStore((s) => s.setPenOut);
+  const penSourceLabel = useHubStore((s) => s.penSourceLabel);
+
   const [serverTargetOut, setServerTargetOut] =
     useState<TargetTimeResponse | null>(null);
-  const [targetErr, setTargetErr] = useState<string | null>(null);
-  const [targetBusy, setTargetBusy] = useState<boolean>(false);
-
-  // List Simulator state (#sim-form)
-  const [simDisc, setSimDisc] = useState<string>('GS');
-  const [simSeason, setSimSeason] = useState<number>(2027);
-  const [simResultsStr, setSimResultsStr] = useState<string>('42.95, 54.35');
-  const [simCurrentPts, setSimCurrentPts] = useState<string>('');
-  const [serverSimOut, setServerSimOut] = useState<ListSimResponse | null>(null);
-  const [simErr, setSimErr] = useState<string | null>(null);
-  const [simBusy, setSimBusy] = useState<boolean>(false);
-
-  // Manual Penalty Calculator state
-  const [penDisc, setPenDisc] = useState<string>('GS');
-  const [penGender, setPenGender] = useState<string>('M');
-  const [penCat, setPenCat] = useState<string>('FIS');
-  const [penSeason, setPenSeason] = useState<number>(2027);
-  const [penRows, setPenRows] = useState<ManualCompetitorRow[]>(DEFAULT_PENALTY_ROWS);
-  const [penOut, setPenOut] = useState<PenaltyCalcResponse | null>(null);
+  const [newScoreDraft, setNewScoreDraft] = useState<string>('');
   const [penErr, setPenErr] = useState<string | null>(null);
   const [penBusy, setPenBusy] = useState<boolean>(false);
-
-  const parseOptionalNumber = (raw: string): number | undefined => {
-    const trimmed = raw.trim();
-    if (!trimmed) return undefined;
-    const num = Number(trimmed);
-    return Number.isFinite(num) ? num : undefined;
-  };
 
   // Zero-latency instant client-side Target Time computation
   const liveTargetOut = useMemo(() => {
@@ -97,158 +164,126 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
     });
   }, [targetDisc, leaderTime, targetPenalty, targetPts, run1Time]);
 
-  // Zero-latency instant client-side Next-List Simulator computation
-  const liveSimOut = useMemo(() => {
-    const parsed = simResultsStr
-      .split(/[,\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((s) => Number(s))
-      .filter((n) => Number.isFinite(n) && n >= 0);
-
-    return simulateNextListLocal({
-      discipline: simDisc,
-      season: simSeason,
-      results: parsed,
-      currentListPoints: parseOptionalNumber(simCurrentPts),
-    });
-  }, [simDisc, simSeason, simResultsStr, simCurrentPts]);
-
-  // Prefer live calculation on every keystroke/drag, falling back to server verification result
   const displayedTargetOut = liveTargetOut ?? serverTargetOut;
-  const displayedSimOut = liveSimOut ?? serverSimOut;
 
-  const penaltyNum = parseOptionalNumber(targetPenalty) ?? 23;
-  const sliderMin = Math.max(0, Math.floor(penaltyNum * 2) / 2);
-  const sliderMax = Math.max(sliderMin + 80, Math.ceil((penaltyNum + 80) / 5) * 5);
-  const sliderVal = Math.min(
-    sliderMax,
-    Math.max(sliderMin, parseOptionalNumber(targetPts) ?? sliderMin)
-  );
-
+  // Silent server verification on prefill handoff from RACE
   useEffect(() => {
     if (!prefillTarget) return;
-    const nextDisc = prefillTarget.discipline;
-    const nextLeader = prefillTarget.leaderDisplay;
-    const nextPenaltyStr = prefillTarget.penalty.toFixed(2);
-    const nextPtsStr =
-      prefillTarget.targetPts !== undefined
-        ? prefillTarget.targetPts.toFixed(2)
-        : targetPts;
-    const nextRun1 =
-      prefillTarget.run1Display !== undefined
-        ? prefillTarget.run1Display
-        : run1Time;
-
-    setTargetDisc(nextDisc);
-    setLeaderTime(nextLeader);
-    setTargetPenalty(nextPenaltyStr);
-    if (prefillTarget.targetPts !== undefined) {
-      setTargetPts(nextPtsStr);
-    }
-    if (prefillTarget.run1Display !== undefined) {
-      setRun1Time(nextRun1);
-    }
-
     let active = true;
-    setTargetBusy(true);
-    setTargetErr(null);
     fetch('/api/hub/calc/target', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        discipline: nextDisc,
-        leader_time_display: nextLeader.trim(),
-        penalty: parseOptionalNumber(nextPenaltyStr) ?? 0,
-        target_fis_points: parseOptionalNumber(nextPtsStr) ?? 0,
-        run1_display: nextRun1.trim() || undefined,
+        discipline: prefillTarget.discipline,
+        leader_time_display: prefillTarget.leaderDisplay.trim(),
+        penalty: prefillTarget.penalty,
+        target_fis_points:
+          prefillTarget.targetPts ?? parseOptionalNumber(targetPts) ?? 0,
+        run1_display: prefillTarget.run1Display?.trim() || undefined,
       }),
     })
-      .then(async (res) => {
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.detail || `HTTP ${res.status}`);
-        }
-        return (await res.json()) as TargetTimeResponse;
-      })
+      .then((res) => (res.ok ? (res.json() as Promise<TargetTimeResponse>) : null))
       .then((json) => {
-        if (active) setServerTargetOut(json);
+        if (active && json) setServerTargetOut(json);
       })
-      .catch((err) => {
-        if (active) {
-          setTargetErr(err instanceof Error ? err.message : t.targetError);
-        }
-      })
-      .finally(() => {
-        if (active) setTargetBusy(false);
+      .catch(() => {
+        // Client-side exact math remains primary
       });
-
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillTarget]);
 
-  const handleTargetSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setTargetBusy(true);
-    setTargetErr(null);
-    try {
-      const res = await fetch('/api/hub/calc/target', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          discipline: targetDisc,
-          leader_time_display: leaderTime.trim(),
-          penalty: parseOptionalNumber(targetPenalty) ?? 0,
-          target_fis_points: parseOptionalNumber(targetPts) ?? 0,
-          run1_display: run1Time.trim() || undefined,
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
-      setServerTargetOut((await res.json()) as TargetTimeResponse);
-    } catch (err) {
-      setTargetErr(err instanceof Error ? err.message : t.targetError);
-    } finally {
-      setTargetBusy(false);
+  // Custom Swiss Precision Slider geometry (includes visible Below Penalty floor zone!)
+  const penaltyNum = Math.max(0, parseOptionalNumber(targetPenalty) ?? 23);
+  const targetNum = parseOptionalNumber(targetPts) ?? penaltyNum + 10;
+  const domainMin = Math.max(0, Math.floor((penaltyNum - 12) / 5) * 5);
+  const domainMax = Math.max(
+    penaltyNum + 65,
+    Math.ceil((Math.max(targetNum, penaltyNum + 45) + 15) / 5) * 5
+  );
+  const sliderVal = Math.min(domainMax, Math.max(domainMin, targetNum));
+  const domainSpan = Math.max(1, domainMax - domainMin);
+
+  const SVG_W = 400;
+  const SVG_H = 54;
+  const PAD_X = 10;
+  const TRACK_W = SVG_W - PAD_X * 2;
+  const valToX = (v: number) => PAD_X + ((v - domainMin) / domainSpan) * TRACK_W;
+  const penaltyX = valToX(Math.min(domainMax, Math.max(domainMin, penaltyNum)));
+  const thumbX = valToX(sliderVal);
+  const isUnachievable = targetNum < penaltyNum;
+
+  const sliderTicks = useMemo(() => {
+    const step = domainSpan > 90 ? 20 : 10;
+    const start = Math.ceil(domainMin / step) * step;
+    const out: number[] = [];
+    for (let v = start; v <= domainMax; v += step) {
+      out.push(v);
     }
+    return out;
+  }, [domainMin, domainMax, domainSpan]);
+
+  // Zero-latency instant client-side Next-List Simulator
+  const liveSimOut = useMemo(() => {
+    return simulateNextListLocal({
+      discipline: simDisc,
+      season: simSeason,
+      results: simScores,
+      currentListPoints: parseOptionalNumber(simCurrentPts),
+    });
+  }, [simDisc, simSeason, simScores, simCurrentPts]);
+
+  const sortedIndexedScores = useMemo(() => {
+    return simScores
+      .map((val, origIdx) => ({ val, origIdx }))
+      .sort((a, b) => a.val - b.val);
+  }, [simScores]);
+
+  const reverseOutcome = useMemo(() => {
+    const desired = parseOptionalNumber(simReverseTarget);
+    if (desired === undefined) return null;
+    return solveSingleRaceNeeded({
+      discipline: simDisc,
+      season: simSeason,
+      existingScores: simScores,
+      desiredTarget: desired,
+    });
+  }, [simDisc, simSeason, simScores, simReverseTarget]);
+
+  const parseScoresInput = (raw: string): number[] => {
+    return raw
+      .split(/[,\s;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => Number(s))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 999)
+      .map((n) => Number(n.toFixed(2)));
   };
 
-  const handleSimSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSimBusy(true);
-    setSimErr(null);
-    try {
-      const parsed = simResultsStr
-        .split(/[,\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((s) => Number(s))
-        .filter((n) => Number.isFinite(n) && n >= 0);
+  const handleAddScores = (raw: string) => {
+    const nums = parseScoresInput(raw);
+    if (nums.length === 0) return;
+    setSimScores([...simScores, ...nums]);
+    setNewScoreDraft('');
+  };
 
-      const res = await fetch('/api/hub/calc/list-sim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          discipline: simDisc,
-          season: simSeason,
-          results: parsed,
-          current_list_points: parseOptionalNumber(simCurrentPts),
-        }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `HTTP ${res.status}`);
-      }
-      setServerSimOut((await res.json()) as ListSimResponse);
-    } catch (err) {
-      setSimErr(err instanceof Error ? err.message : t.simError);
-    } finally {
-      setSimBusy(false);
-    }
+  const handlePasteScores = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted =
+      e.clipboardData?.getData('text/plain') ||
+      e.clipboardData?.getData('text') ||
+      '';
+    if (!/[,\s;]/.test(pasted)) return;
+    const nums = parseScoresInput(pasted);
+    if (nums.length === 0) return;
+    e.preventDefault();
+    setSimScores([...simScores, ...nums]);
+    setNewScoreDraft('');
+  };
+
+  const handleRemoveScore = (origIdx: number) => {
+    setSimScores(simScores.filter((_, i) => i !== origIdx));
   };
 
   const handlePenaltySubmit = async (e: React.FormEvent) => {
@@ -269,7 +304,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             name: r.name.trim() || 'RACER',
             list_points: parseOptionalNumber(r.list_points),
             time_display: r.time_display.trim() || undefined,
-            status: r.status,
+            status: r.status || 'QLF',
           })),
         }),
       });
@@ -290,308 +325,609 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
     : [];
 
   return (
-    <section className="hub-panel hub-calc-grid" aria-label={t.sectionAria}>
-      {/* Target Time + Interactive Run 2 Slider (Primary Tool — Above the Fold) */}
-      <article className="hub-card">
-        <div className="hub-card-head-row">
-          <h2 className="hub-card-title">{t.targetTitle}</h2>
-          <span className="hub-badge hub-badge-accent">{t.targetLiveTag}</span>
-        </div>
+    <section className="hub-panel hub-calc-suite" aria-label={t.sectionAria}>
+      {/* Segmented Hairline Sub-Tabs */}
+      <div className="hub-subtabs" role="tablist" aria-label={t.subTabsAria}>
+        {(
+          [
+            ['TARGET', t.tabTarget],
+            ['SIM', t.tabSim],
+            ['PENALTY', t.tabPenalty],
+          ] as Array<[CalcSubTab, string]>
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={subTab === id}
+            className={`hub-subtab-btn ${subTab === id ? 'is-active' : ''}`}
+            onClick={() => setSubTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        {/* Instant Live Result Telemetry Readout */}
-        {displayedTargetOut && (
-          <div className="hub-result-strip is-top-readout tabular-nums">
-            {!displayedTargetOut.achievable ? (
-              <div className="hub-state-box hub-state-error">
-                {t.targetUnachievable}
-              </div>
-            ) : (
-              <div className="hub-telemetry-strip">
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetTotalOut}</span>
-                  <span className="hub-stat-value is-accent">
-                    {displayedTargetOut.target_time_display}
-                  </span>
-                </div>
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetDiffOut}</span>
-                  <span className="hub-stat-value">
-                    {displayedTargetOut.diff_behind_leader_display}
-                  </span>
-                </div>
-                <div className="hub-stat-cell">
-                  <span className="hub-stat-label">{t.targetRun2Out}</span>
-                  <span className="hub-stat-value is-accent">
-                    {displayedTargetOut.run2_needed_display ?? '—'}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Draggable Target FIS Points Range Slider */}
-        <div className="hub-slider-band tabular-nums">
-          <div className="hub-slider-head">
-            <label htmlFor="target-pts-slider" className="hub-field-label">
-              {t.targetSliderLabel}
-            </label>
-            <span className="hub-slider-val">
-              {sliderVal.toFixed(2)} FIS PTS
+      {/* ================= INSTRUMENT 1: TARGET TIME + RUN 2 ================= */}
+      {subTab === 'TARGET' && (
+        <article className="hub-instrument-panel">
+          <div className="hub-instrument-head">
+            <h2 className="hub-card-title">{t.targetTitle}</h2>
+            <span className="hub-live-sync-pill">
+              <span className="hub-sync-sq" aria-hidden="true" />
+              {t.liveSyncedBadge}
             </span>
           </div>
-          <input
-            id="target-pts-slider"
-            type="range"
-            className="hub-range-slider"
-            min={sliderMin}
-            max={sliderMax}
-            step={0.05}
-            value={sliderVal}
-            onChange={(e) => setTargetPts(Number(e.target.value).toFixed(2))}
-          />
-          <div className="hub-slider-scale">
-            <span>{sliderMin.toFixed(0)}</span>
-            <span>{((sliderMin + sliderMax) / 2).toFixed(0)}</span>
-            <span>{sliderMax.toFixed(0)}</span>
-          </div>
-        </div>
 
-        <form id="target-form" className="hub-form" onSubmit={handleTargetSubmit}>
-          <div className="hub-form-grid">
-            <div className="hub-field">
-              <label htmlFor="target-disc" className="hub-field-label">
-                {t.targetDiscipline}
-              </label>
-              <select
-                id="target-disc"
-                className="hub-select"
-                value={targetDisc}
-                onChange={(e) => setTargetDisc(e.target.value)}
-              >
-                <option value="GS">GS</option>
-                <option value="SL">SL</option>
-                <option value="SG">SG</option>
-                <option value="DH">DH</option>
-                <option value="AC">AC</option>
-              </select>
-            </div>
+          <div className="hub-calc-split">
+            {/* Left Column: Precision Inputs */}
+            <form
+              id="target-form"
+              className="hub-calc-controls"
+              onSubmit={(e) => e.preventDefault()}
+            >
+              <div className="hub-form-grid">
+                <div className="hub-field">
+                  <label htmlFor="target-disc" className="hub-field-label">
+                    {t.targetDiscipline}
+                  </label>
+                  <select
+                    id="target-disc"
+                    className="hub-select"
+                    value={targetDisc}
+                    onChange={(e) => setTargetField('targetDisc', e.target.value)}
+                  >
+                    <option value="GS">GS</option>
+                    <option value="SL">SL</option>
+                    <option value="SG">SG</option>
+                    <option value="DH">DH</option>
+                    <option value="AC">AC</option>
+                  </select>
+                </div>
 
-            <div className="hub-field">
-              <label htmlFor="target-leader" className="hub-field-label">
-                {t.targetLeader}
-              </label>
-              <input
-                id="target-leader"
-                type="text"
-                className="hub-input"
-                value={leaderTime}
-                onChange={(e) => setLeaderTime(e.target.value)}
-              />
-            </div>
+                <div className="hub-field">
+                  <label htmlFor="target-leader" className="hub-field-label">
+                    {t.targetLeader}
+                  </label>
+                  <input
+                    id="target-leader"
+                    type="text"
+                    className="hub-input"
+                    value={leaderTime}
+                    onChange={(e) => setTargetField('leaderTime', e.target.value)}
+                  />
+                </div>
 
-            <div className="hub-field">
-              <label htmlFor="target-penalty" className="hub-field-label">
-                {t.targetPenalty}
-              </label>
-              <input
-                id="target-penalty"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                className="hub-input"
-                value={targetPenalty}
-                onChange={(e) => setTargetPenalty(e.target.value)}
-              />
-            </div>
+                <div className="hub-field">
+                  <label htmlFor="target-penalty" className="hub-field-label">
+                    {t.targetPenalty}
+                  </label>
+                  <input
+                    id="target-penalty"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    className="hub-input"
+                    value={targetPenalty}
+                    onChange={(e) => setTargetField('targetPenalty', e.target.value)}
+                  />
+                </div>
 
-            <div className="hub-field">
-              <label htmlFor="target-pts" className="hub-field-label">
-                {t.targetPts}
-              </label>
-              <input
-                id="target-pts"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                className="hub-input"
-                value={targetPts}
-                onChange={(e) => setTargetPts(e.target.value)}
-              />
-            </div>
+                <div className="hub-field">
+                  <label htmlFor="target-pts" className="hub-field-label">
+                    {t.targetPts}
+                  </label>
+                  <input
+                    id="target-pts"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    className="hub-input"
+                    value={targetPts}
+                    onChange={(e) => setTargetField('targetPts', e.target.value)}
+                  />
+                </div>
 
-            <div className="hub-field hub-field-wide">
-              <label htmlFor="target-run1" className="hub-field-label">
-                {t.targetRun1}
-              </label>
-              <input
-                id="target-run1"
-                type="text"
-                inputMode="decimal"
-                className="hub-input"
-                value={run1Time}
-                onChange={(e) => setRun1Time(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="hub-btn hub-btn-accent hub-btn-mobile-full"
-            disabled={targetBusy}
-          >
-            {t.targetBtn}
-          </button>
-        </form>
-
-        {targetErr && (
-          <div className="hub-state-box hub-state-error" role="alert">
-            {targetErr}
-          </div>
-        )}
-      </article>
-
-      {/* Season 2027 Next-List Simulator (#sim-form) */}
-      <article className="hub-card">
-        <div className="hub-card-head-row">
-          <h2 className="hub-card-title">{t.simTitle}</h2>
-          <span className="hub-badge">{t.targetLiveTag}</span>
-        </div>
-
-        <form id="sim-form" className="hub-form" onSubmit={handleSimSubmit}>
-          <div className="hub-form-grid">
-            <div className="hub-field">
-              <label htmlFor="sim-discipline" className="hub-field-label">
-                {t.simDiscipline}
-              </label>
-              <select
-                id="sim-discipline"
-                name="discipline"
-                className="hub-select"
-                value={simDisc}
-                onChange={(e) => setSimDisc(e.target.value)}
-              >
-                <option value="GS">GS</option>
-                <option value="SL">SL</option>
-                <option value="SG">SG</option>
-                <option value="DH">DH</option>
-                <option value="AC">AC</option>
-              </select>
-            </div>
-
-            <div className="hub-field">
-              <label htmlFor="sim-season" className="hub-field-label">
-                {t.simSeason}
-              </label>
-              <select
-                id="sim-season"
-                name="season"
-                className="hub-select"
-                value={simSeason}
-                onChange={(e) => setSimSeason(Number(e.target.value))}
-              >
-                <option value={2027}>2027</option>
-                <option value={2026}>2026</option>
-              </select>
-            </div>
-
-            <div className="hub-field hub-field-wide">
-              <label htmlFor="sim-results" className="hub-field-label">
-                {t.simResults}
-              </label>
-              <input
-                id="sim-results"
-                name="results"
-                type="text"
-                className="hub-input"
-                placeholder={t.simResultsHint}
-                value={simResultsStr}
-                onChange={(e) => setSimResultsStr(e.target.value)}
-              />
-            </div>
-
-            <div className="hub-field hub-field-wide">
-              <label htmlFor="sim-current" className="hub-field-label">
-                {t.simCurrent}
-              </label>
-              <input
-                id="sim-current"
-                name="current_list_points"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                className="hub-input"
-                value={simCurrentPts}
-                onChange={(e) => setSimCurrentPts(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="hub-btn hub-btn-accent hub-btn-mobile-full"
-            disabled={simBusy}
-          >
-            {t.simBtn}
-          </button>
-        </form>
-
-        {simErr && (
-          <div className="hub-state-box hub-state-error" role="alert">
-            {simErr}
-          </div>
-        )}
-
-        {displayedSimOut && (
-          <div className="hub-result-strip tabular-nums">
-            <div className="hub-telemetry-strip">
-              <div className="hub-stat-cell">
-                <span className="hub-stat-label">{t.simOutPts}</span>
-                <span className="hub-stat-value is-accent">
-                  {displayedSimOut.simulated_points !== null
-                    ? displayedSimOut.simulated_points.toFixed(2)
-                    : '—'}
-                </span>
+                <div className="hub-field hub-field-wide">
+                  <label htmlFor="target-run1" className="hub-field-label">
+                    {t.targetRun1}
+                  </label>
+                  <input
+                    id="target-run1"
+                    type="text"
+                    inputMode="decimal"
+                    className="hub-input"
+                    value={run1Time}
+                    onChange={(e) => setTargetField('run1Time', e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="hub-stat-cell">
-                <span className="hub-stat-label">{t.simOutAvg}</span>
-                <span className="hub-stat-value">
-                  {displayedSimOut.raw_average !== null
-                    ? displayedSimOut.raw_average.toFixed(2)
-                    : '—'}
-                </span>
-              </div>
-              <div className="hub-stat-cell">
-                <span className="hub-stat-label">{t.simOutMult}</span>
-                <span className="hub-stat-value">
-                  ×{displayedSimOut.multiplier.toFixed(2)}
-                </span>
-              </div>
-              <div className="hub-stat-cell">
-                <span className="hub-stat-label">{t.simOutDelta}</span>
-                <span className="hub-stat-value">
-                  {displayedSimOut.delta_vs_current !== null
-                    ? `${displayedSimOut.delta_vs_current > 0 ? '+' : ''}${displayedSimOut.delta_vs_current.toFixed(2)}`
-                    : '—'}
-                </span>
+            </form>
+
+            {/* Right Column: Oversized Live Readout + Custom Precision Swiss Slider */}
+            <div className="hub-calc-readout tabular-nums">
+              {displayedTargetOut && !displayedTargetOut.achievable ? (
+                <div className="hub-state-box hub-state-error" role="status">
+                  {t.targetUnachievable}
+                </div>
+              ) : displayedTargetOut ? (
+                <div className="hub-hero-readout-grid">
+                  <div className="hub-hero-kpi is-primary">
+                    <span className="hub-stat-label">{t.targetTotalOut}</span>
+                    <span className="hub-stat-value is-hero is-accent">
+                      {displayedTargetOut.target_time_display}
+                    </span>
+                    <span className="hub-stat-sub">
+                      {t.targetDiffOut}: {displayedTargetOut.diff_behind_leader_display}
+                    </span>
+                  </div>
+
+                  <div className="hub-hero-kpi">
+                    <span className="hub-stat-label">{t.targetRun2Out}</span>
+                    <span className="hub-stat-value is-hero is-positive">
+                      {displayedTargetOut.run2_needed_display ?? '—'}
+                    </span>
+                    <span className="hub-stat-sub">
+                      {t.targetRacePtsOut}: {displayedTargetOut.target_race_points.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Custom Precision Swiss SVG Track + Accessible Range Overlay */}
+              <div className="hub-precision-slider-box">
+                <div className="hub-slider-head">
+                  <label htmlFor="target-pts-slider" className="hub-field-label">
+                    {t.targetSliderLabel}
+                  </label>
+                  <span
+                    className={`hub-slider-val ${
+                      isUnachievable ? 'is-danger-text' : ''
+                    }`}
+                  >
+                    {sliderVal.toFixed(2)} FIS PTS
+                  </span>
+                </div>
+
+                <div className="hub-svg-slider-shell">
+                  <svg
+                    viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+                    className="hub-precision-slider-svg"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <pattern
+                        id={hatchId}
+                        width="6"
+                        height="6"
+                        patternUnits="userSpaceOnUse"
+                        patternTransform="rotate(45)"
+                      >
+                        <line
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="6"
+                          className="hub-svg-floor-hatch"
+                        />
+                      </pattern>
+                    </defs>
+
+                    {/* Base recessed rail */}
+                    <rect
+                      x={PAD_X}
+                      y={16}
+                      width={TRACK_W}
+                      height={14}
+                      className="hub-svg-track-bg"
+                    />
+
+                    {/* Below Penalty Unachievable Floor Zone */}
+                    {penaltyX > PAD_X && (
+                      <>
+                        <rect
+                          x={PAD_X}
+                          y={16}
+                          width={Math.max(0, penaltyX - PAD_X)}
+                          height={14}
+                          className="hub-svg-floor-fill"
+                        />
+                        <rect
+                          x={PAD_X}
+                          y={16}
+                          width={Math.max(0, penaltyX - PAD_X)}
+                          height={14}
+                          fill={`url(#${hatchId})`}
+                        />
+                      </>
+                    )}
+
+                    {/* Active Achievable Range Fill */}
+                    {!isUnachievable && thumbX > penaltyX && (
+                      <rect
+                        x={penaltyX}
+                        y={16}
+                        width={Math.max(0, thumbX - penaltyX)}
+                        height={14}
+                        className="hub-svg-active-fill"
+                      />
+                    )}
+
+                    {/* Tick Marks & Scale Labels */}
+                    {sliderTicks.map((tick) => {
+                      const tx = valToX(tick);
+                      return (
+                        <g key={tick}>
+                          <line
+                            x1={tx}
+                            x2={tx}
+                            y1={30}
+                            y2={36}
+                            className="hub-svg-tick"
+                          />
+                          <text
+                            x={tx}
+                            y={48}
+                            textAnchor="middle"
+                            className="hub-svg-tick-label"
+                          >
+                            {tick}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Penalty Floor Vertical Marker */}
+                    <line
+                      x1={penaltyX}
+                      x2={penaltyX}
+                      y1={10}
+                      y2={34}
+                      className="hub-svg-floor-line"
+                    />
+                    <text
+                      x={Math.min(SVG_W - 60, Math.max(PAD_X + 2, penaltyX + 4))}
+                      y={10}
+                      className="hub-svg-floor-text"
+                    >
+                      {t.targetFloorLabel} {penaltyNum.toFixed(1)}
+                    </text>
+
+                    {/* Razor-Sharp Square Swiss Thumb */}
+                    <rect
+                      x={thumbX - 5}
+                      y={12}
+                      width={10}
+                      height={22}
+                      className={`hub-svg-thumb ${
+                        isUnachievable ? 'is-danger' : ''
+                      }`}
+                    />
+                    <line
+                      x1={thumbX}
+                      x2={thumbX}
+                      y1={15}
+                      y2={31}
+                      className="hub-svg-thumb-center"
+                    />
+                  </svg>
+
+                  <input
+                    id="target-pts-slider"
+                    type="range"
+                    className="hub-range-overlay"
+                    min={domainMin}
+                    max={domainMax}
+                    step={0.05}
+                    value={sliderVal}
+                    onChange={(e) =>
+                      setTargetField('targetPts', Number(e.target.value).toFixed(2))
+                    }
+                  />
+                </div>
               </div>
             </div>
-            {displayedSimOut.penalty_note && (
-              <div className="hub-note-bar">{displayedSimOut.penalty_note}</div>
-            )}
           </div>
-        )}
-      </article>
+        </article>
+      )}
 
-      {/* Manual Penalty Calculator (collapsed by default via native <details>) */}
-      <details className="hub-card hub-details-card">
-        <summary className="hub-details-summary">
-          <span className="hub-card-title">{t.penTitle}</span>
-          <span className="hub-details-hint">{t.penSummaryHint}</span>
-        </summary>
-        <div className="hub-details-body">
+      {/* ================= INSTRUMENT 2: NEXT-LIST SIMULATOR ================= */}
+      {subTab === 'SIM' && (
+        <article className="hub-instrument-panel">
+          <div className="hub-instrument-head">
+            <div className="hub-instrument-title-group">
+              <h2 className="hub-card-title">{t.simTitle}</h2>
+              {simAthleteLabel && (
+                <span className="hub-badge hub-badge-positive">
+                  {t.simPreloadedFrom}: {simAthleteLabel}
+                </span>
+              )}
+            </div>
+            <span className="hub-live-sync-pill">
+              <span className="hub-sync-sq" aria-hidden="true" />
+              {t.liveSyncedBadge}
+            </span>
+          </div>
+
+          <div className="hub-calc-split">
+            {/* Left Column: Discipline/Season + Interactive Score Chips */}
+            <form
+              id="sim-form"
+              className="hub-calc-controls"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAddScores(newScoreDraft);
+              }}
+            >
+              <div className="hub-form-grid">
+                <div className="hub-field">
+                  <label htmlFor="sim-discipline" className="hub-field-label">
+                    {t.simDiscipline}
+                  </label>
+                  <select
+                    id="sim-discipline"
+                    name="discipline"
+                    className="hub-select"
+                    value={simDisc}
+                    onChange={(e) => setSimDisc(e.target.value)}
+                  >
+                    <option value="GS">GS</option>
+                    <option value="SL">SL</option>
+                    <option value="SG">SG</option>
+                    <option value="DH">DH</option>
+                    <option value="AC">AC</option>
+                  </select>
+                </div>
+
+                <div className="hub-field">
+                  <label htmlFor="sim-season" className="hub-field-label">
+                    {t.simSeason}
+                  </label>
+                  <select
+                    id="sim-season"
+                    name="season"
+                    className="hub-select"
+                    value={simSeason}
+                    onChange={(e) => setSimSeason(Number(e.target.value))}
+                  >
+                    <option value={2027}>2027</option>
+                    <option value={2026}>2026</option>
+                  </select>
+                </div>
+
+                <div className="hub-field hub-field-wide">
+                  <label htmlFor="sim-results" className="hub-field-label">
+                    {t.simResults}
+                  </label>
+                  <div className="hub-search-row">
+                    <input
+                      id="sim-results"
+                      name="results"
+                      type="text"
+                      inputMode="decimal"
+                      className="hub-input"
+                      placeholder={t.simResultsHint}
+                      value={newScoreDraft}
+                      onChange={(e) => setNewScoreDraft(e.target.value)}
+                      onPaste={handlePasteScores}
+                    />
+                    <button
+                      type="submit"
+                      className="hub-btn hub-btn-accent hub-btn-sm"
+                      aria-label={t.simAddScoreAria}
+                    >
+                      {t.simAddScoreBtn}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hub-field hub-field-wide">
+                  <label htmlFor="sim-current" className="hub-field-label">
+                    {t.simCurrent}
+                  </label>
+                  <input
+                    id="sim-current"
+                    name="current_list_points"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    className="hub-input"
+                    value={simCurrentPts}
+                    onChange={(e) => setSimCurrentPts(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Interactive Score Chips (Counting vs Dropped + Missing Slot Gauges) */}
+              <div className="hub-score-chips-wrap tabular-nums">
+                <div className="hub-score-chips-head">
+                  <span className="hub-field-label">
+                    {t.simOutSlots}: {Math.min(simScores.length, liveSimOut.counting_slots)}/
+                    {liveSimOut.counting_slots}
+                  </span>
+                  {simScores.length > 0 && (
+                    <button
+                      type="button"
+                      className="hub-watchlist-clear"
+                      onClick={() => setSimScores([])}
+                    >
+                      {t.simClearScores}
+                    </button>
+                  )}
+                </div>
+
+                <div className="hub-score-chips-list">
+                  {sortedIndexedScores.map(({ val, origIdx }, rankIdx) => {
+                    const isCounting = rankIdx < liveSimOut.counting_slots;
+                    return (
+                      <div
+                        key={`${origIdx}-${val}`}
+                        className={`hub-score-chip ${
+                          isCounting ? 'is-counting' : 'is-dropped'
+                        }`}
+                      >
+                        <div className="hub-score-chip-meta">
+                          <span className="hub-score-chip-val">
+                            {val.toFixed(2)}
+                          </span>
+                          <span className="hub-score-chip-tag">
+                            {isCounting ? t.simCountingTag : t.simDroppedTag}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="hub-score-chip-remove"
+                          aria-label={`${t.simRemoveScoreAria} ${val.toFixed(2)}`}
+                          onClick={() => handleRemoveScore(origIdx)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {Array.from({
+                    length: Math.max(
+                      0,
+                      liveSimOut.counting_slots - simScores.length
+                    ),
+                  }).map((_, emptyIdx) => (
+                    <div
+                      key={`empty-${emptyIdx}`}
+                      className="hub-score-slot-empty"
+                      aria-hidden="true"
+                    >
+                      +20% SLOT
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </form>
+
+            {/* Right Column: Projected List Readout + Reverse Target Simulator */}
+            <div className="hub-calc-readout tabular-nums">
+              <div className="hub-hero-readout-grid">
+                <div className="hub-hero-kpi is-primary">
+                  <span className="hub-stat-label">{t.simOutPts}</span>
+                  <span className="hub-stat-value is-hero is-accent">
+                    {liveSimOut.simulated_points !== null
+                      ? liveSimOut.simulated_points.toFixed(2)
+                      : '—'}
+                  </span>
+                  <span className="hub-stat-sub">
+                    {t.simOutAvg}:{' '}
+                    {liveSimOut.raw_average !== null
+                      ? liveSimOut.raw_average.toFixed(2)
+                      : '—'}{' '}
+                    · ×{liveSimOut.multiplier.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="hub-hero-kpi">
+                  <span className="hub-stat-label">{t.simOutDelta}</span>
+                  <span
+                    className={`hub-stat-value is-hero ${
+                      liveSimOut.delta_vs_current !== null &&
+                      liveSimOut.delta_vs_current < 0
+                        ? 'is-positive'
+                        : ''
+                    }`}
+                  >
+                    {liveSimOut.delta_vs_current !== null
+                      ? `${liveSimOut.delta_vs_current > 0 ? '+' : ''}${liveSimOut.delta_vs_current.toFixed(2)}`
+                      : '—'}
+                  </span>
+                  <span className="hub-stat-sub">
+                    {t.simOutMult}: ×{liveSimOut.multiplier.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {liveSimOut.penalty_note && (
+                <div
+                  className={`hub-note-bar ${
+                    liveSimOut.multiplier > 1 ? 'is-warning' : 'is-positive'
+                  }`}
+                >
+                  {liveSimOut.penalty_note}
+                </div>
+              )}
+
+              {/* Reverse Target Simulator */}
+              <div className="hub-reverse-box">
+                <div className="hub-reverse-head">
+                  <span className="hub-field-label">{t.simReverseTitle}</span>
+                  <p className="hub-reverse-desc">{t.simReverseDesc}</p>
+                </div>
+
+                <div className="hub-reverse-row">
+                  <div className="hub-field">
+                    <label htmlFor="sim-reverse-target" className="hub-field-label">
+                      {t.simReverseLabel}
+                    </label>
+                    <input
+                      id="sim-reverse-target"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.5"
+                      className="hub-input"
+                      value={simReverseTarget}
+                      onChange={(e) => setSimReverseTarget(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="hub-reverse-output">
+                    <span className="hub-field-label">
+                      {t.simReverseOutLabel}
+                    </span>
+                    {reverseOutcome?.state === 'achieved' ? (
+                      <span className="hub-reverse-val is-positive">
+                        {t.simReverseAchieved}
+                      </span>
+                    ) : reverseOutcome?.state === 'achievable' &&
+                      reverseOutcome.scoreNeeded !== null ? (
+                      <span className="hub-reverse-val is-positive">
+                        ≤ {reverseOutcome.scoreNeeded.toFixed(2)} PTS
+                      </span>
+                    ) : (
+                      <span className="hub-reverse-val is-danger">
+                        {t.simReverseImpossible}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      )}
+
+      {/* ================= INSTRUMENT 3: MANUAL PENALTY SANDBOX ================= */}
+      {subTab === 'PENALTY' && (
+        <article className="hub-instrument-panel">
+          <div className="hub-instrument-head">
+            <div className="hub-instrument-title-group">
+              <h2 className="hub-card-title">{t.penTitle}</h2>
+              {penSourceLabel && (
+                <span className="hub-badge hub-badge-warning">
+                  {t.penSourceTag}: {penSourceLabel}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => {
+                setPenRows(DEFAULT_PENALTY_ROWS);
+                setPenOut(null);
+              }}
+            >
+              {t.penResetBtn}
+            </button>
+          </div>
+
           <form className="hub-form" onSubmit={handlePenaltySubmit}>
-            <div className="hub-form-grid">
+            <div className="hub-form-grid hub-pen-meta-grid">
               <div className="hub-field">
                 <label htmlFor="pen-disc" className="hub-field-label">
                   {t.targetDiscipline}
@@ -600,7 +936,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   id="pen-disc"
                   className="hub-select"
                   value={penDisc}
-                  onChange={(e) => setPenDisc(e.target.value)}
+                  onChange={(e) => setPenField('penDisc', e.target.value)}
                 >
                   <option value="GS">GS</option>
                   <option value="SL">SL</option>
@@ -618,7 +954,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   id="pen-gender"
                   className="hub-select"
                   value={penGender}
-                  onChange={(e) => setPenGender(e.target.value)}
+                  onChange={(e) => setPenField('penGender', e.target.value)}
                 >
                   <option value="M">M</option>
                   <option value="W">W</option>
@@ -633,7 +969,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   id="pen-cat"
                   className="hub-select"
                   value={penCat}
-                  onChange={(e) => setPenCat(e.target.value)}
+                  onChange={(e) => setPenField('penCat', e.target.value)}
                 >
                   <option value="FIS">FIS</option>
                   <option value="NC">NC</option>
@@ -660,13 +996,21 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             </div>
 
             <div className="hub-manual-rows">
+              <div className="hub-sandbox-head" aria-hidden="true">
+                <span>{t.penBibPlaceholder}</span>
+                <span>{t.penNamePlaceholder}</span>
+                <span>{t.penPtsPlaceholder}</span>
+                <span>{t.penTimePlaceholder}</span>
+                <span>{HUB_COPY[locale].race.drawerStatus}</span>
+                <span />
+              </div>
               {penRows.map((row, idx) => (
-                <div key={idx} className="hub-manual-row">
+                <div key={idx} className="hub-sandbox-row">
                   <input
                     type="text"
                     inputMode="numeric"
                     aria-label={`${t.penBibAria} ${idx + 1}`}
-                    className="hub-input hub-input-sm"
+                    className="hub-input hub-sandbox-input"
                     placeholder={t.penBibPlaceholder}
                     value={row.bib}
                     onChange={(e) => {
@@ -678,7 +1022,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   <input
                     type="text"
                     aria-label={`${t.penNameAria} ${idx + 1}`}
-                    className="hub-input"
+                    className="hub-input hub-sandbox-input"
                     placeholder={t.penNamePlaceholder}
                     value={row.name}
                     onChange={(e) => {
@@ -688,11 +1032,10 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     }}
                   />
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    step="0.01"
                     aria-label={`${t.penPtsAria} ${idx + 1}`}
-                    className="hub-input hub-input-sm"
+                    className="hub-input hub-sandbox-input"
                     placeholder={t.penPtsPlaceholder}
                     value={row.list_points}
                     onChange={(e) => {
@@ -705,7 +1048,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     type="text"
                     inputMode="decimal"
                     aria-label={`${t.penTimeAria} ${idx + 1}`}
-                    className="hub-input hub-input-sm"
+                    className="hub-input hub-sandbox-input"
                     placeholder={t.penTimePlaceholder}
                     value={row.time_display}
                     onChange={(e) => {
@@ -714,6 +1057,35 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       setPenRows(next);
                     }}
                   />
+                  <select
+                    aria-label={`${t.penStatusAria} ${idx + 1}`}
+                    className={`hub-select hub-sandbox-input hub-status-select ${
+                      row.status !== 'QLF' ? 'is-non-qlf' : ''
+                    }`}
+                    value={row.status || 'QLF'}
+                    onChange={(e) => {
+                      const next = [...penRows];
+                      next[idx] = { ...next[idx], status: e.target.value };
+                      setPenRows(next);
+                    }}
+                  >
+                    {PENALTY_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="hub-btn hub-btn-sm hub-btn-secondary"
+                    aria-label={`${t.penRemoveRowAria} ${idx + 1}`}
+                    disabled={penRows.length <= 1}
+                    onClick={() =>
+                      setPenRows(penRows.filter((_, i) => i !== idx))
+                    }
+                  >
+                    ×
+                  </button>
                 </div>
               ))}
             </div>
@@ -723,11 +1095,11 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                 type="button"
                 className="hub-btn hub-btn-secondary"
                 onClick={() =>
-                  setPenRows((r) => [
-                    ...r,
+                  setPenRows([
+                    ...penRows,
                     {
-                      bib: String(r.length + 1),
-                      name: `RACER ${r.length + 1}`,
+                      bib: String(penRows.length + 1),
+                      name: `RACER ${penRows.length + 1}`,
                       list_points: '40.00',
                       time_display: '1:45.50',
                       status: 'QLF',
@@ -758,15 +1130,22 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
               <PenaltyBreakdown locale={locale} penalty={penOut.penalty} />
               {penCompetitors.length > 0 && (
                 <div className="hub-table-wrap">
-                  <table className="hub-table">
+                  <table className="hub-table tabular-nums">
                     <thead>
                       <tr>
                         <th>{HUB_COPY[locale].race.colRank}</th>
                         <th>{HUB_COPY[locale].race.colBib}</th>
                         <th>{HUB_COPY[locale].race.colName}</th>
-                        <th>{HUB_COPY[locale].race.colTotal}</th>
-                        <th>{HUB_COPY[locale].race.colRacePts}</th>
-                        <th>{HUB_COPY[locale].race.colExpPts}</th>
+                        <th>{HUB_COPY[locale].race.drawerStatus}</th>
+                        <th className="hub-col-num">
+                          {HUB_COPY[locale].race.colTotal}
+                        </th>
+                        <th className="hub-col-num">
+                          {HUB_COPY[locale].race.colRacePts}
+                        </th>
+                        <th className="hub-col-num">
+                          {HUB_COPY[locale].race.colExpPts}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -775,11 +1154,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                           <td className="hub-mono">{c.rank ?? '—'}</td>
                           <td className="hub-mono">{c.bib ?? '—'}</td>
                           <td>{c.name}</td>
-                          <td className="hub-mono">{c.total_display || '—'}</td>
-                          <td className="hub-mono">
-                            {c.race_points !== null ? c.race_points.toFixed(2) : '—'}
+                          <td className="hub-mono">{c.status}</td>
+                          <td className="hub-mono hub-col-num">
+                            {c.total_display || '—'}
                           </td>
-                          <td className="hub-mono">
+                          <td className="hub-mono hub-col-num">
+                            {c.race_points !== null
+                              ? c.race_points.toFixed(2)
+                              : '—'}
+                          </td>
+                          <td className="hub-mono hub-col-num">
                             {c.expected_fis_points !== null
                               ? c.expected_fis_points.toFixed(2)
                               : '—'}
@@ -792,16 +1176,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
               )}
             </div>
           )}
-        </div>
-      </details>
+        </article>
+      )}
 
-      {/* Compact Race Points vs List Points Reference Strip (Below Tools) */}
+      {/* Compact Race Points vs List Points Reference Strip */}
       <article className="hub-card hub-explainer-card">
         <h2 className="hub-card-title">{t.explainerTitle}</h2>
         <p className="hub-explainer-body">{t.explainerBody}</p>
       </article>
 
-      {/* Earned Contextual Utility-to-Store Cross-Link */}
+      {/* Earned Contextual Utility-to-Lab Cross-Link */}
       <aside className="hub-shop-bridge" aria-label={t.shopBridgeCta}>
         <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
         <Link href="/shop" className="hub-btn hub-btn-secondary">

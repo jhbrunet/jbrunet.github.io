@@ -1007,6 +1007,7 @@ export async function runTier1(ctx) {
   });
 
   await check('T1-F12-02', '#12 Hub CALC & Athletes', 'Target Time UI computes 1:50.63 (110.63s) and Run 2 53.67s', async () => {
+    await clickButtonMatching(cdp, '^TARGET TIME$|^TEMPS CIBLE$').catch(() => {});
     await fillFieldMatching(cdp, 'Leader Time', '109.47');
     await fillFieldMatching(cdp, '^Discipline$', 'GS', 'i', '#target-form').catch(() =>
       fillFieldMatching(cdp, 'Discipline', 'GS')
@@ -1014,7 +1015,7 @@ export async function runTier1(ctx) {
     await fillFieldMatching(cdp, 'Penalty', '24.25');
     await fillFieldMatching(cdp, 'Target FIS', '34.95');
     await fillFieldMatching(cdp, 'Run 1 Time', '56.96');
-    await clickButtonMatching(cdp, 'CALCULATE TARGET|COMPUTE TARGET');
+    await clickButtonMatching(cdp, 'CALCULATE TARGET|COMPUTE TARGET').catch(() => {});
     await waitForCondition(cdp, () => /1:50\.63|110\.63/.test(document.body.innerText) && /53\.67/.test(document.body.innerText), 3000, 50);
     const txt = await getBodyText(cdp);
     assert(/1:50\.63|110\.63/.test(txt) && /53\.67/.test(txt), `Target UI output wrong: ${txt.slice(0, 400)}`);
@@ -1022,14 +1023,17 @@ export async function runTier1(ctx) {
   });
 
   await check('T1-F12-03', '#12 Hub CALC & Athletes', 'Next-List Simulator UI computes 58.38 (+20%) for Season 2027 GS', async () => {
+    await clickButtonMatching(cdp, '^LIST SIM$|^SIM\\. LISTE$').catch(() => {});
+    await waitForCondition(cdp, () => Boolean(document.querySelector('#sim-form')), 3000, 50);
     await fillFieldMatching(cdp, '^Discipline$', 'GS', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Discipline|^Discipline$', 'GS', 'i', '#sim-form')
     );
     await fillFieldMatching(cdp, '^Season$', '2027', 'i', '#sim-form').catch(() =>
       fillFieldMatching(cdp, 'Sim Season|^Season$', '2027', 'i', '#sim-form')
     );
+    await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
     await fillFieldMatching(cdp, 'Race Scores|^Results$', '42.95, 54.35', 'i', '#sim-form');
-    await clickButtonMatching(cdp, 'SIMULATE LIST');
+    await clickButtonMatching(cdp, '^ADD$|^AJOUTER$|SIMULATE LIST', 'i', '#sim-form');
     await waitForCondition(cdp, () => /58\.38/.test(document.body.innerText), 3000, 50);
     const txt = await getBodyText(cdp);
     assert(/58\.38/.test(txt) && (/1\.2/.test(txt) || /20%/.test(txt)), `Sim UI output wrong: ${txt.slice(0, 400)}`);
