@@ -9,6 +9,7 @@ import {
   getTimeGapLevel,
   type NormalizedRacer,
 } from './raceTelemetryUtils';
+import { RankDeltaBadge } from './RankDeltaBadge';
 
 export interface TimingRowProps {
   racer: NormalizedRacer;
@@ -79,12 +80,13 @@ export const MemoTimingRow = memo(function MemoTimingRow({
     Boolean(racer.diffDisplay) &&
     gapLevel !== null;
 
+  const shownRank = racer.displayRank;
   const podiumClass =
-    racer.rank === 1
+    shownRank === 1
       ? 'is-podium-1'
-      : racer.rank === 2
+      : shownRank === 2
       ? 'is-podium-2'
-      : racer.rank === 3
+      : shownRank === 3
       ? 'is-podium-3'
       : '';
 
@@ -127,7 +129,15 @@ export const MemoTimingRow = memo(function MemoTimingRow({
             onClick={() => onSelect(racer.rowKey)}
           >
             <span className="hub-mono hub-racer-rk">
-              {racer.rank !== null ? racer.rank : '—'}
+              <span className="hub-rk-num">
+                {shownRank !== null ? shownRank : '—'}
+              </span>
+              <RankDeltaBadge
+                delta={racer.rankDelta}
+                source={racer.rankDeltaSource}
+                baselinePos={racer.rankDeltaBaseline}
+                copy={copy}
+              />
             </span>
             <span className="hub-mono hub-racer-bib">
               {racer.bib !== null ? racer.bib : '—'}

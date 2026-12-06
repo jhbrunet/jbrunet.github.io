@@ -13,6 +13,7 @@ import {
   type SafePdfReport,
   type SyncStatusPill,
 } from './raceTelemetryUtils';
+import { RankDeltaBadge } from './RankDeltaBadge';
 import type {
   FisRaceResponse,
   LiveRaceResponse,
@@ -573,9 +574,17 @@ export function RaceLiveStrips({
                   onClick={() => onSelectRacer(r.rowKey)}
                 >
                   <span className="hub-mono hub-wl-rk">
-                    {r.rank !== null
-                      ? `#${r.rank}`
-                      : formatRacerStatus(r.status, t.statusLabels)}
+                    <span>
+                      {r.displayRank !== null
+                        ? `#${r.displayRank}`
+                        : formatRacerStatus(r.status, t.statusLabels)}
+                    </span>
+                    <RankDeltaBadge
+                      delta={r.rankDelta}
+                      source={r.rankDeltaSource}
+                      baselinePos={r.rankDeltaBaseline}
+                      copy={t}
+                    />
                   </span>
                   <span className="hub-wl-name">
                     {r.name}

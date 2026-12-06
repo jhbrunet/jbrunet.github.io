@@ -13,10 +13,17 @@ import type {
   PdfReportRef,
 } from './types';
 
+export type RankDeltaSource = 'bib' | 'r1';
+
 export interface NormalizedRacer {
   rowKey: string;
   pinToken: string;
   rank: number | null;
+  displayRank: number | null;
+  r1Rank: number | null;
+  rankDelta: number | null;
+  rankDeltaSource: RankDeltaSource | null;
+  rankDeltaBaseline: number | null;
   bib: number | null;
   name: string;
   nation: string;
@@ -49,6 +56,185 @@ export interface ActiveOnCourseItem {
   racer: NormalizedRacer;
   liveElapsedMs: number | null;
   latestSplit: [string, number] | null;
+}
+
+const EXCLUDED_R1_RANK_STATUSES = new Set([
+  'DNF1',
+  'DNS1',
+  'DSQ1',
+  'DNF',
+  'DNS',
+  'DSQ',
+  'DNQ',
+  'NPS',
+  'HIDDEN',
+  'NOT_STARTED',
+  'NO_TIME',
+]);
+
+/**
+ * Detect standard century/thousand bib block offsets (e.g. Women wearing 101..171
+ * or NASTAR 1001..1402) so bib-to-rank movement reflects true start position
+ * without altering standard 1..N race bibs.
+ */
+export function computeBibOffset(
+  racers: ReadonlyArray<{ bib: number | null }>
+): number {
+  let minBib = Infinity;
+  for (const r of racers) {
+    if (r.bib !== null && r.bib > 0 && r.bib < minBib) {
+      minBib = r.bib;
+    }
+  }
+  if (!Number.isFinite(minBib) || minBib < 100) return 0;
+  if (minBib % 100 === 0) return minBib - 1;
+  return Math.floor((minBib - 1) / 100) * 100;
+}
+
+export interface RankProgressionOptions {
+  isRestrictedHht: boolean;
+  numRunsHint: number | null;
+}
+
+/**
+ * Attach Run 1 ranks, displayRank, and rankDelta (positions gained/lost vs bib on
+ * first run or vs Run 1 position after Run 2/3) across the full race field.
+ * Always called before filtering/sorting so search/filters never skew ranks.
+ */
+export function attachRankProgression(
+  racers: NormalizedRacer[],
+  options: RankProgressionOptions
+): NormalizedRacer[] {
+  if (racers.length === 0) return racers;
+
+  if (options.isRestrictedHht) {
+    return racers.map((r) => ({
+      ...r,
+      displayRank: null,
+      r1Rank: null,
+      rankDelta: null,
+      rankDeltaSource: null,
+      rankDeltaBaseline: null,
+    }));
+  }
+
+  // Standard competition ranking (1, 2, 2, 4) across all valid Run 1 finishers,
+  // including racers who later DNF2/DNS2/DSQ2/DNQ2 after posting a legal Run 1 time.
+  const r1Eligible = racers
+    .filter(
+      (r) =>
+        r.r1Ms !== null &&
+        r.r1Ms > 0 &&
+        !EXCLUDED_R1_RANK_STATUSES.has(r.status)
+    )
+    .sort(
+      (a, b) =>
+        (a.r1Ms ?? Infinity) - (b.r1Ms ?? Infinity) ||
+        (a.bib ?? 999999) - (b.bib ?? 999999)
+    );
+
+  const r1RankByKey = new Map<string, number>();
+  let prevR1Ms: number | null = null;
+  let curR1Rank = 0;
+  for (let i = 0; i < r1Eligible.length; i++) {
+    const item = r1Eligible[i];
+    if (item.r1Ms !== prevR1Ms) {
+      curR1Rank = i + 1;
+      prevR1Ms = item.r1Ms;
+    }
+    r1RankByKey.set(item.rowKey, curR1Rank);
+  }
+
+  const hasAnyFinalRank = racers.some((r) => r.rank !== null);
+  const hasAnyR2Ms = racers.some((r) => r.r2Ms !== null && r.r2Ms > 0);
+  const isMultiRunRace =
+    options.numRunsHint !== null ? options.numRunsHint >= 2 : hasAnyR2Ms;
+  const isRun1StandingsPhase =
+    !hasAnyFinalRank && !hasAnyR2Ms && r1RankByKey.size > 0;
+  const bibOffset = computeBibOffset(racers);
+
+  return racers.map((r) => {
+    const r1Rank = r1RankByKey.get(r.rowKey) ?? null;
+
+    if (r.rank !== null) {
+      if (isMultiRunRace) {
+        if (r1Rank !== null) {
+          return {
+            ...r,
+            displayRank: r.rank,
+            r1Rank,
+            rankDelta: r1Rank - r.rank,
+            rankDeltaSource: 'r1' as const,
+            rankDeltaBaseline: r1Rank,
+          };
+        }
+        return {
+          ...r,
+          displayRank: r.rank,
+          r1Rank: null,
+          rankDelta: null,
+          rankDeltaSource: null,
+          rankDeltaBaseline: null,
+        };
+      }
+
+      if (r.bib !== null && r.bib > 0) {
+        const effectiveBib = r.bib - bibOffset;
+        return {
+          ...r,
+          displayRank: r.rank,
+          r1Rank,
+          rankDelta: effectiveBib - r.rank,
+          rankDeltaSource: 'bib' as const,
+          rankDeltaBaseline: r.bib,
+        };
+      }
+
+      return {
+        ...r,
+        displayRank: r.rank,
+        r1Rank,
+        rankDelta: null,
+        rankDeltaSource: null,
+        rankDeltaBaseline: null,
+      };
+    }
+
+    if (
+      isRun1StandingsPhase &&
+      (r.status === 'RUN1_FINISHED' || r.status === 'PENDING_R2') &&
+      r1Rank !== null
+    ) {
+      if (r.bib !== null && r.bib > 0) {
+        const effectiveBib = r.bib - bibOffset;
+        return {
+          ...r,
+          displayRank: r1Rank,
+          r1Rank,
+          rankDelta: effectiveBib - r1Rank,
+          rankDeltaSource: 'bib' as const,
+          rankDeltaBaseline: r.bib,
+        };
+      }
+      return {
+        ...r,
+        displayRank: r1Rank,
+        r1Rank,
+        rankDelta: null,
+        rankDeltaSource: null,
+        rankDeltaBaseline: null,
+      };
+    }
+
+    return {
+      ...r,
+      displayRank: null,
+      r1Rank,
+      rankDelta: null,
+      rankDeltaSource: null,
+      rankDeltaBaseline: null,
+    };
+  });
 }
 
 export interface SafePdfReport {
@@ -167,7 +353,7 @@ export function normalizeRacers(
     if (liveData.hide_times_mode === 2) {
       return [];
     }
-    return liveData.racers
+    const base = liveData.racers
       .filter((r: LiveRacerRow) => !isHiddenStatus(r.status))
       .map((r: LiveRacerRow, idx: number) => {
         const statusUp = (r.status || '').trim().toUpperCase();
@@ -211,6 +397,11 @@ export function normalizeRacers(
           rowKey,
           pinToken,
           rank: r.rank,
+          displayRank: r.rank,
+          r1Rank: null,
+          rankDelta: null,
+          rankDeltaSource: null,
+          rankDeltaBaseline: null,
           bib: r.bib,
           name: r.name,
           nation: r.nation,
@@ -243,10 +434,18 @@ export function normalizeRacers(
           signature: sig,
         };
       });
+
+    return attachRankProgression(base, {
+      isRestrictedHht: liveData.hide_times_mode !== 0,
+      numRunsHint:
+        typeof liveData.num_runs === 'number' && liveData.num_runs > 0
+          ? liveData.num_runs
+          : null,
+    });
   }
 
   if (fisData) {
-    return fisData.results
+    const base = fisData.results
       .filter((r) => !isHiddenStatus(r.status))
       .map((r, idx) => {
         const statusUp = (r.status || '').trim().toUpperCase();
@@ -273,6 +472,11 @@ export function normalizeRacers(
           rowKey,
           pinToken,
           rank: r.rank,
+          displayRank: r.rank,
+          r1Rank: null,
+          rankDelta: null,
+          rankDeltaSource: null,
+          rankDeltaBaseline: null,
           bib: r.bib,
           name: r.name,
           nation: r.nation,
@@ -307,6 +511,11 @@ export function normalizeRacers(
           signature: sig,
         };
       });
+
+    return attachRankProgression(base, {
+      isRestrictedHht: false,
+      numRunsHint: null,
+    });
   }
 
   return [];

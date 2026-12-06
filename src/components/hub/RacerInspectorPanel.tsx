@@ -9,6 +9,7 @@ import {
   getTimeGapLevel,
   type NormalizedRacer,
 } from './raceTelemetryUtils';
+import { RankDeltaBadge } from './RankDeltaBadge';
 
 export interface RacerDetailPanelProps {
   racer: NormalizedRacer;
@@ -103,8 +104,18 @@ export function RacerDetailPanel({
       <div className="hub-detail-top">
         <div className="hub-detail-identity">
           <div className="hub-mono hub-detail-kicker">
-            {copy.colBib} {racer.bib ?? '—'} · {racer.nation || '—'}
-            {racer.rank !== null ? ` · ${copy.colRank} ${racer.rank}` : ''}
+            <span>
+              {copy.colBib} {racer.bib ?? '—'} · {racer.nation || '—'}
+              {racer.displayRank !== null
+                ? ` · ${copy.colRank} ${racer.displayRank}`
+                : ''}
+            </span>
+            <RankDeltaBadge
+              delta={racer.rankDelta}
+              source={racer.rankDeltaSource}
+              baselinePos={racer.rankDeltaBaseline}
+              copy={copy}
+            />
           </div>
           <div className="hub-detail-name">{racer.name}</div>
         </div>
@@ -134,7 +145,12 @@ export function RacerDetailPanel({
       <div className="hub-drawer-grid tabular-nums">
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerR1}</span>
-          <span className="hub-mono">{racer.r1Display || '—'}</span>
+          <span className="hub-mono">
+            {racer.r1Display || '—'}
+            {racer.r1Rank !== null && (
+              <span className="hub-inline-meta"> (#{racer.r1Rank})</span>
+            )}
+          </span>
         </div>
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerR2}</span>

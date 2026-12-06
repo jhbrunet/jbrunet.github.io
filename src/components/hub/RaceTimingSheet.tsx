@@ -376,9 +376,9 @@ export function RaceTimingSheet({
               const nextRacer = displayedRacers[idx + 1];
               const showFlip30After =
                 canShowFlip30Divider &&
-                racer.rank === 30 &&
+                racer.displayRank === 30 &&
                 Boolean(nextRacer) &&
-                (nextRacer.rank === null || nextRacer.rank > 30);
+                (nextRacer.displayRank === null || nextRacer.displayRank > 30);
 
               const isPinned = pinnedSet.has(racer.pinToken);
               const isMyFis =
