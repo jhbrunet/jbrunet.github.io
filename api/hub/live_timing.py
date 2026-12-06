@@ -210,7 +210,11 @@ def parse_daily_races(
         return None, []
 
     ref_today = today or dt.date.today()
-    valid_live_dates = (ref_today, ref_today + dt.timedelta(days=1))
+    valid_live_dates = (
+        ref_today - dt.timedelta(days=1),
+        ref_today,
+        ref_today + dt.timedelta(days=1),
+    )
     req_date_obj: Optional[dt.date] = None
     if date_str:
         try:
@@ -385,7 +389,200 @@ def _pad_codex(codex: Optional[str]) -> Optional[str]:
     return c
 
 
-def fetch_races_for_date(date_str: str, fis_only: bool = False) -> Dict[str, Any]:
+_FINAL_REPORT_RE = re.compile(
+    r"\b("
+    r"race\s+results?"
+    r"|official\s+results?"
+    r"|unofficial\s+results?"
+    r"|final\s+results?"
+    r"|penalty\s+calc\w*"
+    r"|calculs?\s+p[eé]nalit[eé]\w*"
+    r"|r[eé]sultats?\s+(?:finaux|officiels|m|f|hommes?|dames?|femmes?)"
+    r"|resultats?\s+(?:finaux|officiels|m|f|hommes?|dames?|femmes?)"
+    r")\b",
+    re.IGNORECASE,
+)
+_INTERMEDIATE_REPORT_RE = re.compile(
+    r"\b(run\s*1|1st\s*run|m1|manche\s*1|start\s*list|liste\s*d[eé]part|condensed\s*st|intermediate)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_final_results_report(reports: List[Dict[str, Any]]) -> bool:
+    """Return True if pdf_reports contains an overall final results or penalty report."""
+    for rep in reports or []:
+        label = (rep.get("label") or "").strip()
+        if not label:
+            continue
+        if _INTERMEDIATE_REPORT_RE.search(label):
+            continue
+        if _FINAL_REPORT_RE.search(label):
+            return True
+    return False
+
+
+def _probe_aj_race_zone_status(
+    raw_bytes: bytes,
+    fallback_discipline_code: Optional[str] = None,
+) -> Optional[str]:
+    """Inspect a live-timing aj_race.php payload to determine active-day zone_status.
+
+    Returns:
+        'L' if the race is live or still in progress (e.g. Run 2 not started or not finished yet),
+        'C' if the start list is published but Run 1 has not started yet,
+        'R' if all scheduled runs are complete,
+        None if payload is empty/invalid/non-U-C.
+    """
+    text = decode_lt_bytes(raw_bytes).strip()
+    if not text or text.startswith("invalidRaceID"):
+        return None
+
+    tokens = [tok for tok in text.split("|") if tok]
+    if not tokens:
+        return None
+
+    first = tokens[0]
+    online = False
+    if "=" in first:
+        parts = first.split("=")
+        if len(parts) >= 4:
+            online = parts[3].strip().upper() == "Y"
+
+    h_nr = 0
+    disc_raw = ""
+    src_type = "U"
+    reports: List[Dict[str, Any]] = []
+    comps: List[Dict[str, Any]] = []
+    cur: Optional[Dict[str, Any]] = None
+    in_header = True
+
+    for tok in tokens[1:]:
+        if tok in ("clearC", "endC"):
+            if cur is not None:
+                comps.append(cur)
+                cur = None
+            continue
+        if tok == "hE":
+            in_header = False
+            continue
+        if tok.startswith("*="):
+            # Club2020 or NASTAR format — not handled by U/C probe
+            return None
+        if "=" not in tok:
+            continue
+        k, v = tok.split("=", 1)
+        if k == "hNR" and v.strip().isdigit():
+            h_nr = int(v.strip())
+        elif k == "hN":
+            if "=" in v:
+                src_type = v.split("=", 1)[0].strip().upper() or "U"
+        elif k == "hT":
+            disc_raw = clean_lt_text(v.split("=", 1)[0] if "=" in v else v)
+        elif k == "hP":
+            reports.append(_build_report_ref(0, v))
+        elif k == "b":
+            in_header = False
+            if cur is not None:
+                comps.append(cur)
+            cur = {"r1": "", "r2": "", "r3": ""}
+        elif not in_header and cur is not None:
+            if k in ("r1", "r2", "r3"):
+                cur[k] = v
+
+    if cur is not None:
+        comps.append(cur)
+
+    if src_type not in ("U", "C"):
+        return None
+
+    if _has_final_results_report(reports):
+        return "R"
+
+    disc_code = (
+        normalize_discipline(disc_raw)
+        if disc_raw
+        else (fallback_discipline_code or "GS")
+    )
+
+    any_on_course = False
+    any_r1_started = False
+    any_r2_active = False
+    any_r3_active = False
+    r1_ok_comps: List[Tuple[int, str, str]] = []  # (r1_ms, s2, s3)
+    r1_ok_r2_dns = 0
+    r2_ok_r3_pending = 0
+
+    for c in comps:
+        _, s1, r1_ms = _decode_run_token(c["r1"]) if c["r1"] else ("", "NOT_STARTED", None)
+        _, s2, _ = _decode_run_token(c["r2"]) if c["r2"] else ("", "NOT_STARTED", None)
+        _, s3, _ = _decode_run_token(c["r3"]) if c["r3"] else ("", "NOT_STARTED", None)
+
+        if "ON_COURSE" in (s1, s2, s3):
+            any_on_course = True
+        if s1 not in ("NOT_STARTED", "DNS"):
+            any_r1_started = True
+        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF"):
+            any_r2_active = True
+        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DSQ", "DNF"):
+            any_r3_active = True
+        if s1 == "OK" and r1_ms is not None:
+            r1_ok_comps.append((r1_ms, s2, s3))
+            if s2 == "DNS":
+                r1_ok_r2_dns += 1
+            if s2 == "OK" and s3 == "NOT_STARTED":
+                r2_ok_r3_pending += 1
+
+    if online or any_on_course:
+        return "L"
+
+    if not comps or not any_r1_started:
+        return "C"
+
+    if h_nr == 3 or any_r3_active:
+        expected_runs = 3
+    elif any_r2_active:
+        expected_runs = 2
+    elif disc_code in ("DH", "SG"):
+        expected_runs = 1
+    elif r1_ok_comps and r1_ok_r2_dns == len(r1_ok_comps):
+        expected_runs = 1
+    else:
+        expected_runs = 2
+
+    if expected_runs == 2:
+        if r1_ok_comps and not any_r2_active:
+            # Run 1 has finishers, Run 2 has not started yet
+            return "L"
+        r1_ok_r2_pending = [item for item in r1_ok_comps if item[1] == "NOT_STARTED"]
+        if any_r2_active and r1_ok_r2_pending:
+            r1_sorted = sorted(r1_ok_comps, key=lambda x: x[0])
+            top_30 = r1_sorted[:30]
+            # If any top-30 Run 1 finisher hasn't started Run 2, Run 2 is definitely not done
+            if any(s2 == "NOT_STARTED" for _, s2, _ in top_30):
+                return "L"
+            # Check racers ranked 31+ (distinguish ongoing Run 2 from a completed top-30 / top-60 cut)
+            rest_31_plus = r1_sorted[30:]
+            if any(s2 != "NOT_STARTED" for _, s2, _ in rest_31_plus):
+                top_60 = r1_sorted[:60]
+                if any(s2 == "NOT_STARTED" for _, s2, _ in top_60):
+                    return "L"
+                rest_61_plus = r1_sorted[60:]
+                if any(s2 != "NOT_STARTED" for _, s2, _ in rest_61_plus) and any(
+                    s2 == "NOT_STARTED" for _, s2, _ in rest_61_plus
+                ):
+                    return "L"
+    elif expected_runs == 3:
+        if any(s2 == "NOT_STARTED" for _, s2, _ in r1_ok_comps) or r2_ok_r3_pending > 0:
+            return "L"
+
+    return "R"
+
+
+def fetch_races_for_date(
+    date_str: str,
+    fis_only: bool = False,
+    today: Optional[dt.date] = None,
+) -> Dict[str, Any]:
     """Fetch & merge live-timing.com dailyRaces and fis-ski.com calendar for YYYY-MM-DD."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str or ""):
         raise ValueError(f"Invalid date format '{date_str}'; expected YYYY-MM-DD")
@@ -394,8 +591,9 @@ def fetch_races_for_date(date_str: str, fis_only: bool = False) -> Dict[str, Any
     except ValueError as exc:
         raise ValueError(f"Invalid date format '{date_str}'; expected YYYY-MM-DD") from exc
 
-    today = dt.date.today()
-    ttl_lt = 30 if d_obj >= today else 3600
+    ref_today = today or dt.date.today()
+    is_active_day = abs((d_obj - ref_today).days) <= 1
+    ttl_lt = 30 if (d_obj >= ref_today or is_active_day) else 3600
     season = fis_season_for_date(d_obj)
     lt_url = DAILY_RACES_URL.format(year=d_obj.year, date=date_str)
 
@@ -404,7 +602,7 @@ def fetch_races_for_date(date_str: str, fis_only: bool = False) -> Dict[str, Any
             raw_lt = fetch_url_bytes(
                 lt_url, cache_key=f"lt_daily:{date_str}", ttl_seconds=ttl_lt
             )
-            _, races = parse_daily_races(raw_lt, date_str=date_str, today=today)
+            _, races = parse_daily_races(raw_lt, date_str=date_str, today=ref_today)
             return races, True
         except NotFoundError:
             return [], True
@@ -422,6 +620,53 @@ def fetch_races_for_date(date_str: str, fis_only: bool = False) -> Dict[str, Any
         cal_fut = pool.submit(_fetch_cal)
         lt_races, live_timing_ok = lt_fut.result()
         cal_events, fis_calendar_ok = cal_fut.result()
+
+    # On active race days, reconcile U/C races that dailyRaces marks 'R' (e.g. between
+    # Run 1 and Run 2 or during a hold > 180s) by probing aj_race.php run completion state.
+    if is_active_day and lt_races:
+        probe_candidates = [
+            r
+            for r in lt_races
+            if r.get("lt_id") is not None
+            and r.get("source_type") in ("U", "C")
+            and r.get("zone_status") == "R"
+            and (r.get("message") or "").strip().lower() != "cancelled"
+            and not _has_final_results_report(r.get("pdf_reports") or [])
+        ][:24]
+
+        if probe_candidates:
+            def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[str]]:
+                lt_id = int(race["lt_id"])
+                cache_key = f"lt_zone_probe:{lt_id}"
+                cached = shared_cache.get_json(cache_key)
+                if isinstance(cached, dict) and "zone" in cached:
+                    return lt_id, cached["zone"]
+                _, endpoint = _endpoint_for_source_type(race.get("source_type"))
+                url = f"{endpoint}?r={lt_id}&m=0&c=1"
+                try:
+                    raw = fetch_url_bytes(
+                        url,
+                        cache_key=None,
+                        ttl_seconds=0,
+                        timeout=3,
+                        retries=0,
+                    )
+                    zone = _probe_aj_race_zone_status(
+                        raw, fallback_discipline_code=race.get("discipline_code")
+                    )
+                except Exception:
+                    zone = None
+                if zone is not None:
+                    shared_cache.set_json(cache_key, {"zone": zone}, ttl_seconds=45)
+                return lt_id, zone
+
+            with ThreadPoolExecutor(max_workers=min(8, len(probe_candidates))) as probe_pool:
+                probe_results = dict(probe_pool.map(_probe_race, probe_candidates))
+
+            for r in probe_candidates:
+                probed_zone = probe_results.get(int(r["lt_id"]))
+                if probed_zone in ("L", "C", "R"):
+                    r["zone_status"] = probed_zone
 
     bulk_idx = get_bulk_index()
 
@@ -1650,6 +1895,17 @@ def _parse_aj_race_with_state(
             }
         )
 
+    race_iso_for_runs = _date_iso_from_start_time(header_meta.get("start_time", ""))
+    is_archived_race_date = False
+    if race_iso_for_runs:
+        try:
+            is_archived_race_date = dt.date.fromisoformat(race_iso_for_runs) < (
+                dt.date.today() - dt.timedelta(days=1)
+            )
+        except ValueError:
+            is_archived_race_date = False
+    has_final_report = _has_final_results_report(header_meta.get("pdf_reports") or [])
+
     if h_nr == 3 or any_r3_active:
         num_runs = 3
     elif any_r2_active:
@@ -1663,6 +1919,7 @@ def _parse_aj_race_with_state(
     elif (
         not online
         and not any_r2_active
+        and (is_archived_race_date or has_final_report)
         and any(c["s1"] == "OK" and c["r1_disp"] and c["tt"] == c["r1_disp"] for c in decoded_comps)
         and all(c["s2"] in ("NOT_STARTED", "DNS") for c in decoded_comps)
     ):

@@ -244,7 +244,18 @@ export function RaceTelemetry({
 
   // Stable 10s Live Delta Polling (starts once liveData loads; keyed only on primitives so interval never churns)
   const hasLiveData = Boolean(liveData);
-  const isLiveOnline = Boolean(liveData?.online);
+  const hasPendingRunRacers = Boolean(
+    liveData &&
+      liveData.racers.some(
+        (r) =>
+          r.is_on_course ||
+          r.status === 'ON_COURSE' ||
+          r.status === 'RUN1_FINISHED' ||
+          r.status === 'PENDING_R2' ||
+          r.status === 'PENDING_R3'
+      )
+  );
+  const isLiveOnline = Boolean(liveData && (liveData.online || hasPendingRunRacers));
   const refreshSeconds = Math.min(
     15,
     Math.max(5, liveData?.refresh_seconds || 10)
@@ -545,7 +556,7 @@ export function RaceTelemetry({
   const disciplineForCalc =
     liveData?.race.discipline_code ?? fisData?.discipline_code ?? 'GS';
   const genderForCalc = liveData?.race.gender ?? fisData?.gender ?? 'M';
-  const isOfflineArchived = Boolean(liveData && !liveData.online);
+  const isOfflineArchived = Boolean(liveData && !isLiveOnline);
   const syncAgeText = formatSyncAge(lastSyncAt, nowTick, t);
 
   const handleSendToSandbox = () => {

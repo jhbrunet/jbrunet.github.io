@@ -770,6 +770,143 @@ class TestRealFixturesAndParsers(unittest.TestCase):
                 shared_cache.clear(clear_disk=True)
                 shared_cache.cache_dir = orig_dir
 
+    def test_active_day_live_run2_not_started_or_in_progress_never_drops_to_results(self) -> None:
+        import tempfile
+        from unittest import mock
+        from api.hub.cache import shared_cache
+        from api.hub.live_timing import _probe_aj_race_zone_status, fetch_races_for_date
+
+        today = dt.date.today()
+        yesterday = today - dt.timedelta(days=1)
+        today_iso = today.isoformat()
+        today_us = f"{today.month}/{today.day}/{today.year}"
+
+        # 1. UTC rollover: yesterday (today - 1 day) is still eligible for LIVE in parse_daily_races
+        yest_stream = (
+            f"MS=1000.0~hMS=950.0|hN=U=EVENING WEST COAST SL|hT=Slalom=Men|hC=CAN=BC|hR=Whistler|"
+            f"hST={yesterday.month}/{yesterday.day}/{yesterday.year} 4:30 PM|hID=600001|hE|hZ=R|~"
+        ).encode("utf-8")
+        _, yest_races = parse_daily_races(yest_stream, date_str=yesterday.isoformat(), today=today)
+        self.assertEqual(yest_races[0]["zone_status"], "L")
+
+        # 2. Active-day fetch_races_for_date probes U/C races marked hZ=R (with MS - hMS > 180s)
+        daily_stream = (
+            "MS=5000.0~"
+            # 600101: Run 1 done, Run 2 NOT started yet, only Run 1 Results + Run 2 Start List PDFs
+            f"hMS=1000.0|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|hST={today_us} 9:30 AM|"
+            "hID=600101|hP=pdf=Run 1 Results|hP=pdf=Run 2 Start List|hE|hZ=R|~"
+            # 600102: Run 2 in progress (not done yet), brief hold > 180s
+            f"hMS=4500.0|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|hST={today_us} 10:00 AM|"
+            "hID=600102|hE|hZ=R|~"
+            # 600103: Run 1 not started yet (start list only)
+            f"hMS=1000.0|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|hST={today_us} 11:00 AM|"
+            "hID=600103|hE|hZ=R|~"
+            # 600104: Genuinely finished 2-run race (no PDFs yet, all Run 2 complete)
+            f"hMS=1000.0|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|hST={today_us} 8:30 AM|"
+            "hID=600104|hE|hZ=R|~"
+            # 600105: Already has final Race Results PDF -> never probed, stays 'R'
+            f"hMS=1000.0|hN=U=FINAL PDF SL|hT=Slalom=Men|hC=CAN=BC|hR=Panorama|hST={today_us} 8:00 AM|"
+            "hID=600105|hP=pdf=Race Results|hE|hZ=R|~"
+        ).encode("utf-8")
+
+        aj_600101_intermission = (
+            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
+            f"hST={today_us} 9:30 AM|hE|"
+            "b=1|m=ONE, Fast|t=CAN|fp=2500|r1=52.10=52100|r2=0=0|tt=52.10|"
+            "b=2|m=TWO, Mid|t=CAN|fp=3000|r1=52.80=52800|r2=0=0|tt=52.80|endC|"
+        ).encode("iso-8859-1")
+
+        aj_600102_run2_partial = (
+            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|"
+            f"hST={today_us} 10:00 AM|hE|"
+            "b=1|m=LEADER, RunOne|t=CAN|fp=2000|r1=48.00=48000|r2=0=0|"
+            "b=2|m=SECOND, Done|t=CAN|fp=2500|r1=49.00=49000|r2=48.50=48500|tt=1:37.50|endC|"
+        ).encode("iso-8859-1")
+
+        aj_600103_startlist = (
+            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|"
+            f"hST={today_us} 11:00 AM|hE|"
+            "b=1|m=WAIT, One|t=USA|fp=2500|r1=0=0|r2=0=0|"
+            "b=2|m=WAIT, Two|t=USA|fp=3000|r1=0=0|r2=0=0|endC|"
+        ).encode("iso-8859-1")
+
+        aj_600104_finished = (
+            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|"
+            f"hST={today_us} 8:30 AM|hE|"
+            "b=1|m=WIN, One|t=CAN|fp=2500|r1=50.00=50000|r2=50.10=50100|tt=1:40.10|"
+            "b=2|m=TWO, Done|t=CAN|fp=3000|r1=50.50=50500|r2=DNF=2147483617|endC|"
+        ).encode("iso-8859-1")
+
+        probed_ids: list[str] = []
+
+        def _router(url: str, **_kw: Any) -> bytes:
+            if "dailyRaces" in url:
+                return daily_stream
+            if "r=600101" in url:
+                probed_ids.append("600101")
+                return aj_600101_intermission
+            if "r=600102" in url:
+                probed_ids.append("600102")
+                return aj_600102_run2_partial
+            if "r=600103" in url:
+                probed_ids.append("600103")
+                return aj_600103_startlist
+            if "r=600104" in url:
+                probed_ids.append("600104")
+                return aj_600104_finished
+            if "r=600105" in url:
+                probed_ids.append("600105")
+                return aj_600104_finished
+            raise NotFoundError(f"Unmocked URL: {url}")
+
+        with tempfile.TemporaryDirectory(prefix="hub_live_probe_") as tdir:
+            orig_dir = shared_cache.cache_dir
+            shared_cache.cache_dir = Path(tdir)
+            shared_cache.clear(clear_disk=True)
+            try:
+                with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=_router), mock.patch(
+                    "api.hub.live_timing.fetch_calendar_for_date", return_value=([], True)
+                ), mock.patch("api.hub.live_timing.get_bulk_index", return_value=self.bulk):
+                    res = fetch_races_for_date(today_iso, fis_only=False, today=today)
+
+                by_id = {r["lt_id"]: r for r in res["races"]}
+                self.assertEqual(by_id[600101]["zone_status"], "L")
+                self.assertEqual(by_id[600102]["zone_status"], "L")
+                self.assertEqual(by_id[600103]["zone_status"], "C")
+                self.assertEqual(by_id[600104]["zone_status"], "R")
+                self.assertEqual(by_id[600105]["zone_status"], "R")
+                # Race 600105 already had Race Results PDF so it should not be probed
+                self.assertNotIn("600105", probed_ids)
+            finally:
+                shared_cache.clear(clear_disk=True)
+                shared_cache.cache_dir = orig_dir
+
+        # 3. Completed top-30 cut (all top-30 finished R2, bibs 31-35 r2=0=0, online=N) -> 'R'
+        top30_blocks = [
+            f"b={i}|m=TOP{i}, Skier|t=CAN|r1={50 + i * 0.1:.2f}={50000 + i * 100}|r2=50.00=50000|"
+            for i in range(1, 31)
+        ] + [
+            f"b={i}|m=CUT{i}, Skier|t=CAN|r1={60 + i * 0.1:.2f}={60000 + i * 100}|r2=0=0|"
+            for i in range(31, 36)
+        ]
+        top30_cut_stream = (
+            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=WC TOP30 SL|hT=Slalom=Men|hC=AUT=|hR=Kitz|hST={today_us} 10:00 AM|hE|"
+            + "".join(top30_blocks)
+            + "endC|"
+        ).encode("iso-8859-1")
+        self.assertEqual(_probe_aj_race_zone_status(top30_cut_stream), "R")
+
+        # 4. Same-day 2-run race between Run 1 & Run 2 in parse_aj_race_bytes (online=N, tt==r1)
+        #    MUST remain num_runs=2, RUN1_FINISHED, PROVISIONAL (NOT collapsed to 1-run OFFICIAL)
+        parsed_intermission = parse_aj_race_bytes(
+            aj_600101_intermission, lt_id=600101, bulk_idx=self.bulk
+        )
+        self.assertEqual(parsed_intermission["num_runs"], 2)
+        self.assertEqual(parsed_intermission["penalty"]["status"], "PROVISIONAL")
+        self.assertTrue(
+            all(r["status"] == "RUN1_FINISHED" for r in parsed_intermission["racers"])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
