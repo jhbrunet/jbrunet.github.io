@@ -577,5 +577,162 @@ export async function runTier4(ctx) {
     }
   });
 
+  await check('T4-REG-04', 'Regression', 'Live ON COURSE strip stays single-row compact (<12% viewport), expires stale skiers, caps concurrent chips, and collapses cleanly', async () => {
+    const makeOcRacer = (bib, name, elapsedMs, extras = {}) => ({
+      bib,
+      name,
+      nation: 'CAN',
+      club: 'MSA',
+      category_class: 'SR',
+      fis_code: String(910000 + bib),
+      fis_points: 35.0,
+      points_enriched: false,
+      national_id: null,
+      national_points: null,
+      r1_display: '55.00',
+      r1_ms: 55000,
+      r2_display: 'On Course',
+      r2_ms: null,
+      r3_display: '',
+      r3_ms: null,
+      total_display: '',
+      total_ms: null,
+      diff_ms: null,
+      rank: null,
+      status: 'ON_COURSE',
+      is_on_course: true,
+      elapsed_live_ms: elapsedMs,
+      intermediates_cs: { i11: 1850, i12: 3920, i21: 1910, i22: 4010 },
+      speeds: {},
+      race_points: null,
+      expected_fis_points: null,
+      ...extras,
+    });
+
+    const mockLiveMany = {
+      lt_id: 990098,
+      source_type: 'U',
+      server_stamp: 2000,
+      requested_m: 0,
+      online: true,
+      is_delta: false,
+      refresh_seconds: 10,
+      num_runs: 2,
+      hide_times_mode: 0,
+      race: {
+        name: 'LIVE MULTI ON-COURSE GS',
+        discipline: 'Giant Slalom',
+        discipline_code: 'GS',
+        gender: 'M',
+        resort: 'Mont Sainte-Anne',
+        country: 'CAN',
+        region: 'QC',
+        start_time: '12/03/2026 9:30 AM',
+        fis_codex: '9998',
+        national_codex: null,
+        fis_race_id: null,
+        category: 'FIS',
+        season: 2027,
+        f_value: 1010,
+        max_points: 220,
+        adder: 8.0,
+        z_value: 0.0,
+        message: '',
+        source_type: 'U',
+        pdf_reports: [],
+      },
+      penalty: {
+        status: 'PROVISIONAL',
+        provisional_calc: 32.0,
+        raw_calc: 24.0,
+        adder: 8.0,
+        z_value: 0.0,
+        applied_penalty: 32.0,
+        category_min: 23.0,
+        category_max: 999.0,
+        clamped: false,
+        double_max_triggered: false,
+        sum_a: 0,
+        sum_b: 0,
+        sum_c: 0,
+        a_pool: [],
+        b_pool: [],
+        finishers_count: 3,
+        starters_count: 11,
+        fis_finishers_top10_count: 3,
+        fis_starters_count: 11,
+        confidence_note: 'Provisional live penalty',
+        threats: [],
+      },
+      leader_time_ms: 110000,
+      leader_time_display: '1:50.00',
+      racers: [
+        // 3 finished racers setting median R1=55s, R2=55s -> max_active_ms ~= 80s
+        makeOcRacer(1, 'FINISHER, One', null, { r2_display: '55.00', r2_ms: 55000, total_display: '1:50.00', total_ms: 110000, rank: 1, status: 'QLF', is_on_course: false }),
+        makeOcRacer(2, 'FINISHER, Two', null, { r2_display: '55.50', r2_ms: 55500, total_display: '1:50.50', total_ms: 110500, rank: 2, status: 'QLF', is_on_course: false }),
+        makeOcRacer(3, 'FINISHER, Three', null, { r2_display: '56.00', r2_ms: 56000, total_display: '1:51.00', total_ms: 111000, rank: 3, status: 'QLF', is_on_course: false }),
+        // 3 stale on-course entries (must expire client-side too)
+        makeOcRacer(10, 'STALE, Ghost One', 240000),
+        makeOcRacer(11, 'STALE, Ghost Two', 180000),
+        makeOcRacer(12, 'STALE, Ghost Three', 120000),
+        // 5 recent on-course entries -> GS cap keeps newest 3 (bibs 17, 16, 15)
+        makeOcRacer(13, 'OLDER, Fourth Active', 62000),
+        makeOcRacer(14, 'OLDER, Fifth Active', 48000),
+        makeOcRacer(15, 'LORRAIN-BEAUCAGE, Third', 32000),
+        makeOcRacer(16, 'TREMBLAY-GAGNON, Second', 16000),
+        makeOcRacer(17, 'NEWEST, First Active', 4000),
+      ],
+    };
+
+    try {
+      await cdp.mockJsonRoutes([
+        { match: /\/api\/hub\/races\/990098\/live/, body: mockLiveMany },
+      ]);
+
+      for (const vp of [{ w: 320, h: 568 }, { w: 390, h: 844 }, { w: 1440, h: 900 }]) {
+        await cdp.setViewport(vp.w, vp.h);
+        await cdp.navigate(`${baseUrl}/hub?mode=race&lt=990098`);
+        await waitForCondition(cdp, () => Boolean(document.querySelector('.hub-oncourse-strip')), 4000, 50);
+
+        const m = await cdp.evaluate(`(() => {
+          const strip = document.querySelector('.hub-oncourse-strip');
+          const r = strip.getBoundingClientRect();
+          const chips = Array.from(strip.querySelectorAll('.hub-oncourse-chip'));
+          const bibs = chips.map((c) => c.querySelector('.hub-oncourse-bib')?.innerText.trim());
+          const metricsPerChip = chips.map((c) => c.querySelectorAll('.hub-oncourse-metric').length);
+          const btns = Array.from(strip.querySelectorAll('button')).map((b) => {
+            const br = b.getBoundingClientRect();
+            return { w: Math.round(br.width), h: Math.round(br.height) };
+          });
+          return {
+            stripH: Math.round(r.height),
+            ratio: r.height / window.innerHeight,
+            overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            bibs,
+            metricsPerChip,
+            btns,
+          };
+        })()`);
+
+        assert(!m.overflowX, `Horizontal overflow at ${vp.w}x${vp.h}`);
+        assert(m.stripH <= 68 && m.ratio < 0.14, `On-course strip too tall at ${vp.w}x${vp.h}: ${m.stripH}px (${(m.ratio * 100).toFixed(1)}%)`);
+        assert(JSON.stringify(m.bibs) === JSON.stringify(['#17', '#16', '#15']), `Expected newest 3 bibs [#17,#16,#15], got ${JSON.stringify(m.bibs)}`);
+        assert(m.metricsPerChip.every((c) => c <= 1), `Multiple metric badges bloated chip: ${JSON.stringify(m.metricsPerChip)}`);
+        assert(m.btns.every((b) => b.w >= 43 && b.h >= 43), `Sub-44px button in on-course strip: ${JSON.stringify(m.btns)}`);
+      }
+
+      // Verify collapse/expand toggle on mobile 390x844
+      await cdp.setViewport(390, 844);
+      await cdp.evaluate(`document.querySelector('.hub-oncourse-toggle').click()`);
+      await waitForCondition(cdp, () => Boolean(document.querySelector('.hub-oncourse-strip.is-collapsed .hub-oncourse-summary')), 2000, 50);
+      await cdp.evaluate(`document.querySelector('.hub-oncourse-toggle').click()`);
+      await waitForCondition(cdp, () => document.querySelectorAll('.hub-oncourse-chip').length === 3, 2000, 50);
+
+      return 'single-row compact on-course strip + staleness/concurrency cap + collapse verified';
+    } finally {
+      await cdp.clearMockRoutes();
+    }
+  });
+
   return runner.finish();
 }

@@ -907,6 +907,108 @@ class TestRealFixturesAndParsers(unittest.TestCase):
             all(r["status"] == "RUN1_FINISHED" for r in parsed_intermission["racers"])
         )
 
+    def test_on_course_staleness_concurrency_cap_offline_and_baseline_drift(self) -> None:
+        import tempfile
+        from unittest import mock
+        from api.hub.cache import shared_cache
+        from api.hub.live_timing import fetch_live_race
+
+        # 1. Stale On-Course entries expire on Run 1 (NO_TIME, still in Sum B) and Run 2 (RUN1_FINISHED),
+        #    while active entries remain ON_COURSE and excess concurrent entries are trimmed to newest 3 (SL).
+        stream = (
+            "1=0=1200.0=Y=5|clearC|hNR=0|hN=U=LIVE STALE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            "hST=11/15/2026 10:00 AM|hHT=0|hE|"
+            # 3 finished skiers establish median R1=50s, R2=50s -> max_active_ms = 75s
+            "b=1|m=FIN, One|t=CAN|ms=1100.0|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
+            "b=2|m=FIN, Two|t=CAN|ms=1120.0|fp=3000|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
+            "b=3|m=FIN, Three|t=CAN|ms=1140.0|fp=3500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
+            # Stale Run 1 On-Course (started 300s ago) -> expires to NO_TIME, still counted as Run 1 starter
+            "b=4|m=STALE, RunOne|t=CAN|ms=900.0|fp=1500|r1=On Course=2147483500|r2=0=0|"
+            # Stale Run 2 On-Course (started 150s ago) -> expires to RUN1_FINISHED
+            "b=5|m=STALE, RunTwo|t=CAN|ms=1050.0|fp=2000|r1=50.00=50000|r2=On Course=2147483500|"
+            # 4 recent Run 2 On-Course skiers (elapsed 5s, 20s, 35s, 55s) -> SL cap keeps newest 3 (bibs 9, 8, 7), expires oldest (bib 6)
+            "b=6|m=OLDEST, Fourth|t=CAN|ms=1142.0|fp=2600|r1=50.00=50000|r2=On Course=2147483500|"
+            "b=7|m=ACTIVE, Third|t=CAN|ms=1162.0|fp=2700|r1=50.00=50000|r2=On Course=2147483500|"
+            "b=8|m=ACTIVE, Second|t=CAN|ms=1177.0|fp=2800|r1=50.00=50000|r2=On Course=2147483500|"
+            "b=9|m=ACTIVE, Newest|t=CAN|ms=1192.0|fp=2900|r1=50.00=50000|r2=On Course=2147483500|endC|"
+        ).encode("iso-8859-1")
+
+        parsed = parse_aj_race_bytes(stream, lt_id=990040, bulk_idx=self.bulk)
+        by_bib = {r["bib"]: r for r in parsed["racers"]}
+        active_oc = [r for r in parsed["racers"] if r["is_on_course"]]
+
+        self.assertEqual([r["bib"] for r in active_oc], [9, 8, 7])
+        self.assertFalse(by_bib[4]["is_on_course"])
+        self.assertEqual(by_bib[4]["status"], "NO_TIME")
+        self.assertEqual(by_bib[4]["r1_display"], "")
+        self.assertIsNone(by_bib[4]["elapsed_live_ms"])
+        # Bib 4 started Run 1 (15.00 pts) -> still included in Sum B starters!
+        self.assertTrue(any(e["bib"] == 4 for e in parsed["penalty"]["b_pool"]))
+
+        self.assertFalse(by_bib[5]["is_on_course"])
+        self.assertEqual(by_bib[5]["status"], "RUN1_FINISHED")
+        self.assertEqual(by_bib[5]["r2_display"], "")
+        self.assertIsNone(by_bib[5]["elapsed_live_ms"])
+
+        self.assertFalse(by_bib[6]["is_on_course"])
+        self.assertEqual(by_bib[6]["status"], "RUN1_FINISHED")
+        self.assertEqual(by_bib[6]["r2_display"], "")
+
+        # 2. Offline race (=N=30) never leaves any racer marked is_on_course
+        offline_stream = stream.replace(b"=Y=5|", b"=N=30|")
+        parsed_off = parse_aj_race_bytes(offline_stream, lt_id=990041, bulk_idx=self.bulk)
+        self.assertEqual([r for r in parsed_off["racers"] if r["is_on_course"]], [])
+
+        # 3. Serverless baseline drift (effective_m > baseline_stamp + 5.0) triggers full m=0 resync
+        with tempfile.TemporaryDirectory(prefix="hub_drift_cache_") as tdir:
+            orig_dir = shared_cache.cache_dir
+            shared_cache.cache_dir = Path(tdir)
+            shared_cache.clear(clear_disk=True)
+            try:
+                seen_urls: list[str] = []
+                base_t0 = (
+                    b"1=0=1000.0=Y=5|clearC|hNR=0|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                    b"hST=11/15/2026 10:00 AM|hE|"
+                    b"b=1|m=ONE, A|t=CAN|ms=995.0|fp=2500|r1=On Course=2147483500|r2=0=0|endC|"
+                )
+                full_t20 = (
+                    b"1=0=1020.0=Y=5|clearC|hNR=0|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                    b"hST=11/15/2026 10:00 AM|hE|"
+                    b"b=1|m=ONE, A|t=CAN|ms=1010.0|fp=2500|r1=50.00=50000|r2=0=0|"
+                    b"b=2|m=TWO, B|t=CAN|ms=1018.0|fp=3000|r1=On Course=2147483500|r2=0=0|endC|"
+                )
+                call_num = 0
+
+                def _drift_router(url: str, **_kw: Any) -> bytes:
+                    nonlocal call_num
+                    if "dailyRaces" in url:
+                        return b""
+                    seen_urls.append(url)
+                    call_num += 1
+                    if call_num == 1:
+                        return base_t0
+                    if "m=0.0" in url:
+                        return full_t20
+                    raise AssertionError(f"Expected drifted delta to fall back to m=0.0, got {url}")
+
+                with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=_drift_router), mock.patch(
+                    "api.hub.live_timing.get_bulk_index", return_value=self.bulk
+                ):
+                    r0 = fetch_live_race(lt_id=990042, m=0.0)
+                    self.assertEqual([r["bib"] for r in r0["racers"] if r["is_on_course"]], [1])
+
+                    # Client arrives with m=1015.0 (from another serverless container), > 5s ahead of local baseline 1000.0
+                    r1 = fetch_live_race(lt_id=990042, m=1015.0)
+                    self.assertEqual([r["bib"] for r in r1["racers"] if r["is_on_course"]], [2])
+                    bib1 = next(r for r in r1["racers"] if r["bib"] == 1)
+                    self.assertFalse(bib1["is_on_course"])
+                    self.assertEqual(bib1["status"], "RUN1_FINISHED")
+                    self.assertEqual(len(seen_urls), 2)
+                    self.assertIn("m=0.0", seen_urls[-1])
+            finally:
+                shared_cache.clear(clear_disk=True)
+                shared_cache.cache_dir = orig_dir
+
 
 if __name__ == "__main__":
     unittest.main()

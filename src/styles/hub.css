@@ -1663,66 +1663,131 @@
   color: var(--color-signal-warning);
 }
 
-/* Sticky ON COURSE NOW Strip */
+/* Compact Single-Row Sticky ON COURSE NOW Strip (Never wraps vertically) */
 .hub-oncourse-strip {
   position: sticky;
   top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
   z-index: 25;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: var(--border-accent);
   border-left: 3px solid var(--color-accent);
   background-color: var(--color-surface-elevated);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 960px) {
   .hub-oncourse-strip {
     top: 0;
+    padding: var(--space-1) var(--space-3);
   }
 }
 
 .hub-oncourse-head {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 5px;
+  flex-shrink: 0;
 }
 
-.hub-oncourse-label {
+.hub-oncourse-label,
+.hub-oncourse-label-short {
   font-family: var(--font-mono);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.hub-oncourse-label {
+  display: none;
+}
+
+.hub-oncourse-label-short {
+  display: inline;
+}
+
+@media (max-width: 379px) {
+  .hub-oncourse-strip {
+    gap: var(--space-1);
+    padding: var(--space-1);
+  }
+
+  .hub-oncourse-label-short {
+    font-size: 10px;
+    letter-spacing: 0.03em;
+  }
+}
+
+@media (min-width: 640px) {
+  .hub-oncourse-label {
+    display: inline;
+  }
+
+  .hub-oncourse-label-short {
+    display: none;
+  }
+}
+
+.hub-oncourse-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border: var(--border-accent);
+  background-color: var(--color-accent-dim);
   color: var(--color-accent);
 }
 
 .hub-oncourse-items {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.hub-oncourse-items::-webkit-scrollbar {
+  display: none;
 }
 
 .hub-oncourse-chip {
+  flex: 0 0 auto;
   min-height: 44px;
-  padding: var(--space-1) var(--space-2);
+  min-width: 44px;
+  padding: 0 var(--space-2);
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
+  white-space: nowrap;
   text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-physical);
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              background-color var(--dur-fast) var(--ease-physical);
 }
 
-.hub-oncourse-chip:hover {
+.hub-oncourse-chip:hover,
+.hub-oncourse-chip.is-selected {
   border-color: var(--color-accent);
+  background-color: var(--color-surface);
 }
 
 .hub-oncourse-bib {
   color: var(--color-accent);
   font-weight: 600;
+  flex-shrink: 0;
 }
 
 .hub-oncourse-name {
@@ -1730,10 +1795,88 @@
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--color-ink);
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 480px) {
+  .hub-oncourse-name {
+    max-width: 168px;
+  }
+}
+
+@media (min-width: 960px) {
+  .hub-oncourse-name {
+    max-width: 210px;
+  }
 }
 
 .hub-oncourse-nat {
+  display: none;
   color: var(--color-ink-faint);
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .hub-oncourse-nat {
+    display: inline;
+  }
+}
+
+.hub-oncourse-metric {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  padding: 2px 5px;
+  border: var(--border-accent);
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hub-oncourse-summary {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  overflow: hidden;
+}
+
+.hub-oncourse-more {
+  color: var(--color-ink-faint);
+  font-size: var(--text-micro);
+  flex-shrink: 0;
+}
+
+.hub-oncourse-toggle {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              color var(--dur-fast) var(--ease-physical),
+              background-color var(--dur-fast) var(--ease-physical);
+}
+
+.hub-oncourse-toggle:hover {
+  border-color: var(--color-accent);
+  color: var(--color-ink);
+  background-color: var(--color-surface);
 }
 
 /* Sticky MY RACERS Watchlist Strip */

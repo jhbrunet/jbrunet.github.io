@@ -15,6 +15,7 @@ import {
 import {
   buildSandboxRows,
   formatSyncAge,
+  getActiveOnCourseRacers,
   normalizeRacers,
   sanitizePdfReports,
   sortNormalizedRacers,
@@ -113,6 +114,7 @@ export function RaceTelemetry({
   const [showDesktopPin, setShowDesktopPin] = useState<boolean>(false);
 
   const stampRef = useRef<number>(liveData?.server_stamp ?? 0);
+  const pollCountRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
   const prevSigsRef = useRef<Map<string, string>>(new Map());
   const flashTimerRef = useRef<number | null>(null);
@@ -142,7 +144,7 @@ export function RaceTelemetry({
     };
   }, []);
 
-  // Lightweight 5s ticker for Sync Age badge
+  // Lightweight 5s ticker for Sync Age badge and stale on-course expiration
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 5000);
     return () => window.clearInterval(id);
@@ -158,12 +160,17 @@ export function RaceTelemetry({
 
   // Stable fetchRace reading cached store state via getState() so polling interval never churns
   const fetchRace = useCallback(
-    async (sel: RaceSelection, reqKey: string, useDelta: boolean) => {
+    async (
+      sel: RaceSelection,
+      reqKey: string,
+      useDelta: boolean,
+      silent = false
+    ) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      if (!useDelta) {
+      if (!useDelta && !silent) {
         setLoading(true);
         setError(null);
       }
@@ -238,11 +245,13 @@ export function RaceTelemetry({
       return;
     }
     stampRef.current = 0;
+    pollCountRef.current = 0;
     prevSigsRef.current.clear();
     void fetchRace(selection, currentRaceKey, false);
   }, [selection, currentRaceKey, loadedRaceKey, fetchRace]);
 
-  // Stable 10s Live Delta Polling (starts once liveData loads; keyed only on primitives so interval never churns)
+  // Stable Live Polling with periodic full m=0 resync every 4th tick so serverless
+  // container hops or missed upstream finish/DNF deltas never leave stale racers on course.
   const hasLiveData = Boolean(liveData);
   const hasPendingRunRacers = Boolean(
     liveData &&
@@ -273,7 +282,9 @@ export function RaceTelemetry({
       return;
     }
     const id = window.setInterval(() => {
-      void fetchRace(selection, currentRaceKey, true);
+      pollCountRef.current += 1;
+      const useDelta = pollCountRef.current % 4 !== 0;
+      void fetchRace(selection, currentRaceKey, useDelta, true);
     }, refreshSeconds * 1000);
     return () => {
       window.clearInterval(id);
@@ -324,9 +335,23 @@ export function RaceTelemetry({
 
   const pinnedSet = useMemo(() => new Set(pinnedTokens), [pinnedTokens]);
 
-  const onCourseRacers = useMemo(
-    () => normalizedRacers.filter((r) => r.isOnCourse),
-    [normalizedRacers]
+  const activeDiscipline =
+    liveData?.race.discipline_code ?? fisData?.discipline_code ?? 'GS';
+
+  const onCourseItems = useMemo(
+    () =>
+      getActiveOnCourseRacers(normalizedRacers, {
+        online: Boolean(liveData?.online),
+        discipline: activeDiscipline,
+        lastSyncAt,
+        nowMs: nowTick,
+      }),
+    [normalizedRacers, liveData?.online, activeDiscipline, lastSyncAt, nowTick]
+  );
+
+  const activeOnCourseKeySet = useMemo(
+    () => new Set(onCourseItems.map((item) => item.racer.rowKey)),
+    [onCourseItems]
   );
 
   const myWatchlistRacers = useMemo(
@@ -345,7 +370,7 @@ export function RaceTelemetry({
       if (statusFilter === 'QLF' && (r.isDnfDnsDsq || r.rank === null)) {
         return false;
       }
-      if (statusFilter === 'ON_COURSE' && !r.isOnCourse) {
+      if (statusFilter === 'ON_COURSE' && !activeOnCourseKeySet.has(r.rowKey)) {
         return false;
       }
       if (statusFilter === 'DNF_DNS' && !r.isDnfDnsDsq) {
@@ -367,7 +392,14 @@ export function RaceTelemetry({
     });
 
     return sortNormalizedRacers(filtered, sortKey, sortDir);
-  }, [normalizedRacers, search, statusFilter, sortKey, sortDir]);
+  }, [
+    normalizedRacers,
+    activeOnCourseKeySet,
+    search,
+    statusFilter,
+    sortKey,
+    sortDir,
+  ]);
 
   const selectedRacer = useMemo(
     () => normalizedRacers.find((r) => r.rowKey === selectedRacerKey) ?? null,
@@ -618,7 +650,7 @@ export function RaceTelemetry({
         onCopyLink={() => void handleCopyRaceLink()}
         onTogglePolling={() => setPolling(!polling)}
         onManualRefresh={() =>
-          currentRaceKey && void fetchRace(selection, currentRaceKey, true)
+          currentRaceKey && void fetchRace(selection, currentRaceKey, false)
         }
         onSeasonChange={onSeasonChange}
         onCategoryChange={onCategoryChange}
@@ -680,7 +712,7 @@ export function RaceTelemetry({
             type="button"
             className="hub-btn hub-btn-sm hub-btn-secondary"
             onClick={() =>
-              currentRaceKey && void fetchRace(selection, currentRaceKey, true)
+              currentRaceKey && void fetchRace(selection, currentRaceKey, false)
             }
           >
             {t.retryBtn}
@@ -705,7 +737,7 @@ export function RaceTelemetry({
         <>
           <RaceLiveStrips
             t={t}
-            onCourseRacers={onCourseRacers}
+            onCourseItems={onCourseItems}
             myWatchlistRacers={myWatchlistRacers}
             hasPinnedTokens={pinnedTokens.length > 0}
             myFisCode={myFisCode}

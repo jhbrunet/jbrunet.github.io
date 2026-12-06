@@ -1,11 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import type { Locale } from '@/data/runStore';
 import type { HUB_COPY } from './hubCopy';
 import type { RaceSubTab, TimeDisplayMode } from './hubStore';
 import {
+  formatCompactElapsed,
   formatRacerStatus,
   getTimeGapLevel,
+  type ActiveOnCourseItem,
   type NormalizedRacer,
   type SafePdfReport,
 } from './raceTelemetryUtils';
@@ -399,7 +402,7 @@ export function RaceSubTabs({
 
 interface RaceLiveStripsProps {
   t: (typeof HUB_COPY)[Locale]['race'];
-  onCourseRacers: NormalizedRacer[];
+  onCourseItems: ActiveOnCourseItem[];
   myWatchlistRacers: NormalizedRacer[];
   hasPinnedTokens: boolean;
   myFisCode: string;
@@ -411,7 +414,7 @@ interface RaceLiveStripsProps {
 
 export function RaceLiveStrips({
   t,
-  onCourseRacers,
+  onCourseItems,
   myWatchlistRacers,
   hasPinnedTokens,
   myFisCode,
@@ -420,40 +423,97 @@ export function RaceLiveStrips({
   onSelectRacer,
   onClearPins,
 }: RaceLiveStripsProps) {
+  const [onCourseCollapsed, setOnCourseCollapsed] = useState(false);
+  const leadOnCourse = onCourseItems[0] ?? null;
+
   return (
     <>
-      {onCourseRacers.length > 0 && (
-        <div className="hub-oncourse-strip" role="status" aria-live="polite">
+      {onCourseItems.length > 0 && (
+        <div
+          className={`hub-oncourse-strip ${
+            onCourseCollapsed ? 'is-collapsed' : ''
+          }`}
+          role="status"
+          aria-live="polite"
+        >
           <div className="hub-oncourse-head">
             <span className="hub-tab-pulse-sq" aria-hidden="true" />
             <span className="hub-oncourse-label">{t.onCourseBannerLabel}</span>
+            <span className="hub-oncourse-label-short" aria-hidden="true">
+              {t.onCourseTag}
+            </span>
+            {onCourseItems.length > 1 && (
+              <span className="hub-oncourse-count tabular-nums">
+                {onCourseItems.length}
+              </span>
+            )}
           </div>
-          <div className="hub-oncourse-items">
-            {onCourseRacers.map((r) => (
-              <button
-                key={r.rowKey}
-                type="button"
-                className="hub-oncourse-chip"
-                onClick={() => onSelectRacer(r.rowKey)}
-              >
-                <span className="hub-mono hub-oncourse-bib">
-                  #{r.bib ?? '—'}
+
+          {onCourseCollapsed && leadOnCourse ? (
+            <button
+              type="button"
+              className="hub-oncourse-summary"
+              onClick={() => setOnCourseCollapsed(false)}
+            >
+              <span className="hub-mono hub-oncourse-bib">
+                #{leadOnCourse.racer.bib ?? '—'}
+              </span>
+              <span className="hub-oncourse-name">
+                {leadOnCourse.racer.name}
+              </span>
+              {onCourseItems.length > 1 && (
+                <span className="hub-mono hub-oncourse-more tabular-nums">
+                  +{onCourseItems.length - 1}
                 </span>
-                <span className="hub-oncourse-name">{r.name}</span>
-                {r.nation && (
-                  <span className="hub-mono hub-oncourse-nat">{r.nation}</span>
-                )}
-                {r.intermediates.map(([k, cs]) => (
-                  <span
-                    key={k}
-                    className="hub-badge hub-badge-accent tabular-nums"
-                  >
-                    {k} {(cs / 100).toFixed(2)}s
+              )}
+            </button>
+          ) : (
+            <div className="hub-oncourse-items">
+              {onCourseItems.map(({ racer: r, liveElapsedMs, latestSplit }) => (
+                <button
+                  key={r.rowKey}
+                  type="button"
+                  className={`hub-oncourse-chip ${
+                    selectedRacerKey === r.rowKey ? 'is-selected' : ''
+                  }`}
+                  onClick={() => onSelectRacer(r.rowKey)}
+                >
+                  <span className="hub-mono hub-oncourse-bib">
+                    #{r.bib ?? '—'}
                   </span>
-                ))}
-              </button>
-            ))}
-          </div>
+                  <span className="hub-oncourse-name">{r.name}</span>
+                  {r.nation && (
+                    <span className="hub-mono hub-oncourse-nat">
+                      {r.nation}
+                    </span>
+                  )}
+                  {latestSplit ? (
+                    <span className="hub-oncourse-metric tabular-nums">
+                      {latestSplit[0]} {(latestSplit[1] / 100).toFixed(2)}s
+                    </span>
+                  ) : liveElapsedMs !== null && liveElapsedMs > 0 ? (
+                    <span className="hub-oncourse-metric tabular-nums">
+                      {formatCompactElapsed(liveElapsedMs)}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="hub-oncourse-toggle"
+            aria-expanded={!onCourseCollapsed}
+            aria-label={
+              onCourseCollapsed
+                ? t.onCourseExpandAria
+                : t.onCourseCollapseAria
+            }
+            onClick={() => setOnCourseCollapsed((v) => !v)}
+          >
+            {onCourseCollapsed ? '+' : '−'}
+          </button>
         </div>
       )}
 

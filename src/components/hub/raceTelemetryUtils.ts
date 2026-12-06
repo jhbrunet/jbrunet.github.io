@@ -38,10 +38,17 @@ export interface NormalizedRacer {
   diffMs: number | null;
   status: string;
   isOnCourse: boolean;
+  elapsedLiveMs: number | null;
   isDnfDnsDsq: boolean;
   intermediates: Array<[string, number]>;
   speeds: Array<[string, string]>;
   signature: string;
+}
+
+export interface ActiveOnCourseItem {
+  racer: NormalizedRacer;
+  liveElapsedMs: number | null;
+  latestSplit: [string, number] | null;
 }
 
 export interface SafePdfReport {
@@ -225,6 +232,11 @@ export function normalizeRacers(
           diffMs: effectiveDiffMs,
           status: statusUp,
           isOnCourse: Boolean(r.is_on_course),
+          elapsedLiveMs:
+            typeof r.elapsed_live_ms === 'number' &&
+            Number.isFinite(r.elapsed_live_ms)
+              ? r.elapsed_live_ms
+              : null,
           isDnfDnsDsq: isNonFinishStatus(statusUp),
           intermediates: interms,
           speeds: spd,
@@ -288,6 +300,7 @@ export function normalizeRacers(
           diffMs,
           status: statusUp,
           isOnCourse: false,
+          elapsedLiveMs: null,
           isDnfDnsDsq: isNonFinishStatus(statusUp),
           intermediates: [],
           speeds: [],
@@ -299,13 +312,151 @@ export function normalizeRacers(
   return [];
 }
 
+const CLIENT_ON_COURSE_DEFAULT_MAX_MS: Record<string, number> = {
+  SL: 105_000,
+  GS: 130_000,
+  SG: 150_000,
+  DH: 190_000,
+  AC: 150_000,
+};
+
+const CLIENT_ON_COURSE_HARD_CAP_MS: Record<string, number> = {
+  SL: 120_000,
+  GS: 150_000,
+  SG: 165_000,
+  DH: 210_000,
+  AC: 165_000,
+};
+
+const CLIENT_MAX_CONCURRENT_ON_COURSE: Record<string, number> = {
+  SL: 3,
+  GS: 3,
+  SG: 4,
+  DH: 4,
+  AC: 3,
+};
+
+function computeMedianMs(vals: number[]): number | null {
+  if (vals.length === 0) return null;
+  const sorted = [...vals].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.floor((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+/**
+ * Pick ONLY the single latest intermediate split for the racer's active run
+ * so on-course chips stay single-line and never bloat with prior-run splits.
+ */
+export function getLatestActiveSplit(
+  racer: NormalizedRacer
+): [string, number] | null {
+  if (racer.intermediates.length === 0) return null;
+  const activePrefix =
+    racer.r2Ms !== null && racer.r2Ms > 0
+      ? 'i3'
+      : racer.r1Ms !== null && racer.r1Ms > 0
+      ? 'i2'
+      : 'i1';
+  const runSplits = racer.intermediates
+    .filter(([k]) => k.startsWith(activePrefix))
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (runSplits.length > 0) {
+    return runSplits[runSplits.length - 1];
+  }
+  return null;
+}
+
+export function formatCompactElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (mins > 0) {
+    return `${mins}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${secs}s`;
+}
+
+/**
+ * Return actively skiing On-Course racers ordered newest-first, expiring stale
+ * entries between polls (or while paused) and bounding simultaneous count to
+ * physical alpine limits so lingering racers never clutter the live strip.
+ */
+export function getActiveOnCourseRacers(
+  racers: NormalizedRacer[],
+  opts: {
+    online: boolean;
+    discipline: string;
+    lastSyncAt: number | null;
+    nowMs: number;
+  }
+): ActiveOnCourseItem[] {
+  if (!opts.online) return [];
+
+  const disc = (opts.discipline || 'GS').trim().toUpperCase();
+  const defaultMax = CLIENT_ON_COURSE_DEFAULT_MAX_MS[disc] ?? 130_000;
+  const hardCap = CLIENT_ON_COURSE_HARD_CAP_MS[disc] ?? 150_000;
+  const maxConcurrent = CLIENT_MAX_CONCURRENT_ON_COURSE[disc] ?? 3;
+
+  const r1Valid = racers
+    .map((r) => r.r1Ms)
+    .filter((v): v is number => v !== null && v > 0);
+  const r2Valid = racers
+    .map((r) => r.r2Ms)
+    .filter((v): v is number => v !== null && v > 0);
+  const medR1 = computeMedianMs(r1Valid);
+  const medR2 = computeMedianMs(r2Valid) ?? medR1;
+
+  const maxActiveFor = (r: NormalizedRacer): number => {
+    const isRun2 = r.r1Ms !== null && r.r1Ms > 0;
+    const ref = isRun2 ? medR2 : medR1;
+    if (ref !== null && ref > 0) {
+      return Math.min(hardCap, Math.max(Math.round(ref * 1.45), ref + 25_000));
+    }
+    return defaultMax;
+  };
+
+  const ageSinceSyncMs =
+    opts.lastSyncAt !== null ? Math.max(0, opts.nowMs - opts.lastSyncAt) : 0;
+
+  const active: ActiveOnCourseItem[] = [];
+  for (const r of racers) {
+    if (!r.isOnCourse) continue;
+    const liveElapsedMs =
+      r.elapsedLiveMs !== null ? r.elapsedLiveMs + ageSinceSyncMs : null;
+    if (liveElapsedMs !== null && liveElapsedMs > maxActiveFor(r)) {
+      continue;
+    }
+    active.push({
+      racer: r,
+      liveElapsedMs,
+      latestSplit: getLatestActiveSplit(r),
+    });
+  }
+
+  active.sort((a, b) => {
+    if (a.liveElapsedMs !== null && b.liveElapsedMs !== null) {
+      if (a.liveElapsedMs !== b.liveElapsedMs) {
+        return a.liveElapsedMs - b.liveElapsedMs;
+      }
+    } else if (a.liveElapsedMs !== null) {
+      return -1;
+    } else if (b.liveElapsedMs !== null) {
+      return 1;
+    }
+    return (a.racer.bib ?? 9999) - (b.racer.bib ?? 9999);
+  });
+
+  return active.slice(0, maxConcurrent);
+}
+
 /**
  * Backend-faithful live race hierarchy tier for default RK sort:
  * 0: QLF with rank
  * 1: ON_COURSE
  * 2: RUN1_FINISHED (or hHT=1 unranked finisher with valid r1Ms)
  * 3: PENDING_R2 / PENDING_R3
- * 4: NOT_STARTED
+ * 4: NOT_STARTED / NO_TIME
  * 5: DNQ / DNQ2 / DNF* / DNS* / DSQ* / NPS
  */
 function getLiveOrderTier(r: NormalizedRacer): number {
@@ -313,7 +464,7 @@ function getLiveOrderTier(r: NormalizedRacer): number {
   if (r.isOnCourse || r.status === 'ON_COURSE') return 1;
   if (r.status === 'RUN1_FINISHED') return 2;
   if (r.status === 'PENDING_R2' || r.status === 'PENDING_R3') return 3;
-  if (r.status === 'NOT_STARTED') return 4;
+  if (r.status === 'NOT_STARTED' || r.status === 'NO_TIME') return 4;
   if (r.isDnfDnsDsq) return 5;
   if (r.r1Ms !== null && r.r1Ms > 0) return 2;
   return 4;
@@ -342,6 +493,12 @@ export function sortNormalizedRacers(
       if (tierA === 0) {
         const rCmp = numCmp(a.rank, b.rank);
         if (rCmp !== 0) return rCmp;
+        return (a.bib ?? 9999) - (b.bib ?? 9999);
+      }
+
+      if (tierA === 1) {
+        const elCmp = numCmp(a.elapsedLiveMs, b.elapsedLiveMs);
+        if (elCmp !== 0) return elCmp;
         return (a.bib ?? 9999) - (b.bib ?? 9999);
       }
 
@@ -379,6 +536,7 @@ export function buildSandboxRows(
       !up ||
       up === 'HIDDEN' ||
       up === 'NOT_STARTED' ||
+      up === 'NO_TIME' ||
       up === 'ON_COURSE' ||
       up === 'RUN1_FINISHED' ||
       up === 'PENDING_R2' ||

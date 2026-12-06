@@ -45,6 +45,30 @@ SENTINEL_DNS = 2147483607
 SENTINEL_DNF2 = 2147483617
 SENTINEL_DSQ = 2147483627
 
+# Physical alpine bounds for expiring stale On Course=2147483500 sentinels
+# (e.g. unrecorded DNFs, missed finish beams, or offline/stale feeds).
+ON_COURSE_DEFAULT_MAX_MS: Dict[str, int] = {
+    "SL": 105_000,
+    "GS": 130_000,
+    "SG": 150_000,
+    "DH": 190_000,
+    "AC": 150_000,
+}
+ON_COURSE_HARD_CAP_MS: Dict[str, int] = {
+    "SL": 120_000,
+    "GS": 150_000,
+    "SG": 165_000,
+    "DH": 210_000,
+    "AC": 165_000,
+}
+MAX_CONCURRENT_ON_COURSE: Dict[str, int] = {
+    "SL": 3,
+    "GS": 3,
+    "SG": 4,
+    "DH": 4,
+    "AC": 3,
+}
+
 
 def _normalize_source_type(source_type: Optional[str]) -> Optional[str]:
     if source_type is None:
@@ -1930,7 +1954,53 @@ def _parse_aj_race_with_state(
     hide_mode = header_meta.get("hide_times_mode", 0)
     racers: List[Dict[str, Any]] = []
     penalty_inputs: List[Dict[str, Any]] = []
+    on_course_meta: List[Tuple[int, int, Optional[float], int]] = []
     has_unstarted_or_live = online
+
+    def _median_ms(vals: List[int]) -> Optional[int]:
+        if not vals:
+            return None
+        s = sorted(vals)
+        mid = len(s) // 2
+        if len(s) % 2 == 1:
+            return s[mid]
+        return (s[mid - 1] + s[mid]) // 2
+
+    r1_valid = [c["r1_ms"] for c in decoded_comps if c["s1"] == "OK" and c["r1_ms"]]
+    r2_valid = [c["r2_ms"] for c in decoded_comps if c["s2"] == "OK" and c["r2_ms"]]
+    r3_valid = [c["r3_ms"] for c in decoded_comps if c["s3"] == "OK" and c["r3_ms"]]
+    med_r1 = _median_ms(r1_valid)
+    med_r2 = _median_ms(r2_valid) or med_r1
+    med_r3 = _median_ms(r3_valid) or med_r2 or med_r1
+    med_by_run: Dict[int, Optional[int]] = {1: med_r1, 2: med_r2, 3: med_r3}
+
+    default_max_ms = ON_COURSE_DEFAULT_MAX_MS.get(disc_code, 130_000)
+    hard_cap_ms = ON_COURSE_HARD_CAP_MS.get(disc_code, 150_000)
+
+    def _max_on_course_ms(run_num: int) -> int:
+        ref = med_by_run.get(run_num)
+        if ref is not None and ref > 0:
+            return min(hard_cap_ms, max(int(ref * 1.45), ref + 25_000))
+        return default_max_ms
+
+    def _is_on_course_active(comp: Dict[str, Any], run_num: int, elapsed_ms: int) -> bool:
+        if not online:
+            return False
+        max_ms = _max_on_course_ms(run_num)
+        if comp["my_stamp"] is not None and server_stamp > 0:
+            since_update_ms = int(round((server_stamp - comp["my_stamp"]) * 1000))
+            if since_update_ms > max_ms:
+                return False
+            if elapsed_ms > max_ms:
+                return False
+        return True
+
+    def _expired_status_for_run(run_num: int) -> str:
+        if run_num == 1:
+            return "NO_TIME"
+        if run_num == 2:
+            return "RUN1_FINISHED" if num_runs == 2 else "PENDING_R2"
+        return "PENDING_R3"
 
     for c in decoded_comps:
         # Points parsing + ALFP2027F enrichment
@@ -1958,6 +2028,7 @@ def _parse_aj_race_with_state(
 
         is_on_course = False
         is_on_final_run = False
+        active_on_course_run: Optional[int] = None
         prior_runs_ms: Optional[int] = None
         elapsed_live_ms: Optional[int] = None
         total_ms: Optional[int] = None
@@ -1988,11 +2059,17 @@ def _parse_aj_race_with_state(
                 total_ms = c["tm"] or r1_ms
                 total_disp = total_disp or r1_disp
             elif s1 == "ON_COURSE":
-                status = "ON_COURSE"
-                is_on_course = True
-                is_on_final_run = True
-                prior_runs_ms = 0
-                elapsed_live_ms = _calc_elapsed(1)
+                cand_elapsed = _calc_elapsed(1)
+                if _is_on_course_active(c, 1, cand_elapsed):
+                    status = "ON_COURSE"
+                    is_on_course = True
+                    is_on_final_run = True
+                    active_on_course_run = 1
+                    prior_runs_ms = 0
+                    elapsed_live_ms = cand_elapsed
+                else:
+                    status = _expired_status_for_run(1)
+                    r1_disp = ""
             elif s1 == "DNS":
                 status = "DNS1"
             elif s1 in ("DNF1", "DNF2", "DNF"):
@@ -2015,21 +2092,33 @@ def _parse_aj_race_with_state(
             elif s1 == "DNQ":
                 status = "DNQ"
             elif s1 == "ON_COURSE":
-                status = "ON_COURSE"
-                is_on_course = True
-                is_on_final_run = False
-                elapsed_live_ms = _calc_elapsed(1)
+                cand_elapsed = _calc_elapsed(1)
+                if _is_on_course_active(c, 1, cand_elapsed):
+                    status = "ON_COURSE"
+                    is_on_course = True
+                    is_on_final_run = False
+                    active_on_course_run = 1
+                    elapsed_live_ms = cand_elapsed
+                else:
+                    status = _expired_status_for_run(1)
+                    r1_disp = ""
             elif s1 == "OK" and r1_ms:
                 if s2 == "OK" and r2_ms:
                     status = "QLF"
                     total_ms = c["tm"] or (r1_ms + r2_ms)
                     total_disp = total_disp or format_ms(total_ms)
                 elif s2 == "ON_COURSE":
-                    status = "ON_COURSE"
-                    is_on_course = True
-                    is_on_final_run = True
-                    prior_runs_ms = r1_ms
-                    elapsed_live_ms = _calc_elapsed(2)
+                    cand_elapsed = _calc_elapsed(2)
+                    if _is_on_course_active(c, 2, cand_elapsed):
+                        status = "ON_COURSE"
+                        is_on_course = True
+                        is_on_final_run = True
+                        active_on_course_run = 2
+                        prior_runs_ms = r1_ms
+                        elapsed_live_ms = cand_elapsed
+                    else:
+                        status = _expired_status_for_run(2)
+                        r2_disp = ""
                 elif s2 in ("DNF2", "DNF1", "DNF"):
                     status = "DNF2"
                 elif s2 == "DNS":
@@ -2052,9 +2141,15 @@ def _parse_aj_race_with_state(
             elif s1 == "DSQ":
                 status = "DSQ1"
             elif s1 == "ON_COURSE":
-                status = "ON_COURSE"
-                is_on_course = True
-                elapsed_live_ms = _calc_elapsed(1)
+                cand_elapsed = _calc_elapsed(1)
+                if _is_on_course_active(c, 1, cand_elapsed):
+                    status = "ON_COURSE"
+                    is_on_course = True
+                    active_on_course_run = 1
+                    elapsed_live_ms = cand_elapsed
+                else:
+                    status = _expired_status_for_run(1)
+                    r1_disp = ""
             elif s1 == "OK" and r1_ms:
                 if s2 == "NOT_STARTED":
                     status = "PENDING_R2"
@@ -2065,20 +2160,32 @@ def _parse_aj_race_with_state(
                 elif s2 == "DSQ":
                     status = "DSQ2"
                 elif s2 == "ON_COURSE":
-                    status = "ON_COURSE"
-                    is_on_course = True
-                    elapsed_live_ms = _calc_elapsed(2)
+                    cand_elapsed = _calc_elapsed(2)
+                    if _is_on_course_active(c, 2, cand_elapsed):
+                        status = "ON_COURSE"
+                        is_on_course = True
+                        active_on_course_run = 2
+                        elapsed_live_ms = cand_elapsed
+                    else:
+                        status = _expired_status_for_run(2)
+                        r2_disp = ""
                 elif s2 == "OK" and r2_ms:
                     if s3 == "OK" and r3_ms:
                         status = "QLF"
                         total_ms = c["tm"] or (r1_ms + r2_ms + r3_ms)
                         total_disp = total_disp or format_ms(total_ms)
                     elif s3 == "ON_COURSE":
-                        status = "ON_COURSE"
-                        is_on_course = True
-                        is_on_final_run = True
-                        prior_runs_ms = r1_ms + r2_ms
-                        elapsed_live_ms = _calc_elapsed(3)
+                        cand_elapsed = _calc_elapsed(3)
+                        if _is_on_course_active(c, 3, cand_elapsed):
+                            status = "ON_COURSE"
+                            is_on_course = True
+                            is_on_final_run = True
+                            active_on_course_run = 3
+                            prior_runs_ms = r1_ms + r2_ms
+                            elapsed_live_ms = cand_elapsed
+                        else:
+                            status = _expired_status_for_run(3)
+                            r3_disp = ""
                     elif s3 in ("DNF1", "DNF2", "DNF"):
                         status = "DNF3"
                     elif s3 == "DNS":
@@ -2094,6 +2201,12 @@ def _parse_aj_race_with_state(
 
         if status in ("NOT_STARTED", "ON_COURSE", "RUN1_FINISHED", "PENDING_R2", "PENDING_R3"):
             has_unstarted_or_live = True
+
+        racer_idx = len(racers)
+        if is_on_course and active_on_course_run is not None:
+            on_course_meta.append(
+                (racer_idx, active_on_course_run, c["my_stamp"], elapsed_live_ms or 0)
+            )
 
         racers.append(
             {
@@ -2141,6 +2254,28 @@ def _parse_aj_race_with_state(
                 "is_on_final_run": is_on_final_run,
             }
         )
+
+    # Cap simultaneously active stamped On-Course racers to physical alpine bounds,
+    # keeping the most recently started/updated skiers and expiring older lingering entries.
+    max_concurrent = MAX_CONCURRENT_ON_COURSE.get(disc_code, 3)
+    stamped_oc = [item for item in on_course_meta if item[2] is not None]
+    if len(stamped_oc) > max_concurrent:
+        stamped_oc.sort(key=lambda item: (-(item[2] or 0.0), item[3], racers[item[0]]["bib"]))
+        for r_idx, run_num, _, _ in stamped_oc[max_concurrent:]:
+            exp_status = _expired_status_for_run(run_num)
+            racers[r_idx]["is_on_course"] = False
+            racers[r_idx]["elapsed_live_ms"] = None
+            racers[r_idx]["status"] = exp_status
+            if run_num == 1:
+                racers[r_idx]["r1_display"] = ""
+            elif run_num == 2:
+                racers[r_idx]["r2_display"] = ""
+            elif run_num == 3:
+                racers[r_idx]["r3_display"] = ""
+            penalty_inputs[r_idx]["is_on_course"] = False
+            penalty_inputs[r_idx]["is_on_final_run"] = False
+            penalty_inputs[r_idx]["elapsed_live_ms"] = None
+            penalty_inputs[r_idx]["status"] = exp_status
 
     rules_tables = bulk_idx.rules_tables if bulk_idx else None
     dis_params = get_discipline_params(disc_code, gender_code, rules_tables)
@@ -2260,10 +2395,14 @@ def _parse_aj_race_with_state(
             if row["status"] == "QLF" and row["rank"] is not None:
                 return (0, row["rank"], row["bib"])
             if row["is_on_course"]:
-                return (1, 0, row["bib"])
+                return (
+                    1,
+                    row["elapsed_live_ms"] if row["elapsed_live_ms"] is not None else 9999999,
+                    row["bib"],
+                )
             if row["status"] in ("RUN1_FINISHED", "PENDING_R2", "PENDING_R3"):
                 return (2, row["r1_ms"] or 9999999, row["bib"])
-            if row["status"] == "NOT_STARTED":
+            if row["status"] in ("NOT_STARTED", "NO_TIME"):
                 return (3, 0, row["bib"])
             return (4, 0, row["bib"])
 
@@ -2359,20 +2498,25 @@ def fetch_live_race(
 
     effective_m = float(m) if m and m > 0 else 0.0
     if effective_m > 0:
-        has_baseline = False
+        baseline_peek: Optional[Dict[str, Any]] = None
         if known_src is not None:
-            has_baseline = (
-                shared_cache.get_json(f"live_state:{known_src}:{lt_id}") is not None
-            )
+            baseline_peek = shared_cache.get_json(f"live_state:{known_src}:{lt_id}")
         else:
             for cand_src in ("U", "C", "C2", "N"):
-                if shared_cache.get_json(f"live_state:{cand_src}:{lt_id}") is not None:
+                cand_state = shared_cache.get_json(f"live_state:{cand_src}:{lt_id}")
+                if cand_state is not None:
                     known_src = cand_src
-                    has_baseline = True
+                    baseline_peek = cand_state
                     break
-        if not has_baseline:
+        if baseline_peek is None:
             # Cold instance with no baseline yet: fetch m=0 full stream cleanly
             effective_m = 0.0
+        else:
+            base_stamp = float(baseline_peek.get("server_stamp") or 0.0)
+            if base_stamp <= 0.0 or effective_m > base_stamp + 5.0:
+                # Serverless container baseline drifted behind client m -> full m=0 resync
+                # so finish/DNF transitions in the gap are never dropped.
+                effective_m = 0.0
 
     effective_src, endpoint_url = _endpoint_for_source_type(known_src)
     use_cache = effective_m == 0.0
@@ -2453,7 +2597,11 @@ def fetch_live_race(
 
     with shared_cache.lock_for(state_key):
         cur_baseline = shared_cache.get_json(state_key) if effective_m > 0 else None
-        if effective_m > 0 and cur_baseline is None:
+        if effective_m > 0 and (
+            cur_baseline is None
+            or float(cur_baseline.get("server_stamp") or 0.0) <= 0.0
+            or effective_m > float(cur_baseline.get("server_stamp") or 0.0) + 5.0
+        ):
             need_cold_fallback = True
         else:
             payload, new_state = _parse_aj_race_with_state(
