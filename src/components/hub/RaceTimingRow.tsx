@@ -4,7 +4,11 @@ import { memo } from 'react';
 import type { Locale } from '@/data/runStore';
 import type { HUB_COPY } from './hubCopy';
 import type { TimeDisplayMode } from './hubStore';
-import { formatRacerStatus, type NormalizedRacer } from './raceTelemetryUtils';
+import {
+  formatRacerStatus,
+  getTimeGapLevel,
+  type NormalizedRacer,
+} from './raceTelemetryUtils';
 
 export interface TimingRowProps {
   racer: NormalizedRacer;
@@ -62,6 +66,18 @@ export const MemoTimingRow = memo(function MemoTimingRow({
       : timeMode === 'DIFF'
       ? racer.totalDisplay || ''
       : racer.diffDisplay || '';
+
+  const gapLevel =
+    !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? getTimeGapLevel(racer.diffMs)
+      : null;
+  const primaryIsGap =
+    timeMode === 'DIFF' && Boolean(racer.diffDisplay) && gapLevel !== null;
+  const secondaryIsGap =
+    timeMode !== 'DIFF' &&
+    !(isMidRunPending && !racer.totalDisplay) &&
+    Boolean(racer.diffDisplay) &&
+    gapLevel !== null;
 
   const podiumClass =
     racer.rank === 1
@@ -152,13 +168,23 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                     ? 'is-danger-text'
                     : racer.status === 'NOT_STARTED'
                     ? 'is-muted-text'
+                    : primaryIsGap
+                    ? 'has-gap-tone'
                     : ''
                 }`}
+                data-gap-level={primaryIsGap ? gapLevel : undefined}
               >
                 {primaryTime}
               </span>
               {secondaryTime && (
-                <span className="hub-time-sub">{secondaryTime}</span>
+                <span
+                  className={`hub-time-sub ${
+                    secondaryIsGap ? 'has-gap-tone' : ''
+                  }`}
+                  data-gap-level={secondaryIsGap ? gapLevel : undefined}
+                >
+                  {secondaryTime}
+                </span>
               )}
             </span>
 

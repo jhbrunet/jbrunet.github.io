@@ -5,6 +5,7 @@ import type { HUB_COPY } from './hubCopy';
 import type { RaceSubTab, TimeDisplayMode } from './hubStore';
 import {
   formatRacerStatus,
+  getTimeGapLevel,
   type NormalizedRacer,
   type SafePdfReport,
 } from './raceTelemetryUtils';
@@ -473,44 +474,59 @@ export function RaceLiveStrips({
             )}
           </div>
           <div className="hub-watchlist-cards tabular-nums">
-            {myWatchlistRacers.map((r) => (
-              <button
-                key={r.rowKey}
-                type="button"
-                className={`hub-watchlist-card ${
-                  selectedRacerKey === r.rowKey ? 'is-selected' : ''
-                }`}
-                onClick={() => onSelectRacer(r.rowKey)}
-              >
-                <span className="hub-mono hub-wl-rk">
-                  {r.rank !== null
-                    ? `#${r.rank}`
-                    : formatRacerStatus(r.status, t.statusLabels)}
-                </span>
-                <span className="hub-wl-name">
-                  {r.name}
-                  {myFisCode !== '' && r.fisCode === myFisCode && (
-                    <span className="hub-myfis-chip">{t.myFisBadge}</span>
-                  )}
-                </span>
-                <span className="hub-mono hub-wl-time">
-                  {timeMode === 'DIFF' && r.diffDisplay
-                    ? r.diffDisplay
-                    : r.totalDisplay ||
-                      r.r1Display ||
-                      formatRacerStatus(r.status, t.statusLabels)}
-                </span>
-                <span className="hub-mono hub-wl-pts">
-                  {r.expPts !== null ? r.expPts.toFixed(2) : '—'}
-                  {r.ptsDelta !== null && r.ptsDelta <= -0.005 && (
-                    <span className="hub-pts-delta is-positive">
-                      {' '}
-                      ({r.ptsDelta.toFixed(2)})
-                    </span>
-                  )}
-                </span>
-              </button>
-            ))}
+            {myWatchlistRacers.map((r) => {
+              const showWatchlistGap =
+                timeMode === 'DIFF' &&
+                Boolean(r.diffDisplay) &&
+                !r.isOnCourse &&
+                !r.isDnfDnsDsq;
+              const gapLevel = showWatchlistGap
+                ? getTimeGapLevel(r.diffMs)
+                : null;
+              return (
+                <button
+                  key={r.rowKey}
+                  type="button"
+                  className={`hub-watchlist-card ${
+                    selectedRacerKey === r.rowKey ? 'is-selected' : ''
+                  }`}
+                  onClick={() => onSelectRacer(r.rowKey)}
+                >
+                  <span className="hub-mono hub-wl-rk">
+                    {r.rank !== null
+                      ? `#${r.rank}`
+                      : formatRacerStatus(r.status, t.statusLabels)}
+                  </span>
+                  <span className="hub-wl-name">
+                    {r.name}
+                    {myFisCode !== '' && r.fisCode === myFisCode && (
+                      <span className="hub-myfis-chip">{t.myFisBadge}</span>
+                    )}
+                  </span>
+                  <span
+                    className={`hub-mono hub-wl-time ${
+                      gapLevel !== null ? 'has-gap-tone' : ''
+                    }`}
+                    data-gap-level={gapLevel !== null ? gapLevel : undefined}
+                  >
+                    {timeMode === 'DIFF' && r.diffDisplay
+                      ? r.diffDisplay
+                      : r.totalDisplay ||
+                        r.r1Display ||
+                        formatRacerStatus(r.status, t.statusLabels)}
+                  </span>
+                  <span className="hub-mono hub-wl-pts">
+                    {r.expPts !== null ? r.expPts.toFixed(2) : '—'}
+                    {r.ptsDelta !== null && r.ptsDelta <= -0.005 && (
+                      <span className="hub-pts-delta is-positive">
+                        {' '}
+                        ({r.ptsDelta.toFixed(2)})
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

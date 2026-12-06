@@ -66,6 +66,35 @@ export function isNonFinishStatus(status: string): boolean {
   );
 }
 
+const GAP_GRADIENT_MIN_MS = 100;
+const GAP_GRADIENT_MAX_MS = 2000;
+const GAP_GRADIENT_MAX_LEVEL = 20;
+
+/**
+ * Map a positive time gap behind the leader (in ms) onto a 0..20 gradient step:
+ *   <= 0ms (leader)  -> null (neutral)
+ *   1..100ms (+0.10) -> 0  (very light yellow)
+ *   100..2000ms      -> smooth linear ramp 0..20
+ *   >= 2000ms (2s+)  -> 20 (deep vivid red)
+ */
+export function getTimeGapLevel(diffMs: number | null): number | null {
+  if (diffMs === null || !Number.isFinite(diffMs) || diffMs <= 0) {
+    return null;
+  }
+  if (diffMs <= GAP_GRADIENT_MIN_MS) {
+    return 0;
+  }
+  if (diffMs >= GAP_GRADIENT_MAX_MS) {
+    return GAP_GRADIENT_MAX_LEVEL;
+  }
+  const ratio =
+    (diffMs - GAP_GRADIENT_MIN_MS) / (GAP_GRADIENT_MAX_MS - GAP_GRADIENT_MIN_MS);
+  return Math.min(
+    GAP_GRADIENT_MAX_LEVEL,
+    Math.max(0, Math.round(ratio * GAP_GRADIENT_MAX_LEVEL))
+  );
+}
+
 export function formatRacerStatus(
   status: string,
   statusLabels: (typeof HUB_COPY)[Locale]['race']['statusLabels']
@@ -224,7 +253,9 @@ export function normalizeRacers(
         const diffMs =
           r.total_ms !== null && fisData.leader_time_ms !== null
             ? r.total_ms - fisData.leader_time_ms
-            : null;
+            : r.diff_display && r.diff_display.trim() === '0.00'
+            ? 0
+            : parseTimeToMsClient(r.diff_display);
         const sig = `${r.rank}|${r.total_ms}|${statusUp}|${expPts}`;
         return {
           rowKey,

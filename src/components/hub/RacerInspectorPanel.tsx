@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Locale } from '@/data/runStore';
 import { computeTargetTimeLocal } from '@/lib/fisMathClient';
 import type { HUB_COPY } from './hubCopy';
-import { formatRacerStatus, type NormalizedRacer } from './raceTelemetryUtils';
+import {
+  formatRacerStatus,
+  getTimeGapLevel,
+  type NormalizedRacer,
+} from './raceTelemetryUtils';
 
 export interface RacerDetailPanelProps {
   racer: NormalizedRacer;
@@ -144,7 +148,20 @@ export function RacerDetailPanel({
         )}
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerDiff}</span>
-          <span className="hub-mono">{racer.diffDisplay || '—'}</span>
+          {(() => {
+            const gapLevel =
+              !racer.isOnCourse && !racer.isDnfDnsDsq && racer.diffDisplay
+                ? getTimeGapLevel(racer.diffMs)
+                : null;
+            return (
+              <span
+                className={`hub-mono ${gapLevel !== null ? 'has-gap-tone' : ''}`}
+                data-gap-level={gapLevel !== null ? gapLevel : undefined}
+              >
+                {racer.diffDisplay || '—'}
+              </span>
+            );
+          })()}
         </div>
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerStartPts}</span>

@@ -2276,6 +2276,32 @@
   color: var(--color-ink-faint);
 }
 
+.has-gap-tone {
+  font-weight: 600;
+}
+
+.has-gap-tone[data-gap-level='0'] { color: var(--color-gap-s0); }
+.has-gap-tone[data-gap-level='1'] { color: color-mix(in srgb, var(--color-gap-s1) 20%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='2'] { color: color-mix(in srgb, var(--color-gap-s1) 40%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='3'] { color: color-mix(in srgb, var(--color-gap-s1) 60%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='4'] { color: color-mix(in srgb, var(--color-gap-s1) 80%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='5'] { color: var(--color-gap-s1); }
+.has-gap-tone[data-gap-level='6'] { color: color-mix(in srgb, var(--color-gap-s2) 20%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='7'] { color: color-mix(in srgb, var(--color-gap-s2) 40%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='8'] { color: color-mix(in srgb, var(--color-gap-s2) 60%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='9'] { color: color-mix(in srgb, var(--color-gap-s2) 80%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='10'] { color: var(--color-gap-s2); }
+.has-gap-tone[data-gap-level='11'] { color: color-mix(in srgb, var(--color-gap-s3) 20%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='12'] { color: color-mix(in srgb, var(--color-gap-s3) 40%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='13'] { color: color-mix(in srgb, var(--color-gap-s3) 60%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='14'] { color: color-mix(in srgb, var(--color-gap-s3) 80%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='15'] { color: var(--color-gap-s3); }
+.has-gap-tone[data-gap-level='16'] { color: color-mix(in srgb, var(--color-gap-s4) 20%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='17'] { color: color-mix(in srgb, var(--color-gap-s4) 40%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='18'] { color: color-mix(in srgb, var(--color-gap-s4) 60%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='19'] { color: color-mix(in srgb, var(--color-gap-s4) 80%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='20'] { color: var(--color-gap-s4); }
+
 .hub-pts-delta.is-positive,
 .hub-inline-delta.is-positive {
   color: var(--color-signal-positive);

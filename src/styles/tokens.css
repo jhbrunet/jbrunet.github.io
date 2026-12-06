@@ -19,6 +19,13 @@
   --color-signal-warning: #c29136;
   --color-signal-danger: #e85d5d;
 
+  /* Timing Hub Time-Gap Gradient Anchors (+0.10s very light yellow -> +2.00s+ deep vivid red; WCAG AA on all dark surfaces) */
+  --color-gap-s0: #fef9c3;
+  --color-gap-s1: #fde047;
+  --color-gap-s2: #fba824;
+  --color-gap-s3: #fa6828;
+  --color-gap-s4: #ff3838;
+
   /* Ink & Hairline Hierarchy (bumped faint ink to 64% for snow-glare legibility) */
   --color-ink-muted: color-mix(in srgb, var(--color-ink) 78%, var(--color-bg));
   --color-ink-faint: color-mix(in srgb, var(--color-ink) 64%, var(--color-bg));
