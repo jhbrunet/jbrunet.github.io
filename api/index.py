@@ -6,7 +6,7 @@ import re
 import sys
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -18,6 +18,7 @@ if _REPO_ROOT not in sys.path:
 from api.hub.fis_client import (
     NotFoundError,
     UpstreamError,
+    UpstreamRateLimitError,
     fetch_athlete_detail,
     fetch_fis_race,
     get_bulk_index,
@@ -46,8 +47,11 @@ from api.hub.models import (
     RacesListResponse,
     TargetTimeRequest,
     TargetTimeResponse,
+    TimingDbHealthInfo,
     model_to_dict,
 )
+from api.hub.race_db import race_db
+from api.hub.rate_guard import rate_guard
 
 
 app = FastAPI(
@@ -63,6 +67,23 @@ async def _not_found_handler(_request: Request, exc: NotFoundError) -> JSONRespo
     return JSONResponse(
         status_code=404,
         content={"ok": False, "error": "not_found", "detail": str(exc)},
+    )
+
+
+@app.exception_handler(UpstreamRateLimitError)
+async def _upstream_rate_limit_handler(
+    _request: Request, exc: UpstreamRateLimitError
+) -> JSONResponse:
+    retry_sec = max(1, int(round(exc.retry_after)))
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(retry_sec)},
+        content={
+            "ok": False,
+            "error": "rate_limited",
+            "detail": str(exc),
+            "retry_after_seconds": retry_sec,
+        },
     )
 
 
@@ -143,6 +164,8 @@ def hub_health() -> HealthResponse:
     idx = get_bulk_index()
     hdr = idx.header
     fis_status = "ok" if idx.source != "fallback_embedded" else "degraded"
+    db_stats = race_db.get_stats()
+    rg_stats = rate_guard.snapshot_stats()
     return HealthResponse(
         ok=True,
         fis_list={
@@ -158,6 +181,18 @@ def hub_health() -> HealthResponse:
         },
         cache_mode="memory+tmp",
         upstream_sources={"live_timing": "ok", "fis_ski": fis_status},
+        timing_db=TimingDbHealthInfo(
+            backend=db_stats["backend"],
+            cached_races=db_stats["cached_races"],
+            finalized_races=db_stats["finalized_races"],
+            stored_athletes=db_stats["stored_athletes"],
+            finished_athletes=db_stats["finished_athletes"],
+            archived_fis_races=db_stats["archived_fis_races"],
+            archived_daily_boards=db_stats["archived_daily_boards"],
+            upstream_requests=rg_stats["upstream_requests"],
+            coalesced_requests=rg_stats["coalesced_requests"],
+            db_routed_hits=rg_stats["db_routed_hits"],
+        ),
     )
 
 
@@ -197,10 +232,15 @@ def hub_races(
 @app.get("/api/hub/races/{lt_id}/live", response_model=LiveRaceResponse)
 def hub_live_race(
     lt_id: int,
+    response: Response,
     m: float = Query(default=0.0),
     season: Optional[int] = Query(default=None),
     category: Optional[str] = Query(default=None),
     source_type: Optional[str] = Query(default=None),
+    known_rev: Optional[int] = Query(default=None, ge=0),
+    known_epoch: Optional[str] = Query(default=None),
+    known_rules: Optional[str] = Query(default=None),
+    compact: bool = Query(default=False),
 ) -> LiveRaceResponse:
     payload = fetch_live_race(
         lt_id=lt_id,
@@ -208,7 +248,18 @@ def hub_live_race(
         season=season,
         category=category,
         source_type=source_type,
+        known_rev=known_rev,
+        known_epoch=known_epoch,
+        known_rules=known_rules,
+        compact=compact,
     )
+    sync_info = payload.get("sync")
+    if isinstance(sync_info, dict):
+        response.headers["X-Hub-Sync-Source"] = str(sync_info.get("source", ""))
+        response.headers["X-Hub-Race-Lifecycle"] = str(sync_info.get("lifecycle", ""))
+        response.headers["X-Hub-Revision"] = str(sync_info.get("revision", ""))
+        response.headers["X-Hub-Delta-Mode"] = str(sync_info.get("delta_mode", "full"))
+        response.headers["X-Hub-DB-Routed"] = str(sync_info.get("routed_from_db_count", 0))
     return LiveRaceResponse(**payload)
 
 

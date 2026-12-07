@@ -35,6 +35,19 @@ class HealthFisListInfo(BaseModel):
     source: str
 
 
+class TimingDbHealthInfo(BaseModel):
+    backend: str = "sqlite"
+    cached_races: int = 0
+    finalized_races: int = 0
+    stored_athletes: int = 0
+    finished_athletes: int = 0
+    archived_fis_races: int = 0
+    archived_daily_boards: int = 0
+    upstream_requests: int = 0
+    coalesced_requests: int = 0
+    db_routed_hits: int = 0
+
+
 class HealthResponse(BaseModel):
     ok: bool
     fis_list: HealthFisListInfo
@@ -42,6 +55,7 @@ class HealthResponse(BaseModel):
     upstream_sources: Dict[str, str] = Field(
         default_factory=lambda: {"live_timing": "ok", "fis_ski": "ok"}
     )
+    timing_db: Optional[TimingDbHealthInfo] = None
 
 
 class PdfReportRef(BaseModel):
@@ -72,6 +86,8 @@ class RaceSummary(BaseModel):
     has_pdf_report: bool = False
     pdf_reports: List[PdfReportRef] = Field(default_factory=list)
     message: str = ""
+    db_lifecycle: Optional[str] = None
+    db_cached: bool = False
 
 
 class RacesSourcesStatus(BaseModel):
@@ -160,6 +176,7 @@ class PenaltyBreakdown(BaseModel):
 
 
 class LiveRacerRow(BaseModel):
+    athlete_key: Optional[str] = None
     bib: int
     name: str
     nation: str
@@ -189,6 +206,38 @@ class LiveRacerRow(BaseModel):
     expected_fis_points: Optional[float] = None
 
 
+class RacerDerivedPatch(BaseModel):
+    athlete_key: str
+    bib: int
+    rank: Optional[int] = None
+    diff_ms: Optional[int] = None
+    race_points: Optional[float] = None
+    expected_fis_points: Optional[float] = None
+
+
+class SyncMetadata(BaseModel):
+    source: str = "live_full"
+    lifecycle: str = "LIVE_ACTIVE"
+    is_finalized: bool = False
+    revision: int = 1
+    base_revision: Optional[int] = None
+    db_epoch: str = ""
+    rules_sig: str = ""
+    delta_mode: str = "full"
+    recommended_poll_ms: Optional[int] = None
+    upstream_fetched: bool = False
+    rate_guarded: bool = False
+    retry_after_seconds: Optional[float] = None
+    total_athletes: int = 0
+    finished_athletes: int = 0
+    routed_from_db_count: int = 0
+    updated_athletes_count: int = 0
+    derived_patched_count: int = 0
+    db_backend: str = "sqlite"
+    finalize_reason: Optional[str] = None
+    synced_at: float = 0.0
+
+
 class LiveRaceResponse(BaseModel):
     lt_id: int
     source_type: str
@@ -204,6 +253,10 @@ class LiveRaceResponse(BaseModel):
     leader_time_ms: Optional[int] = None
     leader_time_display: Optional[str] = None
     racers: List[LiveRacerRow] = Field(default_factory=list)
+    sync: Optional[SyncMetadata] = None
+    updated_racers: Optional[List[LiveRacerRow]] = None
+    derived_patches: Optional[List[RacerDerivedPatch]] = None
+    removed_keys: Optional[List[str]] = None
 
 
 class FisRaceResultRow(BaseModel):

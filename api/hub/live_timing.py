@@ -28,6 +28,9 @@ from api.hub.fis_math import (
     normalize_discipline,
     parse_time_to_ms,
 )
+from api.hub.live_sync import sync_live_race
+from api.hub.race_db import race_db
+from api.hub.rate_guard import rate_guard
 
 
 DAILY_RACES_URL = "https://www.live-timing.com/dailyRaces/{year}/races_{date}.txt"
@@ -602,12 +605,41 @@ def _probe_aj_race_zone_status(
     return "R"
 
 
+def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[str, Any]:
+    races_raw = board.get("races") or []
+    filtered: List[Dict[str, Any]] = []
+    for r in races_raw:
+        if fis_only:
+            is_fis_race = bool(r.get("fis_codex")) and r.get("source_type") not in ("C2", "N", "FIS_CALENDAR")
+            if not is_fis_race:
+                continue
+        filtered.append(dict(r))
+
+    lt_ids = [r["lt_id"] for r in filtered if r.get("lt_id") is not None]
+    lifecycles = race_db.get_race_lifecycles_for_ids(lt_ids) if lt_ids else {}
+    for r in filtered:
+        lid = r.get("lt_id")
+        if lid is not None and int(lid) in lifecycles:
+            r["db_lifecycle"] = lifecycles[int(lid)]
+            r["db_cached"] = True
+        else:
+            r.setdefault("db_lifecycle", None)
+            r.setdefault("db_cached", False)
+
+    return {
+        "date": board["date"],
+        "count": len(filtered),
+        "sources": dict(board.get("sources") or {"live_timing_ok": True, "fis_calendar_ok": True}),
+        "races": filtered,
+    }
+
+
 def fetch_races_for_date(
     date_str: str,
     fis_only: bool = False,
     today: Optional[dt.date] = None,
 ) -> Dict[str, Any]:
-    """Fetch & merge live-timing.com dailyRaces and fis-ski.com calendar for YYYY-MM-DD."""
+    """Fetch & merge live-timing.com dailyRaces and fis-ski.com calendar for YYYY-MM-DD with DB archival."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str or ""):
         raise ValueError(f"Invalid date format '{date_str}'; expected YYYY-MM-DD")
     try:
@@ -617,135 +649,168 @@ def fetch_races_for_date(
 
     ref_today = today or dt.date.today()
     is_active_day = abs((d_obj - ref_today).days) <= 1
-    ttl_lt = 30 if (d_obj >= ref_today or is_active_day) else 3600
-    season = fis_season_for_date(d_obj)
-    lt_url = DAILY_RACES_URL.format(year=d_obj.year, date=date_str)
 
-    def _fetch_lt() -> Tuple[List[Dict[str, Any]], bool]:
-        try:
-            raw_lt = fetch_url_bytes(
-                lt_url, cache_key=f"lt_daily:{date_str}", ttl_seconds=ttl_lt
-            )
-            _, races = parse_daily_races(raw_lt, date_str=date_str, today=ref_today)
-            return races, True
-        except NotFoundError:
-            return [], True
-        except UpstreamError:
-            return [], False
+    # Fast path: serve archived past dates or fresh board directly from persistent DB (0 upstream calls!)
+    cached_board = race_db.get_daily_board(date_str)
+    if cached_board is not None:
+        rate_guard.record_db_routed_hit()
+        return _filter_and_annotate_board(cached_board, fis_only=fis_only)
 
-    def _fetch_cal() -> Tuple[List[Dict[str, Any]], bool]:
-        try:
-            return fetch_calendar_for_date(date_str)
-        except Exception:
-            return [], False
+    def _build_full_board() -> Dict[str, Any]:
+        cached_inner = race_db.get_daily_board(date_str)
+        if cached_inner is not None:
+            rate_guard.record_db_routed_hit()
+            return cached_inner
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        lt_fut = pool.submit(_fetch_lt)
-        cal_fut = pool.submit(_fetch_cal)
-        lt_races, live_timing_ok = lt_fut.result()
-        cal_events, fis_calendar_ok = cal_fut.result()
+        ttl_lt = 30 if (d_obj >= ref_today or is_active_day) else 3600
+        season = fis_season_for_date(d_obj)
+        lt_url = DAILY_RACES_URL.format(year=d_obj.year, date=date_str)
 
-    # On active race days, reconcile U/C races that dailyRaces marks 'R' (e.g. between
-    # Run 1 and Run 2 or during a hold > 180s) by probing aj_race.php run completion state.
-    if is_active_day and lt_races:
-        probe_candidates = [
-            r
-            for r in lt_races
-            if r.get("lt_id") is not None
-            and r.get("source_type") in ("U", "C")
-            and r.get("zone_status") == "R"
-            and (r.get("message") or "").strip().lower() != "cancelled"
-            and not _has_final_results_report(r.get("pdf_reports") or [])
-        ][:24]
+        def _fetch_lt() -> Tuple[List[Dict[str, Any]], bool]:
+            try:
+                raw_lt = fetch_url_bytes(
+                    lt_url, cache_key=f"lt_daily:{date_str}", ttl_seconds=ttl_lt
+                )
+                _, races = parse_daily_races(raw_lt, date_str=date_str, today=ref_today)
+                return races, True
+            except NotFoundError:
+                return [], True
+            except UpstreamError:
+                return [], False
 
-        if probe_candidates:
-            def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[str]]:
-                lt_id = int(race["lt_id"])
-                cache_key = f"lt_zone_probe:{lt_id}"
-                cached = shared_cache.get_json(cache_key)
-                if isinstance(cached, dict) and "zone" in cached:
-                    return lt_id, cached["zone"]
-                _, endpoint = _endpoint_for_source_type(race.get("source_type"))
-                url = f"{endpoint}?r={lt_id}&m=0&c=1"
-                try:
-                    raw = fetch_url_bytes(
-                        url,
-                        cache_key=None,
-                        ttl_seconds=0,
-                        timeout=3,
-                        retries=0,
-                    )
-                    zone = _probe_aj_race_zone_status(
-                        raw, fallback_discipline_code=race.get("discipline_code")
-                    )
-                except Exception:
-                    zone = None
-                if zone is not None:
-                    shared_cache.set_json(cache_key, {"zone": zone}, ttl_seconds=45)
-                return lt_id, zone
+        def _fetch_cal() -> Tuple[List[Dict[str, Any]], bool]:
+            try:
+                return fetch_calendar_for_date(date_str)
+            except Exception:
+                return [], False
 
-            with ThreadPoolExecutor(max_workers=min(8, len(probe_candidates))) as probe_pool:
-                probe_results = dict(probe_pool.map(_probe_race, probe_candidates))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            lt_fut = pool.submit(_fetch_lt)
+            cal_fut = pool.submit(_fetch_cal)
+            lt_races, live_timing_ok = lt_fut.result()
+            cal_events, fis_calendar_ok = cal_fut.result()
 
-            for r in probe_candidates:
-                probed_zone = probe_results.get(int(r["lt_id"]))
-                if probed_zone in ("L", "C", "R"):
-                    r["zone_status"] = probed_zone
+        # Graceful stale-DB fallback if both upstreams are degraded/rate-limited
+        if not live_timing_ok and not fis_calendar_ok:
+            stale_board = race_db.get_daily_board(date_str, allow_expired=True)
+            if stale_board is not None:
+                rate_guard.record_db_routed_hit()
+                return stale_board
 
-    bulk_idx = get_bulk_index()
+        # On active race days, reconcile U/C races that dailyRaces marks 'R' (e.g. between
+        # Run 1 and Run 2 or during a hold > 180s) using race_db first (0 upstream) then probing.
+        if is_active_day and lt_races:
+            probe_candidates = [
+                r
+                for r in lt_races
+                if r.get("lt_id") is not None
+                and r.get("source_type") in ("U", "C")
+                and r.get("zone_status") == "R"
+                and (r.get("message") or "").strip().lower() != "cancelled"
+                and not _has_final_results_report(r.get("pdf_reports") or [])
+            ][:24]
 
-    matched_event_ids: set = set()
-    event_races_cache: Dict[int, List[Dict[str, Any]]] = {}
+            if probe_candidates:
+                def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[str]]:
+                    lt_id = int(race["lt_id"])
+                    # 1. Zero-upstream check in persistent race_db first
+                    db_hit = race_db.find_race_any_source(lt_id, check_remote=False)
+                    if db_hit is not None:
+                        _, db_meta, _, _ = db_hit
+                        lc = str(db_meta.get("lifecycle") or "")
+                        if lc == "FINALIZED":
+                            return lt_id, "R"
+                        if lc in ("LIVE_ACTIVE", "LIVE_IDLE", "INTERMISSION"):
+                            return lt_id, "L"
+                        if lc == "PRE_RACE":
+                            return lt_id, "C"
 
-    for r in lt_races:
-        codex = r.get("fis_codex")
-        # 1. Instant lookup in AL2027rac.csv if race falls in List #472
-        if codex and codex.isdigit():
-            rac_hit = bulk_idx.races_by_season_codex.get((season, int(codex)))
-            if rac_hit:
-                r["fis_race_id"] = rac_hit["race_id"]
-                r["fis_category"] = rac_hit["category"]
-                r["event_id"] = rac_hit["event_id"]
-                if rac_hit["event_id"]:
-                    matched_event_ids.add(rac_hit["event_id"])
+                    # 2. Short TTL probe cache
+                    cache_key = f"lt_zone_probe:{lt_id}"
+                    cached = shared_cache.get_json(cache_key)
+                    if isinstance(cached, dict) and "zone" in cached:
+                        return lt_id, cached["zone"]
 
-        # 2. Match against fis-ski.com calendar events on this date
-        if r["event_id"] is None or not r["fis_category"]:
-            for ev in cal_events:
-                if _country_matches(r["country"], ev["nation"]) and _venue_matches(
-                    r["resort"], r["name"], ev["place"]
-                ):
-                    r["event_id"] = ev["event_id"]
-                    r["fis_category"] = ev["category_code"]
-                    matched_event_ids.add(ev["event_id"])
-                    break
+                    # 3. Respect rate-limit cooldown — never burst probes during cooldown
+                    if rate_guard.is_in_cooldown("www.live-timing.com")[0]:
+                        return lt_id, None
 
-        # 3. Resolve fis_race_id from matched FIS event page if codex present
-        if codex and codex.isdigit() and r["fis_race_id"] is None and r["event_id"] is not None:
-            eid = r["event_id"]
-            if eid not in event_races_cache and len(event_races_cache) < 5:
-                try:
-                    event_races_cache[eid] = fetch_event_details(
-                        eid, season=season, timeout=6, retries=1
-                    )
-                except Exception:
-                    event_races_cache[eid] = []
-            for er in event_races_cache.get(eid, []):
-                if er.get("codex") and er["codex"].isdigit() and int(er["codex"]) == int(codex):
-                    r["fis_race_id"] = er["race_id"]
-                    break
+                    _, endpoint = _endpoint_for_source_type(race.get("source_type"))
+                    url = f"{endpoint}?r={lt_id}&m=0&c=1"
+                    try:
+                        raw = fetch_url_bytes(
+                            url,
+                            cache_key=None,
+                            ttl_seconds=0,
+                            timeout=3,
+                            retries=0,
+                        )
+                        zone = _probe_aj_race_zone_status(
+                            raw, fallback_discipline_code=race.get("discipline_code")
+                        )
+                    except Exception:
+                        zone = None
+                    if zone is not None:
+                        shared_cache.set_json(cache_key, {"zone": zone}, ttl_seconds=45)
+                    return lt_id, zone
 
-    _cache_daily_race_summaries(lt_races)
+                with ThreadPoolExecutor(max_workers=min(8, len(probe_candidates))) as probe_pool:
+                    probe_results = dict(probe_pool.map(_probe_race, probe_candidates))
 
-    # Add unmatched FIS calendar events so pure FIS days (even with empty live-timing) surface
-    merged: List[Dict[str, Any]] = []
-    for r in lt_races:
-        is_fis_race = bool(r.get("fis_codex")) and r.get("source_type") not in ("C2", "N")
-        if fis_only and not is_fis_race:
-            continue
-        merged.append(r)
+                for r in probe_candidates:
+                    probed_zone = probe_results.get(int(r["lt_id"]))
+                    if probed_zone in ("L", "C", "R"):
+                        r["zone_status"] = probed_zone
 
-    if not fis_only:
+        bulk_idx = get_bulk_index()
+
+        matched_event_ids: set = set()
+        event_races_cache: Dict[int, List[Dict[str, Any]]] = {}
+
+        for r in lt_races:
+            codex = r.get("fis_codex")
+            # 1. Instant lookup in AL2027rac.csv if race falls in List #472
+            if codex and codex.isdigit():
+                rac_hit = bulk_idx.races_by_season_codex.get((season, int(codex)))
+                if rac_hit:
+                    r["fis_race_id"] = rac_hit["race_id"]
+                    r["fis_category"] = rac_hit["category"]
+                    r["event_id"] = rac_hit["event_id"]
+                    if rac_hit["event_id"]:
+                        matched_event_ids.add(rac_hit["event_id"])
+
+            # 2. Match against fis-ski.com calendar events on this date
+            if r["event_id"] is None or not r["fis_category"]:
+                for ev in cal_events:
+                    if _country_matches(r["country"], ev["nation"]) and _venue_matches(
+                        r["resort"], r["name"], ev["place"]
+                    ):
+                        r["event_id"] = ev["event_id"]
+                        r["fis_category"] = ev["category_code"]
+                        matched_event_ids.add(ev["event_id"])
+                        break
+
+            # 3. Resolve fis_race_id from matched FIS event page if codex present
+            if codex and codex.isdigit() and r["fis_race_id"] is None and r["event_id"] is not None:
+                eid = r["event_id"]
+                if eid not in event_races_cache and len(event_races_cache) < 5:
+                    try:
+                        event_races_cache[eid] = fetch_event_details(
+                            eid, season=season, timeout=6, retries=1
+                        )
+                    except Exception:
+                        event_races_cache[eid] = []
+                for er in event_races_cache.get(eid, []):
+                    if er.get("codex") and er["codex"].isdigit() and int(er["codex"]) == int(codex):
+                        r["fis_race_id"] = er["race_id"]
+                        break
+
+        _cache_daily_race_summaries(lt_races)
+        race_db.save_race_source_hints(lt_races)
+
+        # Build full merged board (fis_only filtering applied cleanly on read)
+        merged: List[Dict[str, Any]] = list(lt_races)
+
         unmatched_events = [
             ev for ev in cal_events if ev["event_id"] not in matched_event_ids
         ]
@@ -932,15 +997,29 @@ def fetch_races_for_date(
                 }
             )
 
-    return {
-        "date": date_str,
-        "count": len(merged),
-        "sources": {
-            "live_timing_ok": live_timing_ok,
-            "fis_calendar_ok": fis_calendar_ok,
-        },
-        "races": merged,
-    }
+        full_board = {
+            "date": date_str,
+            "count": len(merged),
+            "sources": {
+                "live_timing_ok": live_timing_ok,
+                "fis_calendar_ok": fis_calendar_ok,
+            },
+            "races": merged,
+        }
+        is_archived = bool(
+            (ref_today - d_obj).days >= 2 and live_timing_ok and fis_calendar_ok
+        )
+        if live_timing_ok or fis_calendar_ok:
+            race_db.save_daily_board(
+                date_str,
+                full_board,
+                is_archived=is_archived,
+                ttl_seconds=None if is_archived else (25 if (d_obj >= ref_today or is_active_day) else 1800),
+            )
+        return full_board
+
+    board, _coalesced = rate_guard.singleflight.do(f"daily_board:{date_str}", _build_full_board)
+    return _filter_and_annotate_board(board, fis_only=fis_only)
 
 
 def _decode_run_token(raw_val: str) -> Tuple[str, str, Optional[int]]:
@@ -2482,154 +2561,50 @@ def fetch_live_race(
     season: Optional[int] = None,
     category: Optional[str] = None,
     source_type: Optional[str] = None,
+    known_rev: Optional[int] = None,
+    known_epoch: Optional[str] = None,
+    known_rules: Optional[str] = None,
+    compact: bool = False,
 ) -> Dict[str, Any]:
     """
-    Fetch live-timing.com race stream across U/C (aj_race.php), C2 (aj_club2020.php),
-    and N (aj_nastarrace.php) with thread-safe m > 0 delta state merging and cold-cache
-    fallback to m=0.
+    Fetch & intelligently sync live-timing.com race stream across U/C (aj_race.php),
+    C2 (aj_club2020.php), and N (aj_nastarrace.php) backed by persistent race_db:
+    - Finished/finalized races pull 100% from DB with zero upstream calls.
+    - Active races route already-finished athletes through DB, updating only active/changed
+      athletes & shifted derived fields (diffs, ranks, points), with singleflight coalescing,
+      adaptive freshness windows, and rate-limit circuit breaking.
+    - Compact incremental sync (`compact=True` + `known_rev`) emits minimal patches.
     """
-    explicit_src = _normalize_source_type(source_type)
-    daily_meta = _get_cached_daily_summary(lt_id)
-    known_src = explicit_src
-    if known_src is None and daily_meta:
-        known_src = _normalize_source_type(daily_meta.get("source_type"))
-    if known_src is None:
-        known_src = _get_cached_race_source(lt_id)
-
-    effective_m = float(m) if m and m > 0 else 0.0
-    if effective_m > 0:
-        baseline_peek: Optional[Dict[str, Any]] = None
-        if known_src is not None:
-            baseline_peek = shared_cache.get_json(f"live_state:{known_src}:{lt_id}")
-        else:
-            for cand_src in ("U", "C", "C2", "N"):
-                cand_state = shared_cache.get_json(f"live_state:{cand_src}:{lt_id}")
-                if cand_state is not None:
-                    known_src = cand_src
-                    baseline_peek = cand_state
-                    break
-        if baseline_peek is None:
-            # Cold instance with no baseline yet: fetch m=0 full stream cleanly
-            effective_m = 0.0
-        else:
-            base_stamp = float(baseline_peek.get("server_stamp") or 0.0)
-            if base_stamp <= 0.0 or effective_m > base_stamp + 5.0:
-                # Serverless container baseline drifted behind client m -> full m=0 resync
-                # so finish/DNF transitions in the gap are never dropped.
-                effective_m = 0.0
-
-    effective_src, endpoint_url = _endpoint_for_source_type(known_src)
-    use_cache = effective_m == 0.0
-    url = f"{endpoint_url}?r={lt_id}&m={effective_m}&u=5"
-    cache_key = f"lt_race:{effective_src}:{lt_id}:m0"
-
-    raw_bytes = fetch_url_bytes(
-        url,
-        cache_key=cache_key,
-        ttl_seconds=5,
-        timeout=8,
-        use_cache=use_cache,
-        persist_tmp=use_cache,
-        retries=2,
+    return sync_live_race(
+        lt_id=lt_id,
+        m=m,
+        season=season,
+        category=category,
+        source_type=source_type,
+        known_rev=known_rev,
+        known_epoch=known_epoch,
+        known_rules=known_rules,
+        compact=compact,
+        normalize_source_type_fn=_normalize_source_type,
+        endpoint_for_source_type_fn=_endpoint_for_source_type,
+        decode_lt_bytes_fn=decode_lt_bytes,
+        clean_lt_text_fn=clean_lt_text,
+        parse_ht_mode_fn=_parse_ht_mode,
+        build_report_ref_fn=_build_report_ref,
+        has_final_results_report_fn=_has_final_results_report,
+        normalize_gender_fn=_normalize_gender,
+        season_from_start_time_fn=_season_from_start_time,
+        date_iso_from_start_time_fn=_date_iso_from_start_time,
+        decode_run_token_fn=_decode_run_token,
+        parse_daily_races_fn=parse_daily_races,
+        fetch_url_bytes_fn=fetch_url_bytes,
+        get_bulk_index_fn=get_bulk_index,
+        daily_races_url_tpl=DAILY_RACES_URL,
+        aj_race_url=AJ_RACE_URL,
+        sentinel_on_course=SENTINEL_ON_COURSE,
+        legacy_daily_summary_fn=_get_cached_daily_summary,
+        legacy_race_source_fn=_get_cached_race_source,
+        legacy_cache_daily_fn=_cache_daily_race_summaries,
+        legacy_set_race_source_fn=_set_cached_race_source,
     )
-    text_decoded = decode_lt_bytes(raw_bytes).strip()
-    if not text_decoded or text_decoded.startswith("invalidRaceID"):
-        if known_src:
-            shared_cache.delete(f"live_state:{known_src}:{lt_id}")
-        raise NotFoundError(f"Live-timing race {lt_id} not found")
-
-    # Peek hST to enrich fis_codex/category/source_type from dailyRaces on same date if missing
-    if daily_meta is None or not daily_meta.get("fis_codex"):
-        m_st = re.search(r"\|hST=([^|]+)", text_decoded[:2000])
-        if m_st:
-            iso_date = _date_iso_from_start_time(m_st.group(1))
-            if iso_date:
-                try:
-                    day_url = DAILY_RACES_URL.format(year=int(iso_date[:4]), date=iso_date)
-                    day_bytes = fetch_url_bytes(
-                        day_url, cache_key=f"lt_daily:{iso_date}", ttl_seconds=3600
-                    )
-                    _, day_races = parse_daily_races(day_bytes, date_str=iso_date)
-                    _cache_daily_race_summaries(day_races)
-                    for dr in day_races:
-                        if dr.get("lt_id") == lt_id:
-                            daily_meta = dr
-                            break
-                except Exception:
-                    pass
-
-    # If no explicit source_type was supplied and AJ_RACE_URL returned C2 or N,
-    # upgrade to aj_club2020.php / aj_nastarrace.php when results/markers are absent.
-    if explicit_src is None and endpoint_url == AJ_RACE_URL:
-        m_hn = re.search(r"(?:^|\|)hN=(C2|N|C|U)=", text_decoded[:2000])
-        detected_src = m_hn.group(1) if m_hn else None
-        if detected_src is None and daily_meta:
-            detected_src = _normalize_source_type(daily_meta.get("source_type"))
-        if detected_src in ("C2", "N"):
-            effective_src, endpoint_url = _endpoint_for_source_type(detected_src)
-            _set_cached_race_source(lt_id, effective_src)
-            if "|*=CD|" not in text_decoded and "|*=R|" not in text_decoded:
-                cache_key = f"lt_race:{effective_src}:{lt_id}:m0"
-                redirect_url = f"{endpoint_url}?r={lt_id}&m={effective_m}&u=5"
-                raw_bytes = fetch_url_bytes(
-                    redirect_url,
-                    cache_key=cache_key,
-                    ttl_seconds=5,
-                    timeout=8,
-                    use_cache=use_cache,
-                    persist_tmp=use_cache,
-                    retries=2,
-                )
-                text_decoded = decode_lt_bytes(raw_bytes).strip()
-                if not text_decoded or text_decoded.startswith("invalidRaceID"):
-                    shared_cache.delete(f"live_state:{effective_src}:{lt_id}")
-                    raise NotFoundError(f"Live-timing race {lt_id} not found")
-        elif detected_src in ("C", "U"):
-            effective_src = detected_src
-
-    # Archived race (`=N=30`) can be cached longer on memory+/tmp
-    if use_cache and "=N=" in text_decoded[:200]:
-        shared_cache.set_bytes(cache_key, raw_bytes, ttl_seconds=300, persist_tmp=True)
-
-    state_key = f"live_state:{effective_src}:{lt_id}"
-    bulk_idx = get_bulk_index()
-    need_cold_fallback = False
-
-    with shared_cache.lock_for(state_key):
-        cur_baseline = shared_cache.get_json(state_key) if effective_m > 0 else None
-        if effective_m > 0 and (
-            cur_baseline is None
-            or float(cur_baseline.get("server_stamp") or 0.0) <= 0.0
-            or effective_m > float(cur_baseline.get("server_stamp") or 0.0) + 5.0
-        ):
-            need_cold_fallback = True
-        else:
-            payload, new_state = _parse_aj_race_with_state(
-                raw_bytes=raw_bytes,
-                lt_id=lt_id,
-                requested_m=effective_m,
-                season_override=season,
-                category_override=category,
-                daily_meta=daily_meta,
-                bulk_idx=bulk_idx,
-                baseline_state=cur_baseline,
-            )
-            shared_cache.set_json(
-                state_key,
-                new_state,
-                ttl_seconds=LIVE_STATE_TTL_SECONDS,
-                persist_tmp=True,
-            )
-
-    if need_cold_fallback:
-        return fetch_live_race(
-            lt_id=lt_id,
-            m=0.0,
-            season=season,
-            category=category,
-            source_type=effective_src,
-        )
-
-    _set_cached_race_source(lt_id, payload.get("source_type") or effective_src)
-    return payload
 

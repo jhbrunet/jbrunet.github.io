@@ -432,14 +432,14 @@ class TestRealFixturesAndParsers(unittest.TestCase):
                     for bib in (1, 2, 3, 4, 5):
                         if f"m={100 + bib}.0" in url:
                             return (
-                                f"1={100 + bib}.0={110 + bib}.0=Y=5|hNR=0|"
+                                f"1={100 + bib}.0=100.0=Y=5|hNR=0|"
                                 f"b={bib}|r2=50.00=50000|tt=1:4{bib - 1}.00|endC|"
                             ).encode("utf-8")
                     raise NotFoundError(f"Unmocked: {url}")
 
-                with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=_conc_router), mock.patch(
-                    "api.hub.live_timing.get_bulk_index", return_value=self.bulk
-                ):
+                with mock.patch.dict("os.environ", {"HUB_LIVE_MIN_POLL_SECONDS": "0"}), mock.patch(
+                    "api.hub.live_timing.fetch_url_bytes", side_effect=_conc_router
+                ), mock.patch("api.hub.live_timing.get_bulk_index", return_value=self.bulk):
                     fetch_live_race(lt_id=990020, m=0.0)
                     with ThreadPoolExecutor(max_workers=5) as ex:
                         list(ex.map(lambda b: fetch_live_race(lt_id=990020, m=float(100 + b)), (1, 2, 3, 4, 5)))
@@ -593,7 +593,9 @@ class TestRealFixturesAndParsers(unittest.TestCase):
         self.assertTrue(bio["profile"]["active"])
 
     def test_fis_calendar_status_and_openable_race_resolution(self) -> None:
+        import tempfile
         from unittest import mock
+        from api.hub.cache import shared_cache
         from api.hub.live_timing import fetch_races_for_date
 
         # Pick an actual event_id + race_date from bulk_idx to verify zero-network resolution
@@ -687,12 +689,20 @@ class TestRealFixturesAndParsers(unittest.TestCase):
                 },
             ]
 
-        with mock.patch("api.hub.live_timing.fetch_url_bytes", return_value=b"MS=1000.0~"), mock.patch(
-            "api.hub.live_timing.fetch_calendar_for_date", return_value=(fake_cal_events, True)
-        ), mock.patch("api.hub.live_timing.get_bulk_index", return_value=self.bulk), mock.patch(
-            "api.hub.live_timing.fetch_event_details", side_effect=_fake_event_details
-        ):
-            res = fetch_races_for_date(target_date, fis_only=False)
+        with tempfile.TemporaryDirectory(prefix="hub_cal_test_") as tdir:
+            orig_dir = shared_cache.cache_dir
+            shared_cache.cache_dir = Path(tdir)
+            shared_cache.clear(clear_disk=True)
+            try:
+                with mock.patch("api.hub.live_timing.fetch_url_bytes", return_value=b"MS=1000.0~"), mock.patch(
+                    "api.hub.live_timing.fetch_calendar_for_date", return_value=(fake_cal_events, True)
+                ), mock.patch("api.hub.live_timing.get_bulk_index", return_value=self.bulk), mock.patch(
+                    "api.hub.live_timing.fetch_event_details", side_effect=_fake_event_details
+                ):
+                    res = fetch_races_for_date(target_date, fis_only=False)
+            finally:
+                shared_cache.clear(clear_disk=True)
+                shared_cache.cache_dir = orig_dir
 
         # Zero network fetch for bulk_eid; only 777001 fetched
         self.assertEqual(event_detail_calls, [777001])

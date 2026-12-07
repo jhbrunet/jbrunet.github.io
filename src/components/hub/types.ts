@@ -12,6 +12,19 @@ export interface HealthFisListInfo {
   source: string;
 }
 
+export interface TimingDbHealthInfo {
+  backend: string;
+  cached_races: number;
+  finalized_races: number;
+  stored_athletes: number;
+  finished_athletes: number;
+  archived_fis_races: number;
+  archived_daily_boards: number;
+  upstream_requests: number;
+  coalesced_requests: number;
+  db_routed_hits: number;
+}
+
 export interface HealthResponse {
   ok: boolean;
   fis_list: HealthFisListInfo;
@@ -20,6 +33,7 @@ export interface HealthResponse {
     live_timing: string;
     fis_ski: string;
   };
+  timing_db?: TimingDbHealthInfo;
 }
 
 export interface PdfReportRef {
@@ -50,6 +64,8 @@ export interface RaceSummary {
   has_pdf_report: boolean;
   pdf_reports: PdfReportRef[];
   message: string;
+  db_lifecycle?: string | null;
+  db_cached?: boolean;
 }
 
 export interface RacesSourcesStatus {
@@ -141,6 +157,7 @@ export interface PenaltyBreakdownData {
 }
 
 export interface LiveRacerRow {
+  athlete_key?: string;
   bib: number;
   name: string;
   nation: string;
@@ -170,6 +187,38 @@ export interface LiveRacerRow {
   expected_fis_points: number | null;
 }
 
+export interface RacerDerivedPatch {
+  athlete_key: string;
+  bib: number;
+  rank: number | null;
+  diff_ms: number | null;
+  race_points: number | null;
+  expected_fis_points: number | null;
+}
+
+export interface SyncMetadata {
+  source: string;
+  lifecycle: string;
+  is_finalized: boolean;
+  revision: number;
+  base_revision: number | null;
+  db_epoch: string;
+  rules_sig: string;
+  delta_mode: 'full' | 'patch' | 'not_modified' | string;
+  recommended_poll_ms: number | null;
+  upstream_fetched: boolean;
+  rate_guarded: boolean;
+  retry_after_seconds: number | null;
+  total_athletes: number;
+  finished_athletes: number;
+  routed_from_db_count: number;
+  updated_athletes_count: number;
+  derived_patched_count: number;
+  db_backend: string;
+  finalize_reason: string | null;
+  synced_at: number;
+}
+
 export interface LiveRaceResponse {
   lt_id: number;
   source_type: string;
@@ -185,6 +234,10 @@ export interface LiveRaceResponse {
   leader_time_ms: number | null;
   leader_time_display: string | null;
   racers: LiveRacerRow[];
+  sync?: SyncMetadata | null;
+  updated_racers?: LiveRacerRow[] | null;
+  derived_patches?: RacerDerivedPatch[] | null;
+  removed_keys?: string[] | null;
 }
 
 export interface FisRaceResultRow {

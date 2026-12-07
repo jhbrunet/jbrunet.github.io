@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+import gzip
+
 from lxml import html as lxml_html
 
 from api.hub.cache import shared_cache
@@ -28,6 +30,8 @@ from api.hub.fis_math import (
     parse_time_to_ms,
     to_decimal,
 )
+from api.hub.race_db import race_db
+from api.hub.rate_guard import RateLimitBlockedError, extract_host, rate_guard
 
 
 USER_AGENT = "JulianBrunetTimingHub/1.0 (+https://jbrunet.com)"
@@ -59,6 +63,15 @@ class UpstreamError(RuntimeError):
     """Raised when an upstream data source (live-timing.com or fis-ski.com) fails."""
 
 
+class UpstreamRateLimitError(UpstreamError):
+    """Raised when upstream returns 429/503 or local rate guard protects the host."""
+
+    def __init__(self, message: str, host: str = "", retry_after: float = 15.0) -> None:
+        super().__init__(message)
+        self.host = host
+        self.retry_after = max(1.0, float(retry_after))
+
+
 class NotFoundError(LookupError):
     """Raised when a requested race or athlete does not exist."""
 
@@ -72,39 +85,81 @@ def fetch_url_bytes(
     persist_tmp: bool = True,
     retries: int = 2,
 ) -> bytes:
-    """Fetch URL bytes with memory+/tmp TTL cache and transient retry logic."""
+    """Fetch URL bytes with memory+/tmp TTL cache, singleflight coalescing, and rate-limit protection."""
     if use_cache and ttl_seconds > 0:
         cached = shared_cache.get_bytes(cache_key)
         if cached is not None:
             return cached
 
-    attempts = max(1, int(retries))
-    last_err: Optional[Exception] = None
-    for attempt in range(attempts):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = resp.read()
-            if use_cache and ttl_seconds > 0:
-                shared_cache.set_bytes(cache_key, data, ttl_seconds, persist_tmp=persist_tmp)
-            return data
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                raise NotFoundError(f"Resource not found (404): {url}") from exc
-            last_err = exc
-            if exc.code >= 500 or exc.code == 429:
+    def _perform_fetch() -> bytes:
+        if use_cache and ttl_seconds > 0:
+            cached_inner = shared_cache.get_bytes(cache_key)
+            if cached_inner is not None:
+                return cached_inner
+
+        host = extract_host(url)
+        attempts = max(1, int(retries))
+        last_err: Optional[Exception] = None
+
+        for attempt in range(attempts):
+            try:
+                rate_guard.acquire(host)
+            except RateLimitBlockedError as blocked:
+                raise UpstreamRateLimitError(
+                    str(blocked), host=blocked.host or host, retry_after=blocked.retry_after
+                ) from blocked
+
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={
+                        "User-Agent": USER_AGENT,
+                        "Accept-Encoding": "gzip",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    raw_data = resp.read()
+                    content_enc = (resp.headers.get("Content-Encoding") or "").lower()
+                    if "gzip" in content_enc and raw_data[:2] == b"\x1f\x8b":
+                        try:
+                            raw_data = gzip.decompress(raw_data)
+                        except OSError:
+                            pass
+                rate_guard.record_success(host)
+                if use_cache and ttl_seconds > 0:
+                    shared_cache.set_bytes(cache_key, raw_data, ttl_seconds, persist_tmp=persist_tmp)
+                return raw_data
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    raise NotFoundError(f"Resource not found (404): {url}") from exc
+                if exc.code in (429, 503):
+                    ra_header = exc.headers.get("Retry-After") if exc.headers else None
+                    cooldown = rate_guard.record_rate_limit(
+                        host, retry_after_header=ra_header, status_code=exc.code
+                    )
+                    raise UpstreamRateLimitError(
+                        f"HTTP {exc.code} rate-limited fetching {url} (cooldown {cooldown:.0f}s)",
+                        host=host,
+                        retry_after=cooldown,
+                    ) from exc
+                last_err = exc
+                if exc.code >= 500:
+                    if attempt < attempts - 1:
+                        time.sleep(0.3 * (attempt + 1))
+                        continue
+                raise UpstreamError(f"HTTP {exc.code} fetching {url}") from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                last_err = exc
                 if attempt < attempts - 1:
                     time.sleep(0.3 * (attempt + 1))
                     continue
-            raise UpstreamError(f"HTTP {exc.code} fetching {url}") from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            last_err = exc
-            if attempt < attempts - 1:
-                time.sleep(0.3 * (attempt + 1))
-                continue
-            break
+                break
 
-    raise UpstreamError(f"Network error fetching {url}: {last_err}") from last_err
+        raise UpstreamError(f"Network error fetching {url}: {last_err}") from last_err
+
+    sf_key = f"http:{cache_key}:{url}"
+    data, _coalesced = rate_guard.singleflight.do(sf_key, _perform_fetch)
+    return data
 
 
 def _clean(text: str) -> str:
@@ -1227,24 +1282,62 @@ def parse_results_html(
 
 
 def fetch_fis_race(race_id: int) -> Dict[str, Any]:
-    """Fetch and parse official fis-ski.com results.html + listbyfispoints.html."""
-    bulk_idx = get_bulk_index()
-    res_url = f"{RACE_RESULTS_URL}?sectorcode=AL&raceid={race_id}"
-    res_bytes = fetch_url_bytes(res_url, cache_key=f"fis_res:{race_id}", ttl_seconds=600)
-    if b"event-header" not in res_bytes and b"events-info-results" not in res_bytes:
-        # Check whether FIS returned an empty/invalid race page
-        if b"fisProperties" not in res_bytes:
-            raise NotFoundError(f"FIS race {race_id} not found")
+    """Fetch and parse official fis-ski.com results.html + listbyfispoints.html with permanent DB archival."""
+    cached_db = race_db.get_fis_race(race_id)
+    if cached_db is not None:
+        rate_guard.record_db_routed_hit()
+        return cached_db
 
-    pre_map: Dict[str, Dict[str, Any]] = {}
-    try:
-        fp_url = f"{LIST_BY_FP_URL}?sectorcode=AL&raceid={race_id}"
-        fp_bytes = fetch_url_bytes(fp_url, cache_key=f"fis_listbyfp:{race_id}", ttl_seconds=3600)
-        pre_map = parse_listbyfispoints_html(fp_bytes)
-    except Exception:
-        pre_map = {}
+    def _load_and_archive() -> Dict[str, Any]:
+        cached_inner = race_db.get_fis_race(race_id)
+        if cached_inner is not None:
+            rate_guard.record_db_routed_hit()
+            return cached_inner
 
-    return parse_results_html(res_bytes, race_id=race_id, pre_race_map=pre_map, bulk_idx=bulk_idx)
+        bulk_idx = get_bulk_index()
+        res_url = f"{RACE_RESULTS_URL}?sectorcode=AL&raceid={race_id}"
+        try:
+            res_bytes = fetch_url_bytes(res_url, cache_key=f"fis_res:{race_id}", ttl_seconds=600)
+        except UpstreamError:
+            stale = race_db.get_fis_race(race_id, allow_expired=True)
+            if stale is not None:
+                rate_guard.record_db_routed_hit()
+                return stale
+            raise
+
+        if b"event-header" not in res_bytes and b"events-info-results" not in res_bytes:
+            # Check whether FIS returned an empty/invalid race page
+            if b"fisProperties" not in res_bytes:
+                raise NotFoundError(f"FIS race {race_id} not found")
+
+        pre_map: Dict[str, Dict[str, Any]] = {}
+        try:
+            fp_url = f"{LIST_BY_FP_URL}?sectorcode=AL&raceid={race_id}"
+            fp_bytes = fetch_url_bytes(fp_url, cache_key=f"fis_listbyfp:{race_id}", ttl_seconds=3600)
+            pre_map = parse_listbyfispoints_html(fp_bytes)
+        except Exception:
+            pre_map = {}
+
+        parsed = parse_results_html(res_bytes, race_id=race_id, pre_race_map=pre_map, bulk_idx=bulk_idx)
+        today_iso = dt.date.today().isoformat()
+        race_date_str = str(parsed.get("date") or "").strip()
+        is_past_date = bool(
+            re.fullmatch(r"\d{4}-\d{2}-\d{2}", race_date_str) and race_date_str < today_iso
+        )
+        is_official = bool(
+            parsed.get("results_count", 0) > 0
+            and parsed.get("applied_penalty") is not None
+            and (parsed.get("used_fis_list") is not None or is_past_date)
+        )
+        race_db.save_fis_race(
+            parsed,
+            is_official=is_official,
+            ttl_seconds=None if is_official else 600,
+        )
+        return parsed
+
+    result, _coalesced = rate_guard.singleflight.do(f"fis_race:{race_id}", _load_and_archive)
+    return result
 
 
 def parse_athletes_list_html(raw_bytes: bytes) -> List[Dict[str, Any]]:

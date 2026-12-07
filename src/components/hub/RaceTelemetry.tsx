@@ -13,9 +13,18 @@ import {
   RaceTelemetryRibbon,
 } from './RaceHeaderStrips';
 import {
+  readCachedFisRace,
+  readCachedLiveRace,
+  writeCachedFisRace,
+  writeCachedLiveRace,
+} from '@/lib/raceClientDb';
+import {
   buildSandboxRows,
+  formatAdaptivePollLabel,
   formatSyncAge,
+  formatSyncStatusPill,
   getActiveOnCourseRacers,
+  mergeLiveRaceResponse,
   normalizeRacers,
   sanitizePdfReports,
   sortNormalizedRacers,
@@ -115,7 +124,12 @@ export function RaceTelemetry({
 
   const stampRef = useRef<number>(liveData?.server_stamp ?? 0);
   const pollCountRef = useRef<number>(0);
+  const liveSnapshotRef = useRef<{ key: string; data: LiveRaceResponse } | null>(
+    liveData && loadedRaceKey ? { key: loadedRaceKey, data: liveData } : null
+  );
   const abortRef = useRef<AbortController | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const consecutiveErrorsRef = useRef<number>(0);
   const prevSigsRef = useRef<Map<string, string>>(new Map());
   const flashTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -125,6 +139,14 @@ export function RaceTelemetry({
       ? `live-${selection.ltId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
       : `fis-${selection.fisRaceId}`
     : null;
+
+  // Keep liveSnapshotRef aligned whenever liveData updates externally (e.g. tab switch)
+  useEffect(() => {
+    if (liveData && loadedRaceKey) {
+      liveSnapshotRef.current = { key: loadedRaceKey, data: liveData };
+      stampRef.current = liveData.server_stamp;
+    }
+  }, [liveData, loadedRaceKey]);
 
   // Track responsive breakpoints cleanly (avoids duplicate drawer/inspector DOM)
   useEffect(() => {
@@ -150,34 +172,51 @@ export function RaceTelemetry({
     return () => window.clearInterval(id);
   }, []);
 
-  // Unconditional unmount abort — guarantees zero in-flight fetches survive mode switches
+  // Unconditional unmount abort — guarantees zero in-flight fetches or timers survive mode switches
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
       if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     };
   }, []);
 
-  // Stable fetchRace reading cached store state via getState() so polling interval never churns
+  // Stable fetchRace with compact incremental DB patch merging & automatic self-healing full resync
   const fetchRace = useCallback(
     async (
       sel: RaceSelection,
       reqKey: string,
-      useDelta: boolean,
-      silent = false
-    ) => {
+      mode: 'initial' | 'delta' | 'full_resync'
+    ): Promise<LiveRaceResponse | null> => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      if (!useDelta && !silent) {
+      if (mode === 'initial') {
         setLoading(true);
         setError(null);
       }
 
       try {
         if (sel.kind === 'live') {
-          const m = useDelta ? stampRef.current : 0;
+          const prevSnap =
+            liveSnapshotRef.current?.key === reqKey
+              ? liveSnapshotRef.current.data
+              : null;
+          const canSendCompact =
+            mode !== 'full_resync' &&
+            Boolean(prevSnap?.sync?.db_epoch) &&
+            Number(prevSnap?.sync?.revision ?? 0) > 0;
+
+          const m =
+            mode === 'full_resync'
+              ? 0
+              : canSendCompact
+              ? prevSnap?.server_stamp ?? stampRef.current
+              : mode === 'delta'
+              ? stampRef.current
+              : 0;
+
           const qs = new URLSearchParams({ m: String(m) });
           if (seasonOverride !== null) {
             qs.set('season', String(seasonOverride));
@@ -188,6 +227,15 @@ export function RaceTelemetry({
           if (sel.sourceType) {
             qs.set('source_type', sel.sourceType);
           }
+          if (canSendCompact && prevSnap?.sync) {
+            qs.set('compact', '1');
+            qs.set('known_rev', String(prevSnap.sync.revision));
+            qs.set('known_epoch', prevSnap.sync.db_epoch);
+            if (prevSnap.sync.rules_sig) {
+              qs.set('known_rules', prevSnap.sync.rules_sig);
+            }
+          }
+
           const res = await fetch(
             `/api/hub/races/${sel.ltId}/live?${qs.toString()}`,
             { cache: 'no-store', signal: controller.signal }
@@ -197,29 +245,49 @@ export function RaceTelemetry({
             throw new Error(errBody.detail || `HTTP ${res.status}`);
           }
           const json = (await res.json()) as LiveRaceResponse;
-          if (controller.signal.aborted) return;
-          stampRef.current = json.server_stamp;
-          setError(null);
-          setPollError(null);
-          onRaceDataLoaded(reqKey, json, null);
-        } else {
-          const res = await fetch(`/api/hub/fis/race/${sel.fisRaceId}`, {
-            cache: 'no-store',
-            signal: controller.signal,
-          });
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `HTTP ${res.status}`);
+          if (controller.signal.aborted) return null;
+
+          const { merged, needsFullResync } = mergeLiveRaceResponse(
+            prevSnap,
+            json
+          );
+          if (needsFullResync && mode !== 'full_resync') {
+            return await fetchRace(sel, reqKey, 'full_resync');
           }
-          const json = (await res.json()) as FisRaceResponse;
-          if (controller.signal.aborted) return;
+
+          consecutiveErrorsRef.current = 0;
+          stampRef.current = merged.server_stamp;
+          liveSnapshotRef.current = { key: reqKey, data: merged };
           setError(null);
           setPollError(null);
-          onRaceDataLoaded(reqKey, null, json);
+          onRaceDataLoaded(reqKey, merged, null);
+          void writeCachedLiveRace(reqKey, merged);
+          return merged;
         }
+
+        const res = await fetch(`/api/hub/fis/race/${sel.fisRaceId}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.detail || `HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as FisRaceResponse;
+        if (controller.signal.aborted) return null;
+        consecutiveErrorsRef.current = 0;
+        setError(null);
+        setPollError(null);
+        onRaceDataLoaded(reqKey, null, json);
+        void writeCachedFisRace(sel.fisRaceId, json);
+        return null;
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return null;
+        if (controller.signal.aborted) return null;
+        consecutiveErrorsRef.current = Math.min(
+          6,
+          consecutiveErrorsRef.current + 1
+        );
         const msg = err instanceof Error ? err.message : t.loadError;
         const { cachedLiveData, cachedFisData } = useHubStore.getState();
         if (cachedLiveData || cachedFisData) {
@@ -227,6 +295,7 @@ export function RaceTelemetry({
         } else {
           setError(msg);
         }
+        return null;
       } finally {
         if (abortRef.current === controller) {
           setLoading(false);
@@ -236,22 +305,59 @@ export function RaceTelemetry({
     [seasonOverride, categoryOverride, onRaceDataLoaded, t.loadError]
   );
 
-  // Initial load on race/override change (reuses cache when returning to RACE)
+  // Initial load on race/override change: instant IndexedDB paint + lightweight DB conditional sync
   useEffect(() => {
     if (!selection || !currentRaceKey) return;
     const { cachedLiveData, cachedFisData } = useHubStore.getState();
     if (loadedRaceKey === currentRaceKey && (cachedLiveData || cachedFisData)) {
       stampRef.current = cachedLiveData?.server_stamp ?? 0;
+      if (cachedLiveData) {
+        liveSnapshotRef.current = { key: currentRaceKey, data: cachedLiveData };
+      }
       return;
     }
+    let cancelled = false;
     stampRef.current = 0;
     pollCountRef.current = 0;
+    liveSnapshotRef.current = null;
+    consecutiveErrorsRef.current = 0;
     prevSigsRef.current.clear();
-    void fetchRace(selection, currentRaceKey, false);
-  }, [selection, currentRaceKey, loadedRaceKey, fetchRace]);
 
-  // Stable Live Polling with periodic full m=0 resync every 4th tick so serverless
-  // container hops or missed upstream finish/DNF deltas never leave stale racers on course.
+    const hydrateAndSync = async () => {
+      if (selection.kind === 'live') {
+        const cached = await readCachedLiveRace(currentRaceKey);
+        if (cancelled) return;
+        if (cached?.payload) {
+          stampRef.current = cached.payload.server_stamp;
+          liveSnapshotRef.current = {
+            key: currentRaceKey,
+            data: cached.payload,
+          };
+          onRaceDataLoaded(currentRaceKey, cached.payload, null);
+          // Revalidate cleanly via compact=1 (finalized races return tiny not_modified from server DB with 0 upstream calls)
+          await fetchRace(selection, currentRaceKey, 'delta');
+          return;
+        }
+        await fetchRace(selection, currentRaceKey, 'initial');
+      } else {
+        const cachedFis = await readCachedFisRace(selection.fisRaceId);
+        if (cancelled) return;
+        if (cachedFis) {
+          onRaceDataLoaded(currentRaceKey, null, cachedFis);
+          await fetchRace(selection, currentRaceKey, 'delta');
+          return;
+        }
+        await fetchRace(selection, currentRaceKey, 'initial');
+      }
+    };
+
+    void hydrateAndSync();
+    return () => {
+      cancelled = true;
+    };
+  }, [selection, currentRaceKey, loadedRaceKey, fetchRace, onRaceDataLoaded]);
+
+  // Smart Adaptive Visibility-Aware Polling (keeps unfinished Run 2 active, stops completely when FINALIZED in DB!)
   const hasLiveData = Boolean(liveData);
   const hasPendingRunRacers = Boolean(
     liveData &&
@@ -264,39 +370,152 @@ export function RaceTelemetry({
           r.status === 'PENDING_R3'
       )
   );
-  const isLiveOnline = Boolean(liveData && (liveData.online || hasPendingRunRacers));
-  const refreshSeconds = Math.min(
-    15,
-    Math.max(5, liveData?.refresh_seconds || 10)
+  const isLiveOnline = Boolean(
+    liveData && (liveData.online || hasPendingRunRacers)
+  );
+  const isFinalizedDb = Boolean(
+    liveData &&
+      !liveData.online &&
+      !hasPendingRunRacers &&
+      liveData.sync?.is_finalized
+  );
+  const syncRecommendedPollMs = liveData?.sync?.recommended_poll_ms ?? null;
+  const syncRateGuarded = Boolean(liveData?.sync?.rate_guarded);
+  const syncRetryAfterSec = liveData?.sync?.retry_after_seconds ?? null;
+  const fallbackRefreshMs =
+    Math.min(15, Math.max(5, liveData?.refresh_seconds || 10)) * 1000;
+  const shouldAutoPoll = Boolean(
+    selection &&
+      currentRaceKey &&
+      selection.kind === 'live' &&
+      polling &&
+      hasLiveData &&
+      !isFinalizedDb &&
+      (isLiveOnline ||
+        (typeof syncRecommendedPollMs === 'number' &&
+          syncRecommendedPollMs > 0))
   );
 
   useEffect(() => {
-    if (
-      !selection ||
-      !currentRaceKey ||
-      selection.kind !== 'live' ||
-      !polling ||
-      !hasLiveData ||
-      !isLiveOnline
-    ) {
+    if (!shouldAutoPoll || !selection || !currentRaceKey) {
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
       return;
     }
-    const id = window.setInterval(() => {
-      pollCountRef.current += 1;
-      const useDelta = pollCountRef.current % 4 !== 0;
-      void fetchRace(selection, currentRaceKey, useDelta, true);
-    }, refreshSeconds * 1000);
+
+    let cancelled = false;
+
+    const computeNextDelayMs = (latest: LiveRaceResponse | null): number => {
+      if (latest?.sync?.rate_guarded && latest.sync.retry_after_seconds) {
+        return Math.min(
+          60000,
+          Math.max(15000, Math.round(latest.sync.retry_after_seconds * 1000))
+        );
+      }
+      const base =
+        typeof latest?.sync?.recommended_poll_ms === 'number' &&
+        latest.sync.recommended_poll_ms > 0
+          ? latest.sync.recommended_poll_ms
+          : typeof syncRecommendedPollMs === 'number' &&
+            syncRecommendedPollMs > 0
+          ? syncRecommendedPollMs
+          : fallbackRefreshMs;
+      if (syncRateGuarded && syncRetryAfterSec) {
+        return Math.min(
+          60000,
+          Math.max(15000, Math.round(syncRetryAfterSec * 1000))
+        );
+      }
+      const errs = consecutiveErrorsRef.current;
+      if (errs > 0) {
+        return Math.min(60000, Math.round(base * Math.pow(1.6, errs)));
+      }
+      return Math.max(2500, Math.min(90000, base));
+    };
+
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled) return;
+      if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      pollTimerRef.current = window.setTimeout(async () => {
+        if (cancelled) return;
+        pollCountRef.current += 1;
+        // Periodically verify full snapshot from server DB every 4th live tick (server still uses canonical DB delta upstream)
+        const mode = pollCountRef.current % 4 === 0 ? 'full_resync' : 'delta';
+        const latest = await fetchRace(selection, currentRaceKey, mode);
+        if (cancelled) return;
+        if (latest && !latest.online && latest.sync?.is_finalized) {
+          // Race transitioned to FINALIZED — stop auto-polling permanently!
+          return;
+        }
+        scheduleNext(computeNextDelayMs(latest));
+      }, delayMs);
+    };
+
+    const triggerImmediateAndResume = () => {
+      if (cancelled) return;
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
+      void fetchRace(selection, currentRaceKey, 'delta').then((latest) => {
+        if (cancelled) return;
+        if (latest && !latest.online && latest.sync?.is_finalized) return;
+        scheduleNext(computeNextDelayMs(latest));
+      });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (pollTimerRef.current) {
+          window.clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+      } else {
+        triggerImmediateAndResume();
+      }
+    };
+
+    const onOnline = () => triggerImmediateAndResume();
+
+    scheduleNext(computeNextDelayMs(null));
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+
     return () => {
-      window.clearInterval(id);
+      cancelled = true;
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
       abortRef.current?.abort();
     };
   }, [
+    shouldAutoPoll,
     selection,
     currentRaceKey,
-    polling,
-    hasLiveData,
-    isLiveOnline,
-    refreshSeconds,
+    syncRecommendedPollMs,
+    syncRateGuarded,
+    syncRetryAfterSec,
+    fallbackRefreshMs,
     fetchRace,
   ]);
 
@@ -588,8 +807,14 @@ export function RaceTelemetry({
   const disciplineForCalc =
     liveData?.race.discipline_code ?? fisData?.discipline_code ?? 'GS';
   const genderForCalc = liveData?.race.gender ?? fisData?.gender ?? 'M';
-  const isOfflineArchived = Boolean(liveData && !isLiveOnline);
+  const isOfflineArchived = Boolean(
+    liveData &&
+      !isLiveOnline &&
+      (!liveData.sync || liveData.sync.is_finalized)
+  );
   const syncAgeText = formatSyncAge(lastSyncAt, nowTick, t);
+  const syncPill = formatSyncStatusPill(liveData, t);
+  const pollLabel = formatAdaptivePollLabel(liveData, polling, t);
 
   const handleSendToSandbox = () => {
     if (sandboxCandidateRows.length === 0) return;
@@ -627,6 +852,8 @@ export function RaceTelemetry({
         raceTitle={raceTitle}
         raceMetaLine={raceMetaLine}
         syncAgeText={syncAgeText}
+        syncPill={syncPill}
+        pollLabel={pollLabel}
         pollError={pollError}
         displayedSeason={displayedSeason}
         displayedCategory={displayedCategory}
@@ -640,6 +867,7 @@ export function RaceTelemetry({
         reportsOpen={reportsOpen}
         copiedLink={copiedLink}
         isOfflineArchived={isOfflineArchived}
+        isFinalizedDb={isFinalizedDb}
         polling={polling}
         loading={loading}
         onBackToLive={onBackToLive}
@@ -650,7 +878,8 @@ export function RaceTelemetry({
         onCopyLink={() => void handleCopyRaceLink()}
         onTogglePolling={() => setPolling(!polling)}
         onManualRefresh={() =>
-          currentRaceKey && void fetchRace(selection, currentRaceKey, false)
+          currentRaceKey &&
+          void fetchRace(selection, currentRaceKey, 'full_resync')
         }
         onSeasonChange={onSeasonChange}
         onCategoryChange={onCategoryChange}
@@ -693,7 +922,8 @@ export function RaceTelemetry({
               type="button"
               className="hub-btn hub-btn-secondary"
               onClick={() =>
-                currentRaceKey && void fetchRace(selection, currentRaceKey, false)
+                currentRaceKey &&
+                void fetchRace(selection, currentRaceKey, 'initial')
               }
             >
               {t.retryBtn}
@@ -712,7 +942,8 @@ export function RaceTelemetry({
             type="button"
             className="hub-btn hub-btn-sm hub-btn-secondary"
             onClick={() =>
-              currentRaceKey && void fetchRace(selection, currentRaceKey, false)
+              currentRaceKey &&
+              void fetchRace(selection, currentRaceKey, 'full_resync')
             }
           >
             {t.retryBtn}

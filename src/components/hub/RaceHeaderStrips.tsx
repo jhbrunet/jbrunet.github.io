@@ -11,6 +11,7 @@ import {
   type ActiveOnCourseItem,
   type NormalizedRacer,
   type SafePdfReport,
+  type SyncStatusPill,
 } from './raceTelemetryUtils';
 import type {
   FisRaceResponse,
@@ -26,6 +27,8 @@ interface RaceHeaderBarProps {
   raceTitle: string;
   raceMetaLine: string;
   syncAgeText: string;
+  syncPill: SyncStatusPill | null;
+  pollLabel: string;
   pollError: string | null;
   displayedSeason: number;
   displayedCategory: string;
@@ -39,6 +42,7 @@ interface RaceHeaderBarProps {
   reportsOpen: boolean;
   copiedLink: boolean;
   isOfflineArchived: boolean;
+  isFinalizedDb: boolean;
   polling: boolean;
   loading: boolean;
   onBackToLive: () => void;
@@ -64,6 +68,8 @@ export function RaceHeaderBar({
   raceTitle,
   raceMetaLine,
   syncAgeText,
+  syncPill,
+  pollLabel,
   pollError,
   displayedSeason,
   displayedCategory,
@@ -77,6 +83,7 @@ export function RaceHeaderBar({
   reportsOpen,
   copiedLink,
   isOfflineArchived,
+  isFinalizedDb,
   polling,
   loading,
   onBackToLive,
@@ -176,7 +183,7 @@ export function RaceHeaderBar({
             <>
               {isOfflineArchived ? (
                 <span className="hub-badge hub-badge-positive">
-                  {t.finalTag}
+                  {isFinalizedDb ? t.finalDbTag : t.finalTag}
                 </span>
               ) : (
                 <button
@@ -186,7 +193,7 @@ export function RaceHeaderBar({
                   }`}
                   onClick={onTogglePolling}
                 >
-                  {polling ? t.pollOn : t.pollOff}
+                  {pollLabel}
                 </button>
               )}
               <button
@@ -216,6 +223,19 @@ export function RaceHeaderBar({
                 }`}
               >
                 {pollError ? t.staleTag : syncAgeText}
+              </span>
+            )}
+            {syncPill && !pollError && (
+              <span
+                className={`hub-sync-pill tabular-nums ${
+                  syncPill.tone === 'archive'
+                    ? 'is-archive'
+                    : syncPill.tone === 'warning'
+                    ? 'is-warning'
+                    : ''
+                }`}
+              >
+                {syncPill.label}
               </span>
             )}
           </div>

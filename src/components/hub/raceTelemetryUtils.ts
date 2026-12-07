@@ -171,7 +171,7 @@ export function normalizeRacers(
       .filter((r: LiveRacerRow) => !isHiddenStatus(r.status))
       .map((r: LiveRacerRow, idx: number) => {
         const statusUp = (r.status || '').trim().toUpperCase();
-        const rowKey = `${r.bib}-${r.fis_code ?? idx}`;
+        const rowKey = r.athlete_key || `${r.bib}-${r.fis_code ?? idx}`;
         const pinToken = r.fis_code
           ? `fis:${r.fis_code}`
           : `race:${liveData.lt_id}:bib:${r.bib}`;
@@ -579,3 +579,174 @@ export function buildSandboxRows(
 
   return out;
 }
+
+export function getLiveRacerKey(r: LiveRacerRow, fallbackIdx = 0): string {
+  if (r.athlete_key && r.athlete_key.trim()) return r.athlete_key;
+  if (r.bib > 0) return `bib:${r.bib}`;
+  if (r.fis_code) return `fis:${r.fis_code}`;
+  return `name:${r.name || fallbackIdx}`;
+}
+
+export interface MergedLiveRaceResult {
+  merged: LiveRaceResponse;
+  needsFullResync: boolean;
+}
+
+/**
+ * Pure incremental delta merger for compact DB-backed live race responses.
+ * - delta_mode === 'not_modified': keeps prev.racers reference intact (zero table work)
+ * - delta_mode === 'patch': merges updated_racers, applies derived_patches onto finished
+ *   athletes, deletes removed_keys, and verifies total_athletes invariant (self-healing)
+ * - delta_mode === 'full' or legacy response: uses incoming full snapshot directly
+ */
+export function mergeLiveRaceResponse(
+  prev: LiveRaceResponse | null,
+  incoming: LiveRaceResponse
+): MergedLiveRaceResult {
+  const mode = incoming.sync?.delta_mode ?? 'full';
+  const sameRace =
+    prev !== null &&
+    prev.lt_id === incoming.lt_id &&
+    prev.source_type === incoming.source_type;
+
+  if (!incoming.sync || mode === 'full') {
+    const cleanFull: LiveRaceResponse = {
+      ...incoming,
+      updated_racers: null,
+      derived_patches: null,
+      removed_keys: null,
+    };
+    return { merged: cleanFull, needsFullResync: false };
+  }
+
+  if (!sameRace || !prev) {
+    return { merged: incoming, needsFullResync: true };
+  }
+
+  if (
+    prev.sync?.db_epoch &&
+    incoming.sync.db_epoch &&
+    prev.sync.db_epoch !== incoming.sync.db_epoch
+  ) {
+    return { merged: prev, needsFullResync: true };
+  }
+
+  if (mode === 'not_modified') {
+    return {
+      merged: {
+        ...prev,
+        server_stamp: incoming.server_stamp,
+        requested_m: incoming.requested_m,
+        online: incoming.online,
+        is_delta: incoming.is_delta,
+        refresh_seconds: incoming.refresh_seconds,
+        sync: incoming.sync,
+        racers: prev.racers,
+        updated_racers: null,
+        derived_patches: null,
+        removed_keys: null,
+      },
+      needsFullResync: false,
+    };
+  }
+
+  if (mode === 'patch') {
+    const byKey = new Map<string, LiveRacerRow>();
+    prev.racers.forEach((row, idx) => {
+      byKey.set(getLiveRacerKey(row, idx), row);
+    });
+
+    for (const removedKey of incoming.removed_keys ?? []) {
+      byKey.delete(removedKey);
+    }
+
+    (incoming.updated_racers ?? []).forEach((row, idx) => {
+      byKey.set(getLiveRacerKey(row, idx), row);
+    });
+
+    for (const patch of incoming.derived_patches ?? []) {
+      const targetKey = byKey.has(patch.athlete_key)
+        ? patch.athlete_key
+        : patch.bib > 0 && byKey.has(`bib:${patch.bib}`)
+        ? `bib:${patch.bib}`
+        : null;
+      if (!targetKey) continue;
+      const cur = byKey.get(targetKey);
+      if (!cur) continue;
+      byKey.set(targetKey, {
+        ...cur,
+        rank: patch.rank,
+        diff_ms: patch.diff_ms,
+        race_points: patch.race_points,
+        expected_fis_points: patch.expected_fis_points,
+      });
+    }
+
+    const mergedRacers = Array.from(byKey.values());
+    const expectedTotal = incoming.sync.total_athletes;
+    const countMismatch =
+      typeof expectedTotal === 'number' &&
+      expectedTotal >= 0 &&
+      mergedRacers.length !== expectedTotal;
+
+    return {
+      merged: {
+        ...incoming,
+        racers: mergedRacers,
+        updated_racers: null,
+        derived_patches: null,
+        removed_keys: null,
+      },
+      needsFullResync: countMismatch,
+    };
+  }
+
+  return { merged: incoming, needsFullResync: false };
+}
+
+export function formatAdaptivePollLabel(
+  liveData: LiveRaceResponse | null,
+  polling: boolean,
+  copy: (typeof HUB_COPY)[Locale]['race']
+): string {
+  if (!polling) return copy.pollOff;
+  const sync = liveData?.sync;
+  if (!sync) return copy.pollOn;
+  if (sync.lifecycle === 'POST_RACE_SETTLING') return copy.pollSettling;
+  if (sync.lifecycle === 'INTERMISSION' || sync.lifecycle === 'PRE_RACE') {
+    return copy.pollStandby;
+  }
+  const ms = sync.recommended_poll_ms;
+  if (typeof ms === 'number' && ms > 0) {
+    const secs = Math.max(2, Math.round(ms / 1000));
+    return `${copy.pollLivePrefix} ${secs}S`;
+  }
+  return copy.pollOn;
+}
+
+export interface SyncStatusPill {
+  label: string;
+  tone: 'neutral' | 'archive' | 'warning';
+}
+
+export function formatSyncStatusPill(
+  liveData: LiveRaceResponse | null,
+  copy: (typeof HUB_COPY)[Locale]['race']
+): SyncStatusPill | null {
+  const sync = liveData?.sync;
+  if (!sync) return null;
+  if (sync.rate_guarded) {
+    return { label: copy.rateGuardedPill, tone: 'warning' };
+  }
+  if (sync.is_finalized && !liveData.online) {
+    return { label: copy.dbArchivePill, tone: 'archive' };
+  }
+  if (sync.total_athletes > 0 && sync.finished_athletes > 0) {
+    return {
+      label: `${copy.dbRoutedPrefix} ${sync.finished_athletes}/${sync.total_athletes} ${copy.dbRoutedSuffix}`,
+      tone: 'neutral',
+    };
+  }
+  return null;
+}
+
