@@ -85,6 +85,10 @@ export const HERO_COPY = {
     fallLineCta: 'GATE 01 ↓',
     toolsCta: 'TIMING ROOM →',
     scrubberTitle: 'QUICK GATE SCRUBBER',
+    snowModeLabel: 'SNOW',
+    darkModeLabel: 'DARK',
+    snowModeAria: 'Switch to high-contrast Snow Mode',
+    darkModeAria: 'Switch to Dark Mode',
   },
   fr: {
     specLeft: 'MONT GARCEAU, QC',
@@ -116,6 +120,10 @@ export const HERO_COPY = {
     fallLineCta: 'PORTE 01 ↓',
     toolsCta: 'SALLE DE CHRONO →',
     scrubberTitle: 'ACCÈS RAPIDE AUX PORTES',
+    snowModeLabel: 'NEIGE',
+    darkModeLabel: 'SOMBRE',
+    snowModeAria: 'Activer le mode Neige contraste élevé',
+    darkModeAria: 'Revenir au mode Sombre',
   },
 } as const;
 

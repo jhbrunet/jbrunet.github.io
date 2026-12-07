@@ -3395,29 +3395,90 @@
 }
 
 .topbar-curve-btn,
-.topbar-lang-btn {
-  min-width: 56px;
+.topbar-lang-btn,
+.topbar-theme-btn {
+  min-width: 52px;
   min-height: 44px;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-2);
   border-left: var(--border-thin);
   font-family: var(--font-mono);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--color-ink);
   background-color: var(--color-surface);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-physical),
               color var(--dur-fast) var(--ease-physical);
 }
 
+.timing-topbar.is-hub-topbar .topbar-home-link,
+.timing-topbar.is-hub-topbar .topbar-bib,
+.timing-topbar.is-hub-topbar .topbar-lang-btn,
+.timing-topbar.is-hub-topbar .topbar-theme-btn {
+  min-height: var(--topbar-hub-height);
+}
+
+.timing-topbar.is-hub-topbar .topbar-home-link {
+  padding: 0 var(--space-2);
+}
+
+.timing-topbar.is-hub-topbar .topbar-lang-btn {
+  min-width: 44px;
+  padding: 0 var(--space-2);
+}
+
+.topbar-theme-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.topbar-theme-btn.is-snow {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-ink);
+}
+
 .topbar-curve-btn.is-active,
 .topbar-curve-btn:hover,
-.topbar-lang-btn:hover {
+.topbar-lang-btn:hover,
+.topbar-theme-btn:hover {
   background-color: var(--color-accent-dim);
   color: var(--color-accent);
+}
+
+.rail-theme-btn {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+  padding: 0 var(--space-2);
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              color var(--dur-fast) var(--ease-physical),
+              background-color var(--dur-fast) var(--ease-physical);
+}
+
+.rail-theme-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.rail-theme-btn.is-snow {
+  background-color: var(--color-surface-elevated);
 }
 
 .topbar-progress-track {

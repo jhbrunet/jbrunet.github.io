@@ -1104,6 +1104,22 @@ class TestRealFixturesAndParsers(unittest.TestCase):
         self.assertTrue(_venue_matches("SKIBEC", "MSA SUPER SERIE", "Mont Sainte-Anne"))
         self.assertTrue(_venue_matches("Beaver Creek", "Birds of Prey", "Beaver Creek"))
 
+    def test_backtick_apostrophe_normalization_across_races(self) -> None:
+        from api.hub.live_timing import clean_lt_text
+
+        self.assertEqual(clean_lt_text("MT NORQUAY`S FIS SL"), "MT NORQUAY'S FIS SL")
+        self.assertEqual(clean_lt_text("MEN`S & WOMEN`S GS"), "MEN'S & WOMEN'S GS")
+
+        stream = (
+            "1=0=794867000.0=N=30|clearC|hNR=0|hN=U=MT NORQUAY`S SPRING FIS SL|"
+            "hT=Slalom=Women|hC=CAN=AB|hR=MT NORQUAY`S RESORT|hST=4/11/2026 9:30 AM|hE|"
+            "b=1|m=O`CONNOR, Marie-Pier|t=CAN|c=SQA-W|r1=42.10=42100|r2=42.71=42710|tt=1:24.81|endC|"
+        ).encode("iso-8859-1")
+        parsed = parse_aj_race_bytes(stream, lt_id=990060, bulk_idx=self.bulk)
+        self.assertEqual(parsed["race"]["name"], "MT NORQUAY'S SPRING FIS SL")
+        self.assertEqual(parsed["race"]["resort"], "MT NORQUAY'S RESORT")
+        self.assertEqual(parsed["racers"][0]["name"], "O'CONNOR, Marie-Pier")
+
 
 if __name__ == "__main__":
     unittest.main()

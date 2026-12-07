@@ -170,8 +170,8 @@ def decode_lt_bytes(raw_bytes: bytes) -> str:
 
 
 def clean_lt_text(value: str) -> str:
-    """Unescape HTML numeric/named entities after splitting delimiters."""
-    return " ".join(html.unescape(value or "").split()).strip()
+    """Unescape HTML numeric/named entities and normalize live-timing backticks to apostrophes."""
+    return " ".join(html.unescape(value or "").replace("`", "'").split()).strip()
 
 
 def _parse_ht_mode(val: str) -> int:

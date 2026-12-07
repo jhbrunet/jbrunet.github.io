@@ -932,6 +932,10 @@ export async function runTier1(ctx) {
   });
 
   await check('T1-F11-02', '#11 Hub RACE', 'Season 2027 +8 adder and 2xMax/CLAMPED badges render accurately', async () => {
+    const seasonVisible = await cdp.evaluate(`(() => { const el = document.querySelector('#hub-race-season-drawer') || document.querySelector('#hub-race-season'); return Boolean(el && el.getBoundingClientRect().height > 0); })()`);
+    if (!seasonVisible) {
+      await clickButtonMatching(cdp, 'FILTERS|FILTRES');
+    }
     await fillFieldMatching(cdp, 'SEASON', '2027');
     await waitForCondition(cdp, () => /\+8/.test(document.body.innerText) || /32\.25/.test(document.body.innerText), 3000, 50);
     const txt = await getBodyText(cdp);

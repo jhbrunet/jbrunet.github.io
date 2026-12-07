@@ -28,14 +28,17 @@ export function TimingRail() {
 
   // Atomic Zustand selectors — zero re-renders on scroll pixels!
   const locale = useRunStore((s) => s.locale);
+  const hubTheme = useRunStore((s) => s.hubTheme);
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
   const soundEnabled = useRunStore((s) => s.soundEnabled);
   const visitedGates = useRunStore((s) => s.visitedGates);
   const toggleLocale = useRunStore((s) => s.toggleLocale);
+  const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
   const toggleSound = useRunStore((s) => s.toggleSound);
   const hydrateLocale = useRunStore((s) => s.hydrateLocale);
+  const hydrateHubTheme = useRunStore((s) => s.hydrateHubTheme);
   const setMobileNavOpen = useRunStore((s) => s.setMobileNavOpen);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
 
@@ -46,6 +49,8 @@ export function TimingRail() {
     COURSE_GATE_STATUSES[0];
 
   const isHome = pathname === '/';
+  const isHub = pathname.startsWith('/hub');
+  const isSnowMode = hubTheme === 'snow';
   const mobileTopLabel =
     !isHome || activeGate === '00'
       ? BIB_IDENTITY.mobileSlimBib
@@ -58,11 +63,23 @@ export function TimingRail() {
 
   useEffect(() => {
     hydrateLocale();
-  }, [hydrateLocale]);
+    hydrateHubTheme();
+  }, [hydrateLocale, hydrateHubTheme]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    if (isHub && hubTheme === 'snow') {
+      document.documentElement.dataset.theme = 'snow';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [isHub, hubTheme]);
 
   // Drive run clocks & 5-bar Edge-Load meter directly through DOM refs at 60–120fps without React re-renders
   useEffect(() => {
@@ -194,8 +211,11 @@ export function TimingRail() {
 
   return (
     <>
-      {/* Mobile: Single Unified Fixed 44px Telemetry Top Bar (< 960px) */}
-      <header className="timing-topbar" aria-label="Timing bar and navigation">
+      {/* Mobile: Single Unified Fixed Telemetry Top Bar (< 960px) */}
+      <header
+        className={`timing-topbar ${isHub ? 'is-hub-topbar' : ''}`}
+        aria-label="Timing bar and navigation"
+      >
         <div className="topbar-left">
           <Link
             href="/"
@@ -239,14 +259,61 @@ export function TimingRail() {
             </>
           )}
           {!isHome && (
-            <button
-              type="button"
-              className="topbar-lang-btn"
-              onClick={toggleLocale}
-              aria-label="Toggle language between English and French"
-            >
-              {locale === 'en' ? 'FR' : 'EN'}
-            </button>
+            <>
+              {isHub && (
+                <button
+                  type="button"
+                  className={`topbar-theme-btn ${isSnowMode ? 'is-snow' : ''}`}
+                  data-theme-toggle="true"
+                  aria-pressed={isSnowMode}
+                  aria-label={isSnowMode ? copy.darkModeAria : copy.snowModeAria}
+                  title={isSnowMode ? copy.darkModeAria : copy.snowModeAria}
+                  onClick={toggleHubTheme}
+                >
+                  <svg
+                    className="topbar-theme-icon"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    {isSnowMode ? (
+                      <path
+                        d="M12.6 10.2A5.3 5.3 0 0 1 5.8 3.4a5.5 5.5 0 1 0 6.8 6.8Z"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinejoin="miter"
+                      />
+                    ) : (
+                      <>
+                        <rect
+                          x="5.5"
+                          y="5.5"
+                          width="5"
+                          height="5"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                        />
+                        <path
+                          d="M8 1.5V3.5M8 12.5V14.5M1.5 8H3.5M12.5 8H14.5M3.4 3.4L4.8 4.8M11.2 11.2L12.6 12.6M12.6 3.4L11.2 4.8M4.8 11.2L3.4 12.6"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="square"
+                        />
+                      </>
+                    )}
+                  </svg>
+                  <span>{isSnowMode ? copy.darkModeLabel : copy.snowModeLabel}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="topbar-lang-btn"
+                onClick={toggleLocale}
+                aria-label="Toggle language between English and French"
+              >
+                {locale === 'en' ? 'FR' : 'EN'}
+              </button>
+            </>
           )}
         </div>
 
@@ -429,6 +496,17 @@ export function TimingRail() {
                 <span className="audio-dot" aria-hidden="true" />
                 {soundEnabled ? runCopy.sfxOn : runCopy.sfxOff}
               </button>
+              {isHub && (
+                <button
+                  type="button"
+                  className={`rail-theme-btn ${isSnowMode ? 'is-snow' : ''}`}
+                  aria-pressed={isSnowMode}
+                  aria-label={isSnowMode ? copy.darkModeAria : copy.snowModeAria}
+                  onClick={toggleHubTheme}
+                >
+                  {isSnowMode ? copy.darkModeLabel : copy.snowModeLabel}
+                </button>
+              )}
               <button
                 type="button"
                 className="lang-toggle-btn"
@@ -591,6 +669,17 @@ export function TimingRail() {
               <span className="audio-dot" aria-hidden="true" />
               {soundEnabled ? runCopy.sfxOn : runCopy.sfxOff}
             </button>
+            {isHub && (
+              <button
+                type="button"
+                className={`rail-theme-btn ${isSnowMode ? 'is-snow' : ''}`}
+                aria-pressed={isSnowMode}
+                aria-label={isSnowMode ? copy.darkModeAria : copy.snowModeAria}
+                onClick={toggleHubTheme}
+              >
+                {isSnowMode ? copy.darkModeLabel : copy.snowModeLabel}
+              </button>
+            )}
             <button
               type="button"
               className="lang-toggle-btn"

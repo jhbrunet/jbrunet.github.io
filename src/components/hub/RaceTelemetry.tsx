@@ -29,6 +29,7 @@ import {
   getActiveOnCourseRacers,
   mergeLiveRaceResponse,
   normalizeRacers,
+  normalizeRaceText,
   sanitizePdfReports,
   sortNormalizedRacers,
 } from './raceTelemetryUtils';
@@ -45,9 +46,9 @@ interface RaceTelemetryProps {
   locale: Locale;
   selection: RaceSelection | null;
   seasonOverride: number | null;
-  onSeasonChange: (season: number) => void;
+  onSeasonChange: (season: number | null) => void;
   categoryOverride: string | null;
-  onCategoryChange: (cat: string) => void;
+  onCategoryChange: (cat: string | null) => void;
   subTab: RaceSubTab;
   onSubTabChange: (tab: RaceSubTab) => void;
   liveData: LiveRaceResponse | null;
@@ -141,6 +142,7 @@ export function RaceTelemetry({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [reportsOpen, setReportsOpen] = useState<boolean>(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
+  const [mobileRulesOpen, setMobileRulesOpen] = useState<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [flashedKeys, setFlashedKeys] = useState<Record<string, boolean>>({});
   const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(false);
@@ -784,6 +786,11 @@ export function RaceTelemetry({
           setMobileFiltersOpen(false);
           return;
         }
+        if (mobileRulesOpen) {
+          e.preventDefault();
+          setMobileRulesOpen(false);
+          return;
+        }
         if (activeEl === searchInputRef.current) {
           if (search) setSearch('');
           else searchInputRef.current?.blur();
@@ -828,6 +835,7 @@ export function RaceTelemetry({
     subTab,
     reportsOpen,
     mobileFiltersOpen,
+    mobileRulesOpen,
     search,
     setSearch,
     selectedRacerKey,
@@ -852,6 +860,40 @@ export function RaceTelemetry({
       // Ignore clipboard failures in restricted contexts
     }
   };
+
+  const baseRaceId = selection
+    ? selection.kind === 'live'
+      ? `live-${selection.ltId}`
+      : selection.kind === 'fis-live'
+      ? `fislive-${selection.codex}`
+      : selection.kind === 'ficr'
+      ? `ficr-${selection.ficrId}`
+      : `fis-${selection.fisRaceId}`
+    : null;
+
+  const [raceDefaults, setRaceDefaults] = useState<{
+    raceId: string;
+    season: number;
+    category: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!baseRaceId || !liveData) return;
+    if (seasonOverride === null && categoryOverride === null) {
+      setRaceDefaults((prev) =>
+        prev &&
+        prev.raceId === baseRaceId &&
+        prev.season === liveData.race.season &&
+        prev.category === liveData.race.category
+          ? prev
+          : {
+              raceId: baseRaceId,
+              season: liveData.race.season,
+              category: liveData.race.category,
+            }
+      );
+    }
+  }, [baseRaceId, liveData, seasonOverride, categoryOverride]);
 
   if (!selection) {
     return (
@@ -882,10 +924,41 @@ export function RaceTelemetry({
   const penalty: PenaltyBreakdownData | null =
     liveData?.penalty ?? fisData?.penalty_audit ?? null;
 
+  const matchedDefaults =
+    raceDefaults && raceDefaults.raceId === baseRaceId ? raceDefaults : null;
+
   const displayedSeason =
     seasonOverride ?? liveData?.race.season ?? fisData?.season ?? 2027;
   const displayedCategory =
     categoryOverride ?? liveData?.race.category ?? fisData?.category ?? 'FIS';
+  const isSeasonModified =
+    seasonOverride !== null &&
+    (matchedDefaults ? seasonOverride !== matchedDefaults.season : true);
+  const isCategoryModified =
+    categoryOverride !== null &&
+    (matchedDefaults ? categoryOverride !== matchedDefaults.category : true);
+
+  const handleSeasonSelect = (nextSeason: number) => {
+    if (matchedDefaults && nextSeason === matchedDefaults.season) {
+      onSeasonChange(null);
+    } else {
+      onSeasonChange(nextSeason);
+    }
+  };
+
+  const handleCategorySelect = (nextCat: string) => {
+    if (matchedDefaults && nextCat === matchedDefaults.category) {
+      onCategoryChange(null);
+    } else {
+      onCategoryChange(nextCat);
+    }
+  };
+
+  const handleResetRules = () => {
+    onSeasonChange(null);
+    onCategoryChange(null);
+  };
+
   const categoryOptions = CATEGORIES.includes(displayedCategory)
     ? CATEGORIES
     : [displayedCategory, ...CATEGORIES];
@@ -898,16 +971,18 @@ export function RaceTelemetry({
     ? formatDateTimeIso(liveData.race.race_date, liveData.race.start_time)
     : '';
 
-  const raceTitle = liveData
-    ? liveData.race.name
-    : fisData
-    ? `${fisData.resort} · ${fisData.discipline}${fisDateIso ? ` (${fisDateIso})` : ''}`
-    : selection.label;
+  const raceTitle = normalizeRaceText(
+    liveData
+      ? liveData.race.name
+      : fisData
+      ? `${fisData.resort} · ${fisData.discipline}${fisDateIso ? ` (${fisDateIso})` : ''}`
+      : selection.label
+  );
 
   const raceMetaLine = liveData
     ? [
         liveDateTimeIso,
-        liveData.race.resort,
+        normalizeRaceText(liveData.race.resort),
         liveData.race.discipline_code || liveData.race.discipline,
         liveData.race.gender,
         liveData.race.category,
@@ -1073,6 +1148,7 @@ export function RaceTelemetry({
       : 'is-warning';
 
   const hasSheetData = Boolean(liveData || fisData);
+  const hasRulesOverride = isSeasonModified || isCategoryModified;
 
   const flip30Racers: LiveRacerRow[] = liveData
     ? liveData.racers
@@ -1147,8 +1223,8 @@ export function RaceTelemetry({
           currentRaceKey &&
           void fetchRace(selection, currentRaceKey, 'full_resync')
         }
-        onSeasonChange={onSeasonChange}
-        onCategoryChange={onCategoryChange}
+        onSeasonChange={handleSeasonSelect}
+        onCategoryChange={handleCategorySelect}
       />
 
       <RaceTelemetryRibbon
@@ -1168,6 +1244,94 @@ export function RaceTelemetry({
         threatsCount={penalty?.threats.length ?? 0}
         onSubTabChange={onSubTabChange}
       />
+
+      {/* Compact Collapsible Mobile Rules Override Bar on Penalty / Threats Tabs */}
+      {hasSheetData && isLiveKind && subTab !== 'SHEET' && (
+        <div className="hub-mobile-rules-bar">
+          <button
+            type="button"
+            className={`hub-mobile-rules-toggle ${
+              mobileRulesOpen || hasRulesOverride ? 'is-active' : ''
+            }`}
+            aria-expanded={mobileRulesOpen}
+            onClick={() => setMobileRulesOpen((v) => !v)}
+          >
+            <span className="hub-mobile-rules-label">
+              {hasRulesOverride && (
+                <span className="hub-filter-active-dot" aria-hidden="true" />
+              )}
+              <span>
+                {t.rulesToggleLabel} · {displayedSeason} · {displayedCategory}
+              </span>
+            </span>
+            <span aria-hidden="true">{mobileRulesOpen ? '▴' : '▾'}</span>
+          </button>
+          {mobileRulesOpen && (
+            <div className="hub-mobile-rules-body">
+              <div className="hub-drawer-rules-grid">
+                <div className="hub-field-inline is-compact">
+                  <label
+                    htmlFor="hub-race-season-rules"
+                    className={`hub-field-label ${
+                      isSeasonModified ? 'is-modified' : ''
+                    }`}
+                  >
+                    {t.seasonLabel}
+                  </label>
+                  <select
+                    id="hub-race-season-rules"
+                    className={`hub-select is-compact ${
+                      isSeasonModified ? 'is-modified' : ''
+                    }`}
+                    value={displayedSeason}
+                    onChange={(e) => handleSeasonSelect(Number(e.target.value))}
+                  >
+                    {seasonOptions.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="hub-field-inline is-compact">
+                  <label
+                    htmlFor="hub-race-cat-rules"
+                    className={`hub-field-label ${
+                      isCategoryModified ? 'is-modified' : ''
+                    }`}
+                  >
+                    {t.catLabel}
+                  </label>
+                  <select
+                    id="hub-race-cat-rules"
+                    className={`hub-select is-compact ${
+                      isCategoryModified ? 'is-modified' : ''
+                    }`}
+                    value={displayedCategory}
+                    onChange={(e) => handleCategorySelect(e.target.value)}
+                  >
+                    {categoryOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {hasRulesOverride && (
+                <button
+                  type="button"
+                  className="hub-drawer-reset-btn"
+                  onClick={handleResetRules}
+                >
+                  {t.resetRulesBtn}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {loading && !hasSheetData && (
         <div
@@ -1253,8 +1417,15 @@ export function RaceTelemetry({
             timeMode={timeMode}
             mobileFiltersOpen={mobileFiltersOpen}
             isLiveFeed={Boolean(liveData)}
+            isLiveSourceKind={isLiveKind}
             isHiddenMode={liveData?.hide_times_mode === 2}
             isFisArchive={Boolean(!liveData && fisData)}
+            displayedSeason={displayedSeason}
+            displayedCategory={displayedCategory}
+            seasonOptions={seasonOptions}
+            categoryOptions={categoryOptions}
+            isSeasonModified={isSeasonModified}
+            isCategoryModified={isCategoryModified}
             numRuns={liveData?.num_runs ?? 2}
             disciplineForCalc={disciplineForCalc}
             leaderDisplay={leaderDisplay}
@@ -1275,6 +1446,9 @@ export function RaceTelemetry({
             onToggleSort={toggleRaceSort}
             onTimeModeChange={setTimeMode}
             onToggleMobileFilters={() => setMobileFiltersOpen((v) => !v)}
+            onSeasonChange={handleSeasonSelect}
+            onCategoryChange={handleCategorySelect}
+            onResetRules={handleResetRules}
             onSelectRow={handleSelectRow}
             onCloseSelected={() => setSelectedRacerKey(null)}
             onTogglePin={togglePinnedToken}

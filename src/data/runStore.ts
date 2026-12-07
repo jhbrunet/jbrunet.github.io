@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 
 export type Locale = 'en' | 'fr';
+export type HubTheme = 'dark' | 'snow';
 
 const LOCALE_STORAGE_KEY = 'jb_locale_v1';
+const HUB_THEME_STORAGE_KEY = 'jb_hub_theme_v1';
 
 /* --------------------------------------------------------------------------
  * Zero-Re-Render High-Frequency Scroll Telemetry Channel
@@ -80,6 +82,7 @@ const VALID_COURSE_GATES = new Set(['01', '02', '03', '04', '05', '06', '07', '0
 
 interface RunState {
   locale: Locale;
+  hubTheme: HubTheme;
   activeGate: string;
   mobileNavOpen: boolean;
   mobileCurveOpen: boolean;
@@ -91,6 +94,9 @@ interface RunState {
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   hydrateLocale: () => void;
+  setHubTheme: (theme: HubTheme) => void;
+  toggleHubTheme: () => void;
+  hydrateHubTheme: () => void;
   setActiveGate: (gate: string) => void;
   setMobileNavOpen: (open: boolean) => void;
   setMobileCurveOpen: (open: boolean) => void;
@@ -111,8 +117,18 @@ function persistLocale(locale: Locale) {
   }
 }
 
+function persistHubTheme(theme: HubTheme) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(HUB_THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore private mode storage errors
+  }
+}
+
 export const useRunStore = create<RunState>((set, get) => ({
   locale: 'en',
+  hubTheme: 'dark',
   activeGate: '00',
   mobileNavOpen: false,
   mobileCurveOpen: false,
@@ -137,6 +153,27 @@ export const useRunStore = create<RunState>((set, get) => ({
       const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
       if (stored === 'en' || stored === 'fr') {
         set({ locale: stored });
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  },
+  setHubTheme: (hubTheme) => {
+    persistHubTheme(hubTheme);
+    set({ hubTheme });
+  },
+  toggleHubTheme: () =>
+    set((state) => {
+      const next: HubTheme = state.hubTheme === 'snow' ? 'dark' : 'snow';
+      persistHubTheme(next);
+      return { hubTheme: next };
+    }),
+  hydrateHubTheme: () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = window.localStorage.getItem(HUB_THEME_STORAGE_KEY);
+      if (stored === 'dark' || stored === 'snow') {
+        set({ hubTheme: stored });
       }
     } catch {
       // Ignore storage failures

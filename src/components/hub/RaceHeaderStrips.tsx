@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/data/runStore';
 import type { HUB_COPY } from './hubCopy';
 import type { RaceSubTab, TimeDisplayMode } from './hubStore';
@@ -109,56 +109,96 @@ export function RaceHeaderBar({
     selection.kind === 'fis-live' ||
     selection.kind === 'ficr';
 
+  const actionStripRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const syncScrollFade = useCallback(() => {
+    const el = actionStripRef.current;
+    if (!el) return;
+    const remaining = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    setCanScrollRight(remaining > 4);
+  }, []);
+
+  useEffect(() => {
+    const el = actionStripRef.current;
+    if (!el) return;
+    syncScrollFade();
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => syncScrollFade())
+        : null;
+    ro?.observe(el);
+    window.addEventListener('resize', syncScrollFade);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncScrollFade);
+    };
+  }, [
+    syncScrollFade,
+    altSourceAction,
+    displayPenaltyValue,
+    canSendToSandbox,
+    pdfReports.length,
+    isOfflineArchived,
+    pollLabel,
+  ]);
+
   return (
     <div className="hub-race-header is-compact">
-      <div className="hub-race-header-top">
-        <button
-          type="button"
-          className="hub-btn hub-btn-secondary hub-btn-compact"
-          onClick={onBackToLive}
+      <div className="hub-action-strip-wrap">
+        <div
+          ref={actionStripRef}
+          className={`hub-race-header-top ${
+            canScrollRight ? 'has-right-fade' : ''
+          }`}
+          onScroll={syncScrollFade}
         >
-          {t.backToLive}
-        </button>
+          <button
+            type="button"
+            className="hub-btn hub-btn-secondary hub-btn-compact"
+            onClick={onBackToLive}
+          >
+            {t.backToLive}
+          </button>
 
-        <div className="hub-poll-controls">
-          {altSourceAction && (
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary hub-btn-compact hub-source-switch-btn"
-              onClick={altSourceAction.onClick}
-            >
-              {altSourceAction.label} ⇄
-            </button>
-          )}
+          <div className="hub-poll-controls">
+            {altSourceAction && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary hub-btn-compact hub-source-switch-btn"
+                onClick={altSourceAction.onClick}
+              >
+                {altSourceAction.label} ⇄
+              </button>
+            )}
 
-          {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary hub-btn-compact"
-              onClick={() =>
-                onOpenTargetCalc({
-                  discipline: disciplineForCalc,
-                  leaderDisplay,
-                  penalty: displayPenaltyValue,
-                })
-              }
-            >
-              {t.targetShortcut}
-            </button>
-          )}
+            {displayPenaltyValue !== null && leaderDisplay !== '—' && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary hub-btn-compact"
+                onClick={() =>
+                  onOpenTargetCalc({
+                    discipline: disciplineForCalc,
+                    leaderDisplay,
+                    penalty: displayPenaltyValue,
+                  })
+                }
+              >
+                {t.targetShortcut}
+              </button>
+            )}
 
-          {canSendToSandbox && (
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary hub-btn-compact"
-              onClick={onSendToSandbox}
-            >
-              {t.sandboxBtn}
-            </button>
-          )}
+            {canSendToSandbox && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary hub-btn-compact"
+                onClick={onSendToSandbox}
+              >
+                {t.sandboxBtn}
+              </button>
+            )}
 
-          {pdfReports.length > 0 && (
-            <div className="hub-reports-wrap">
+            {pdfReports.length > 0 && (
               <button
                 type="button"
                 className={`hub-btn hub-btn-secondary hub-btn-compact ${
@@ -170,65 +210,66 @@ export function RaceHeaderBar({
               >
                 {t.reportsBtn} ({pdfReports.length})
               </button>
-              {reportsOpen && (
-                <div className="hub-reports-menu" role="menu">
-                  {pdfReports.map((rep) => (
-                    <a
-                      key={`${rep.report_id}-${rep.url}`}
-                      href={rep.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      role="menuitem"
-                      className="hub-report-link"
-                      onClick={onCloseReports}
-                    >
-                      <span>{rep.label}</span>
-                      <span className="hub-mono">
-                        {rep.is_pdf ? 'PDF ↗' : '↗'}
-                      </span>
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+            )}
 
-          <button
-            type="button"
-            className="hub-btn hub-btn-secondary hub-btn-compact"
-            onClick={onCopyLink}
-          >
-            {copiedLink ? t.shareCopied : t.shareBtn}
-          </button>
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary hub-btn-compact"
+              onClick={onCopyLink}
+            >
+              {copiedLink ? t.shareCopied : t.shareBtn}
+            </button>
 
-          {isLiveSourceKind && (
-            <>
-              {isOfflineArchived ? (
-                <span className="hub-badge hub-badge-positive">
-                  {isFinalizedDb ? t.finalDbTag : t.finalTag}
-                </span>
-              ) : (
+            {isLiveSourceKind && (
+              <>
+                {isOfflineArchived ? (
+                  <span className="hub-badge hub-badge-positive">
+                    {isFinalizedDb ? t.finalDbTag : t.finalTag}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`hub-btn hub-btn-compact ${
+                      polling ? 'hub-btn-accent' : 'hub-btn-secondary'
+                    }`}
+                    onClick={onTogglePolling}
+                  >
+                    {pollLabel}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={`hub-btn hub-btn-compact ${
-                    polling ? 'hub-btn-accent' : 'hub-btn-secondary'
-                  }`}
-                  onClick={onTogglePolling}
+                  className="hub-btn hub-btn-secondary hub-btn-compact"
+                  onClick={onManualRefresh}
+                  disabled={loading}
                 >
-                  {pollLabel}
+                  {t.refreshNow}
                 </button>
-              )}
-              <button
-                type="button"
-                className="hub-btn hub-btn-secondary hub-btn-compact"
-                onClick={onManualRefresh}
-                disabled={loading}
-              >
-                {t.refreshNow}
-              </button>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
+
+        {pdfReports.length > 0 && reportsOpen && (
+          <div className="hub-reports-menu" role="menu">
+            {pdfReports.map((rep) => (
+              <a
+                key={`${rep.report_id}-${rep.url}`}
+                href={rep.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="menuitem"
+                className="hub-report-link"
+                onClick={onCloseReports}
+              >
+                <span>{rep.label}</span>
+                <span className="hub-mono">
+                  {rep.is_pdf ? 'PDF ↗' : '↗'}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="hub-race-title-bar">
@@ -277,7 +318,7 @@ export function RaceHeaderBar({
         </div>
 
         {isLiveSourceKind && (
-          <div className="hub-override-row">
+          <div className="hub-override-row hub-override-row-desktop">
             <div className="hub-field-inline is-compact">
               <label htmlFor="hub-race-season" className="hub-field-label">
                 {t.seasonLabel}

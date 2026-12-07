@@ -22,8 +22,15 @@ interface RaceTimingSheetProps {
   timeMode: TimeDisplayMode;
   mobileFiltersOpen: boolean;
   isLiveFeed: boolean;
+  isLiveSourceKind: boolean;
   isHiddenMode: boolean;
   isFisArchive: boolean;
+  displayedSeason: number;
+  displayedCategory: string;
+  seasonOptions: number[];
+  categoryOptions: string[];
+  isSeasonModified: boolean;
+  isCategoryModified: boolean;
   numRuns: number;
   disciplineForCalc: string;
   leaderDisplay: string;
@@ -44,6 +51,9 @@ interface RaceTimingSheetProps {
   onToggleSort: (k: RaceSortKey) => void;
   onTimeModeChange: (m: TimeDisplayMode) => void;
   onToggleMobileFilters: () => void;
+  onSeasonChange: (season: number) => void;
+  onCategoryChange: (cat: string) => void;
+  onResetRules: () => void;
   onSelectRow: (rowKey: string) => void;
   onCloseSelected: () => void;
   onTogglePin: (token: string) => void;
@@ -66,8 +76,15 @@ export function RaceTimingSheet({
   timeMode,
   mobileFiltersOpen,
   isLiveFeed,
+  isLiveSourceKind,
   isHiddenMode,
   isFisArchive,
+  displayedSeason,
+  displayedCategory,
+  seasonOptions,
+  categoryOptions,
+  isSeasonModified,
+  isCategoryModified,
   numRuns,
   disciplineForCalc,
   leaderDisplay,
@@ -88,6 +105,9 @@ export function RaceTimingSheet({
   onToggleSort,
   onTimeModeChange,
   onToggleMobileFilters,
+  onSeasonChange,
+  onCategoryChange,
+  onResetRules,
   onSelectRow,
   onCloseSelected,
   onTogglePin,
@@ -99,9 +119,12 @@ export function RaceTimingSheet({
     return sortDir === 'asc' ? ' ▲' : ' ▼';
   };
 
+  const hasRulesOverride = isSeasonModified || isCategoryModified;
   const activeMobileFilterCount =
     (statusFilter !== 'ALL' ? 1 : 0) +
-    (sortKey !== 'rank' || sortDir !== 'asc' ? 1 : 0);
+    (sortKey !== 'rank' || sortDir !== 'asc' ? 1 : 0) +
+    (isSeasonModified ? 1 : 0) +
+    (isCategoryModified ? 1 : 0);
 
   const statusFilterOptions: Array<readonly [RaceStatusFilter, string]> = [
     ['ALL', t.statusAll],
@@ -121,7 +144,7 @@ export function RaceTimingSheet({
 
   return (
     <>
-      {/* Compact Single-Row Utility Bar + Expandable Mobile Filter/Sort Drawer */}
+      {/* Compact Single-Row Utility Bar + Expandable Mobile Filter/Sort/Rules Drawer */}
       <div className="hub-sheet-controls-wrap">
         <div className="hub-sheet-controls">
           <div className="hub-sheet-search-wrap">
@@ -200,11 +223,15 @@ export function RaceTimingSheet({
               mobileFiltersOpen || activeMobileFilterCount > 0
                 ? 'is-active'
                 : ''
-            }`}
+            } ${activeMobileFilterCount > 0 ? 'has-overrides' : ''}`}
+            data-filters-active-count={activeMobileFilterCount}
             aria-expanded={mobileFiltersOpen}
             aria-label={t.filtersAria}
             onClick={onToggleMobileFilters}
           >
+            {activeMobileFilterCount > 0 && (
+              <span className="hub-filter-active-dot" aria-hidden="true" />
+            )}
             <span>{t.filtersBtn}</span>
             {activeMobileFilterCount > 0 && (
               <span className="hub-filter-count-badge tabular-nums">
@@ -216,42 +243,122 @@ export function RaceTimingSheet({
 
         {mobileFiltersOpen && (
           <div className="hub-mobile-filter-drawer">
-            <div
-              className="hub-chip-group"
-              role="group"
-              aria-label={t.statusFilterAria}
-            >
-              {statusFilterOptions.map(([st, lbl]) => (
-                <button
-                  key={st}
-                  type="button"
-                  className={`hub-micro-chip ${
-                    statusFilter === st ? 'is-active' : ''
-                  }`}
-                  aria-pressed={statusFilter === st}
-                  onClick={() => onStatusFilterChange(st)}
-                >
-                  {lbl}
-                </button>
-              ))}
+            <div className="hub-drawer-section">
+              <span className="hub-drawer-section-lbl">
+                {t.statusSectionLabel}
+              </span>
+              <div
+                className="hub-chip-group"
+                role="group"
+                aria-label={t.statusFilterAria}
+              >
+                {statusFilterOptions.map(([st, lbl]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`hub-micro-chip ${
+                      statusFilter === st ? 'is-active' : ''
+                    }`}
+                    aria-pressed={statusFilter === st}
+                    onClick={() => onStatusFilterChange(st)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="hub-sort-strip">
-              {sortPillOptions.map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={`hub-sort-pill ${
-                    sortKey === k ? 'is-active' : ''
-                  }`}
-                  aria-label={`${t.sortAriaPrefix} ${lbl}`}
-                  onClick={() => onToggleSort(k)}
-                >
-                  {lbl}
-                  {sortArrow(k)}
-                </button>
-              ))}
+            <div className="hub-drawer-section">
+              <span className="hub-drawer-section-lbl">
+                {t.sortSectionLabel}
+              </span>
+              <div className="hub-sort-strip">
+                {sortPillOptions.map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`hub-sort-pill ${
+                      sortKey === k ? 'is-active' : ''
+                    }`}
+                    aria-label={`${t.sortAriaPrefix} ${lbl}`}
+                    onClick={() => onToggleSort(k)}
+                  >
+                    {lbl}
+                    {sortArrow(k)}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {isLiveSourceKind && (
+              <div className="hub-drawer-section hub-drawer-rules-section">
+                <div className="hub-drawer-rules-head">
+                  <span className="hub-drawer-section-lbl">
+                    {t.rulesSectionLabel}
+                  </span>
+                  {hasRulesOverride && (
+                    <button
+                      type="button"
+                      className="hub-drawer-reset-btn"
+                      onClick={onResetRules}
+                    >
+                      {t.resetRulesBtn}
+                    </button>
+                  )}
+                </div>
+                <div className="hub-drawer-rules-grid">
+                  <div className="hub-field-inline is-compact">
+                    <label
+                      htmlFor="hub-race-season-drawer"
+                      className={`hub-field-label ${
+                        isSeasonModified ? 'is-modified' : ''
+                      }`}
+                    >
+                      {t.seasonLabel}
+                    </label>
+                    <select
+                      id="hub-race-season-drawer"
+                      className={`hub-select is-compact ${
+                        isSeasonModified ? 'is-modified' : ''
+                      }`}
+                      value={displayedSeason}
+                      onChange={(e) => onSeasonChange(Number(e.target.value))}
+                    >
+                      {seasonOptions.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="hub-field-inline is-compact">
+                    <label
+                      htmlFor="hub-race-cat-drawer"
+                      className={`hub-field-label ${
+                        isCategoryModified ? 'is-modified' : ''
+                      }`}
+                    >
+                      {t.catLabel}
+                    </label>
+                    <select
+                      id="hub-race-cat-drawer"
+                      className={`hub-select is-compact ${
+                        isCategoryModified ? 'is-modified' : ''
+                      }`}
+                      value={displayedCategory}
+                      onChange={(e) => onCategoryChange(e.target.value)}
+                    >
+                      {categoryOptions.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -282,7 +389,11 @@ export function RaceTimingSheet({
             isDesktopSplit ? 'has-inspector' : ''
           }`}
         >
-          <div id="race-view-results" className="hub-sheet-list">
+          <div
+            id="race-view-results"
+            className="hub-sheet-list tabular-nums"
+            data-time-mode={timeMode}
+          >
             <div
               className={`hub-sheet-head ${
                 showDesktopPin ? 'has-pin-col' : ''
@@ -341,12 +452,16 @@ export function RaceTimingSheet({
                     {t.colR2}
                     {sortArrow('r2')}
                   </button>
-                  <span className="hub-head-static is-right">
+                  <span
+                    className={`hub-head-static is-right hub-head-time ${
+                      timeMode === 'DIFF' ? 'is-diff-mode' : ''
+                    }`}
+                  >
                     {timeMode === 'DIFF' ? t.colDiff : t.colTotal}
                   </span>
                   <button
                     type="button"
-                    className={`hub-head-sort-btn is-right ${
+                    className={`hub-head-sort-btn is-right hub-head-pts ${
                       sortKey === 'exp_pts' ? 'is-active' : ''
                     }`}
                     onClick={() => onToggleSort('exp_pts')}
@@ -361,10 +476,14 @@ export function RaceTimingSheet({
                   <span className="hub-head-static">{t.colRank}</span>
                   <span className="hub-head-static">{t.colBib}</span>
                   <span className="hub-head-static">{t.colAthlete}</span>
-                  <span className="hub-head-static is-right">
+                  <span
+                    className={`hub-head-static is-right hub-head-time ${
+                      timeMode === 'DIFF' ? 'is-diff-mode' : ''
+                    }`}
+                  >
                     {timeMode === 'DIFF' ? t.colDiff : t.colTotal}
                   </span>
-                  <span className="hub-head-static is-right">
+                  <span className="hub-head-static is-right hub-head-pts">
                     {t.colExpPts}
                   </span>
                   <span aria-hidden="true" />

@@ -196,6 +196,10 @@ export async function runTier3(ctx) {
   });
 
   await check('T3-11', '#9+#11 Pairwise', 'Season 2026 vs 2027 selector inside /hub RACE updates penalty (24.25 -> 32.25) & Julian (34.95 -> 42.95)', async () => {
+    const seasonVisible = await cdp.evaluate(`(() => { const el = document.querySelector('#hub-race-season-drawer') || document.querySelector('#hub-race-season'); return Boolean(el && el.getBoundingClientRect().height > 0); })()`);
+    if (!seasonVisible) {
+      await clickButtonMatching(cdp, 'FILTERS|FILTRES');
+    }
     await fillFieldMatching(cdp, 'SEASON', '2026');
     await waitForCondition(cdp, () => /24\.25/.test(document.body.innerText) && /34\.95/.test(document.body.innerText), 3000, 50);
     const t26 = await getBodyText(cdp);

@@ -31,6 +31,10 @@ export async function runTier4(ctx) {
     await waitForCondition(cdp, () => /109\.47|1:49\.47/.test(document.body.innerText), 4000, 50);
 
     // Check penalty and expand Julian
+    const seasonVisible = await cdp.evaluate(`(() => { const el = document.querySelector('#hub-race-season-drawer') || document.querySelector('#hub-race-season'); return Boolean(el && el.getBoundingClientRect().height > 0); })()`);
+    if (!seasonVisible) {
+      await clickButtonMatching(cdp, 'FILTERS|FILTRES');
+    }
     await fillFieldMatching(cdp, 'SEASON', '2026');
     await waitForCondition(cdp, () => /24\.25/.test(document.body.innerText) && /109\.47|1:49\.47/.test(document.body.innerText), 3000, 50);
     let txt = await getBodyText(cdp);

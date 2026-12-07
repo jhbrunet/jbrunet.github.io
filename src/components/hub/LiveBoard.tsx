@@ -15,6 +15,7 @@ import {
   formatDateTimeIso,
   formatRunPhase,
   isFisPointsRace,
+  normalizeRaceText,
 } from './raceTelemetryUtils';
 import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
 
@@ -271,6 +272,7 @@ export function LiveBoard({
   const handleOpenRace = (race: RaceSummary) => {
     const zone = (race.zone_status || '').trim().toUpperCase();
     const isActiveOrStartList = zone === 'L' || zone === 'C';
+    const normalizedLabel = normalizeRaceText(race.name);
 
     if (isActiveOrStartList) {
       if (race.lt_id !== null) {
@@ -281,7 +283,7 @@ export function LiveBoard({
           fisRaceId: race.fis_race_id,
           fisLiveCodex: race.fis_live_codex ?? null,
           ficrId: race.ficr_id ?? null,
-          label: race.name,
+          label: normalizedLabel,
         });
         return;
       }
@@ -291,7 +293,7 @@ export function LiveBoard({
           codex: race.fis_live_codex,
           fisRaceId: race.fis_race_id,
           date: race.race_date ?? date,
-          label: race.name,
+          label: normalizedLabel,
         });
         return;
       }
@@ -300,7 +302,7 @@ export function LiveBoard({
           kind: 'ficr',
           ficrId: race.ficr_id,
           fisRaceId: race.fis_race_id,
-          label: race.name,
+          label: normalizedLabel,
         });
         return;
       }
@@ -311,7 +313,7 @@ export function LiveBoard({
           fisLiveCodex: race.fis_live_codex ?? null,
           ficrId: race.ficr_id ?? null,
           date: race.race_date ?? date,
-          label: race.name,
+          label: normalizedLabel,
         });
         return;
       }
@@ -327,7 +329,7 @@ export function LiveBoard({
         fisRaceId: race.fis_race_id,
         fisLiveCodex: race.fis_live_codex ?? null,
         ficrId: race.ficr_id ?? null,
-        label: race.name,
+        label: normalizedLabel,
       });
       return;
     }
@@ -338,7 +340,7 @@ export function LiveBoard({
         fisLiveCodex: race.fis_live_codex ?? null,
         ficrId: race.ficr_id ?? null,
         date: race.race_date ?? date,
-        label: race.name,
+        label: normalizedLabel,
       });
       return;
     }
@@ -348,7 +350,7 @@ export function LiveBoard({
         codex: race.fis_live_codex,
         fisRaceId: null,
         date: race.race_date ?? date,
-        label: race.name,
+        label: normalizedLabel,
       });
       return;
     }
@@ -357,7 +359,7 @@ export function LiveBoard({
         kind: 'ficr',
         ficrId: race.ficr_id,
         fisRaceId: null,
-        label: race.name,
+        label: normalizedLabel,
       });
     }
   };
@@ -758,8 +760,8 @@ export function LiveBoard({
                     .map((part) => (part || '').trim())
                     .filter(Boolean);
 
-                  const cleanName = (race.name || '').trim();
-                  const cleanResort = (race.resort || '').trim();
+                  const cleanName = normalizeRaceText(race.name);
+                  const cleanResort = normalizeRaceText(race.resort);
                   const isResortInName =
                     Boolean(cleanResort) &&
                     cleanName.toLowerCase().includes(cleanResort.toLowerCase());
@@ -808,7 +810,7 @@ export function LiveBoard({
                         </span>
                       </div>
 
-                      <div className="hub-race-name">{race.name}</div>
+                      <div className="hub-race-name">{cleanName}</div>
 
                       <div className="hub-race-bottom">
                         <span className="hub-race-resort">{resortLine || '—'}</span>

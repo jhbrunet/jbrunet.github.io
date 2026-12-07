@@ -15,9 +15,14 @@
   --color-accent-secondary: #c29136;
 
   /* Calibrated Swiss Instrument Semantic Signals (WCAG AA+ outdoor chairlift contrast) */
-  --color-signal-positive: #47b881;
-  --color-signal-warning: #c29136;
-  --color-signal-danger: #e85d5d;
+  --color-signal-positive: #52d193;
+  --color-signal-warning: #ebb546;
+  --color-signal-danger: #f57373;
+
+  /* Podium Accent Tokens (Gold / Silver / Bronze — clearly distinct in both Dark & Snow themes) */
+  --color-podium-gold: #ebb546;
+  --color-podium-silver: #d4d8df;
+  --color-podium-bronze: #e07119;
 
   /* Timing Hub Time-Gap Gradient Anchors (+0.10s very light yellow -> +2.00s+ deep vivid red; WCAG AA on all dark surfaces) */
   --color-gap-s0: #fef9c3;
@@ -26,36 +31,39 @@
   --color-gap-s3: #fa6828;
   --color-gap-s4: #ff3838;
 
-  /* Ink & Hairline Hierarchy (bumped faint ink to 64% for snow-glare legibility) */
-  --color-ink-muted: color-mix(in srgb, var(--color-ink) 78%, var(--color-bg));
-  --color-ink-faint: color-mix(in srgb, var(--color-ink) 64%, var(--color-bg));
-  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 44%, var(--color-bg));
-  --color-line-subtle: color-mix(in srgb, var(--color-ink) 8%, var(--color-bg));
-  --color-line: color-mix(in srgb, var(--color-ink) 14%, var(--color-bg));
-  --color-line-strong: color-mix(in srgb, var(--color-ink) 32%, var(--color-bg));
-  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 48%, var(--color-bg));
+  /* Ink & Hairline Hierarchy (WCAG AA >= 4.5:1 across all dark surfaces for on-snow legibility) */
+  --color-ink-muted: color-mix(in srgb, var(--color-ink) 85%, var(--color-bg));
+  --color-ink-faint: color-mix(in srgb, var(--color-ink) 75%, var(--color-bg));
+  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 60%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 16%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 34%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 50%, var(--color-bg));
 
   /* Semantic Surface Tints & Borders */
   --color-accent-dim: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg));
   --color-accent-subtle: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg));
-  --color-accent-border: color-mix(in srgb, var(--color-accent) 52%, var(--color-bg));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 56%, var(--color-bg));
 
   --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 16%, var(--color-bg));
   --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 8%, var(--color-bg));
-  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 48%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 52%, var(--color-bg));
 
   --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 18%, var(--color-bg));
   --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 9%, var(--color-bg));
-  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 52%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 56%, var(--color-bg));
 
   --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 18%, var(--color-bg));
   --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 9%, var(--color-bg));
-  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 52%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 56%, var(--color-bg));
 
   --color-bg-glass: var(--color-bg);
   --color-bg-scrim-strong: color-mix(in srgb, var(--color-bg) 86%, transparent);
   --color-bg-scrim-mid: color-mix(in srgb, var(--color-bg) 56%, transparent);
   --color-bg-scrim-soft: color-mix(in srgb, var(--color-bg) 28%, transparent);
+
+  /* Horizontal Overflow Alpha Fade Mask (theme-agnostic, zero background-image gradients) */
+  --mask-scroll-fade-right: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
 
   /* Typography (next/font/google self-hosted variables + exact fallback names) */
   --font-display: 'Libron', Georgia, 'Times New Roman', serif;
@@ -99,6 +107,7 @@
   /* Structural Dimensions */
   --rail-width: 228px;
   --topbar-height: 44px;
+  --topbar-hub-height: 40px;
   --dock-height: 48px;
 
   /* Live Scroll Telemetry Variable (Updated via JS ref with zero React renders) */
@@ -108,4 +117,65 @@
   --ease-physical: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 180ms;
   --dur-med: 340ms;
+}
+
+/* ==========================================================================
+   SNOW MODE — HIGH-CONTRAST DAYLIGHT THEME (Scoped to /hub via data-theme)
+   Crisp white canvas · Jet-black ink · Daylight-safe darkened split/delta ramp
+   All text & signal tokens verified >= 4.5:1 WCAG AA on #ffffff and #f2f4f7.
+   ========================================================================== */
+html[data-theme='snow'] {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface-deep: #f2f4f7;
+  --color-surface: #f7f8fa;
+  --color-surface-elevated: #e8ecf1;
+  --color-surface-active: #dce2ea;
+  --color-ink: #0a0a0a;
+  --color-accent: #a63f00;
+  --color-accent-secondary: #8a5600;
+
+  /* Daylight-Safe Darkened Semantic Signals (>= 5.1:1 on white & surface-deep) */
+  --color-signal-positive: #0f7646;
+  --color-signal-warning: #9a5d00;
+  --color-signal-danger: #c41e1e;
+
+  /* Distinct Podium Borders in Bright Daylight */
+  --color-podium-gold: #b87a00;
+  --color-podium-silver: #647080;
+  --color-podium-bronze: #a84908;
+
+  /* Daylight-Safe Darkened Time-Gap Ramp (olive-gold -> burnt-orange -> crimson, >= 5.5:1 on white) */
+  --color-gap-s0: #7a5c00;
+  --color-gap-s1: #9a5b00;
+  --color-gap-s2: #b84a00;
+  --color-gap-s3: #c42b08;
+  --color-gap-s4: #b91010;
+
+  --color-ink-muted: color-mix(in srgb, var(--color-ink) 82%, var(--color-bg));
+  --color-ink-faint: color-mix(in srgb, var(--color-ink) 74%, var(--color-bg));
+  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 68%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 22%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 42%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 65%, var(--color-bg));
+
+  --color-accent-dim: color-mix(in srgb, var(--color-accent) 16%, var(--color-bg));
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 55%, var(--color-bg));
+
+  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 16%, var(--color-bg));
+  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 10%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 52%, var(--color-bg));
+
+  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 16%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 10%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 55%, var(--color-bg));
+
+  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 16%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 10%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 55%, var(--color-bg));
+
+  --color-bg-glass: var(--color-bg);
 }

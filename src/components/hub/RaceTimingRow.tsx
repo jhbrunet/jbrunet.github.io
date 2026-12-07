@@ -74,11 +74,12 @@ export const MemoTimingRow = memo(function MemoTimingRow({
       : null;
   const primaryIsGap =
     timeMode === 'DIFF' && Boolean(racer.diffDisplay) && gapLevel !== null;
-  const secondaryIsGap =
-    timeMode !== 'DIFF' &&
-    !(isMidRunPending && !racer.totalDisplay) &&
-    Boolean(racer.diffDisplay) &&
-    gapLevel !== null;
+  const primaryIsLeaderZero =
+    timeMode === 'DIFF' &&
+    !racer.isOnCourse &&
+    !racer.isDnfDnsDsq &&
+    racer.diffMs === 0 &&
+    Boolean(racer.diffDisplay);
 
   const shownRank = racer.displayRank;
   const podiumClass =
@@ -148,7 +149,7 @@ export const MemoTimingRow = memo(function MemoTimingRow({
             aria-expanded={isSelected}
             onClick={() => onSelect(racer.rowKey)}
           >
-            <span className="hub-mono hub-racer-rk">
+            <span className="hub-mono hub-racer-rk tabular-nums">
               <span className="hub-rk-num">
                 {shownRank !== null ? shownRank : '—'}
               </span>
@@ -159,7 +160,7 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                 copy={copy}
               />
             </span>
-            <span className="hub-mono hub-racer-bib">
+            <span className="hub-mono hub-racer-bib tabular-nums">
               {racer.bib !== null ? racer.bib : '—'}
             </span>
 
@@ -175,14 +176,14 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                   </span>
                 )}
               </span>
-              <span className="hub-racer-meta">
+              <span className="hub-racer-meta tabular-nums">
                 {racer.nation || '—'}
                 {racer.startPts !== null ? ` · ${racer.startPts.toFixed(2)}` : ''}
                 {racer.club ? ` · ${racer.club}` : ''}
               </span>
             </span>
 
-            <span className="hub-mono hub-racer-split hub-col-wide-only">
+            <span className="hub-mono hub-racer-split hub-col-wide-only tabular-nums">
               <span className="hub-split-primary">
                 {racer.r1Display || '—'}
               </span>
@@ -205,7 +206,7 @@ export const MemoTimingRow = memo(function MemoTimingRow({
               )}
             </span>
 
-            <span className="hub-mono hub-racer-split hub-col-wide-only">
+            <span className="hub-mono hub-racer-split hub-col-wide-only tabular-nums">
               <span className="hub-split-primary">
                 {racer.r2Display || '—'}
               </span>
@@ -228,7 +229,11 @@ export const MemoTimingRow = memo(function MemoTimingRow({
               )}
             </span>
 
-            <span className="hub-mono hub-racer-time">
+            <span
+              className={`hub-mono hub-racer-time tabular-nums ${
+                timeMode === 'DIFF' ? 'is-mode-diff' : 'is-mode-total'
+              }`}
+            >
               <span
                 className={`hub-time-primary ${
                   racer.isOnCourse
@@ -237,6 +242,8 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                     ? 'is-danger-text'
                     : racer.status === 'NOT_STARTED'
                     ? 'is-muted-text'
+                    : primaryIsLeaderZero
+                    ? 'is-leader-zero'
                     : primaryIsGap
                     ? 'has-gap-tone'
                     : ''
@@ -246,18 +253,11 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                 {primaryTime}
               </span>
               {secondaryTime && (
-                <span
-                  className={`hub-time-sub ${
-                    secondaryIsGap ? 'has-gap-tone' : ''
-                  }`}
-                  data-gap-level={secondaryIsGap ? gapLevel : undefined}
-                >
-                  {secondaryTime}
-                </span>
+                <span className="hub-time-sub">{secondaryTime}</span>
               )}
             </span>
 
-            <span className="hub-mono hub-racer-pts">
+            <span className="hub-mono hub-racer-pts tabular-nums">
               <span className="hub-pts-primary">
                 {racer.expPts !== null ? racer.expPts.toFixed(2) : '—'}
               </span>

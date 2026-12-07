@@ -115,6 +115,15 @@ const MONTH_INDEX_MAP: Record<string, string> = {
 };
 
 /**
+ * Normalize upstream live-timing backticks (`) to standard apostrophes (') across
+ * all rendered event titles, resort names, athlete names, and clubs.
+ */
+export function normalizeRaceText(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw.replace(/`/g, "'").trim();
+}
+
+/**
  * Normalize any upstream date string (YYYY-MM-DD, DD-MM-YYYY, M/D/YYYY, DD Mon YYYY)
  * into strict YYYY-MM-DD so every date across /hub renders consistently.
  */
@@ -705,9 +714,9 @@ export function normalizeRacers(
           rankDeltaSource: null,
           rankDeltaBaseline: null,
           bib: r.bib,
-          name: r.name,
+          name: normalizeRaceText(r.name),
           nation: r.nation,
-          club: r.club,
+          club: normalizeRaceText(r.club),
           fisCode: r.fis_code,
           startPts,
           expPts,
@@ -814,7 +823,7 @@ export function normalizeRacers(
           rankDeltaSource: null,
           rankDeltaBaseline: null,
           bib: r.bib,
-          name: r.name,
+          name: normalizeRaceText(r.name),
           nation: r.nation,
           club: '',
           fisCode: r.fis_code,
