@@ -375,6 +375,107 @@ class TestFisMathEngine(unittest.TestCase):
             self.assertEqual(pen["adder"], exp_adder, cat_in)
             self.assertEqual(pen["applied_penalty"], exp_applied, cat_in)
 
+    def test_is_fis_points_race_all_categories_and_exclusions(self) -> None:
+        from api.hub.fis_math import (
+            FIS_POINTS_CATEGORIES,
+            NON_FIS_POINTS_CATEGORIES,
+            is_fis_points_race,
+        )
+
+        # Every single one of the 29 official FIS Alpine scoring categories (incl. WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.)
+        self.assertEqual(len(FIS_POINTS_CATEGORIES), 29)
+        for cat in sorted(FIS_POINTS_CATEGORIES):
+            self.assertTrue(
+                is_fis_points_race(
+                    {
+                        "source_type": "FIS_LIVE",
+                        "fis_category": cat,
+                        "fis_codex": "0011",
+                        "name": f"Test Venue ({cat})",
+                        "discipline": "Giant Slalom",
+                    }
+                ),
+                f"FIS scoring category {cat} must be included",
+            )
+            self.assertTrue(
+                is_fis_points_race(
+                    {
+                        "source_type": "FIS_CALENDAR",
+                        "fis_category": cat,
+                        "name": f"Test Venue ({cat})",
+                        "discipline": "Slalom",
+                        "event_id": 12345,
+                    }
+                ),
+                f"FIS calendar scoring category {cat} must be included",
+            )
+
+        # U18 & U21 FIS/NJR races MUST be included
+        self.assertTrue(
+            is_fis_points_race(
+                {
+                    "source_type": "U",
+                    "fis_codex": "0555",
+                    "fis_category": "FIS",
+                    "name": "U18 FIS SUPER SERIE GS",
+                    "discipline": "Giant Slalom",
+                }
+            )
+        )
+        self.assertTrue(
+            is_fis_points_race(
+                {
+                    "source_type": "FICR",
+                    "fis_category": "NJR",
+                    "name": "Senales — NJR U21 Giant Slalom",
+                    "discipline": "Giant Slalom",
+                }
+            )
+        )
+
+        # Every non-scoring category must be excluded
+        for non_cat in sorted(NON_FIS_POINTS_CATEGORIES):
+            self.assertFalse(
+                is_fis_points_race(
+                    {
+                        "source_type": "FIS_LIVE",
+                        "fis_category": non_cat,
+                        "fis_codex": "5461",
+                        "name": f"Test Event ({non_cat})",
+                        "discipline": "Slalom",
+                    }
+                ),
+                f"Non-scoring category {non_cat} must be excluded",
+            )
+
+        # Real-world non-FIS exclusions (U16 & under, Masters, Para, Training, Club, NASTAR, FISI, High School, Non-scored)
+        excluded_cases = [
+            {"source_type": "U", "fis_codex": "5461", "fis_category": "CHI", "name": "WHISTLER CUP 2026", "discipline": "Slalom"},
+            {"source_type": "U", "fis_codex": "0480", "fis_category": None, "name": "WHISTLER CUP 2026", "discipline": "Slalom"},
+            {"source_type": "U", "fis_codex": None, "national_codex": "NAT26.5019", "name": "U16 PRS PANORAMA GS1", "discipline": "Giant Slalom"},
+            {"source_type": "U", "fis_codex": "9999", "name": "U16 Provincial Finals SL", "discipline": "Slalom"},
+            {"source_type": "U", "fis_codex": None, "name": "COURSE U14/U16 EXCELLENCE M SL", "discipline": "Slalom"},
+            {"source_type": "C2", "fis_codex": None, "name": "U12 Provincial", "discipline": "Single Course"},
+            {"source_type": "U", "fis_codex": "1111", "name": "U10 Kinder Kombi", "discipline": "2 Run Kinder Kombi"},
+            {"source_type": "FICR", "fis_category": "FISI", "name": "Trofeo FISI Ragazzi GS", "discipline": "Giant Slalom"},
+            {"source_type": "FICR", "fis_category": "FIS", "name": "Coppa Allievi SL", "discipline": "Slalom"},
+            {"source_type": "FICR", "fis_category": "FIS", "name": "Gara Cuccioli GS", "discipline": "Giant Slalom"},
+            {"source_type": "U", "fis_codex": None, "national_codex": "M0053", "fis_category": "MAS", "name": "MASTERS SPEED SG1", "discipline": "Super-G"},
+            {"source_type": "U", "fis_codex": "0888", "name": "FIS MASTERS CUP GS", "discipline": "Giant Slalom"},
+            {"source_type": "U", "fis_codex": "0889", "national_codex": "M0250", "name": "BERKSHIRE EAST GS RACE 1", "discipline": "Giant Slalom"},
+            {"source_type": "FIS_LIVE", "fis_codex": "0102", "fis_category": "TRA", "name": "Kitzbuehel (TRA)", "discipline": "Downhill Training"},
+            {"source_type": "FIS_CALENDAR", "fis_codex": "0103", "fis_category": "WC", "name": "Wengen Official Training", "discipline": "Downhill Training"},
+            {"source_type": "FIS_CALENDAR", "fis_category": "EXI", "name": "City Event (EXI)", "discipline": "Parallel"},
+            {"source_type": "U", "fis_codex": "0208", "national_codex": "P0013", "name": "WINTER PARK OPEN", "discipline": "Slalom"},
+            {"source_type": "FIS_CALENDAR", "fis_category": "DAR", "name": "Para Alpine World Cup", "discipline": "Slalom"},
+            {"source_type": "N", "fis_codex": None, "name": "Daily NASTAR", "discipline": ""},
+            {"source_type": "U", "fis_codex": None, "national_codex": "U0830", "name": "LOVELAND DERBY", "discipline": "Slalom"},
+            {"source_type": "U", "fis_codex": None, "name": "Varsity Slalom - Laramie HS", "discipline": "Slalom"},
+            {"source_type": "U", "fis_codex": None, "name": "COURSE PARENTS ENFANTS CSMO", "discipline": "1 Run Giant Slalom"},
+        ]
+        for case in excluded_cases:
+            self.assertFalse(is_fis_points_race(case), f"Expected excluded: {case}")
+
 
 if __name__ == "__main__":
     unittest.main()

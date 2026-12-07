@@ -13,7 +13,7 @@ import type {
 
 export type RaceSubTab = 'SHEET' | 'PENALTY' | 'THREATS';
 export type CalcSubTab = 'TARGET' | 'SIM' | 'PENALTY';
-export type LiveFilter = 'ALL' | 'LIVE' | 'RESULTS' | 'FIS' | 'NA' | 'CANCELLED';
+export type LiveFilter = 'ALL' | 'LIVE' | 'RESULTS' | 'NA' | 'CANCELLED';
 export type LiveDisciplineFilter = 'ALL' | 'SL' | 'GS' | 'SG' | 'DH';
 export type LiveGenderFilter = 'ALL' | 'M' | 'W';
 export type RaceStatusFilter = 'ALL' | 'QLF' | 'ON_COURSE' | 'DNF_DNS';
@@ -103,6 +103,7 @@ interface HubStoreState {
 
   // LIVE Board State (preserved across mode switches)
   liveDate: string;
+  liveFisOnly: boolean;
   liveFilter: LiveFilter;
   liveDiscipline: LiveDisciplineFilter;
   liveGender: LiveGenderFilter;
@@ -171,6 +172,8 @@ interface HubStoreState {
 
   // Actions — LIVE
   setLiveDate: (date: string) => void;
+  setLiveFisOnly: (fisOnly: boolean) => void;
+  toggleLiveFisOnly: () => void;
   setLiveFilter: (filter: LiveFilter) => void;
   setLiveDiscipline: (disc: LiveDisciplineFilter) => void;
   setLiveGender: (gender: LiveGenderFilter) => void;
@@ -241,6 +244,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   pinnedTokens: [],
 
   liveDate: getTodayIso(),
+  liveFisOnly: true,
   liveFilter: 'ALL',
   liveDiscipline: 'ALL',
   liveGender: 'ALL',
@@ -493,6 +497,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   },
 
   setLiveDate: (liveDate) => set({ liveDate }),
+  setLiveFisOnly: (liveFisOnly) => set({ liveFisOnly }),
+  toggleLiveFisOnly: () => set((s) => ({ liveFisOnly: !s.liveFisOnly })),
   setLiveFilter: (liveFilter) => set({ liveFilter }),
   setLiveDiscipline: (liveDiscipline) => set({ liveDiscipline }),
   setLiveGender: (liveGender) => set({ liveGender }),

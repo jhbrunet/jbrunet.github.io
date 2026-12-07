@@ -1038,6 +1038,158 @@ class TestMultiSourceAndPhases(unittest.TestCase):
         self.assertEqual(copper["zone_status"], "S")
         self.assertEqual(copper["run_phase"], "SCHEDULED")
         self.assertIsNone(copper["fis_live_codex"])
+        # Training (TRA) is marked non-FIS-points
+        self.assertFalse(copper["is_fis_points_race"])
+
+    def test_10_multisource_fis_only_includes_wc_and_excludes_u16_masters_tra_fisi(self) -> None:
+        # Mix of World Cup (FIS_LIVE), Europa Cup (FIS_CALENDAR), FIS (live-timing), NJR (FICR),
+        # plus non-FIS-points races: DH Training (TRA), Whistler Cup (CHI), U16, Masters, FISI Ragazzi, NASTAR, Club2020
+        lt_raw = (
+            "MS=1000~"
+            "hID=400001|hN=U=SUPER SERIE FIS GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=Mont Sainte-Anne|hST=12/07/2026 09:30|hZ=R|hFCODE=0484~"
+            "hID=400002|hN=U=WHISTLER CUP 2026|hT=Slalom=Women|hC=CAN=BC|hR=Whistler|hST=12/07/2026 09:30|hZ=R|hFCODE=5461~"
+            "hID=400003|hN=U=U16 PRS PANORAMA GS1|hT=Giant Slalom=Women|hC=CAN=BC|hR=Panorama|hST=12/07/2026 09:30|hZ=R|hUCODE=NAT26.5019~"
+            "hID=400004|hN=U=BERKSHIRE EAST GS RACE 1|hT=Giant Slalom=Masters|hC=USA=MA|hR=Berkshire East|hST=12/07/2026 09:30|hZ=R|hUCODE=M0250~"
+            "hID=400005|hN=C2=U12 Provincial GS|hT=Single Course=Best of 2|hC=CAN=AB|hR=Sunshine|hST=12/07/2026 09:30|hZ=R~"
+            "hID=400006|hN=N=Daily NASTAR|hT==|hC=USA=CO|hR=Aspen|hST=12/07/2026 09:30|hZ=R~"
+            "hID=400007|hN=U=WINTER PARK OPEN|hT=Slalom=Men|hC=USA=CO|hR=Winter Park|hST=12/07/2026 09:30|hZ=R|hFCODE=0208|hUCODE=P0013~"
+        ).encode("utf-8")
+
+        fl_entries = [
+            {
+                "codex": "0011",
+                "race_date": "2026-12-07",
+                "start_time": "2026-12-07 10:00",
+                "start_time_local": "10:00",
+                "place": "Beaver Creek",
+                "nation": "USA",
+                "category": "WC",
+                "discipline": "Giant Slalom",
+                "discipline_code": "GS",
+                "gender": "M",
+                "name": "Beaver Creek (WC)",
+                "live_badge": "review",
+                "is_official": True,
+                "is_cancelled": False,
+                "is_scheduled_text": False,
+            },
+            {
+                "codex": "0102",
+                "race_date": "2026-12-07",
+                "start_time": "2026-12-07 11:00",
+                "start_time_local": "11:00",
+                "place": "Val Gardena",
+                "nation": "ITA",
+                "category": "TRA",
+                "discipline": "Downhill Training",
+                "discipline_code": "DH",
+                "gender": "M",
+                "name": "Val Gardena (TRA)",
+                "live_badge": "review",
+                "is_official": True,
+                "is_cancelled": False,
+                "is_scheduled_text": False,
+            },
+        ]
+        cal_events = [
+            {
+                "event_id": 88001,
+                "place": "Zinal",
+                "nation": "SUI",
+                "category": "EC",
+                "category_code": "EC",
+                "disciplines": "GS",
+                "genders": ["W"],
+                "has_data": False,
+                "is_cancelled": False,
+            },
+            {
+                "event_id": 88002,
+                "place": "Folgaria",
+                "nation": "ITA",
+                "category": "CHI",
+                "category_code": "CHI",
+                "disciplines": "SL",
+                "genders": ["W", "M"],
+                "has_data": False,
+                "is_cancelled": False,
+            },
+        ]
+        ficr_entries = [
+            {
+                "lt_id": None,
+                "source_type": "FICR",
+                "name": "Passo San Pellegrino — NJR GS",
+                "discipline": "Giant Slalom",
+                "discipline_code": "GS",
+                "gender": "W",
+                "country": "ITA",
+                "region": "FICr",
+                "resort": "Passo San Pellegrino",
+                "race_date": "2026-12-07",
+                "start_time": "2026-12-07",
+                "zone_status": "R",
+                "run_phase": "OFFICIAL",
+                "fis_codex": None,
+                "national_codex": "FICR-100",
+                "fis_race_id": None,
+                "fis_live_codex": None,
+                "ficr_id": "2026/10/100/NJR_F",
+                "live_source": "ficr",
+                "fis_category": "NJR",
+                "event_id": None,
+                "hide_times_mode": 0,
+                "has_pdf_report": False,
+                "pdf_reports": [],
+                "message": "Italy FICr Timing (2R)",
+            },
+            {
+                "lt_id": None,
+                "source_type": "FICR",
+                "name": "Abetone — Trofeo FISI Ragazzi U14",
+                "discipline": "Giant Slalom",
+                "discipline_code": "GS",
+                "gender": "M",
+                "country": "ITA",
+                "region": "FICr",
+                "resort": "Abetone",
+                "race_date": "2026-12-07",
+                "start_time": "2026-12-07",
+                "zone_status": "R",
+                "run_phase": "OFFICIAL",
+                "fis_codex": None,
+                "national_codex": "FICR-101",
+                "fis_race_id": None,
+                "fis_live_codex": None,
+                "ficr_id": "2026/10/101/RAG_M",
+                "live_source": "ficr",
+                "fis_category": "FISI",
+                "event_id": None,
+                "hide_times_mode": 0,
+                "has_pdf_report": False,
+                "pdf_reports": [],
+                "message": "Italy FICr Timing (1R)",
+            },
+        ]
+
+        with (
+            patch.object(race_db, "get_daily_board", return_value=None),
+            patch.object(race_db, "save_daily_board"),
+            patch("api.hub.live_timing.fetch_url_bytes", return_value=lt_raw),
+            patch("api.hub.live_timing.fetch_calendar_for_date", return_value=(cal_events, True)),
+            patch("api.hub.live_timing.fetch_fis_live_directory", return_value=(fl_entries, True)),
+            patch("api.hub.live_timing.fetch_ficr_races_for_date", return_value=(ficr_entries, True)),
+        ):
+            fis_board = fetch_races_for_date("2026-12-07", fis_only=True, today=dt.date(2026, 12, 10))
+
+        names = {r["name"] for r in fis_board["races"]}
+        # All 4 FIS points-scoring races included (WC, EC, FIS, NJR)
+        self.assertIn("Beaver Creek (WC)", names)
+        self.assertIn("Zinal (EC)", names)
+        self.assertIn("SUPER SERIE FIS GS", names)
+        self.assertIn("Passo San Pellegrino — NJR GS", names)
+        self.assertEqual(len(fis_board["races"]), 4)
+        self.assertTrue(all(r["is_fis_points_race"] for r in fis_board["races"]))
 
 
 if __name__ == "__main__":

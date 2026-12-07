@@ -881,15 +881,19 @@ export async function runTier1(ctx) {
     return 'MSA race card visible';
   });
 
-  await check('T1-F10-03', '#10 Hub LIVE', 'Filter buttons (LIVE NOW, FIS, CAN/USA, ALL) update race list cleanly', async () => {
-    await clickButtonMatching(cdp, 'FIS');
-    await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 2000, 40);
-    const fisText = await getBodyText(cdp);
-    assert(/SUPER SERIE|SKIBEC/i.test(fisText), 'FIS filter hid MSA FIS race');
+  await check('T1-F10-03', '#10 Hub LIVE', 'FIS ONLY toggle is ON by default and filters (FIS ONLY, CAN/USA, ALL) update race list cleanly', async () => {
+    const fisToggleState = await cdp.evaluate(`(() => {
+      const btn = document.querySelector('[data-fis-only-toggle="true"]');
+      return btn ? { pressed: btn.getAttribute('aria-pressed'), text: btn.innerText.trim() } : null;
+    })()`);
+    assert(fisToggleState && fisToggleState.pressed === 'true', `Expected FIS ONLY active by default, got ${JSON.stringify(fisToggleState)}`);
+    const defaultText = await getBodyText(cdp);
+    assert(/SUPER SERIE|SKIBEC/i.test(defaultText), 'Default FIS ONLY filter hid MSA FIS race');
+    assert(!/U12 Provincial|WHISTLER CUP|Daily NASTAR/i.test(defaultText), 'Non-FIS race leaked under default FIS ONLY filter');
     await clickButtonMatching(cdp, 'CAN/USA');
     await clickButtonMatching(cdp, '^ALL$');
     await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 2000, 40);
-    return 'filters interactive';
+    return { fisToggleState, interactive: true };
   });
 
   await check('T1-F10-04', '#10 Hub LIVE', 'Quick-load MSA 309223 or date selection triggers HTTP 200 API fetch', async () => {

@@ -11,7 +11,83 @@ import type {
   LiveRaceResponse,
   LiveRacerRow,
   PdfReportRef,
+  RaceSummary,
 } from './types';
+
+// Exact 29 official FIS Alpine scoring categories from AL2027cat.csv
+export const FIS_POINTS_CATEGORIES = new Set([
+  'OWG', 'WSC', 'WC', 'COM', 'WQUA',
+  'ANC', 'EC', 'ECOM', 'EQUA', 'FEC', 'NAC', 'SAC', 'UVS', 'WJC',
+  'NC',
+  'AWG', 'CISM', 'CORP', 'EYOF', 'FIS', 'FQUA', 'JUN', 'NJC', 'NJR', 'UNI', 'YOG', 'CIT', 'CITWC',
+  'ENL',
+]);
+
+// Categories that never award FIS Alpine points
+export const NON_FIS_POINTS_CATEGORIES = new Set([
+  'CHI', 'CHL', 'TRA', 'EXI', 'DAR', 'PAR', 'PARA', 'WPAS', 'NGP',
+  'MAS', 'FMC', 'MASTER', 'MASTERS', 'FISI',
+  'NAT', 'USSA', 'USSS', 'ACA', 'CLUB', 'NASTAR', 'YSL',
+]);
+
+const NON_FIS_YOUTH_RE =
+  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10|8)|children(?:'?s)?|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|parents?\s*[-/&]?\s*enfants?|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
+const NON_FIS_MASTERS_RE = /\b(?:masters?|fmc)\b/i;
+const NON_FIS_PARA_RE = /\b(?:para(?:lympic|[- ]?alpine)?|wpas|ipc|adaptive|disabled\s+athletes?)\b/i;
+const NON_FIS_MISC_RE =
+  /\b(?:official\s+training|(?:dh|downhill|sg|super[- ]?g)\s+training|training\s+run|exhibition|non[- ]?scored|high\s*school|middle\s*school|varsity|junior\s*varsity|jv|nastar|fun\s*race|town\s*series|banked\s+slalom|snowboard|amicale)\b/i;
+const USSS_MASTERS_CODE_RE = /^M\d{3,}$/i;
+const USSS_PARA_CODE_RE = /^P\d{3,}$/i;
+
+/**
+ * Return true iff the race is a FIS points-scoring Alpine race (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.).
+ * Strictly excludes U16 and under (CHI, Whistler Cup, U16/U14/U12/U10/U8, Ragazzi/Allievi/Cuccioli),
+ * Masters (MAS, FMC, Masters), Training (TRA), Exhibition (EXI), Para (DAR/WPAS), Club2020 (C2), NASTAR (N), and FISI.
+ */
+export function isFisPointsRace(race: RaceSummary): boolean {
+  if (typeof race.is_fis_points_race === 'boolean') {
+    return race.is_fis_points_race;
+  }
+
+  const sourceType = (race.source_type || '').trim().toUpperCase();
+  if (sourceType === 'C2' || sourceType === 'N') {
+    return false;
+  }
+
+  const rawCat = (race.fis_category || '').trim().toUpperCase();
+  if (rawCat && NON_FIS_POINTS_CATEGORIES.has(rawCat)) {
+    return false;
+  }
+
+  const name = race.name || '';
+  const discipline = race.discipline || '';
+  const gender = race.gender || '';
+  const natCodex = (race.national_codex || '').trim().toUpperCase();
+  const text = `${name} ${discipline}`;
+
+  if (NON_FIS_YOUTH_RE.test(text) || NON_FIS_YOUTH_RE.test(gender)) return false;
+  if (NON_FIS_MASTERS_RE.test(text) || NON_FIS_MASTERS_RE.test(gender)) return false;
+  if (natCodex && USSS_MASTERS_CODE_RE.test(natCodex)) return false;
+  if (NON_FIS_PARA_RE.test(text) || NON_FIS_PARA_RE.test(gender)) return false;
+  if (natCodex && USSS_PARA_CODE_RE.test(natCodex)) return false;
+  if (NON_FIS_MISC_RE.test(text) || discipline.toLowerCase().includes('training')) return false;
+
+  const hasFisId = Boolean(race.fis_codex || race.fis_race_id || race.fis_live_codex);
+
+  if (sourceType === 'FIS_LIVE' || sourceType === 'FIS_CALENDAR') {
+    if (rawCat) return FIS_POINTS_CATEGORIES.has(rawCat);
+    return hasFisId || race.event_id !== null;
+  }
+
+  if (sourceType === 'FICR') {
+    if (rawCat) return FIS_POINTS_CATEGORIES.has(rawCat);
+    return hasFisId;
+  }
+
+  if (!hasFisId) return false;
+  if (rawCat) return FIS_POINTS_CATEGORIES.has(rawCat);
+  return true;
+}
 
 export type RankDeltaSource = 'bib' | 'r1';
 

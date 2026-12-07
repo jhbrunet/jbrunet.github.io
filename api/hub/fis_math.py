@@ -116,6 +116,75 @@ DEFAULT_CATEGORIES: Dict[str, Dict[str, Any]] = {
     "TRA": {"min": Decimal("60.00"), "max": Decimal("999.00"), "level": 4},
 }
 
+# Exact 29 official FIS Alpine scoring categories from AL2027cat.csv (every race type that awards FIS points)
+FIS_POINTS_CATEGORIES = frozenset(
+    {
+        # Level 0 — Olympic / World Championships / World Cup
+        "OWG",
+        "WSC",
+        "WC",
+        "COM",
+        "WQUA",
+        # Level 1 — Continental Cups / World Juniors / Universiade
+        "ANC",
+        "EC",
+        "ECOM",
+        "EQUA",
+        "FEC",
+        "NAC",
+        "SAC",
+        "UVS",
+        "WJC",
+        # Level 2 — National Championships
+        "NC",
+        # Level 3 — Standard FIS / Junior / Citizen / University / Games
+        "AWG",
+        "CISM",
+        "CORP",
+        "EYOF",
+        "FIS",
+        "FQUA",
+        "JUN",
+        "NJC",
+        "NJR",
+        "UNI",
+        "YOG",
+        "CIT",
+        "CITWC",
+        # Level 4 — Entry League FIS
+        "ENL",
+    }
+)
+
+# Categories that NEVER award FIS Alpine points (U16 & under children, Masters, Training, Exhibition, Para, Regional)
+NON_FIS_POINTS_CATEGORIES = frozenset(
+    {
+        "CHI",
+        "CHL",
+        "TRA",
+        "EXI",
+        "DAR",
+        "PAR",
+        "PARA",
+        "WPAS",
+        "NGP",
+        "MAS",
+        "FMC",
+        "MASTER",
+        "MASTERS",
+        "FISI",
+        "NAT",
+        "USSA",
+        "USSS",
+        "ACA",
+        "CLUB",
+        "NASTAR",
+        "YSL",
+    }
+)
+
+_ALL_KNOWN_CATEGORIES = frozenset(DEFAULT_CATEGORIES.keys()) | NON_FIS_POINTS_CATEGORIES
+
 
 def normalize_discipline(raw: Optional[str]) -> str:
     """Normalize discipline strings ('Giant Slalom', 'SL', etc.) to AL 2-letter code."""
@@ -138,6 +207,11 @@ def normalize_discipline(raw: Optional[str]) -> str:
 
 
 _CATEGORY_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
+    ("FIS MASTERS CUP", "FMC"),
+    ("MASTERS CUP", "FMC"),
+    ("MASTERS", "MAS"),
+    ("PARA ALPINE", "PARA"),
+    ("PARALYMPIC", "PARA"),
     ("EUROPEAN YOUTH OLYMPIC", "EYOF"),
     ("YOUTH OLYMPIC", "YOG"),
     ("OLYMPIC WINTER GAMES", "OWG"),
@@ -255,15 +329,15 @@ def normalize_category(raw: Optional[str]) -> str:
     s = " ".join(raw.strip().upper().split())
     if not s:
         return "FIS"
-    # 1. Direct match on known code
-    if s in DEFAULT_CATEGORIES:
+    # 1. Direct match on known code (scoring or non-scoring)
+    if s in _ALL_KNOWN_CATEGORIES:
         return s
     # 2. Delimited calendar badge lists like "WC • TRA", "NC • FIS", "FIS / NJR"
     #    (strictly explicit list separators, never splitting descriptive phrases on spaces!)
     delim_parts = [p.strip() for p in re.split(r"[•/|,]+", s) if p.strip()]
-    if len(delim_parts) >= 2 and all(p in DEFAULT_CATEGORIES for p in delim_parts):
+    if len(delim_parts) >= 2 and all(p in _ALL_KNOWN_CATEGORIES for p in delim_parts):
         for p in delim_parts:
-            if p != "TRA":
+            if p in FIS_POINTS_CATEGORIES:
                 return p
         return delim_parts[0]
     # 3. Specific phrase matching BEFORE whitespace token checks so subtitles like
@@ -275,11 +349,107 @@ def normalize_category(raw: Optional[str]) -> str:
     # 4. Token fallback: prefer any specific non-"FIS" category code (e.g. "Alpine Skiing CIT")
     tokens = [t.strip() for t in re.split(r"[•/|,\s()]+", s) if t.strip()]
     for tok in tokens:
-        if tok in DEFAULT_CATEGORIES and tok != "FIS":
+        if tok in _ALL_KNOWN_CATEGORIES and tok != "FIS":
             return tok
     if "FIS" in tokens:
         return "FIS"
     return "FIS"
+
+
+# Strict exclusions for non-FIS-points races (U16 & under, Masters, Para, Training, Club/High School/Fun)
+_NON_FIS_YOUTH_RE = re.compile(
+    r"\b(?:"
+    r"u-?(?:16|15|14|13|12|11|10|9|8|7|6)"
+    r"|under[- ]?(?:16|15|14|13|12|11|10|8)"
+    r"|children(?:'?s)?"
+    r"|kinder(?:\s*kombi)?"
+    r"|kombi"
+    r"|ysl"
+    r"|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini"
+    r"|benjamins?|minimes?|poussins?|microbs?"
+    r"|sch[üu]ler"
+    r"|parents?\s*[-/&]?\s*enfants?"
+    r"|whistler\s+cup"
+    r")\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b",
+    re.IGNORECASE,
+)
+_NON_FIS_MASTERS_RE = re.compile(r"\b(?:masters?|fmc)\b", re.IGNORECASE)
+_NON_FIS_PARA_RE = re.compile(
+    r"\b(?:para(?:lympic|[- ]?alpine)?|wpas|ipc|adaptive|disabled\s+athletes?)\b",
+    re.IGNORECASE,
+)
+_NON_FIS_MISC_RE = re.compile(
+    r"\b(?:"
+    r"official\s+training|(?:dh|downhill|sg|super[- ]?g)\s+training|training\s+run"
+    r"|exhibition"
+    r"|non[- ]?scored"
+    r"|high\s*school|middle\s*school|varsity|junior\s*varsity|jv"
+    r"|nastar|fun\s*race|town\s*series|banked\s+slalom|snowboard|amicale"
+    r")\b",
+    re.IGNORECASE,
+)
+_USSS_MASTERS_CODE_RE = re.compile(r"^M\d{3,}$", re.IGNORECASE)
+_USSS_PARA_CODE_RE = re.compile(r"^P\d{3,}$", re.IGNORECASE)
+
+
+def is_fis_points_race(race: Dict[str, Any]) -> bool:
+    """Return True iff the race is a FIS points-scoring Alpine race (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.).
+
+    Strictly excludes U16 and under / Children (CHI, Whistler Cup, U16/U14/U12/U10/U8, Ragazzi/Allievi/Cuccioli/Baby),
+    Masters (MAS, FMC, Masters), Downhill Training (TRA), Exhibition (EXI), Para/Disabled (DAR/WPAS/Para),
+    Club2020 (C2), NASTAR (N), FISI non-FIS, High School/Varsity, and non-scored/friendly races.
+    """
+    source_type = str(race.get("source_type") or "").strip().upper()
+    if source_type in ("C2", "N"):
+        return False
+
+    raw_cat = str(race.get("fis_category") or "").strip().upper()
+    norm_cat = normalize_category(raw_cat) if raw_cat else ""
+    if raw_cat in NON_FIS_POINTS_CATEGORIES or norm_cat in NON_FIS_POINTS_CATEGORIES:
+        return False
+
+    name = str(race.get("name") or "")
+    discipline = str(race.get("discipline") or "")
+    gender = str(race.get("gender") or "")
+    nat_codex = str(race.get("national_codex") or "").strip().upper()
+    text = f"{name} {discipline}"
+
+    if _NON_FIS_YOUTH_RE.search(text) or _NON_FIS_YOUTH_RE.search(gender):
+        return False
+    if _NON_FIS_MASTERS_RE.search(text) or _NON_FIS_MASTERS_RE.search(gender):
+        return False
+    if nat_codex and _USSS_MASTERS_CODE_RE.fullmatch(nat_codex):
+        return False
+    if _NON_FIS_PARA_RE.search(text) or _NON_FIS_PARA_RE.search(gender):
+        return False
+    if nat_codex and _USSS_PARA_CODE_RE.fullmatch(nat_codex):
+        return False
+    if _NON_FIS_MISC_RE.search(text) or "training" in discipline.lower():
+        return False
+
+    has_fis_id = bool(
+        race.get("fis_codex")
+        or race.get("fis_race_id")
+        or race.get("fis_live_codex")
+    )
+
+    if source_type in ("FIS_LIVE", "FIS_CALENDAR"):
+        if raw_cat:
+            return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
+        return has_fis_id or bool(race.get("event_id"))
+
+    if source_type == "FICR":
+        if raw_cat:
+            return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
+        return has_fis_id
+
+    # Live-timing.com standard races (U / C) or other sources require an explicit FIS identifier
+    if not has_fis_id:
+        return False
+    if raw_cat:
+        return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
+    return True
+
 
 
 

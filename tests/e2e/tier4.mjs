@@ -25,8 +25,8 @@ export async function runTier4(ctx) {
     await cdp.navigate(`${baseUrl}/hub`);
     await fillFieldMatching(cdp, 'DATE', '2026-04-11');
     await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 4000, 50);
-    await clickButtonMatching(cdp, '^FIS$');
-    await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 3000, 50);
+    const fisActive = await cdp.evaluate(`document.querySelector('[data-fis-only-toggle="true"]')?.getAttribute('aria-pressed') === 'true'`);
+    assert(fisActive, 'FIS ONLY filter should be ON by default on /hub');
     await clickButtonMatching(cdp, '309223|0484');
     await waitForCondition(cdp, () => /109\.47|1:49\.47/.test(document.body.innerText), 4000, 50);
 

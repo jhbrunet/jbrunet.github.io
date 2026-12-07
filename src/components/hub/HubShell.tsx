@@ -13,6 +13,7 @@ import {
 } from './hubStore';
 import { LiveBoard } from './LiveBoard';
 import { RaceTelemetry } from './RaceTelemetry';
+import { isFisPointsRace } from './raceTelemetryUtils';
 import type { HealthResponse } from './types';
 
 export type { RaceSubTab, TargetPrefill };
@@ -37,6 +38,7 @@ export function HubShell() {
   const setMyFisCode = useHubStore((s) => s.setMyFisCode);
 
   const liveRacesData = useHubStore((s) => s.liveRacesData);
+  const liveFisOnly = useHubStore((s) => s.liveFisOnly);
 
   const selectedRace = useHubStore((s) => s.selectedRace);
   const selectRace = useHubStore((s) => s.selectRace);
@@ -251,9 +253,11 @@ export function HubShell() {
   const liveNowCount = useMemo(
     () =>
       liveRacesData
-        ? liveRacesData.races.filter((r) => r.zone_status === 'L').length
+        ? liveRacesData.races.filter(
+            (r) => r.zone_status === 'L' && (!liveFisOnly || isFisPointsRace(r))
+          ).length
         : 0,
-    [liveRacesData]
+    [liveRacesData, liveFisOnly]
   );
 
   const healthToneClass = healthErr

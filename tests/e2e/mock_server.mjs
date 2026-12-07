@@ -2141,12 +2141,17 @@ export async function startMockServer({ port = 0, mutant = null } = {}) {
             zone_status: parts.hZ || 'R',
             fis_codex: parts.hFCODE || null,
             fis_race_id: ltId === '309223' ? '130671' : null,
-            fis_category: 'FIS',
+            fis_category: /whistler\s+cup/i.test(raceName) ? 'CHI' : (parts.hFCODE ? 'FIS' : null),
             hide_times_mode: hhtVal,
             has_pdf_report: line.includes('hP=pdf'),
+            is_fis_points_race:
+              Boolean(parts.hFCODE) &&
+              srcType !== 'N' &&
+              srcType !== 'C2' &&
+              !/whistler\s+cup|u-?(?:16|14|12|10|8)|masters?/i.test(`${raceName} ${disc} ${gender}`),
           };
         });
-        if (fisOnly) races = races.filter((r) => Boolean(r.fis_codex) && r.source_type !== 'N');
+        if (fisOnly) races = races.filter((r) => r.is_fis_points_race);
         return sendJson(200, {
           date: dateStr,
           count: races.length,

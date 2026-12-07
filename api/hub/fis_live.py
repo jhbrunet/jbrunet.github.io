@@ -313,12 +313,15 @@ def parse_fis_live_directory_html(raw_bytes: bytes) -> List[Dict[str, Any]]:
             elif "men" in full_text.lower():
                 gender = "M"
 
-        # Category badge
+        # Category badge (cover all 29 FIS scoring categories + non-scoring categories like CHI/TRA/EXI/DAR/MAS/FMC)
         category = "FIS"
         cat_nodes = row.xpath('.//div[contains(@class, "g-md-2") or contains(@class, "g-sm-2")]//text()')
         known_cats = {
-            "WC", "OWG", "WSC", "WJC", "EC", "NAC", "SAC", "ANC", "FEC",
-            "NC", "FIS", "NJR", "NJC", "JUN", "UNI", "CIT", "ENL", "TRA", "CHL",
+            "WC", "OWG", "WSC", "COM", "WQUA",
+            "ANC", "EC", "ECOM", "EQUA", "FEC", "NAC", "SAC", "UVS", "WJC",
+            "NC", "AWG", "CISM", "CORP", "EYOF", "FIS", "FQUA", "JUN", "NJC", "NJR", "UNI", "YOG",
+            "CIT", "CITWC", "ENL",
+            "CHI", "CHL", "TRA", "EXI", "DAR", "NGP", "MAS", "FMC", "PARA", "WPAS",
         }
         for tok in row_texts:
             up = tok.upper()

@@ -741,7 +741,7 @@ class TestApiEndpointsASGI(unittest.TestCase):
         self.assertEqual(d_wc["penalty"]["applied_penalty"], 0.0)
         self.assertEqual(d_wc["penalty"]["category_max"], 0.0)
 
-        # 2. fis_only=true strictly excludes non-FIS races & codex-less FIS_CALENDAR stubs
+        # 2. fis_only=true strictly includes FIS points-scoring races and excludes non-FIS / CHI (Whistler Cup) / C2 / N
         with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=self._fixture_router), mock.patch(
             "api.hub.fis_client.fetch_url_bytes", side_effect=self._fixture_router
         ):
@@ -749,8 +749,12 @@ class TestApiEndpointsASGI(unittest.TestCase):
             self.assertEqual(st_f, 200)
             self.assertGreaterEqual(len(d_f["races"]), 1)
             for race in d_f["races"]:
-                self.assertTrue(bool(race.get("fis_codex")), f"Missing fis_codex in fis_only=true: {race}")
-                self.assertNotIn(race.get("source_type"), ("C2", "N", "FIS_CALENDAR"))
+                self.assertTrue(race.get("is_fis_points_race"), f"Non-FIS-points race leaked into fis_only=true: {race}")
+                self.assertNotIn(race.get("source_type"), ("C2", "N"))
+                self.assertNotEqual((race.get("fis_category") or "").upper(), "CHI")
+                self.assertNotIn("WHISTLER CUP", (race.get("name") or "").upper())
+            # Verified FIS scoring races like MSA 309223 (codex 0484) remain present
+            self.assertTrue(any(r.get("fis_codex") == "0484" for r in d_f["races"]))
 
         # 3. POST /api/hub/calc/list-sim rejects empty results: [] with 422
         st_empty, _, d_empty = call_asgi(

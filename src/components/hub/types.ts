@@ -71,6 +71,7 @@ export interface RaceSummary {
   has_pdf_report: boolean;
   pdf_reports: PdfReportRef[];
   message: string;
+  is_fis_points_race?: boolean;
   db_lifecycle?: string | null;
   db_cached?: boolean;
 }

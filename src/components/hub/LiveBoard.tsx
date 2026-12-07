@@ -11,7 +11,11 @@ import {
   type LiveFilter,
   type LiveGenderFilter,
 } from './hubStore';
-import { formatDateTimeIso, formatRunPhase } from './raceTelemetryUtils';
+import {
+  formatDateTimeIso,
+  formatRunPhase,
+  isFisPointsRace,
+} from './raceTelemetryUtils';
 import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
 
 const NA_COUNTRIES = new Set(['CAN', 'CANADA', 'USA', 'UNITED STATES']);
@@ -96,6 +100,9 @@ export function LiveBoard({
 
   const date = useHubStore((s) => s.liveDate);
   const setDate = useHubStore((s) => s.setLiveDate);
+  const fisOnly = useHubStore((s) => s.liveFisOnly);
+  const setFisOnly = useHubStore((s) => s.setLiveFisOnly);
+  const toggleFisOnly = useHubStore((s) => s.toggleLiveFisOnly);
   const filter = useHubStore((s) => s.liveFilter);
   const setFilter = useHubStore((s) => s.setLiveFilter);
   const discFilter = useHubStore((s) => s.liveDiscipline);
@@ -177,40 +184,31 @@ export function LiveBoard({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [search, setSearch]);
 
+  const baseRaces = useMemo(() => {
+    if (!data) return [];
+    return fisOnly ? data.races.filter(isFisPointsRace) : data.races;
+  }, [data, fisOnly]);
+
   const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
-    if (!data) return { liveCount: 0, resultsCount: 0, cancelledCount: 0 };
     let live = 0;
     let res = 0;
     let canc = 0;
-    for (const r of data.races) {
+    for (const r of baseRaces) {
       const grp = classifyUrgency(r, date, todayIso);
       if (grp === 'LIVE') live += 1;
       else if (grp === 'RESULTS') res += 1;
       else if (grp === 'CANCELLED') canc += 1;
     }
     return { liveCount: live, resultsCount: res, cancelledCount: canc };
-  }, [data, date, todayIso]);
+  }, [baseRaces, date, todayIso]);
 
   const filteredRaces = useMemo(() => {
-    if (!data) return [];
     const q = search.trim().toLowerCase();
-    return data.races.filter((r) => {
+    return baseRaces.filter((r) => {
       const grp = classifyUrgency(r, date, todayIso);
       if (filter === 'LIVE' && grp !== 'LIVE') return false;
       if (filter === 'RESULTS' && grp !== 'RESULTS') return false;
       if (filter === 'CANCELLED' && grp !== 'CANCELLED') return false;
-      if (
-        filter === 'FIS' &&
-        !(
-          r.fis_codex ||
-          r.fis_race_id ||
-          r.fis_live_codex ||
-          r.source_type === 'FIS_CALENDAR' ||
-          r.source_type === 'FIS_LIVE'
-        )
-      ) {
-        return false;
-      }
       if (
         filter === 'NA' &&
         !NA_COUNTRIES.has((r.country || '').trim().toUpperCase())
@@ -245,7 +243,7 @@ export function LiveBoard({
       }
       return true;
     });
-  }, [data, date, todayIso, filter, discFilter, genderFilter, search]);
+  }, [baseRaces, date, todayIso, filter, discFilter, genderFilter, search]);
 
   const groupedRaces = useMemo(() => {
     const buckets: Record<UrgencyGroupKey, RaceSummary[]> = {
@@ -417,7 +415,10 @@ export function LiveBoard({
         data.sources.fis_live_ok === false ||
         data.sources.ficr_ok === false)
   );
-  const hasBoardRaces = Boolean(data && data.races.length > 0);
+  const hasBoardRaces = baseRaces.length > 0;
+  const hasHiddenNonFisRaces = Boolean(
+    fisOnly && data && data.races.length > 0 && baseRaces.length === 0
+  );
 
   return (
     <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
@@ -514,6 +515,19 @@ export function LiveBoard({
       {/* Multi-Dimensional Filter Rail */}
       <div className="hub-live-filters-stack">
         <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
+          <button
+            type="button"
+            data-fis-only-toggle="true"
+            className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
+            onClick={toggleFisOnly}
+            aria-pressed={fisOnly}
+            aria-label={t.fisOnlyAria}
+            title={t.fisOnlyTitle}
+          >
+            <span className="hub-fis-toggle-sq" aria-hidden="true" />
+            <span>{t.fisOnlyToggle}</span>
+          </button>
+
           {(
             [
               ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
@@ -523,7 +537,6 @@ export function LiveBoard({
                   ? `${t.filters.RESULTS} (${resultsCount})`
                   : t.filters.RESULTS,
               ],
-              ['FIS', t.filters.FIS],
               ['NA', t.filters.NA],
               [
                 'CANCELLED',
@@ -579,7 +592,7 @@ export function LiveBoard({
 
           <span className="hub-board-tally tabular-nums">
             {!loading && data
-              ? `${filteredRaces.length}/${data.races.length} ${t.racesCountUnit}`
+              ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
               : `— ${t.racesCountUnit}`}
           </span>
         </div>
@@ -656,7 +669,9 @@ export function LiveBoard({
 
       {!loading && !error && filteredRaces.length === 0 && (
         <div className="hub-state-box">
-          <div>{t.empty}</div>
+          <div>
+            {hasHiddenNonFisRaces && !hasActiveSubFilters ? t.emptyFisOnly : t.empty}
+          </div>
           <div className="hub-empty-actions">
             {hasActiveSubFilters && (
               <button
@@ -665,6 +680,15 @@ export function LiveBoard({
                 onClick={resetAllFilters}
               >
                 {t.resetFiltersBtn}
+              </button>
+            )}
+            {hasHiddenNonFisRaces && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary"
+                onClick={() => setFisOnly(false)}
+              >
+                {t.showAllRacesBtn}
               </button>
             )}
             <button

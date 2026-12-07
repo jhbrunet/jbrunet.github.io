@@ -241,6 +241,31 @@
   color: var(--color-bg);
 }
 
+.hub-filter-btn.hub-fis-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.hub-fis-toggle-sq {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  background-color: transparent;
+  flex-shrink: 0;
+}
+
+.hub-filter-btn.hub-fis-toggle.is-active {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+  color: var(--color-bg);
+}
+
+.hub-filter-btn.hub-fis-toggle.is-active .hub-fis-toggle-sq {
+  background-color: var(--color-bg);
+}
+
 .hub-state-box {
   border: var(--border-thin);
   background-color: var(--color-surface);

@@ -223,8 +223,21 @@ def fetch_ficr_races_for_date(
         desc = _clean(f"{ev.get('Descrizione') or ''} {ev.get('Descrizione2') or ''}")
         place = _clean(ev.get("Luogo") or "")
         fed_type = ev.get("TipoFederazione")
-        is_fis_fed = str(fed_type) == "1" or "fis" in desc.lower()
-        fis_cat = "NJR" if "njr" in desc.lower() else ("FIS" if is_fis_fed else "FISI")
+        desc_low = desc.lower()
+        is_fis_fed = str(fed_type) == "1" or bool(re.search(r"\bfis\b", desc_low))
+        if re.search(r"\bnjr\b", desc_low):
+            fis_cat = "NJR"
+        elif re.search(r"\bmasters?\b", desc_low):
+            fis_cat = "MAS"
+        elif re.search(
+            r"\b(?:ragazzi|ragazze|allievi|allieve|cuccioli|pulcini|super\s*baby|baby|u-?(?:16|14|12|10|8)|children)\b",
+            desc_low,
+        ):
+            fis_cat = "CHI"
+        elif is_fis_fed:
+            fis_cat = "FIS"
+        else:
+            fis_cat = "FISI"
         disc_code, disc_label = _infer_ficr_disc(desc, ev.get("Specialita"))
 
         cats: List[Dict[str, Any]] = []
@@ -256,6 +269,15 @@ def fetch_ficr_races_for_date(
             if not cat_cod:
                 continue
             gender = _infer_ficr_gender(cat_cod, cat_name)
+            cat_text_low = f"{cat_cod} {cat_name}".lower()
+            race_fis_cat = fis_cat
+            if re.search(r"\bmasters?\b", cat_text_low):
+                race_fis_cat = "MAS"
+            elif re.search(
+                r"\b(?:ragazzi|ragazze|allievi|allieve|cuccioli|pulcini|super\s*baby|baby|u-?(?:16|14|12|10|8)|children)\b",
+                cat_text_low,
+            ):
+                race_fis_cat = "CHI"
             ficr_id = f"{cal_year}/{eq}/{gara}/{cat_cod}"
             zone_status = "R" if d_obj < ref_today else ("L" if is_active_day and ev.get("VersioneProgramma") == "LIVE" else "S")
             run_phase = "OFFICIAL" if zone_status == "R" else ("RUN_1" if zone_status == "L" else "SCHEDULED")
@@ -284,7 +306,7 @@ def fetch_ficr_races_for_date(
                     "fis_live_codex": None,
                     "ficr_id": ficr_id,
                     "live_source": "ficr",
-                    "fis_category": fis_cat,
+                    "fis_category": race_fis_cat,
                     "event_id": None,
                     "hide_times_mode": 0,
                     "has_pdf_report": False,

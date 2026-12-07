@@ -907,7 +907,7 @@ def parse_event_details_html(
         category: Optional[str] = None
         for txt in anchor_texts:
             up = txt.strip().upper()
-            if up in DEFAULT_CATEGORIES:
+            if up in DEFAULT_CATEGORIES or up in ("MAS", "FMC", "PARA", "WPAS"):
                 category = up
                 break
 
@@ -926,7 +926,9 @@ def parse_event_details_html(
 
         disc_label = "Slalom"
         disc = "SL"
+        low_full = full_txt.lower()
         for cand in (
+            "Downhill Training",
             "Super Combined",
             "Alpine Combined",
             "Giant Slalom",
@@ -935,10 +937,12 @@ def parse_event_details_html(
             "Downhill",
             "Slalom",
         ):
-            if cand.lower() in full_txt.lower():
+            if cand.lower() in low_full:
                 disc_label = cand
                 disc = normalize_discipline(cand)
                 break
+        if "training" in low_full:
+            category = "TRA"
 
         races.append(
             {

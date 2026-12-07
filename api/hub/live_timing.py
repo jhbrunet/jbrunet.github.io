@@ -31,6 +31,7 @@ from api.hub.fis_math import (
     get_category_params,
     get_discipline_params,
     infer_category_from_race_text,
+    is_fis_points_race,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -328,6 +329,13 @@ def parse_daily_races(
                     disc_raw, gen_raw = val.split("=", 1)
                     rec["discipline"] = clean_lt_text(disc_raw)
                     rec["gender"] = _normalize_gender(gen_raw)
+                    gen_clean = clean_lt_text(gen_raw).lower()
+                    if re.search(r"\bmasters?\b", gen_clean):
+                        rec["fis_category"] = "MAS"
+                    elif re.search(r"\b(?:u-?(?:16|15|14|13|12|11|10|9|8)|children|kinder|ysl)\b", gen_clean):
+                        rec["fis_category"] = "CHI"
+                    elif re.search(r"\b(?:para(?:lympic)?|adaptive|disabled)\b", gen_clean):
+                        rec["fis_category"] = "DAR"
                 else:
                     rec["discipline"] = clean_lt_text(val)
             elif key == "hC":
@@ -757,16 +765,12 @@ def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[st
     races_raw = board.get("races") or []
     filtered: List[Dict[str, Any]] = []
     for r in races_raw:
-        if fis_only:
-            is_fis_race = bool(r.get("fis_codex")) and r.get("source_type") not in (
-                "C2",
-                "N",
-                "FIS_CALENDAR",
-                "FICR",
-            )
-            if not is_fis_race:
-                continue
-        filtered.append(dict(r))
+        fis_eligible = is_fis_points_race(r)
+        if fis_only and not fis_eligible:
+            continue
+        item = dict(r)
+        item["is_fis_points_race"] = fis_eligible
+        filtered.append(item)
 
     lt_ids = [r["lt_id"] for r in filtered if r.get("lt_id") is not None]
     lifecycles = race_db.get_race_lifecycles_for_ids(lt_ids) if lt_ids else {}
@@ -1076,8 +1080,8 @@ def fetch_races_for_date(
                     if not r.get("fis_category") and fl_match.get("category"):
                         r["fis_category"] = fl_match["category"]
 
-            # 2. Match against fis-ski.com calendar events on this date (U/C races only)
-            if r.get("source_type") in ("U", "C") and (r["event_id"] is None or not r["fis_category"]):
+            # 2. Match against fis-ski.com calendar events on this date (FIS-codex U/C races only)
+            if codex and r.get("source_type") in ("U", "C") and (r["event_id"] is None or not r["fis_category"]):
                 venue_hits = [
                     ev
                     for ev in cal_events
@@ -1118,7 +1122,7 @@ def fetch_races_for_date(
                         break
 
             # 4. Fallback to explicit category inferred from race title (e.g. NORAM CUP, WORLD CUP)
-            if not r["fis_category"] and inferred_cat:
+            if codex and not r["fis_category"] and inferred_cat:
                 r["fis_category"] = inferred_cat
 
         _cache_daily_race_summaries(lt_races)

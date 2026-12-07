@@ -91,6 +91,7 @@ class RaceSummary(BaseModel):
     has_pdf_report: bool = False
     pdf_reports: List[PdfReportRef] = Field(default_factory=list)
     message: str = ""
+    is_fis_points_race: bool = False
     db_lifecycle: Optional[str] = None
     db_cached: bool = False
 

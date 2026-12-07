@@ -820,10 +820,20 @@ export async function runTier2(ctx) {
     return { status: r.status };
   });
 
-  await check('T2-F06-FIS-ONLY', '#6 API Contract', 'GET /api/hub/races?date=2026-04-11&fis_only=true filters out non-FIS races', async () => {
+  await check('T2-F06-FIS-ONLY', '#6 API Contract', 'GET /api/hub/races?date=2026-04-11&fis_only=true filters out non-FIS and U16/CHI/Masters races', async () => {
     const r = await apiJson(apiUrl, '/races?date=2026-04-11&fis_only=true');
     assert(r.status === 200 && Array.isArray(r.json.races) && r.json.races.length >= 1);
-    assert(r.json.races.every((x) => Boolean(x.fis_codex) && x.source_type !== 'N'), 'Non-FIS race leaked into fis_only=true');
+    assert(
+      r.json.races.every(
+        (x) =>
+          x.is_fis_points_race !== false &&
+          x.source_type !== 'N' &&
+          x.source_type !== 'C2' &&
+          (x.fis_category || '').toUpperCase() !== 'CHI' &&
+          !/WHISTLER CUP/i.test(x.name || '')
+      ),
+      'Non-FIS or CHI race leaked into fis_only=true'
+    );
     return { fisCount: r.json.races.length };
   });
 
