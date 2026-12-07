@@ -79,6 +79,12 @@ export const MemoTimingRow = memo(function MemoTimingRow({
     !(isMidRunPending && !racer.totalDisplay) &&
     Boolean(racer.diffDisplay) &&
     gapLevel !== null;
+  const secondaryIsLeaderZero =
+    timeMode !== 'DIFF' &&
+    !racer.isOnCourse &&
+    !racer.isDnfDnsDsq &&
+    racer.diffMs === 0 &&
+    Boolean(racer.diffDisplay);
   const primaryIsLeaderZero =
     timeMode === 'DIFF' &&
     !racer.isOnCourse &&
@@ -260,7 +266,11 @@ export const MemoTimingRow = memo(function MemoTimingRow({
               {secondaryTime && (
                 <span
                   className={`hub-time-sub ${
-                    secondaryIsGap ? 'has-gap-tone' : ''
+                    secondaryIsGap
+                      ? 'has-gap-tone'
+                      : secondaryIsLeaderZero
+                      ? 'is-leader-zero'
+                      : ''
                   }`}
                   data-gap-level={secondaryIsGap ? gapLevel : undefined}
                 >

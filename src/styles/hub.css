@@ -2781,8 +2781,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   letter-spacing: -0.02em;
 }
 
-.hub-time-primary.is-leader-zero {
-  color: var(--color-signal-positive);
+.hub-time-primary.is-leader-zero,
+.hub-time-sub.is-leader-zero {
+  color: var(--color-gap-leader);
   font-weight: 700;
 }
 
@@ -2805,26 +2806,106 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .has-gap-tone[data-gap-level='0'] { color: var(--color-gap-s0); }
-.has-gap-tone[data-gap-level='1'] { color: color-mix(in srgb, var(--color-gap-s1) 20%, var(--color-gap-s0)); }
-.has-gap-tone[data-gap-level='2'] { color: color-mix(in srgb, var(--color-gap-s1) 40%, var(--color-gap-s0)); }
-.has-gap-tone[data-gap-level='3'] { color: color-mix(in srgb, var(--color-gap-s1) 60%, var(--color-gap-s0)); }
-.has-gap-tone[data-gap-level='4'] { color: color-mix(in srgb, var(--color-gap-s1) 80%, var(--color-gap-s0)); }
-.has-gap-tone[data-gap-level='5'] { color: var(--color-gap-s1); }
-.has-gap-tone[data-gap-level='6'] { color: color-mix(in srgb, var(--color-gap-s2) 20%, var(--color-gap-s1)); }
-.has-gap-tone[data-gap-level='7'] { color: color-mix(in srgb, var(--color-gap-s2) 40%, var(--color-gap-s1)); }
-.has-gap-tone[data-gap-level='8'] { color: color-mix(in srgb, var(--color-gap-s2) 60%, var(--color-gap-s1)); }
-.has-gap-tone[data-gap-level='9'] { color: color-mix(in srgb, var(--color-gap-s2) 80%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='1'] { color: color-mix(in oklch, var(--color-gap-s1) 17%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='2'] { color: color-mix(in oklch, var(--color-gap-s1) 33%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='3'] { color: color-mix(in oklch, var(--color-gap-s1) 50%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='4'] { color: color-mix(in oklch, var(--color-gap-s1) 67%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='5'] { color: color-mix(in oklch, var(--color-gap-s1) 83%, var(--color-gap-s0)); }
+.has-gap-tone[data-gap-level='6'] { color: var(--color-gap-s1); }
+.has-gap-tone[data-gap-level='7'] { color: color-mix(in oklch, var(--color-gap-s2) 25%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='8'] { color: color-mix(in oklch, var(--color-gap-s2) 50%, var(--color-gap-s1)); }
+.has-gap-tone[data-gap-level='9'] { color: color-mix(in oklch, var(--color-gap-s2) 75%, var(--color-gap-s1)); }
 .has-gap-tone[data-gap-level='10'] { color: var(--color-gap-s2); }
-.has-gap-tone[data-gap-level='11'] { color: color-mix(in srgb, var(--color-gap-s3) 20%, var(--color-gap-s2)); }
-.has-gap-tone[data-gap-level='12'] { color: color-mix(in srgb, var(--color-gap-s3) 40%, var(--color-gap-s2)); }
-.has-gap-tone[data-gap-level='13'] { color: color-mix(in srgb, var(--color-gap-s3) 60%, var(--color-gap-s2)); }
-.has-gap-tone[data-gap-level='14'] { color: color-mix(in srgb, var(--color-gap-s3) 80%, var(--color-gap-s2)); }
-.has-gap-tone[data-gap-level='15'] { color: var(--color-gap-s3); }
-.has-gap-tone[data-gap-level='16'] { color: color-mix(in srgb, var(--color-gap-s4) 20%, var(--color-gap-s3)); }
-.has-gap-tone[data-gap-level='17'] { color: color-mix(in srgb, var(--color-gap-s4) 40%, var(--color-gap-s3)); }
-.has-gap-tone[data-gap-level='18'] { color: color-mix(in srgb, var(--color-gap-s4) 60%, var(--color-gap-s3)); }
-.has-gap-tone[data-gap-level='19'] { color: color-mix(in srgb, var(--color-gap-s4) 80%, var(--color-gap-s3)); }
-.has-gap-tone[data-gap-level='20'] { color: var(--color-gap-s4); }
+.has-gap-tone[data-gap-level='11'] { color: color-mix(in oklch, var(--color-gap-s3) 10%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='12'] { color: color-mix(in oklch, var(--color-gap-s3) 20%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='13'] { color: color-mix(in oklch, var(--color-gap-s3) 30%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='14'] { color: color-mix(in oklch, var(--color-gap-s3) 40%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='15'] { color: color-mix(in oklch, var(--color-gap-s3) 50%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='16'] { color: color-mix(in oklch, var(--color-gap-s3) 60%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='17'] { color: color-mix(in oklch, var(--color-gap-s3) 70%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='18'] { color: color-mix(in oklch, var(--color-gap-s3) 80%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='19'] { color: color-mix(in oklch, var(--color-gap-s3) 90%, var(--color-gap-s2)); }
+.has-gap-tone[data-gap-level='20'] { color: var(--color-gap-s3); }
+.has-gap-tone[data-gap-level='21'] { color: color-mix(in oklch, var(--color-gap-s4) 10%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='22'] { color: color-mix(in oklch, var(--color-gap-s4) 20%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='23'] { color: color-mix(in oklch, var(--color-gap-s4) 30%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='24'] { color: color-mix(in oklch, var(--color-gap-s4) 40%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='25'] { color: color-mix(in oklch, var(--color-gap-s4) 50%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='26'] { color: color-mix(in oklch, var(--color-gap-s4) 60%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='27'] { color: color-mix(in oklch, var(--color-gap-s4) 70%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='28'] { color: color-mix(in oklch, var(--color-gap-s4) 80%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='29'] { color: color-mix(in oklch, var(--color-gap-s4) 90%, var(--color-gap-s3)); }
+.has-gap-tone[data-gap-level='30'] { color: var(--color-gap-s4); }
+.has-gap-tone[data-gap-level='31'] { color: color-mix(in oklch, var(--color-gap-s5) 10%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='32'] { color: color-mix(in oklch, var(--color-gap-s5) 20%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='33'] { color: color-mix(in oklch, var(--color-gap-s5) 30%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='34'] { color: color-mix(in oklch, var(--color-gap-s5) 40%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='35'] { color: color-mix(in oklch, var(--color-gap-s5) 50%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='36'] { color: color-mix(in oklch, var(--color-gap-s5) 60%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='37'] { color: color-mix(in oklch, var(--color-gap-s5) 70%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='38'] { color: color-mix(in oklch, var(--color-gap-s5) 80%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='39'] { color: color-mix(in oklch, var(--color-gap-s5) 90%, var(--color-gap-s4)); }
+.has-gap-tone[data-gap-level='40'] { color: var(--color-gap-s5); }
+.has-gap-tone[data-gap-level='41'] { color: color-mix(in oklch, var(--color-gap-s6) 2%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='42'] { color: color-mix(in oklch, var(--color-gap-s6) 3%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='43'] { color: color-mix(in oklch, var(--color-gap-s6) 5%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='44'] { color: color-mix(in oklch, var(--color-gap-s6) 7%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='45'] { color: color-mix(in oklch, var(--color-gap-s6) 8%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='46'] { color: color-mix(in oklch, var(--color-gap-s6) 10%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='47'] { color: color-mix(in oklch, var(--color-gap-s6) 12%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='48'] { color: color-mix(in oklch, var(--color-gap-s6) 13%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='49'] { color: color-mix(in oklch, var(--color-gap-s6) 15%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='50'] { color: color-mix(in oklch, var(--color-gap-s6) 17%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='51'] { color: color-mix(in oklch, var(--color-gap-s6) 18%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='52'] { color: color-mix(in oklch, var(--color-gap-s6) 20%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='53'] { color: color-mix(in oklch, var(--color-gap-s6) 22%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='54'] { color: color-mix(in oklch, var(--color-gap-s6) 23%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='55'] { color: color-mix(in oklch, var(--color-gap-s6) 25%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='56'] { color: color-mix(in oklch, var(--color-gap-s6) 27%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='57'] { color: color-mix(in oklch, var(--color-gap-s6) 28%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='58'] { color: color-mix(in oklch, var(--color-gap-s6) 30%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='59'] { color: color-mix(in oklch, var(--color-gap-s6) 32%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='60'] { color: color-mix(in oklch, var(--color-gap-s6) 33%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='61'] { color: color-mix(in oklch, var(--color-gap-s6) 35%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='62'] { color: color-mix(in oklch, var(--color-gap-s6) 37%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='63'] { color: color-mix(in oklch, var(--color-gap-s6) 38%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='64'] { color: color-mix(in oklch, var(--color-gap-s6) 40%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='65'] { color: color-mix(in oklch, var(--color-gap-s6) 42%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='66'] { color: color-mix(in oklch, var(--color-gap-s6) 43%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='67'] { color: color-mix(in oklch, var(--color-gap-s6) 45%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='68'] { color: color-mix(in oklch, var(--color-gap-s6) 47%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='69'] { color: color-mix(in oklch, var(--color-gap-s6) 48%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='70'] { color: color-mix(in oklch, var(--color-gap-s6) 50%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='71'] { color: color-mix(in oklch, var(--color-gap-s6) 52%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='72'] { color: color-mix(in oklch, var(--color-gap-s6) 53%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='73'] { color: color-mix(in oklch, var(--color-gap-s6) 55%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='74'] { color: color-mix(in oklch, var(--color-gap-s6) 57%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='75'] { color: color-mix(in oklch, var(--color-gap-s6) 58%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='76'] { color: color-mix(in oklch, var(--color-gap-s6) 60%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='77'] { color: color-mix(in oklch, var(--color-gap-s6) 62%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='78'] { color: color-mix(in oklch, var(--color-gap-s6) 63%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='79'] { color: color-mix(in oklch, var(--color-gap-s6) 65%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='80'] { color: color-mix(in oklch, var(--color-gap-s6) 67%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='81'] { color: color-mix(in oklch, var(--color-gap-s6) 68%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='82'] { color: color-mix(in oklch, var(--color-gap-s6) 70%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='83'] { color: color-mix(in oklch, var(--color-gap-s6) 72%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='84'] { color: color-mix(in oklch, var(--color-gap-s6) 73%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='85'] { color: color-mix(in oklch, var(--color-gap-s6) 75%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='86'] { color: color-mix(in oklch, var(--color-gap-s6) 77%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='87'] { color: color-mix(in oklch, var(--color-gap-s6) 78%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='88'] { color: color-mix(in oklch, var(--color-gap-s6) 80%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='89'] { color: color-mix(in oklch, var(--color-gap-s6) 82%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='90'] { color: color-mix(in oklch, var(--color-gap-s6) 83%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='91'] { color: color-mix(in oklch, var(--color-gap-s6) 85%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='92'] { color: color-mix(in oklch, var(--color-gap-s6) 87%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='93'] { color: color-mix(in oklch, var(--color-gap-s6) 88%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='94'] { color: color-mix(in oklch, var(--color-gap-s6) 90%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='95'] { color: color-mix(in oklch, var(--color-gap-s6) 92%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='96'] { color: color-mix(in oklch, var(--color-gap-s6) 93%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='97'] { color: color-mix(in oklch, var(--color-gap-s6) 95%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='98'] { color: color-mix(in oklch, var(--color-gap-s6) 97%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='99'] { color: color-mix(in oklch, var(--color-gap-s6) 98%, var(--color-gap-s5)); }
+.has-gap-tone[data-gap-level='100'] { color: var(--color-gap-s6); }
 
 .hub-pts-delta.is-positive,
 .hub-inline-delta.is-positive {

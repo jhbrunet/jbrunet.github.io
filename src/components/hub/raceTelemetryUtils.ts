@@ -562,32 +562,24 @@ export function isNonFinishStatus(status: string): boolean {
   );
 }
 
-const GAP_GRADIENT_MIN_MS = 10;
-const GAP_GRADIENT_MAX_MS = 4000;
-const GAP_GRADIENT_MAX_LEVEL = 20;
+const GAP_GRADIENT_START_MS = 10;
+const GAP_GRADIENT_STEP_MS = 50;
+const GAP_GRADIENT_MAX_LEVEL = 100;
 
 /**
- * Map a positive time gap behind the leader (in ms) onto a 0..20 gradient step:
- *   <= 0ms (leader)  -> null (neutral)
- *   1..10ms (+0.01)  -> 0  (very light yellow)
- *   10..4000ms       -> smooth linear ramp 0..20
- *   >= 4000ms (4s+)  -> 20 (deep vivid red)
+ * Map a positive time gap behind the leader (in ms) onto a 0..100 gradient step
+ * (50ms per step). Anchors (see hub.css / tokens.css):
+ *   <= 0ms (leader) -> null (neutral / leader color handled separately)
+ *   0.01s -> 0 | 0.30s -> 6 | 0.50s -> 10 | 1.00s -> 20
+ *   1.50s -> 30 | 2.00s -> 40 | 5.00s+ -> 100 (clamped)
  */
 export function getTimeGapLevel(diffMs: number | null): number | null {
   if (diffMs === null || !Number.isFinite(diffMs) || diffMs <= 0) {
     return null;
   }
-  if (diffMs <= GAP_GRADIENT_MIN_MS) {
-    return 0;
-  }
-  if (diffMs >= GAP_GRADIENT_MAX_MS) {
-    return GAP_GRADIENT_MAX_LEVEL;
-  }
-  const ratio =
-    (diffMs - GAP_GRADIENT_MIN_MS) / (GAP_GRADIENT_MAX_MS - GAP_GRADIENT_MIN_MS);
   return Math.min(
     GAP_GRADIENT_MAX_LEVEL,
-    Math.max(0, Math.round(ratio * GAP_GRADIENT_MAX_LEVEL))
+    Math.max(0, Math.round((diffMs - GAP_GRADIENT_START_MS) / GAP_GRADIENT_STEP_MS))
   );
 }
 

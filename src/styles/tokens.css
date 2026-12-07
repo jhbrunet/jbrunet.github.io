@@ -24,12 +24,16 @@
   --color-podium-silver: #d4d8df;
   --color-podium-bronze: #e07119;
 
-  /* Timing Hub Time-Gap Gradient Anchors (+0.10s very light yellow -> +2.00s+ deep vivid red; WCAG AA on all dark surfaces) */
+  /* Timing Hub Time-Gap Gradient Anchors (OKLCH-designed tiers; see getTimeGapLevel)
+     leader 0.00 | 0.01 tail | 0.30 striking | 0.50 cliff | 1.00 far | 1.50 out | 2.00 plum | 5.00+ abyss */
+  --color-gap-leader: #10b981;
   --color-gap-s0: #fef9c3;
-  --color-gap-s1: #fde047;
-  --color-gap-s2: #fba824;
-  --color-gap-s3: #fa6828;
-  --color-gap-s4: #ff3838;
+  --color-gap-s1: #facc15;
+  --color-gap-s2: #f97316;
+  --color-gap-s3: #ef4444;
+  --color-gap-s4: #9f1239;
+  --color-gap-s5: #581c4f;
+  --color-gap-s6: #27222b;
 
   /* Ink & Hairline Hierarchy (WCAG AA >= 4.5:1 across all dark surfaces for on-snow legibility) */
   --color-ink-muted: color-mix(in srgb, var(--color-ink) 85%, var(--color-bg));
@@ -146,12 +150,15 @@ html[data-theme='snow'] {
   --color-podium-silver: #647080;
   --color-podium-bronze: #a84908;
 
-  /* Daylight-Safe Darkened Time-Gap Ramp (olive-gold -> burnt-orange -> crimson, >= 5.5:1 on white) */
-  --color-gap-s0: #7a5c00;
-  --color-gap-s1: #9a5b00;
-  --color-gap-s2: #b84a00;
-  --color-gap-s3: #c42b08;
-  --color-gap-s4: #b91010;
+  /* Daylight-Safe Time-Gap Ramp (same tiers, yellow/orange darkened for white backgrounds) */
+  --color-gap-leader: #0f7646;
+  --color-gap-s0: #8a6d00;
+  --color-gap-s1: #946500;
+  --color-gap-s2: #c2410c;
+  --color-gap-s3: #d42a2a;
+  --color-gap-s4: #9f1239;
+  --color-gap-s5: #581c4f;
+  --color-gap-s6: #27222b;
 
   --color-ink-muted: color-mix(in srgb, var(--color-ink) 82%, var(--color-bg));
   --color-ink-faint: color-mix(in srgb, var(--color-ink) 74%, var(--color-bg));
