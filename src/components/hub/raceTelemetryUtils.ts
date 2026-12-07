@@ -562,16 +562,16 @@ export function isNonFinishStatus(status: string): boolean {
   );
 }
 
-const GAP_GRADIENT_MIN_MS = 100;
-const GAP_GRADIENT_MAX_MS = 2000;
+const GAP_GRADIENT_MIN_MS = 10;
+const GAP_GRADIENT_MAX_MS = 4000;
 const GAP_GRADIENT_MAX_LEVEL = 20;
 
 /**
  * Map a positive time gap behind the leader (in ms) onto a 0..20 gradient step:
  *   <= 0ms (leader)  -> null (neutral)
- *   1..100ms (+0.10) -> 0  (very light yellow)
- *   100..2000ms      -> smooth linear ramp 0..20
- *   >= 2000ms (2s+)  -> 20 (deep vivid red)
+ *   1..10ms (+0.01)  -> 0  (very light yellow)
+ *   10..4000ms       -> smooth linear ramp 0..20
+ *   >= 4000ms (4s+)  -> 20 (deep vivid red)
  */
 export function getTimeGapLevel(diffMs: number | null): number | null {
   if (diffMs === null || !Number.isFinite(diffMs) || diffMs <= 0) {
