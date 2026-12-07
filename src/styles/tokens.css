@@ -31,9 +31,9 @@
   --color-gap-s1: #facc15;
   --color-gap-s2: #f97316;
   --color-gap-s3: #ef4444;
-  --color-gap-s4: #9f1239;
-  --color-gap-s5: #581c4f;
-  --color-gap-s6: #27222b;
+  --color-gap-s4: #ff4979;
+  --color-gap-s5: #ed6cd5;
+  --color-gap-s6: #cdaef2;
 
   /* Ink & Hairline Hierarchy (WCAG AA >= 4.5:1 across all dark surfaces for on-snow legibility) */
   --color-ink-muted: color-mix(in srgb, var(--color-ink) 85%, var(--color-bg));
