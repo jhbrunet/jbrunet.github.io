@@ -237,6 +237,145 @@ class TestFisMathEngine(unittest.TestCase):
                 discipline="GS", season=2027, results=[34.95], current_list_points=-1.0
             )
 
+    def test_normalize_category_subtitles_and_calendar_badges(self) -> None:
+        from api.hub.fis_math import infer_category_from_race_text, normalize_category
+
+        # Real fis-ski.com subtitles containing the word "FIS" must NEVER collapse to "FIS"
+        cases = {
+            "Audi FIS Ski World Cup": "WC",
+            "FIS Alpine World Ski Championships": "WSC",
+            "Olympic Winter Games": "OWG",
+            "FIS Junior World Ski Championships": "WJC",
+            "Alpine Skiing World Junior Championships": "WJC",
+            "Alpine Skiing European Cup": "EC",
+            "FIS Europa Cup": "EC",
+            "Alpine Skiing Nor-Am Cup": "NAC",
+            "ALPINE SKIING NORAM CUP": "NAC",
+            "FIS North American Cup": "NAC",
+            "Alpine Skiing South American Cup": "SAC",
+            "Alpine Skiing Australian New Zealand Cup": "ANC",
+            "Alpine Skiing Far East Cup": "FEC",
+            "FIS World University Games": "UVS",
+            "Alpine Skiing Universiade": "UVS",
+            "Alpine Skiing National Championships": "NC",
+            "Alpine Skiing National Junior Championships": "NJC",
+            "Alpine Skiing National Junior Race": "NJR",
+            "Alpine Skiing University": "UNI",
+            "Alpine Skiing Entry League FIS": "ENL",
+            "Alpine Skiing CIT": "CIT",
+            "Alpine Skiing Citizen": "CIT",
+            "Alpine Skiing FIS": "FIS",
+            # Disambiguation edge cases
+            "Youth Olympic Winter Games": "YOG",
+            "European Youth Olympic Festival": "EYOF",
+            "Citizen World Cup": "CITWC",
+            "Arnold Lunn World Cup": "CITWC",
+            "World Cup Qualification": "WQUA",
+            "World Cup Speed Event": "COM",
+            "European Cup Qualification": "EQUA",
+            "European Cup Speed Event": "ECOM",
+            # Delimited calendar badge lists
+            "WC • TRA": "WC",
+            "TRA • WC": "WC",
+            "NC • FIS": "NC",
+            "FIS • NJR": "FIS",
+            "NJR • ENL": "NJR",
+            "FIS • CHL": "FIS",
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(normalize_category(raw), expected, raw)
+
+        # Safe live-timing title inference (must never false-positive on state/school words)
+        self.assertEqual(infer_category_from_race_text("ALPINE SKIING NORAM CUP"), "NAC")
+        self.assertEqual(infer_category_from_race_text("AUDI FIS SKI WORLD CUP - MEN GS"), "WC")
+        self.assertEqual(infer_category_from_race_text("CANADIAN NATIONAL CHAMPIONSHIPS"), "NC")
+        self.assertEqual(infer_category_from_race_text("FIS ENTRY LEAGUE SL"), "ENL")
+        self.assertEqual(infer_category_from_race_text("MONT TREMBLANT NJR GS"), "NJR")
+        self.assertIsNone(infer_category_from_race_text("BEECH MOUNTAIN NC SL"))
+        self.assertIsNone(infer_category_from_race_text("Junior Varsity Slalom - Laramie HS"))
+        self.assertIsNone(infer_category_from_race_text("SUPER SERIE SPORTS EXPERTS"))
+
+    def test_penalty_calculation_across_all_race_types(self) -> None:
+        # High-level field whose raw (A + B - C) / 10 is negative (-2.00) so category min + adder rules are exact
+        elite_field = [
+            {"bib": 1, "name": "R1", "list_points": 0.00, "total_ms": 100000, "status": "QLF"},
+            {"bib": 2, "name": "R2", "list_points": 1.00, "total_ms": 100500, "status": "QLF"},
+            {"bib": 3, "name": "R3", "list_points": 2.00, "total_ms": 101000, "status": "QLF"},
+            {"bib": 4, "name": "R4", "list_points": 3.00, "total_ms": 101500, "status": "QLF"},
+            {"bib": 5, "name": "R5", "list_points": 4.00, "total_ms": 102000, "status": "QLF"},
+        ]
+        # Verify all 6 official FIS race-type tiers for Season 2027
+        expectations = [
+            # World Cup, Olympics, World Championships: min 0.00, adder 0
+            ("WC", 0.00, 0.00, 0.00),
+            ("Audi FIS Ski World Cup", 0.00, 0.00, 0.00),
+            ("OWG", 0.00, 0.00, 0.00),
+            ("WSC", 0.00, 0.00, 0.00),
+            # Continental cups & Junior World Championships: min 15.00, adder 0
+            ("NAC", 15.00, 0.00, 15.00),
+            ("EC", 15.00, 0.00, 15.00),
+            ("SAC", 15.00, 0.00, 15.00),
+            ("ANC", 15.00, 0.00, 15.00),
+            ("FEC", 15.00, 0.00, 15.00),
+            ("WJC", 15.00, 0.00, 15.00),
+            ("FIS Junior World Ski Championships", 15.00, 0.00, 15.00),
+            # National Championships: min 20.00, adder +8
+            ("NC", 20.00, 8.00, 20.00),
+            # FIS, NJR, junior and university races: min 23.00, adder +8
+            ("FIS", 23.00, 8.00, 23.00),
+            ("NJR", 23.00, 8.00, 23.00),
+            ("NJC", 23.00, 8.00, 23.00),
+            ("JUN", 23.00, 8.00, 23.00),
+            ("UNI", 23.00, 8.00, 23.00),
+            # Citizen races: min 40.00, adder +8
+            ("CIT", 40.00, 8.00, 40.00),
+            ("CITWC", 40.00, 8.00, 40.00),
+            # Entry League: min 60.00, adder +8
+            ("ENL", 60.00, 8.00, 60.00),
+            ("Alpine Skiing Entry League FIS", 60.00, 8.00, 60.00),
+        ]
+        for cat_in, exp_min, exp_adder, exp_applied in expectations:
+            out = calculate_penalty("GS", "M", cat_in, 2027, elite_field)
+            pen = out["penalty"]
+            self.assertEqual(pen["category_min"], exp_min, cat_in)
+            self.assertEqual(pen["adder"], exp_adder, cat_in)
+            self.assertEqual(pen["applied_penalty"], exp_applied, cat_in)
+
+        # Also verify unclamped calculation where raw_calc = 25.00:
+        # WC -> 0.00 (fixed), NAC/EC/WJC -> 25.00 (+0), NC/FIS/NJR/UNI -> 33.00 (+8), CIT -> 40.00 (min), ENL -> 60.00 (min)
+        mid_field = [
+            {"bib": 1, "name": "R1", "list_points": 125.00, "total_ms": 100000, "status": "QLF"},
+            {"bib": 2, "name": "R2", "list_points": 125.00, "total_ms": 100000, "status": "QLF"},
+            {"bib": 3, "name": "R3", "list_points": 125.00, "total_ms": 100000, "status": "QLF"},
+            {"bib": 4, "name": "R4", "list_points": 125.00, "total_ms": 100000, "status": "QLF"},
+            {"bib": 5, "name": "R5", "list_points": 125.00, "total_ms": 100000, "status": "QLF"},
+        ]
+        # sum_a = 625, sum_b = 625, sum_c = 0 -> raw_calc = 125.00; use list_points = 25.00 -> sum_a = 125, sum_b = 125 -> raw_calc = 25.00
+        for c in mid_field:
+            c["list_points"] = 25.00
+        mid_expectations = [
+            ("WC", 0.00, 0.00),
+            ("OWG", 0.00, 0.00),
+            ("WSC", 0.00, 0.00),
+            ("NAC", 0.00, 25.00),
+            ("EC", 0.00, 25.00),
+            ("WJC", 0.00, 25.00),
+            ("NC", 8.00, 33.00),
+            ("FIS", 8.00, 33.00),
+            ("NJR", 8.00, 33.00),
+            ("JUN", 8.00, 33.00),
+            ("UNI", 8.00, 33.00),
+            ("CIT", 8.00, 40.00),
+            ("ENL", 8.00, 60.00),
+        ]
+        for cat_in, exp_adder, exp_applied in mid_expectations:
+            out = calculate_penalty("GS", "M", cat_in, 2027, mid_field)
+            pen = out["penalty"]
+            self.assertEqual(pen["raw_calc"], 25.00, cat_in)
+            self.assertEqual(pen["adder"], exp_adder, cat_in)
+            self.assertEqual(pen["applied_penalty"], exp_applied, cat_in)
+
 
 if __name__ == "__main__":
     unittest.main()
+

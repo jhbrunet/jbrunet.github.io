@@ -63,7 +63,8 @@ TERMINAL_STATUSES = frozenset(
 BETWEEN_RUNS_STATUSES = frozenset({"RUN1_FINISHED", "PENDING_R2", "PENDING_R3"})
 
 _GZIP_PREFIX = "gz:"
-_KV_PREFIX = "jbrunet:hub:v2"
+_KV_PREFIX = "jbrunet:hub:v3"
+_SQLITE_CACHE_VERSION = 2
 
 
 def is_terminal_status(status: str) -> bool:
@@ -894,6 +895,17 @@ class RaceDatabase:
             conn.execute("PRAGMA busy_timeout=5000;")
             conn.execute("PRAGMA temp_store=MEMORY;")
             conn.executescript(_SCHEMA_SQL)
+            cur_ver_row = conn.execute("PRAGMA user_version;").fetchone()
+            cur_ver = int(cur_ver_row[0]) if cur_ver_row else 0
+            if cur_ver < _SQLITE_CACHE_VERSION:
+                conn.executescript(
+                    "DELETE FROM fis_races_archive;"
+                    "DELETE FROM daily_boards;"
+                    "DELETE FROM races;"
+                    "DELETE FROM race_athletes;"
+                    "DELETE FROM race_source_hints;"
+                )
+                conn.execute(f"PRAGMA user_version = {_SQLITE_CACHE_VERSION};")
             self._conn = conn
             self._active_db_path = target
         return self._conn
@@ -1581,7 +1593,7 @@ class RaceDatabase:
                         return None
         rem = self._remote()
         if rem is not None:
-            data = rem.get_json(f"fis:race:{int(race_id)}")
+            data = rem.get_json(f"fis:v3:race:{int(race_id)}")
             if isinstance(data, dict):
                 self.save_fis_race(data, is_official=True, ttl_seconds=None, sync_remote=False)
                 return data
@@ -1641,7 +1653,7 @@ class RaceDatabase:
             rem = self._remote()
             if rem is not None:
                 try:
-                    rem.set_json(f"fis:race:{rid}", payload, ttl_seconds=None if is_official else ttl_seconds)
+                    rem.set_json(f"fis:v3:race:{rid}", payload, ttl_seconds=None if is_official else ttl_seconds)
                 except Exception:
                     pass
 
@@ -1664,7 +1676,7 @@ class RaceDatabase:
                         return None
         rem = self._remote()
         if rem is not None:
-            data = rem.get_json(f"daily:{date_str}")
+            data = rem.get_json(f"daily:v3:{date_str}")
             if isinstance(data, dict):
                 is_arch = bool(data.get("_archived"))
                 clean = {k: v for k, v in data.items() if k != "_archived"}
@@ -1708,7 +1720,7 @@ class RaceDatabase:
                 try:
                     to_store = {**payload, "_archived": is_archived}
                     rem.set_json(
-                        f"daily:{date_str}",
+                        f"daily:v3:{date_str}",
                         to_store,
                         ttl_seconds=None if is_archived else ttl_seconds,
                     )

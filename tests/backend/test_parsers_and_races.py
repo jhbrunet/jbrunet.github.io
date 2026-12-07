@@ -1019,6 +1019,92 @@ class TestRealFixturesAndParsers(unittest.TestCase):
                 shared_cache.clear(clear_disk=True)
                 shared_cache.cache_dir = orig_dir
 
+    def test_world_cup_and_entry_league_html_category_and_venue_matching(self) -> None:
+        from decimal import Decimal
+        from api.hub.live_timing import _venue_matches
+
+        # 1. ALFP2027F.zip preserves Maxfispoints=0 for WC, OWG, WSC (no falsy-Decimal fallback to 999)
+        for cat in ("WC", "OWG", "WSC"):
+            self.assertEqual(self.bulk.categories[cat]["min"], Decimal("0"), cat)
+            self.assertEqual(self.bulk.categories[cat]["max"], Decimal("0"), cat)
+            self.assertEqual(self.bulk.categories[cat]["level"], 0, cat)
+
+        # 2. World Cup results.html NOT in AL2027rac.csv ("Audi FIS Ski World Cup") -> WC (0.00 min, 0 adder, 0.00 applied)
+        wc_html = (FIXTURES / "results_132230.html").read_bytes().replace(
+            b"Alpine Skiing FIS", b"Audi FIS Ski World Cup"
+        )
+        wc_parsed = parse_results_html(
+            wc_html,
+            race_id=9991705,  # Not in AL2027rac.csv
+            pre_race_map=parse_listbyfispoints_html((FIXTURES / "listbyfp_132230.html").read_bytes()),
+            bulk_idx=self.bulk,
+        )
+        self.assertEqual(wc_parsed["category"], "WC")
+        self.assertEqual(wc_parsed["penalty_audit"]["adder"], 0.0)
+        self.assertEqual(wc_parsed["penalty_audit"]["category_min"], 0.0)
+        self.assertEqual(wc_parsed["penalty_audit"]["category_max"], 0.0)
+        self.assertEqual(wc_parsed["penalty_audit"]["applied_penalty"], 0.0)
+
+        # 3. Entry League FIS results.html NOT in AL2027rac.csv -> ENL (60.00 min, +8 adder)
+        enl_parsed = parse_results_html(
+            (FIXTURES / "results_135605.html").read_bytes(),
+            race_id=9995605,  # Not in AL2027rac.csv
+            pre_race_map=parse_listbyfispoints_html((FIXTURES / "listbyfp_135605.html").read_bytes()),
+            bulk_idx=self.bulk,
+        )
+        self.assertEqual(enl_parsed["category"], "ENL")
+        self.assertEqual(enl_parsed["penalty_audit"]["category_min"], 60.0)
+        self.assertEqual(enl_parsed["penalty_audit"]["adder"], 8.0)
+
+        # 4. Multi-category event override via event_race_category
+        multi_parsed = parse_results_html(
+            (FIXTURES / "results_132230.html").read_bytes(),
+            race_id=9992230,
+            pre_race_map=parse_listbyfispoints_html((FIXTURES / "listbyfp_132230.html").read_bytes()),
+            bulk_idx=self.bulk,
+            event_race_category="ENL",
+        )
+        self.assertEqual(multi_parsed["category"], "ENL")
+        self.assertEqual(multi_parsed["penalty_audit"]["category_min"], 60.0)
+        self.assertEqual(multi_parsed["penalty_audit"]["applied_penalty"], 60.0)
+
+        # 5. Live-timing stream category inference for NORAM CUP and WORLD CUP
+        base_fields = (
+            "b=1|m=ONE, A|t=USA|fp=500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
+            "b=2|m=TWO, B|t=USA|fp=600|r1=50.20=50200|r2=50.20=50200|tt=1:40.40|"
+            "b=3|m=THREE, C|t=USA|fp=700|r1=50.40=50400|r2=50.40=50400|tt=1:40.80|"
+            "b=4|m=FOUR, D|t=USA|fp=800|r1=50.60=50600|r2=50.60=50600|tt=1:41.20|"
+            "b=5|m=FIVE, E|t=USA|fp=900|r1=50.80=50800|r2=50.80=50800|tt=1:41.60|endC|"
+        )
+        noram_stream = (
+            "1=0=794867000.0=N=30|clearC|hNR=0|hN=U=ALPINE SKIING NORAM CUP|hT=Giant Slalom=Men|"
+            "hC=USA=CO|hR=COPPER MOUNTAIN|hST=12/6/2026 10:00 AM|hE|" + base_fields
+        ).encode("iso-8859-1")
+        noram_out = parse_aj_race_bytes(noram_stream, lt_id=990051, bulk_idx=self.bulk)
+        self.assertEqual(noram_out["race"]["category"], "NAC")
+        self.assertEqual(noram_out["race"]["adder"], 0.0)
+        self.assertEqual(noram_out["penalty"]["category_min"], 15.0)
+        self.assertEqual(noram_out["penalty"]["applied_penalty"], 15.0)
+
+        wc_stream = (
+            "1=0=794867000.0=N=30|clearC|hNR=0|hN=U=AUDI FIS SKI WORLD CUP|hT=Giant Slalom=Men|"
+            "hC=USA=CO|hR=BEAVER CREEK|hST=12/6/2026 10:00 AM|hE|" + base_fields
+        ).encode("iso-8859-1")
+        wc_out = parse_aj_race_bytes(wc_stream, lt_id=990052, bulk_idx=self.bulk)
+        self.assertEqual(wc_out["race"]["category"], "WC")
+        self.assertEqual(wc_out["race"]["adder"], 0.0)
+        self.assertEqual(wc_out["penalty"]["category_min"], 0.0)
+        self.assertEqual(wc_out["penalty"]["category_max"], 0.0)
+        self.assertEqual(wc_out["penalty"]["applied_penalty"], 0.0)
+
+        # 6. Venue matching must never false-match on generic words like "Mountain"
+        self.assertFalse(_venue_matches("COPPER MOUNTAIN", "ALPINE SKIING NORAM CUP", "Burke Mountain"))
+        self.assertFalse(_venue_matches("Mammoth Mountain", "FW MASTERS OPENER", "Burke Mountain"))
+        self.assertTrue(_venue_matches("Mt Norquay, Banff", "MT NORQUAY FIS", "Mount Norquay"))
+        self.assertTrue(_venue_matches("SKIBEC", "MSA SUPER SERIE", "Mont Sainte-Anne"))
+        self.assertTrue(_venue_matches("Beaver Creek", "Birds of Prey", "Beaver Creek"))
+
 
 if __name__ == "__main__":
     unittest.main()
+

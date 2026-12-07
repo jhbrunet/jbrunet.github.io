@@ -24,6 +24,7 @@ from api.hub.fis_math import (
     format_ms,
     get_category_params,
     get_discipline_params,
+    infer_category_from_race_text,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -387,14 +388,60 @@ def _country_matches(lt_country: str, fis_nation: str) -> bool:
     return aliases.get(c1, c1) == aliases.get(c2, c2)
 
 
+_GENERIC_VENUE_TOKENS = frozenset(
+    {
+        "mountain",
+        "mount",
+        "mtn",
+        "resort",
+        "ski",
+        "area",
+        "peak",
+        "valley",
+        "hill",
+        "park",
+        "pass",
+        "lake",
+        "snow",
+        "bowl",
+        "club",
+        "center",
+        "centre",
+        "alpine",
+        "north",
+        "south",
+        "east",
+        "west",
+        "mont",
+        "saint",
+        "sainte",
+        "val",
+        "bad",
+        "the",
+        "and",
+        "for",
+        "cup",
+        "race",
+        "fis",
+    }
+)
+
+
 def _venue_matches(lt_resort: str, lt_name: str, fis_place: str) -> bool:
-    p_tokens = [t for t in re.split(r"[^a-z0-9]+", (fis_place or "").lower()) if len(t) >= 3]
     hay = f"{lt_resort} {lt_name}".lower()
-    if any(tok in hay for tok in p_tokens):
-        return True
+    place_raw = (fis_place or "").lower()
     # Common Quebec / Canadian venue acronyms (MSA -> Mont Sainte-Anne)
-    if "msa" in hay and "sainte-anne" in (fis_place or "").lower():
+    if "msa" in hay and "sainte-anne" in place_raw:
         return True
+    # Strip trailing nation tags like "(ita)" or "(aut)"
+    place_clean = re.sub(r"\([a-z]{2,3}\)", " ", place_raw)
+    aliases = [seg.strip() for seg in re.split(r"[/,]+", place_clean) if seg.strip()]
+    for alias in aliases:
+        all_tokens = [t for t in re.split(r"[^a-z0-9]+", alias) if len(t) >= 3]
+        distinctive = [t for t in all_tokens if t not in _GENERIC_VENUE_TOKENS]
+        target_tokens = distinctive if distinctive else all_tokens
+        if target_tokens and all(tok in hay for tok in target_tokens):
+            return True
     return False
 
 
@@ -769,6 +816,11 @@ def fetch_races_for_date(
 
         for r in lt_races:
             codex = r.get("fis_codex")
+            inferred_cat = (
+                infer_category_from_race_text(r.get("name"))
+                if r.get("source_type") in ("U", "C")
+                else None
+            )
             # 1. Instant lookup in AL2027rac.csv if race falls in List #472
             if codex and codex.isdigit():
                 rac_hit = bulk_idx.races_by_season_codex.get((season, int(codex)))
@@ -779,18 +831,30 @@ def fetch_races_for_date(
                     if rac_hit["event_id"]:
                         matched_event_ids.add(rac_hit["event_id"])
 
-            # 2. Match against fis-ski.com calendar events on this date
-            if r["event_id"] is None or not r["fis_category"]:
-                for ev in cal_events:
-                    if _country_matches(r["country"], ev["nation"]) and _venue_matches(
-                        r["resort"], r["name"], ev["place"]
-                    ):
-                        r["event_id"] = ev["event_id"]
-                        r["fis_category"] = ev["category_code"]
-                        matched_event_ids.add(ev["event_id"])
-                        break
+            # 2. Match against fis-ski.com calendar events on this date (U/C races only)
+            if r.get("source_type") in ("U", "C") and (r["event_id"] is None or not r["fis_category"]):
+                venue_hits = [
+                    ev
+                    for ev in cal_events
+                    if _country_matches(r["country"], ev["nation"])
+                    and _venue_matches(r["resort"], r["name"], ev["place"])
+                ]
+                chosen_ev = None
+                if venue_hits:
+                    if inferred_cat:
+                        chosen_ev = next(
+                            (ev for ev in venue_hits if ev.get("category_code") == inferred_cat),
+                            None,
+                        )
+                    if chosen_ev is None:
+                        chosen_ev = venue_hits[0]
+                if chosen_ev is not None:
+                    r["event_id"] = chosen_ev["event_id"]
+                    if not r["fis_category"]:
+                        r["fis_category"] = chosen_ev["category_code"]
+                    matched_event_ids.add(chosen_ev["event_id"])
 
-            # 3. Resolve fis_race_id from matched FIS event page if codex present
+            # 3. Resolve fis_race_id & exact per-race category from matched FIS event page if codex present
             if codex and codex.isdigit() and r["fis_race_id"] is None and r["event_id"] is not None:
                 eid = r["event_id"]
                 if eid not in event_races_cache and len(event_races_cache) < 5:
@@ -803,7 +867,13 @@ def fetch_races_for_date(
                 for er in event_races_cache.get(eid, []):
                     if er.get("codex") and er["codex"].isdigit() and int(er["codex"]) == int(codex):
                         r["fis_race_id"] = er["race_id"]
+                        if er.get("category"):
+                            r["fis_category"] = er["category"]
                         break
+
+            # 4. Fallback to explicit category inferred from race title (e.g. NORAM CUP, WORLD CUP)
+            if not r["fis_category"] and inferred_cat:
+                r["fis_category"] = inferred_cat
 
         _cache_daily_race_summaries(lt_races)
         race_db.save_race_source_hints(lt_races)
@@ -1822,7 +1892,13 @@ def _parse_aj_race_with_state(
         rac_hit = bulk_idx.races_by_season_codex.get((season_int, int(codex)))
         if rac_hit:
             header_meta["fis_race_id"] = header_meta["fis_race_id"] or rac_hit["race_id"]
-            header_meta["fis_category"] = header_meta["fis_category"] or rac_hit["category"]
+            if rac_hit.get("category"):
+                header_meta["fis_category"] = rac_hit["category"]
+
+    if not header_meta.get("fis_category"):
+        inferred_cat = infer_category_from_race_text(header_meta.get("name"))
+        if inferred_cat:
+            header_meta["fis_category"] = inferred_cat
 
     cat_code = normalize_category(
         category_override or header_meta.get("fis_category") or "FIS"

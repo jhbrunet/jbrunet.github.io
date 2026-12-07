@@ -336,6 +336,10 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                 "valid_to": (h.get("Validto") or "").strip(),
             }
 
+        def _dec_or(raw_val: Optional[str], default: Decimal) -> Decimal:
+            parsed = to_decimal(raw_val)
+            return parsed if parsed is not None else default
+
         # 2. AL2027dis.csv
         for row in read_tsv("AL2027dis.csv"):
             d_code = (row.get("Disciplinecode") or "").strip().upper()
@@ -344,14 +348,14 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                 continue
             entry = {
                 "f_value": int(row["Fvalue"]),
-                "max_points": to_decimal(row["Maxpoints"]) or Decimal("165.00"),
-                "z_value": to_decimal(row.get("Zvalue")) or Decimal("0.00"),
+                "max_points": _dec_or(row.get("Maxpoints"), Decimal("165.00")),
+                "z_value": _dec_or(row.get("Zvalue"), Decimal("0.00")),
                 "adders": (
-                    to_decimal(row.get("Adder0")) or Decimal("0.00"),
-                    to_decimal(row.get("Adder1")) or Decimal("0.00"),
-                    to_decimal(row.get("Adder2")) or Decimal("8.00"),
-                    to_decimal(row.get("Adder3")) or Decimal("8.00"),
-                    to_decimal(row.get("Adder4")) or Decimal("8.00"),
+                    _dec_or(row.get("Adder0"), Decimal("0.00")),
+                    _dec_or(row.get("Adder1"), Decimal("0.00")),
+                    _dec_or(row.get("Adder2"), Decimal("8.00")),
+                    _dec_or(row.get("Adder3"), Decimal("8.00")),
+                    _dec_or(row.get("Adder4"), Decimal("8.00")),
                 ),
             }
             idx.disciplines[(d_code, g_code)] = entry
@@ -373,8 +377,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
             cat_code = (row.get("Catcode") or "").strip().upper()
             if not cat_code:
                 continue
-            min_p = to_decimal(row.get("Minfispoints")) or Decimal("0.00")
-            max_p = to_decimal(row.get("Maxfispoints")) or Decimal("999.00")
+            min_p = _dec_or(row.get("Minfispoints"), Decimal("0.00"))
+            max_p = _dec_or(row.get("Maxfispoints"), Decimal("999.00"))
             default_lvl = DEFAULT_CATEGORIES.get(cat_code, {}).get("level", 3)
             lvl = al_levels.get(cat_code, default_lvl)
             idx.categories[cat_code] = {"min": min_p, "max": max_p, "level": lvl}
@@ -1010,6 +1014,7 @@ def parse_results_html(
     race_id: int,
     pre_race_map: Optional[Dict[str, Dict[str, Any]]] = None,
     bulk_idx: Optional[FisBulkIndex] = None,
+    event_race_category: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Parse official fis-ski.com results.html using pure XPath.
@@ -1076,6 +1081,10 @@ def parse_results_html(
             discipline = discipline[len(prefix):].strip()
     discipline_code = normalize_discipline(discipline or kind)
     category = normalize_category(subtitle)
+    if not valid_for_fis and "training" in (kind or "").lower():
+        category = "TRA"
+    if event_race_category:
+        category = normalize_category(event_race_category)
 
     # Enrich from AL2027rac.csv if race_id exists in List #472
     rac_meta = bulk_idx.races_by_id.get(race_id) if bulk_idx else None
@@ -1318,7 +1327,39 @@ def fetch_fis_race(race_id: int) -> Dict[str, Any]:
         except Exception:
             pre_map = {}
 
-        parsed = parse_results_html(res_bytes, race_id=race_id, pre_race_map=pre_map, bulk_idx=bulk_idx)
+        event_race_cat: Optional[str] = None
+        if race_id not in bulk_idx.races_by_id:
+            try:
+                m_props = re.search(
+                    rb"window\.fisProperties\s*=\s*(\{.*?\})\s*;",
+                    res_bytes,
+                    re.DOTALL,
+                )
+                if m_props:
+                    fprops = json.loads(m_props.group(1).decode("utf-8", errors="replace"))
+                    ev_id = fprops.get("eventId")
+                    ev_season = fprops.get("seasonCode")
+                    if ev_id is not None:
+                        ev_races = fetch_event_details(
+                            int(ev_id),
+                            season=int(ev_season) if ev_season else None,
+                            timeout=5,
+                            retries=1,
+                        )
+                        for er in ev_races:
+                            if er.get("race_id") == race_id and er.get("category"):
+                                event_race_cat = er["category"]
+                                break
+            except Exception:
+                event_race_cat = None
+
+        parsed = parse_results_html(
+            res_bytes,
+            race_id=race_id,
+            pre_race_map=pre_map,
+            bulk_idx=bulk_idx,
+            event_race_category=event_race_cat,
+        )
         today_iso = dt.date.today().isoformat()
         race_date_str = str(parsed.get("date") or "").strip()
         is_past_date = bool(

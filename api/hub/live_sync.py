@@ -17,6 +17,7 @@ from api.hub.fis_math import (
     format_ms,
     get_category_params,
     get_discipline_params,
+    infer_category_from_race_text,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -599,11 +600,21 @@ def build_live_race_response_from_db(
         disc_code = normalize_discipline(header_meta.get("discipline", ""))
         gender_code = header_meta.get("gender") if header_meta.get("gender") in ("M", "W") else "M"
         default_season = int(meta.get("default_season", 2027))
-        default_cat = str(meta.get("default_category", "FIS"))
+        stored_default_cat = str(meta.get("default_category", "FIS"))
+        raw_fis_cat = header_meta.get("fis_category")
+        if raw_fis_cat:
+            default_cat = normalize_category(raw_fis_cat)
+        else:
+            inferred_cat = infer_category_from_race_text(header_meta.get("name"))
+            default_cat = (
+                inferred_cat
+                if (stored_default_cat == "FIS" and inferred_cat)
+                else normalize_category(stored_default_cat)
+            )
         eff_season = int(season_override) if season_override is not None else default_season
         eff_cat = normalize_category(category_override) if category_override else default_cat
         rules_sig = f"{eff_season}:{eff_cat}"
-        custom_override = (eff_season != default_season) or (eff_cat != default_cat)
+        custom_override = (eff_season != default_season) or (eff_cat != stored_default_cat)
 
         dis_params = get_discipline_params(disc_code, gender_code, rules_tables)
         cat_params = get_category_params(eff_cat, eff_season, disc_code, gender_code, rules_tables)
@@ -1752,7 +1763,13 @@ def _merge_u_stream(
         rac_hit = bulk_idx.races_by_season_codex.get((season_int, int(codex)))
         if rac_hit:
             header_meta["fis_race_id"] = header_meta.get("fis_race_id") or rac_hit["race_id"]
-            header_meta["fis_category"] = header_meta.get("fis_category") or rac_hit["category"]
+            if rac_hit.get("category"):
+                header_meta["fis_category"] = rac_hit["category"]
+
+    if not header_meta.get("fis_category"):
+        inferred_cat = infer_category_from_race_text(header_meta.get("name"))
+        if inferred_cat:
+            header_meta["fis_category"] = inferred_cat
 
     cat_code = normalize_category(header_meta.get("fis_category") or "FIS")
     hide_mode = int(header_meta.get("hide_times_mode", 0))

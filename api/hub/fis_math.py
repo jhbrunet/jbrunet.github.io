@@ -137,47 +137,150 @@ def normalize_discipline(raw: Optional[str]) -> str:
     return "SL"
 
 
+_CATEGORY_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
+    ("EUROPEAN YOUTH OLYMPIC", "EYOF"),
+    ("YOUTH OLYMPIC", "YOG"),
+    ("OLYMPIC WINTER GAMES", "OWG"),
+    ("OLYMPIC GAMES", "OWG"),
+    ("OLYMPICS", "OWG"),
+    ("OLYMPIC", "OWG"),
+    ("JUNIOR WORLD", "WJC"),
+    ("WORLD JUNIOR", "WJC"),
+    ("CITIZEN WORLD CUP", "CITWC"),
+    ("ARNOLD LUNN WORLD CUP", "CITWC"),
+    ("WORLD CUP QUALIFICATION", "WQUA"),
+    ("WORLD CUP SPEED", "COM"),
+    ("WORLD CUP", "WC"),
+    ("WORLD SKI CHAMPIONSHIP", "WSC"),
+    ("WORLD CHAMPIONSHIP", "WSC"),
+    ("NATION GRAND PRIX", "NGP"),
+    ("EUROPEAN CUP QUALIFICATION", "EQUA"),
+    ("EUROPA CUP QUALIFICATION", "EQUA"),
+    ("EUROPEAN CUP SPEED", "ECOM"),
+    ("EUROPA CUP SPEED", "ECOM"),
+    ("EUROPEAN CUP", "EC"),
+    ("EUROPA CUP", "EC"),
+    ("NORTH AMERICAN CUP", "NAC"),
+    ("NOR-AM", "NAC"),
+    ("NORAM", "NAC"),
+    ("NOR AM", "NAC"),
+    ("SOUTH AMERICAN", "SAC"),
+    ("FAR EAST", "FEC"),
+    ("AUSTRALIAN NEW ZEALAND", "ANC"),
+    ("AUSTRALIA NEW ZEALAND", "ANC"),
+    ("AUSTRALIA/NEW ZEALAND", "ANC"),
+    ("WORLD UNIVERSITY GAMES", "UVS"),
+    ("UNIVERSIADE", "UVS"),
+    ("ENTRY LEAGUE", "ENL"),
+    ("NATIONAL JUNIOR CHAMPIONSHIP", "NJC"),
+    ("NATIONAL JUNIOR", "NJR"),
+    ("NATIONAL CHAMPIONSHIP", "NC"),
+    ("ASIAN WINTER GAMES", "AWG"),
+    ("MILITARY AND POLICE", "CISM"),
+    ("CORPORATE", "CORP"),
+    ("DISABLED ATHLETES", "DAR"),
+    ("FIS QUALIFICATION", "FQUA"),
+    ("UNIVERSITY", "UNI"),
+    ("CITIZEN", "CIT"),
+    ("CHILDREN", "CHI"),
+    ("EXHIBITION", "EXI"),
+    ("TRAINING", "TRA"),
+    ("JUNIOR", "JUN"),
+)
+
+_RACE_TITLE_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
+    ("EUROPEAN YOUTH OLYMPIC", "EYOF"),
+    ("YOUTH OLYMPIC", "YOG"),
+    ("OLYMPIC WINTER GAMES", "OWG"),
+    ("OLYMPIC GAMES", "OWG"),
+    ("JUNIOR WORLD", "WJC"),
+    ("WORLD JUNIOR", "WJC"),
+    ("CITIZEN WORLD CUP", "CITWC"),
+    ("ARNOLD LUNN WORLD CUP", "CITWC"),
+    ("WORLD CUP QUALIFICATION", "WQUA"),
+    ("WORLD CUP SPEED", "COM"),
+    ("WORLD CUP", "WC"),
+    ("WORLD SKI CHAMPIONSHIP", "WSC"),
+    ("WORLD CHAMPIONSHIP", "WSC"),
+    ("EUROPEAN CUP QUALIFICATION", "EQUA"),
+    ("EUROPA CUP QUALIFICATION", "EQUA"),
+    ("EUROPEAN CUP SPEED", "ECOM"),
+    ("EUROPA CUP SPEED", "ECOM"),
+    ("EUROPEAN CUP", "EC"),
+    ("EUROPA CUP", "EC"),
+    ("NORTH AMERICAN CUP", "NAC"),
+    ("NOR-AM", "NAC"),
+    ("NORAM", "NAC"),
+    ("NOR AM", "NAC"),
+    ("SOUTH AMERICAN CUP", "SAC"),
+    ("FAR EAST CUP", "FEC"),
+    ("AUSTRALIAN NEW ZEALAND CUP", "ANC"),
+    ("AUSTRALIA NEW ZEALAND CUP", "ANC"),
+    ("ANZ CUP", "ANC"),
+    ("WORLD UNIVERSITY GAMES", "UVS"),
+    ("UNIVERSIADE", "UVS"),
+    ("ENTRY LEAGUE", "ENL"),
+    ("NATIONAL JUNIOR CHAMPIONSHIP", "NJC"),
+    ("NATIONAL JUNIOR RACE", "NJR"),
+    ("NATIONAL CHAMPIONSHIP", "NC"),
+    ("CITIZEN", "CIT"),
+    ("UNIVERSITY", "UNI"),
+)
+
+_RACE_TITLE_EXPLICIT_CODE_RE = re.compile(
+    r"\b(OWG|WSC|WJC|NAC|SAC|ANC|FEC|UVS|NJC|NJR|ENL|CITWC|CIT)\b"
+)
+
+
+def infer_category_from_race_text(raw: Optional[str]) -> Optional[str]:
+    """Safely infer a specific FIS category from a live-timing race title, or None if unspecified."""
+    if not raw:
+        return None
+    s = " ".join(raw.strip().upper().split())
+    if not s:
+        return None
+    for needle, code in _RACE_TITLE_PHRASE_MAP:
+        if needle in s:
+            return code
+    m = _RACE_TITLE_EXPLICIT_CODE_RE.search(s)
+    if m:
+        return m.group(1)
+    return None
+
+
 def normalize_category(raw: Optional[str]) -> str:
     """Normalize FIS category labels or descriptions to uppercase category code."""
     if not raw:
         return "FIS"
-    s = raw.strip().upper()
-    # Direct match on known code
+    s = " ".join(raw.strip().upper().split())
+    if not s:
+        return "FIS"
+    # 1. Direct match on known code
     if s in DEFAULT_CATEGORIES:
         return s
-    # Split combined calendar labels like "NC • FIS" or "FIS / NJR"
-    tokens = [t.strip() for t in re.split(r"[•/|,\s]+", s) if t.strip()]
-    for tok in tokens:
-        if tok in DEFAULT_CATEGORIES:
-            return tok
-    # Subtitle descriptions from fis-ski.com results.html
-    phrase_map = [
-        ("ENTRY LEAGUE", "ENL"),
-        ("NATIONAL JUNIOR CHAMPIONSHIP", "NJC"),
-        ("NATIONAL JUNIOR", "NJR"),
-        ("NATIONAL CHAMPIONSHIP", "NC"),
-        ("NOR-AM", "NAC"),
-        ("SOUTH AMERICAN", "SAC"),
-        ("EUROPEAN CUP", "EC"),
-        ("EUROPA CUP", "EC"),
-        ("FAR EAST", "FEC"),
-        ("AUSTRALIAN NEW ZEALAND", "ANC"),
-        ("WORLD JUNIOR", "WJC"),
-        ("WORLD CHAMPIONSHIP", "WSC"),
-        ("WORLD CUP", "WC"),
-        ("OLYMPIC", "OWG"),
-        ("UNIVERSIADE", "UVS"),
-        ("UNIVERSITY", "UNI"),
-        ("CITIZEN", "CIT"),
-        ("CHILDREN", "CHI"),
-        ("TRAINING", "TRA"),
-        ("JUNIOR", "JUN"),
-        ("FIS", "FIS"),
-    ]
-    for needle, code in phrase_map:
+    # 2. Delimited calendar badge lists like "WC • TRA", "NC • FIS", "FIS / NJR"
+    #    (strictly explicit list separators, never splitting descriptive phrases on spaces!)
+    delim_parts = [p.strip() for p in re.split(r"[•/|,]+", s) if p.strip()]
+    if len(delim_parts) >= 2 and all(p in DEFAULT_CATEGORIES for p in delim_parts):
+        for p in delim_parts:
+            if p != "TRA":
+                return p
+        return delim_parts[0]
+    # 3. Specific phrase matching BEFORE whitespace token checks so subtitles like
+    #    "Audi FIS Ski World Cup", "FIS Junior World Ski Championships", and
+    #    "Alpine Skiing Entry League FIS" never collapse to generic "FIS".
+    for needle, code in _CATEGORY_PHRASE_MAP:
         if needle in s:
             return code
+    # 4. Token fallback: prefer any specific non-"FIS" category code (e.g. "Alpine Skiing CIT")
+    tokens = [t.strip() for t in re.split(r"[•/|,\s()]+", s) if t.strip()]
+    for tok in tokens:
+        if tok in DEFAULT_CATEGORIES and tok != "FIS":
+            return tok
+    if "FIS" in tokens:
+        return "FIS"
     return "FIS"
+
 
 
 def get_discipline_params(
@@ -232,11 +335,11 @@ def get_category_params(
 
     return {
         "category": cat_code,
-        "min": cat_min,
-        "max": cat_max,
+        "min": round_half_up(cat_min, Q2),
+        "max": round_half_up(cat_max, Q2),
         "level": level,
-        "z_value": z_value,
-        "adder": adder,
+        "z_value": round_half_up(z_value, Q2),
+        "adder": round_half_up(adder, Q2),
     }
 
 
@@ -617,6 +720,11 @@ def calculate_penalty(
                 confidence_note = (
                     f"Provisional penalty from {min(finishers_count, 5)}/5 A-pool "
                     f"({finishers_count} finishers, {starters_count} starters)."
+                )
+            elif cat_min == ZERO and cat_max == ZERO:
+                confidence_note = (
+                    f"Fixed 0.00 penalty for {cat_params['category']} "
+                    f"(raw {provisional_calc}, Adder +{adder})."
                 )
             elif clamped:
                 confidence_note = (

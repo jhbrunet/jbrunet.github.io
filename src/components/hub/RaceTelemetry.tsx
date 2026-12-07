@@ -67,7 +67,25 @@ interface RaceTelemetryProps {
 }
 
 const SEASONS = [2027, 2026];
-const CATEGORIES = ['FIS', 'NAC', 'NC', 'NJR', 'NJC', 'ENL', 'CIT', 'UNI', 'EC', 'WC'];
+const CATEGORIES = [
+  'WC',
+  'OWG',
+  'WSC',
+  'WJC',
+  'NAC',
+  'EC',
+  'SAC',
+  'ANC',
+  'FEC',
+  'NC',
+  'FIS',
+  'NJR',
+  'NJC',
+  'JUN',
+  'UNI',
+  'CIT',
+  'ENL',
+];
 
 export function RaceTelemetry({
   locale,
@@ -755,8 +773,10 @@ export function RaceTelemetry({
   const penalty: PenaltyBreakdownData | null =
     liveData?.penalty ?? fisData?.penalty_audit ?? null;
 
-  const displayedSeason = seasonOverride ?? liveData?.race.season ?? 2027;
-  const displayedCategory = categoryOverride ?? liveData?.race.category ?? 'FIS';
+  const displayedSeason =
+    seasonOverride ?? liveData?.race.season ?? fisData?.season ?? 2027;
+  const displayedCategory =
+    categoryOverride ?? liveData?.race.category ?? fisData?.category ?? 'FIS';
   const categoryOptions = CATEGORIES.includes(displayedCategory)
     ? CATEGORIES
     : [displayedCategory, ...CATEGORIES];

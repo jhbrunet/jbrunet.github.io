@@ -1,7 +1,7 @@
 import type { FisRaceResponse, LiveRaceResponse } from '@/components/hub/types';
 
 const DB_NAME = 'jbrunet_timing_hub_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_LIVE = 'live_races';
 const STORE_FIS = 'fis_races';
 const MAX_LIVE_ENTRIES = 60;
@@ -36,14 +36,16 @@ function openDb(): Promise<IDBDatabase | null> {
       const req = window.indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_LIVE)) {
-          const liveStore = db.createObjectStore(STORE_LIVE, { keyPath: 'cacheKey' });
-          liveStore.createIndex('savedAt', 'savedAt', { unique: false });
+        if (db.objectStoreNames.contains(STORE_LIVE)) {
+          db.deleteObjectStore(STORE_LIVE);
         }
-        if (!db.objectStoreNames.contains(STORE_FIS)) {
-          const fisStore = db.createObjectStore(STORE_FIS, { keyPath: 'cacheKey' });
-          fisStore.createIndex('savedAt', 'savedAt', { unique: false });
+        const liveStore = db.createObjectStore(STORE_LIVE, { keyPath: 'cacheKey' });
+        liveStore.createIndex('savedAt', 'savedAt', { unique: false });
+        if (db.objectStoreNames.contains(STORE_FIS)) {
+          db.deleteObjectStore(STORE_FIS);
         }
+        const fisStore = db.createObjectStore(STORE_FIS, { keyPath: 'cacheKey' });
+        fisStore.createIndex('savedAt', 'savedAt', { unique: false });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);

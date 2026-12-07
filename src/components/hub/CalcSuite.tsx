@@ -29,6 +29,25 @@ interface CalcSuiteProps {
 }
 
 const PENALTY_STATUSES = ['QLF', 'DNF1', 'DNF2', 'DNS', 'DSQ'] as const;
+const PENALTY_CATEGORIES = [
+  'WC',
+  'OWG',
+  'WSC',
+  'WJC',
+  'NAC',
+  'EC',
+  'SAC',
+  'ANC',
+  'FEC',
+  'NC',
+  'FIS',
+  'NJR',
+  'NJC',
+  'JUN',
+  'UNI',
+  'CIT',
+  'ENL',
+] as const;
 
 function parseOptionalNumber(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -971,11 +990,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   value={penCat}
                   onChange={(e) => setPenField('penCat', e.target.value)}
                 >
-                  <option value="FIS">FIS</option>
-                  <option value="NC">NC</option>
-                  <option value="ENL">ENL</option>
-                  <option value="NJC">NJC</option>
-                  <option value="NAC">NAC</option>
+                  {(PENALTY_CATEGORIES.includes(
+                    penCat as (typeof PENALTY_CATEGORIES)[number]
+                  )
+                    ? PENALTY_CATEGORIES
+                    : [penCat, ...PENALTY_CATEGORIES]
+                  ).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </select>
               </div>
 
