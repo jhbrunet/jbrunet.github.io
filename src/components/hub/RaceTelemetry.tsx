@@ -21,6 +21,9 @@ import {
 import {
   buildSandboxRows,
   formatAdaptivePollLabel,
+  formatDateIso,
+  formatDateTimeIso,
+  formatRunPhase,
   formatSyncAge,
   formatSyncStatusPill,
   getActiveOnCourseRacers,
@@ -33,6 +36,7 @@ import { RaceTimingSheet } from './RaceTimingSheet';
 import type {
   FisRaceResponse,
   LiveRaceResponse,
+  LiveRacerRow,
   PenaltyBreakdownData,
   RaceSelection,
 } from './types';
@@ -54,6 +58,7 @@ interface RaceTelemetryProps {
     live: LiveRaceResponse | null,
     fis: FisRaceResponse | null
   ) => void;
+  onSelectRace: (selection: RaceSelection) => void;
   onBackToLive: () => void;
   onLoadDemoMsa: () => void;
   onOpenTargetCalc: (params: {
@@ -100,6 +105,7 @@ export function RaceTelemetry({
   fisData,
   loadedRaceKey,
   onRaceDataLoaded,
+  onSelectRace,
   onBackToLive,
   onLoadDemoMsa,
   onOpenTargetCalc,
@@ -155,6 +161,10 @@ export function RaceTelemetry({
   const currentRaceKey = selection
     ? selection.kind === 'live'
       ? `live-${selection.ltId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
+      : selection.kind === 'fis-live'
+      ? `fislive-${selection.codex}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
+      : selection.kind === 'ficr'
+      ? `ficr-${selection.ficrId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
       : `fis-${selection.fisRaceId}`
     : null;
 
@@ -199,7 +209,7 @@ export function RaceTelemetry({
     };
   }, []);
 
-  // Stable fetchRace with compact incremental DB patch merging & automatic self-healing full resync
+  // Stable fetchRace with compact incremental DB patch merging & automatic self-healing / source fallback
   const fetchRace = useCallback(
     async (
       sel: RaceSelection,
@@ -283,6 +293,66 @@ export function RaceTelemetry({
           return merged;
         }
 
+        if (sel.kind === 'fis-live') {
+          const qs = new URLSearchParams();
+          if (seasonOverride !== null) qs.set('season', String(seasonOverride));
+          if (categoryOverride !== null) qs.set('category', categoryOverride);
+          if (sel.date) qs.set('date', sel.date);
+          const querySuffix = qs.toString() ? `?${qs.toString()}` : '';
+          const res = await fetch(
+            `/api/hub/fis-live/${encodeURIComponent(sel.codex)}${querySuffix}`,
+            { cache: 'no-store', signal: controller.signal }
+          );
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.detail || `HTTP ${res.status}`);
+          }
+          const json = (await res.json()) as LiveRaceResponse;
+          if (controller.signal.aborted) return null;
+          consecutiveErrorsRef.current = 0;
+          stampRef.current = json.server_stamp;
+          liveSnapshotRef.current = { key: reqKey, data: json };
+          setError(null);
+          setPollError(null);
+          onRaceDataLoaded(reqKey, json, null);
+          void writeCachedLiveRace(reqKey, json);
+          return json;
+        }
+
+        if (sel.kind === 'ficr') {
+          const parts = sel.ficrId.split('/');
+          if (parts.length !== 4) {
+            throw new Error(`Invalid FICr identifier: ${sel.ficrId}`);
+          }
+          const [yr, eq, gara, cat] = parts;
+          const qs = new URLSearchParams();
+          if (seasonOverride !== null) qs.set('season', String(seasonOverride));
+          if (categoryOverride !== null) {
+            qs.set('fis_category', categoryOverride);
+          }
+          const querySuffix = qs.toString() ? `?${qs.toString()}` : '';
+          const res = await fetch(
+            `/api/hub/ficr/${encodeURIComponent(yr)}/${encodeURIComponent(
+              eq
+            )}/${encodeURIComponent(gara)}/${encodeURIComponent(cat)}${querySuffix}`,
+            { cache: 'no-store', signal: controller.signal }
+          );
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.detail || `HTTP ${res.status}`);
+          }
+          const json = (await res.json()) as LiveRaceResponse;
+          if (controller.signal.aborted) return null;
+          consecutiveErrorsRef.current = 0;
+          stampRef.current = json.server_stamp;
+          liveSnapshotRef.current = { key: reqKey, data: json };
+          setError(null);
+          setPollError(null);
+          onRaceDataLoaded(reqKey, json, null);
+          void writeCachedLiveRace(reqKey, json);
+          return json;
+        }
+
         const res = await fetch(`/api/hub/fis/race/${sel.fisRaceId}`, {
           cache: 'no-store',
           signal: controller.signal,
@@ -302,6 +372,34 @@ export function RaceTelemetry({
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return null;
         if (controller.signal.aborted) return null;
+
+        // Automatic fallback to Official FIS or FIS Live on initial load failure so results are never unviewable
+        if (mode === 'initial') {
+          if (
+            (sel.kind === 'live' ||
+              sel.kind === 'fis-live' ||
+              sel.kind === 'ficr') &&
+            sel.fisRaceId
+          ) {
+            onSelectRace({
+              kind: 'fis',
+              fisRaceId: sel.fisRaceId,
+              label: sel.label,
+            });
+            return null;
+          }
+          if (sel.kind === 'fis' && sel.fisLiveCodex) {
+            onSelectRace({
+              kind: 'fis-live',
+              codex: sel.fisLiveCodex,
+              fisRaceId: null,
+              date: sel.date ?? null,
+              label: sel.label,
+            });
+            return null;
+          }
+        }
+
         consecutiveErrorsRef.current = Math.min(
           6,
           consecutiveErrorsRef.current + 1
@@ -320,7 +418,7 @@ export function RaceTelemetry({
         }
       }
     },
-    [seasonOverride, categoryOverride, onRaceDataLoaded, t.loadError]
+    [seasonOverride, categoryOverride, onRaceDataLoaded, onSelectRace, t.loadError]
   );
 
   // Initial load on race/override change: instant IndexedDB paint + lightweight DB conditional sync
@@ -342,7 +440,11 @@ export function RaceTelemetry({
     prevSigsRef.current.clear();
 
     const hydrateAndSync = async () => {
-      if (selection.kind === 'live') {
+      if (
+        selection.kind === 'live' ||
+        selection.kind === 'fis-live' ||
+        selection.kind === 'ficr'
+      ) {
         const cached = await readCachedLiveRace(currentRaceKey);
         if (cancelled) return;
         if (cached?.payload) {
@@ -352,7 +454,6 @@ export function RaceTelemetry({
             data: cached.payload,
           };
           onRaceDataLoaded(currentRaceKey, cached.payload, null);
-          // Revalidate cleanly via compact=1 (finalized races return tiny not_modified from server DB with 0 upstream calls)
           await fetchRace(selection, currentRaceKey, 'delta');
           return;
         }
@@ -375,7 +476,7 @@ export function RaceTelemetry({
     };
   }, [selection, currentRaceKey, loadedRaceKey, fetchRace, onRaceDataLoaded]);
 
-  // Smart Adaptive Visibility-Aware Polling (keeps unfinished Run 2 active, stops completely when FINALIZED in DB!)
+  // Smart Adaptive Visibility-Aware Polling (keeps unfinished Run 2 active, stops completely when FINALIZED!)
   const hasLiveData = Boolean(liveData);
   const hasPendingRunRacers = Boolean(
     liveData &&
@@ -395,17 +496,25 @@ export function RaceTelemetry({
     liveData &&
       !liveData.online &&
       !hasPendingRunRacers &&
-      liveData.sync?.is_finalized
+      (liveData.sync?.is_finalized ||
+        liveData.run_phase === 'OFFICIAL' ||
+        liveData.run_phase === 'CANCELLED')
   );
   const syncRecommendedPollMs = liveData?.sync?.recommended_poll_ms ?? null;
   const syncRateGuarded = Boolean(liveData?.sync?.rate_guarded);
   const syncRetryAfterSec = liveData?.sync?.retry_after_seconds ?? null;
   const fallbackRefreshMs =
     Math.min(15, Math.max(5, liveData?.refresh_seconds || 10)) * 1000;
+  const isLiveKind = Boolean(
+    selection &&
+      (selection.kind === 'live' ||
+        selection.kind === 'fis-live' ||
+        selection.kind === 'ficr')
+  );
   const shouldAutoPoll = Boolean(
     selection &&
       currentRaceKey &&
-      selection.kind === 'live' &&
+      isLiveKind &&
       polling &&
       hasLiveData &&
       !isFinalizedDb &&
@@ -784,14 +893,20 @@ export function RaceTelemetry({
     ? SEASONS
     : [displayedSeason, ...SEASONS];
 
+  const fisDateIso = fisData ? formatDateIso(fisData.date) : '';
+  const liveDateTimeIso = liveData
+    ? formatDateTimeIso(liveData.race.race_date, liveData.race.start_time)
+    : '';
+
   const raceTitle = liveData
     ? liveData.race.name
     : fisData
-    ? `${fisData.resort} · ${fisData.discipline} (${fisData.date})`
+    ? `${fisData.resort} · ${fisData.discipline}${fisDateIso ? ` (${fisDateIso})` : ''}`
     : selection.label;
 
   const raceMetaLine = liveData
     ? [
+        liveDateTimeIso,
         liveData.race.resort,
         liveData.race.discipline_code || liveData.race.discipline,
         liveData.race.gender,
@@ -803,6 +918,7 @@ export function RaceTelemetry({
         .join(' · ')
     : fisData
     ? [
+        fisDateIso,
         fisData.nation,
         fisData.discipline_code,
         fisData.gender,
@@ -813,6 +929,98 @@ export function RaceTelemetry({
         .filter(Boolean)
         .join(' · ')
     : '';
+
+  const effectiveRunPhase = liveData
+    ? liveData.run_phase
+    : fisData
+    ? fisData.results.some((r) => r.status === 'QLF' && r.total_ms !== null)
+      ? 'OFFICIAL'
+      : 'START_LIST'
+    : null;
+  const runPhaseBadge = formatRunPhase(effectiveRunPhase, t.phases);
+
+  const sourceBadgeLabel =
+    selection.kind === 'fis'
+      ? t.sourceOfficialFis
+      : selection.kind === 'fis-live'
+      ? t.sourceFisLive
+      : selection.kind === 'ficr'
+      ? t.sourceFicr
+      : t.sourceLiveTiming;
+
+  const linkedFisRaceId =
+    selection.kind === 'fis'
+      ? selection.fisRaceId
+      : selection.fisRaceId ?? liveData?.race.fis_race_id ?? null;
+
+  let altSourceAction: { label: string; onClick: () => void } | null = null;
+  if (selection.kind === 'fis') {
+    if (selection.ltId) {
+      altSourceAction = {
+        label: t.switchToLiveSplits,
+        onClick: () =>
+          onSelectRace({
+            kind: 'live',
+            ltId: selection.ltId!,
+            sourceType: selection.ltSourceType || 'U',
+            fisRaceId: selection.fisRaceId,
+            fisLiveCodex: selection.fisLiveCodex ?? null,
+            ficrId: selection.ficrId ?? null,
+            label: raceTitle,
+          }),
+      };
+    } else if (selection.fisLiveCodex) {
+      altSourceAction = {
+        label: t.switchToLiveSplits,
+        onClick: () =>
+          onSelectRace({
+            kind: 'fis-live',
+            codex: selection.fisLiveCodex!,
+            fisRaceId: selection.fisRaceId,
+            date: selection.date ?? (fisDateIso || null),
+            label: raceTitle,
+          }),
+      };
+    } else if (selection.ficrId) {
+      altSourceAction = {
+        label: t.sourceFicr,
+        onClick: () =>
+          onSelectRace({
+            kind: 'ficr',
+            ficrId: selection.ficrId!,
+            fisRaceId: selection.fisRaceId,
+            label: raceTitle,
+          }),
+      };
+    }
+  } else if (linkedFisRaceId) {
+    altSourceAction = {
+      label: t.switchToOfficial,
+      onClick: () =>
+        onSelectRace({
+          kind: 'fis',
+          fisRaceId: linkedFisRaceId,
+          ltId: selection.kind === 'live' ? selection.ltId : null,
+          ltSourceType: selection.kind === 'live' ? selection.sourceType : null,
+          fisLiveCodex:
+            selection.kind === 'fis-live'
+              ? selection.codex
+              : selection.kind === 'live'
+              ? selection.fisLiveCodex ?? liveData?.race.fis_live_codex ?? null
+              : liveData?.race.fis_live_codex ?? null,
+          ficrId:
+            selection.kind === 'ficr'
+              ? selection.ficrId
+              : selection.kind === 'live'
+              ? selection.ficrId ?? liveData?.race.ficr_id ?? null
+              : liveData?.race.ficr_id ?? null,
+          date:
+            formatDateIso(liveData?.race.race_date ?? liveData?.race.start_time) ||
+            null,
+          label: raceTitle,
+        }),
+    };
+  }
 
   const leaderDisplay =
     liveData?.leader_time_display ?? fisData?.leader_time_display ?? '—';
@@ -830,7 +1038,10 @@ export function RaceTelemetry({
   const isOfflineArchived = Boolean(
     liveData &&
       !isLiveOnline &&
-      (!liveData.sync || liveData.sync.is_finalized)
+      (!liveData.sync ||
+        liveData.sync.is_finalized ||
+        liveData.run_phase === 'OFFICIAL' ||
+        liveData.run_phase === 'CANCELLED')
   );
   const syncAgeText = formatSyncAge(lastSyncAt, nowTick, t);
   const syncPill = formatSyncStatusPill(liveData, t);
@@ -863,6 +1074,38 @@ export function RaceTelemetry({
 
   const hasSheetData = Boolean(liveData || fisData);
 
+  const flip30Racers: LiveRacerRow[] = liveData
+    ? liveData.racers
+    : normalizedRacers.map((r) => ({
+        bib: r.bib ?? 0,
+        name: r.name,
+        nation: r.nation,
+        club: r.club,
+        category_class: '',
+        fis_code: r.fisCode,
+        fis_points: r.startPts,
+        points_enriched: false,
+        national_id: null,
+        national_points: null,
+        r1_display: r.r1Display,
+        r1_ms: r.r1Ms,
+        r2_display: r.r2Display,
+        r2_ms: r.r2Ms,
+        r3_display: r.r3Display,
+        r3_ms: r.r3Ms,
+        total_display: r.totalDisplay,
+        total_ms: r.totalMs,
+        diff_ms: r.diffMs,
+        rank: r.rank,
+        status: r.status,
+        is_on_course: false,
+        elapsed_live_ms: null,
+        intermediates_cs: {},
+        speeds: {},
+        race_points: r.racePts,
+        expected_fis_points: r.expPts,
+      }));
+
   return (
     <section className="hub-panel hub-race-panel" aria-label={t.telemetryAria}>
       <RaceHeaderBar
@@ -871,6 +1114,9 @@ export function RaceTelemetry({
         liveData={liveData}
         raceTitle={raceTitle}
         raceMetaLine={raceMetaLine}
+        runPhaseBadge={runPhaseBadge}
+        sourceBadgeLabel={sourceBadgeLabel}
+        altSourceAction={altSourceAction}
         syncAgeText={syncAgeText}
         syncPill={syncPill}
         pollLabel={pollLabel}
@@ -980,7 +1226,7 @@ export function RaceTelemetry({
           locale={locale}
           penalty={penalty}
           showThreatsOnly
-          racers={liveData?.racers ?? []}
+          racers={flip30Racers}
         />
       )}
 

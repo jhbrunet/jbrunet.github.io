@@ -78,21 +78,23 @@ class NotFoundError(LookupError):
 
 def fetch_url_bytes(
     url: str,
-    cache_key: str,
+    cache_key: Optional[str],
     ttl_seconds: int = 300,
     timeout: int = 8,
     use_cache: bool = True,
     persist_tmp: bool = True,
     retries: int = 2,
+    headers: Optional[Dict[str, str]] = None,
 ) -> bytes:
     """Fetch URL bytes with memory+/tmp TTL cache, singleflight coalescing, and rate-limit protection."""
-    if use_cache and ttl_seconds > 0:
+    can_cache = bool(use_cache and cache_key and ttl_seconds > 0)
+    if can_cache and cache_key is not None:
         cached = shared_cache.get_bytes(cache_key)
         if cached is not None:
             return cached
 
     def _perform_fetch() -> bytes:
-        if use_cache and ttl_seconds > 0:
+        if can_cache and cache_key is not None:
             cached_inner = shared_cache.get_bytes(cache_key)
             if cached_inner is not None:
                 return cached_inner
@@ -100,6 +102,12 @@ def fetch_url_bytes(
         host = extract_host(url)
         attempts = max(1, int(retries))
         last_err: Optional[Exception] = None
+        req_headers = {
+            "User-Agent": USER_AGENT,
+            "Accept-Encoding": "gzip",
+        }
+        if headers:
+            req_headers.update(headers)
 
         for attempt in range(attempts):
             try:
@@ -110,13 +118,7 @@ def fetch_url_bytes(
                 ) from blocked
 
             try:
-                req = urllib.request.Request(
-                    url,
-                    headers={
-                        "User-Agent": USER_AGENT,
-                        "Accept-Encoding": "gzip",
-                    },
-                )
+                req = urllib.request.Request(url, headers=req_headers)
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     raw_data = resp.read()
                     content_enc = (resp.headers.get("Content-Encoding") or "").lower()
@@ -126,7 +128,7 @@ def fetch_url_bytes(
                         except OSError:
                             pass
                 rate_guard.record_success(host)
-                if use_cache and ttl_seconds > 0:
+                if can_cache and cache_key is not None:
                     shared_cache.set_bytes(cache_key, raw_data, ttl_seconds, persist_tmp=persist_tmp)
                 return raw_data
             except urllib.error.HTTPError as exc:
@@ -157,13 +159,46 @@ def fetch_url_bytes(
 
         raise UpstreamError(f"Network error fetching {url}: {last_err}") from last_err
 
-    sf_key = f"http:{cache_key}:{url}"
+    sf_key = f"http:{cache_key or 'nocache'}:{url}"
     data, _coalesced = rate_guard.singleflight.do(sf_key, _perform_fetch)
     return data
 
 
 def _clean(text: str) -> str:
     return " ".join((text or "").split()).strip()
+
+
+def normalize_iso_date(raw: Optional[str]) -> Optional[str]:
+    """Normalize common FIS/timing date formats (YYYY-MM-DD, DD-MM-YYYY, DD.MM.YYYY, DD Mon YYYY) to YYYY-MM-DD."""
+    txt = _clean(raw or "")
+    if not txt:
+        return None
+    m_iso = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", txt)
+    if m_iso:
+        try:
+            return dt.date(int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))).isoformat()
+        except ValueError:
+            pass
+    # FIS athlete biography uses DD-MM-YYYY (e.g. "11-04-2026") or DD.MM.YYYY
+    m_dmy = re.fullmatch(r"(\d{1,2})[-./](\d{1,2})[-./](\d{4})", txt)
+    if m_dmy:
+        p1, p2, yr = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+        try:
+            return dt.date(yr, p2, p1).isoformat()
+        except ValueError:
+            try:
+                return dt.date(yr, p1, p2).isoformat()
+            except ValueError:
+                pass
+    m_mon = re.search(r"\b(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\b", txt)
+    if m_mon:
+        mon = MONTH_MAP.get(m_mon.group(2).upper())
+        if mon:
+            try:
+                return dt.date(int(m_mon.group(3)), mon, int(m_mon.group(1))).isoformat()
+            except ValueError:
+                pass
+    return None
 
 
 def _xpath_text(node: Any, expr: str) -> str:
@@ -615,7 +650,14 @@ def parse_calendar_html(raw_bytes: bytes) -> List[Dict[str, Any]]:
 
         status_spans = row.xpath('.//div[@class="status__inner"]//span[contains(@class, "status__item")]')
         has_data = bool(status_spans and "status__item_selected" in (status_spans[0].get("class") or ""))
-        is_cancelled = bool(len(status_spans) >= 4 and "status__item_selected" in (status_spans[3].get("class") or ""))
+        span3_cls = (status_spans[3].get("class") or "") if len(status_spans) >= 4 else ""
+        span3_title = (status_spans[3].get("title") or "").strip().lower() if len(status_spans) >= 4 else ""
+        is_cancelled = (
+            ("status__item_selected" in span3_cls)
+            or ("status__item_cancelled" in span3_cls)
+            or (span3_title == "cancelled")
+            or bool(row.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " cancelled ")]'))
+        )
 
         events.append(
             {
@@ -763,16 +805,29 @@ def parse_event_details_html(
         has_data = bool(
             status_spans and "status__item_selected" in (status_spans[0].get("class") or "")
         )
+        span3_cls = (status_spans[3].get("class") or "") if len(status_spans) >= 4 else ""
+        span3_title = (status_spans[3].get("title") or "").strip().lower() if len(status_spans) >= 4 else ""
         is_cancelled = (
-            bool(
-                len(status_spans) >= 4
-                and "status__item_selected" in (status_spans[3].get("class") or "")
-            )
+            ("status__item_selected" in span3_cls)
+            or ("status__item_cancelled" in span3_cls)
+            or (span3_title == "cancelled")
             or bool(
                 row.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " cancelled ")]')
             )
             or bool(re.search(r"\bCancelled\b", full_txt, re.I))
         )
+
+        start_time_local = ""
+        m_st = re.search(r"\b1st\s+(\d{2}:\d{2})\b", full_txt)
+        if m_st and m_st.group(1) != "00:00":
+            start_time_local = m_st.group(1)
+        else:
+            time_attrs = row.xpath('.//*[@data-time]/@data-time')
+            for ta in time_attrs:
+                ta_s = (ta or "").strip()
+                if re.fullmatch(r"\d{2}:\d{2}", ta_s) and ta_s != "00:00":
+                    start_time_local = ta_s
+                    break
 
         # Strip date & replacement-date phrases so years (e.g., 2026 in "Replaces: 20.11.2026")
         # are never mistaken for a 4-digit FIS codex.
@@ -895,6 +950,7 @@ def parse_event_details_html(
                 "category": category,
                 "race_date": race_date_iso,
                 "date_text": date_text,
+                "start_time_local": start_time_local,
                 "has_data": has_data,
                 "is_cancelled": is_cancelled,
                 "summary_text": full_txt,
@@ -1197,6 +1253,25 @@ def parse_results_html(
             if is_classified and rank_val == 1 and diff_disp == tot_disp:
                 diff_disp = "0.00"
 
+            r1_disp = row_dict.get("run 1", "")
+            r2_disp = row_dict.get("run 2", "")
+            r3_disp = row_dict.get("run 3", "")
+            r1_ms_val = parse_time_to_ms(r1_disp) if r1_disp else None
+            r2_ms_val = parse_time_to_ms(r2_disp) if r2_disp else None
+            r3_ms_val = parse_time_to_ms(r3_disp) if r3_disp else None
+            diff_ms_val: Optional[int] = None
+            if is_classified and diff_disp:
+                if diff_disp.strip() in ("0.00", "+0.00"):
+                    diff_ms_val = 0
+                else:
+                    diff_ms_val = parse_time_to_ms(diff_disp.lstrip("+").strip())
+
+            row_status = (
+                ("NOT_STARTED" if (rank_val is None and total_ms is None and r1_ms_val is None) else "QLF")
+                if is_classified
+                else section_status
+            )
+
             results.append(
                 {
                     "rank": rank_val,
@@ -1206,16 +1281,20 @@ def parse_results_html(
                     "name": row_dict.get("athlete", ""),
                     "birth_year": birth_year,
                     "nation": row_dict.get("nation", ""),
-                    "r1_display": row_dict.get("run 1", ""),
-                    "r2_display": row_dict.get("run 2", ""),
-                    "r3_display": row_dict.get("run 3", ""),
+                    "r1_display": r1_disp,
+                    "r1_ms": r1_ms_val,
+                    "r2_display": r2_disp,
+                    "r2_ms": r2_ms_val,
+                    "r3_display": r3_disp,
+                    "r3_ms": r3_ms_val,
                     "total_display": tot_disp,
                     "total_ms": total_ms,
                     "diff_display": diff_disp,
+                    "diff_ms": diff_ms_val,
                     "fis_points": float(fp_dec) if fp_dec is not None else None,
                     "points_2027": float(p27_dec) if p27_dec is not None else None,
                     "cup_points": float(cup_dec) if cup_dec is not None else None,
-                    "status": "QLF" if is_classified else section_status,
+                    "status": row_status,
                     "pre_race_points": pre_pts,
                     "pre_race_rank": pre_rank,
                 }
@@ -1228,7 +1307,7 @@ def parse_results_html(
                     "fis_code": fcode,
                     "list_points": pre_pts,
                     "total_ms": total_ms,
-                    "status": "QLF" if is_classified else section_status,
+                    "status": row_status,
                 }
             )
 
@@ -1253,6 +1332,15 @@ def parse_results_html(
                 leader_disp = format_ms(leader_ms)
                 break
 
+    if leader_ms:
+        for r in results:
+            if r["status"] == "QLF" and r["total_ms"] is not None:
+                if r.get("diff_ms") is None:
+                    r["diff_ms"] = int(r["total_ms"]) - int(leader_ms)
+                if not r.get("diff_display"):
+                    dms = int(r["diff_ms"])
+                    r["diff_display"] = "0.00" if dms == 0 else f"+{format_ms(dms)}"
+
     calc_pen = rac_meta.get("calculated_penalty") if rac_meta else audit["penalty"]["provisional_calc"]
     appl_pen = rac_meta.get("applied_penalty") if rac_meta else None
     used_list = rac_meta.get("used_fis_list") if rac_meta else None
@@ -1263,6 +1351,8 @@ def parse_results_html(
             appl_pen = first["fis_points"]
         elif audit["penalty"]["applied_penalty"] is not None:
             appl_pen = audit["penalty"]["applied_penalty"]
+
+    norm_race_date = normalize_iso_date(race_date) or race_date
 
     return {
         "race_id": race_id,
@@ -1275,7 +1365,7 @@ def parse_results_html(
         "discipline": discipline or discipline_code,
         "discipline_code": discipline_code,
         "gender": gender,
-        "date": race_date,
+        "date": norm_race_date,
         "timezone": timezone,
         "valid_for_fis_points": valid_for_fis,
         "f_value": int(dis_params["f_value"]),
@@ -1370,10 +1460,11 @@ def fetch_fis_race(race_id: int) -> Dict[str, Any]:
             and parsed.get("applied_penalty") is not None
             and (parsed.get("used_fis_list") is not None or is_past_date)
         )
+        ttl_sec = None if is_official else (60 if parsed.get("leader_time_ms") is None else 300)
         race_db.save_fis_race(
             parsed,
             is_official=is_official,
-            ttl_seconds=None if is_official else 600,
+            ttl_seconds=ttl_sec,
         )
         return parsed
 
@@ -1565,7 +1656,8 @@ def parse_athlete_biography(
             cells = r_row.xpath("./div/div")
             if len(cells) < 7:
                 continue
-            r_date = _clean(" ".join(cells[0].itertext()))
+            r_date_raw = _clean(" ".join(cells[0].itertext()))
+            r_date = normalize_iso_date(r_date_raw) or r_date_raw
             place = _clean(" ".join(cells[1].itertext()))
             r_nat = _xpath_text(r_row, './/span[@class="country__name-short"]')
             cat_txt = _clean(" ".join(cells[5].itertext())) or _clean(" ".join(cells[4].itertext()))

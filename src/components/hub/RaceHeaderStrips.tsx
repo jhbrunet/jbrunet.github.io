@@ -27,6 +27,9 @@ interface RaceHeaderBarProps {
   liveData: LiveRaceResponse | null;
   raceTitle: string;
   raceMetaLine: string;
+  runPhaseBadge: { label: string; tone: string } | null;
+  sourceBadgeLabel: string;
+  altSourceAction: { label: string; onClick: () => void } | null;
   syncAgeText: string;
   syncPill: SyncStatusPill | null;
   pollLabel: string;
@@ -68,6 +71,9 @@ export function RaceHeaderBar({
   liveData,
   raceTitle,
   raceMetaLine,
+  runPhaseBadge,
+  sourceBadgeLabel,
+  altSourceAction,
   syncAgeText,
   syncPill,
   pollLabel,
@@ -98,6 +104,11 @@ export function RaceHeaderBar({
   onSeasonChange,
   onCategoryChange,
 }: RaceHeaderBarProps) {
+  const isLiveSourceKind =
+    selection.kind === 'live' ||
+    selection.kind === 'fis-live' ||
+    selection.kind === 'ficr';
+
   return (
     <div className="hub-race-header is-compact">
       <div className="hub-race-header-top">
@@ -110,6 +121,16 @@ export function RaceHeaderBar({
         </button>
 
         <div className="hub-poll-controls">
+          {altSourceAction && (
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary hub-btn-compact hub-source-switch-btn"
+              onClick={altSourceAction.onClick}
+            >
+              {altSourceAction.label} ⇄
+            </button>
+          )}
+
           {displayPenaltyValue !== null && leaderDisplay !== '—' && (
             <button
               type="button"
@@ -180,7 +201,7 @@ export function RaceHeaderBar({
             {copiedLink ? t.shareCopied : t.shareBtn}
           </button>
 
-          {selection.kind === 'live' && (
+          {isLiveSourceKind && (
             <>
               {isOfflineArchived ? (
                 <span className="hub-badge hub-badge-positive">
@@ -212,7 +233,20 @@ export function RaceHeaderBar({
 
       <div className="hub-race-title-bar">
         <div className="hub-race-title-group">
-          <h2 className="hub-race-heading">{raceTitle}</h2>
+          <div className="hub-race-heading-row">
+            <h2 className="hub-race-heading">{raceTitle}</h2>
+            {runPhaseBadge && (
+              <span
+                className={`hub-phase-badge ${runPhaseBadge.tone}`}
+                data-run-phase={liveData?.run_phase ?? undefined}
+              >
+                {runPhaseBadge.label}
+              </span>
+            )}
+            {sourceBadgeLabel && (
+              <span className="hub-race-source-tag">{sourceBadgeLabel}</span>
+            )}
+          </div>
           <div className="hub-race-subline-row">
             {raceMetaLine && (
               <span className="hub-race-subline">{raceMetaLine}</span>
@@ -242,7 +276,7 @@ export function RaceHeaderBar({
           </div>
         </div>
 
-        {selection.kind === 'live' && (
+        {isLiveSourceKind && (
           <div className="hub-override-row">
             <div className="hub-field-inline is-compact">
               <label htmlFor="hub-race-season" className="hub-field-label">

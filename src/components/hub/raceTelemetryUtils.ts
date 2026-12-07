@@ -15,12 +15,144 @@ import type {
 
 export type RankDeltaSource = 'bib' | 'r1';
 
+export type RunPhaseTone =
+  | 'is-live'
+  | 'is-intermission'
+  | 'is-positive'
+  | 'is-danger'
+  | 'is-warning'
+  | 'is-neutral';
+
+const MONTH_INDEX_MAP: Record<string, string> = {
+  JAN: '01',
+  FEB: '02',
+  MAR: '03',
+  APR: '04',
+  MAY: '05',
+  JUN: '06',
+  JUL: '07',
+  AUG: '08',
+  SEP: '09',
+  OCT: '10',
+  NOV: '11',
+  DEC: '12',
+};
+
+/**
+ * Normalize any upstream date string (YYYY-MM-DD, DD-MM-YYYY, M/D/YYYY, DD Mon YYYY)
+ * into strict YYYY-MM-DD so every date across /hub renders consistently.
+ */
+export function formatDateIso(raw: string | null | undefined): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+
+  const isoMatch = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  // DD-MM-YYYY or DD.MM.YYYY (FIS athlete biography & European portals)
+  const dmyMatch = s.match(/^(\d{1,2})[-.](\d{1,2})[-.](\d{4})/);
+  if (dmyMatch) {
+    const dd = dmyMatch[1].padStart(2, '0');
+    const mm = dmyMatch[2].padStart(2, '0');
+    const yyyy = dmyMatch[3];
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  // US M/D/YYYY (legacy live-timing.com)
+  const usMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (usMatch) {
+    const mm = usMatch[1].padStart(2, '0');
+    const dd = usMatch[2].padStart(2, '0');
+    const yyyy = usMatch[3];
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  // DD Mon YYYY (FIS calendar / results header)
+  const monMatch = s.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  if (monMatch) {
+    const dd = monMatch[1].padStart(2, '0');
+    const mm = MONTH_INDEX_MAP[monMatch[2].toUpperCase()];
+    if (mm) return `${monMatch[3]}-${mm}-${dd}`;
+  }
+
+  return s;
+}
+
+/**
+ * Format race date + optional 24h clock time consistently as `YYYY-MM-DD` or `YYYY-MM-DD HH:mm`.
+ */
+export function formatDateTimeIso(
+  raceDate?: string | null,
+  startTime?: string | null
+): string {
+  const rawStart = (startTime || '').trim();
+  const isoDate = formatDateIso(raceDate) || formatDateIso(rawStart);
+
+  // Extract 24h HH:mm or convert 12h h:mm AM/PM
+  let clock = '';
+  const ampmMatch = rawStart.match(/(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
+  if (ampmMatch) {
+    let hh = Number(ampmMatch[1]);
+    const mm = ampmMatch[2];
+    const ap = ampmMatch[3].toUpperCase();
+    if (ap === 'PM' && hh < 12) hh += 12;
+    if (ap === 'AM' && hh === 12) hh = 0;
+    clock = `${String(hh).padStart(2, '0')}:${mm}`;
+  } else {
+    const hhmmMatch = rawStart.match(/(?:^|\s|T)(\d{2}):(\d{2})(?::\d{2})?(?:\s|$)/);
+    if (hhmmMatch) {
+      clock = `${hhmmMatch[1]}:${hhmmMatch[2]}`;
+    }
+  }
+
+  if (isoDate && clock) return `${isoDate} ${clock}`;
+  if (isoDate) return isoDate;
+  return clock;
+}
+
+export function formatRunPhase(
+  phase: string | null | undefined,
+  phasesCopy: (typeof HUB_COPY)[Locale]['race']['phases']
+): { label: string; tone: RunPhaseTone } | null {
+  const key = (phase || '').trim().toUpperCase();
+  if (!key) return null;
+  if (key === 'RUN_1') return { label: phasesCopy.RUN_1, tone: 'is-live' };
+  if (key === 'BETWEEN_RUNS') {
+    return { label: phasesCopy.BETWEEN_RUNS, tone: 'is-intermission' };
+  }
+  if (key === 'RUN_2') return { label: phasesCopy.RUN_2, tone: 'is-live' };
+  if (key === 'RUN_3') return { label: phasesCopy.RUN_3, tone: 'is-live' };
+  if (key === 'START_LIST') {
+    return { label: phasesCopy.START_LIST, tone: 'is-positive' };
+  }
+  if (key === 'OFFICIAL') {
+    return { label: phasesCopy.OFFICIAL, tone: 'is-neutral' };
+  }
+  if (key === 'SCHEDULED') {
+    return { label: phasesCopy.SCHEDULED, tone: 'is-warning' };
+  }
+  if (key === 'CANCELLED') {
+    return { label: phasesCopy.CANCELLED, tone: 'is-danger' };
+  }
+  return null;
+}
+
 export interface NormalizedRacer {
   rowKey: string;
   pinToken: string;
   rank: number | null;
   displayRank: number | null;
   r1Rank: number | null;
+  r1DiffMs: number | null;
+  r1DiffDisplay: string;
+  r2Rank: number | null;
+  r2DiffMs: number | null;
+  r2DiffDisplay: string;
+  r3Rank: number | null;
+  r3DiffMs: number | null;
+  r3DiffDisplay: string;
   rankDelta: number | null;
   rankDeltaSource: RankDeltaSource | null;
   rankDeltaBaseline: number | null;
@@ -39,6 +171,7 @@ export interface NormalizedRacer {
   r2Display: string;
   r2Ms: number | null;
   r3Display: string;
+  r3Ms: number | null;
   totalDisplay: string;
   totalMs: number | null;
   diffDisplay: string;
@@ -72,6 +205,31 @@ const EXCLUDED_R1_RANK_STATUSES = new Set([
   'NO_TIME',
 ]);
 
+const EXCLUDED_R2_RANK_STATUSES = new Set([
+  'DNF1',
+  'DNS1',
+  'DSQ1',
+  'DNF2',
+  'DNS2',
+  'DSQ2',
+  'DNQ2',
+  'DNF',
+  'DNS',
+  'DSQ',
+  'DNQ',
+  'NPS',
+  'HIDDEN',
+  'NOT_STARTED',
+  'NO_TIME',
+]);
+
+const EXCLUDED_R3_RANK_STATUSES = new Set([
+  ...EXCLUDED_R2_RANK_STATUSES,
+  'DNF3',
+  'DNS3',
+  'DSQ3',
+]);
+
 /**
  * Detect standard century/thousand bib block offsets (e.g. Women wearing 101..171
  * or NASTAR 1001..1402) so bib-to-rank movement reflects true start position
@@ -96,9 +254,55 @@ export interface RankProgressionOptions {
   numRunsHint: number | null;
 }
 
+function buildRunStandingMaps(
+  racers: NormalizedRacer[],
+  getMs: (r: NormalizedRacer) => number | null,
+  excludedStatuses: Set<string>
+): {
+  rankByKey: Map<string, number>;
+  diffByKey: Map<string, number>;
+} {
+  const eligible = racers
+    .filter((r) => {
+      const ms = getMs(r);
+      return ms !== null && ms > 0 && !excludedStatuses.has(r.status);
+    })
+    .sort(
+      (a, b) =>
+        (getMs(a) ?? Infinity) - (getMs(b) ?? Infinity) ||
+        (a.bib ?? 999999) - (b.bib ?? 999999)
+    );
+
+  const rankByKey = new Map<string, number>();
+  const diffByKey = new Map<string, number>();
+  if (eligible.length === 0) return { rankByKey, diffByKey };
+
+  const leaderMs = getMs(eligible[0]) ?? 0;
+  let prevMs: number | null = null;
+  let curRank = 0;
+  for (let i = 0; i < eligible.length; i++) {
+    const item = eligible[i];
+    const ms = getMs(item) ?? 0;
+    if (ms !== prevMs) {
+      curRank = i + 1;
+      prevMs = ms;
+    }
+    rankByKey.set(item.rowKey, curRank);
+    diffByKey.set(item.rowKey, ms - leaderMs);
+  }
+  return { rankByKey, diffByKey };
+}
+
+function formatRunDiff(diffMs: number | null): string {
+  if (diffMs === null || !Number.isFinite(diffMs)) return '';
+  if (diffMs === 0) return '0.00';
+  return formatMsClient(diffMs, true);
+}
+
 /**
- * Attach Run 1 ranks, displayRank, and rankDelta (positions gained/lost vs bib on
- * first run or vs Run 1 position after Run 2/3) across the full race field.
+ * Attach Run 1/2/3 competition ranks, per-run diffs behind each run's leader,
+ * displayRank, and rankDelta (positions gained/lost vs bib on first run or vs
+ * Run 1 position after Run 2/3) across the full race field.
  * Always called before filtering/sorting so search/filters never skew ranks.
  */
 export function attachRankProgression(
@@ -112,57 +316,71 @@ export function attachRankProgression(
       ...r,
       displayRank: null,
       r1Rank: null,
+      r1DiffMs: null,
+      r1DiffDisplay: '',
+      r2Rank: null,
+      r2DiffMs: null,
+      r2DiffDisplay: '',
+      r3Rank: null,
+      r3DiffMs: null,
+      r3DiffDisplay: '',
       rankDelta: null,
       rankDeltaSource: null,
       rankDeltaBaseline: null,
     }));
   }
 
-  // Standard competition ranking (1, 2, 2, 4) across all valid Run 1 finishers,
-  // including racers who later DNF2/DNS2/DSQ2/DNQ2 after posting a legal Run 1 time.
-  const r1Eligible = racers
-    .filter(
-      (r) =>
-        r.r1Ms !== null &&
-        r.r1Ms > 0 &&
-        !EXCLUDED_R1_RANK_STATUSES.has(r.status)
-    )
-    .sort(
-      (a, b) =>
-        (a.r1Ms ?? Infinity) - (b.r1Ms ?? Infinity) ||
-        (a.bib ?? 999999) - (b.bib ?? 999999)
-    );
-
-  const r1RankByKey = new Map<string, number>();
-  let prevR1Ms: number | null = null;
-  let curR1Rank = 0;
-  for (let i = 0; i < r1Eligible.length; i++) {
-    const item = r1Eligible[i];
-    if (item.r1Ms !== prevR1Ms) {
-      curR1Rank = i + 1;
-      prevR1Ms = item.r1Ms;
-    }
-    r1RankByKey.set(item.rowKey, curR1Rank);
-  }
+  const r1Standing = buildRunStandingMaps(
+    racers,
+    (r) => r.r1Ms,
+    EXCLUDED_R1_RANK_STATUSES
+  );
+  const r2Standing = buildRunStandingMaps(
+    racers,
+    (r) => r.r2Ms,
+    EXCLUDED_R2_RANK_STATUSES
+  );
+  const r3Standing = buildRunStandingMaps(
+    racers,
+    (r) => r.r3Ms,
+    EXCLUDED_R3_RANK_STATUSES
+  );
 
   const hasAnyFinalRank = racers.some((r) => r.rank !== null);
   const hasAnyR2Ms = racers.some((r) => r.r2Ms !== null && r.r2Ms > 0);
   const isMultiRunRace =
     options.numRunsHint !== null ? options.numRunsHint >= 2 : hasAnyR2Ms;
   const isRun1StandingsPhase =
-    !hasAnyFinalRank && !hasAnyR2Ms && r1RankByKey.size > 0;
+    !hasAnyFinalRank && !hasAnyR2Ms && r1Standing.rankByKey.size > 0;
   const bibOffset = computeBibOffset(racers);
 
   return racers.map((r) => {
-    const r1Rank = r1RankByKey.get(r.rowKey) ?? null;
+    const r1Rank = r1Standing.rankByKey.get(r.rowKey) ?? null;
+    const r1DiffMs = r1Standing.diffByKey.get(r.rowKey) ?? null;
+    const r2Rank = r2Standing.rankByKey.get(r.rowKey) ?? null;
+    const r2DiffMs = r2Standing.diffByKey.get(r.rowKey) ?? null;
+    const r3Rank = r3Standing.rankByKey.get(r.rowKey) ?? null;
+    const r3DiffMs = r3Standing.diffByKey.get(r.rowKey) ?? null;
+
+    const runMetrics = {
+      r1Rank,
+      r1DiffMs,
+      r1DiffDisplay: formatRunDiff(r1DiffMs),
+      r2Rank,
+      r2DiffMs,
+      r2DiffDisplay: formatRunDiff(r2DiffMs),
+      r3Rank,
+      r3DiffMs,
+      r3DiffDisplay: formatRunDiff(r3DiffMs),
+    };
 
     if (r.rank !== null) {
       if (isMultiRunRace) {
         if (r1Rank !== null) {
           return {
             ...r,
+            ...runMetrics,
             displayRank: r.rank,
-            r1Rank,
             rankDelta: r1Rank - r.rank,
             rankDeltaSource: 'r1' as const,
             rankDeltaBaseline: r1Rank,
@@ -170,8 +388,8 @@ export function attachRankProgression(
         }
         return {
           ...r,
+          ...runMetrics,
           displayRank: r.rank,
-          r1Rank: null,
           rankDelta: null,
           rankDeltaSource: null,
           rankDeltaBaseline: null,
@@ -182,8 +400,8 @@ export function attachRankProgression(
         const effectiveBib = r.bib - bibOffset;
         return {
           ...r,
+          ...runMetrics,
           displayRank: r.rank,
-          r1Rank,
           rankDelta: effectiveBib - r.rank,
           rankDeltaSource: 'bib' as const,
           rankDeltaBaseline: r.bib,
@@ -192,8 +410,8 @@ export function attachRankProgression(
 
       return {
         ...r,
+        ...runMetrics,
         displayRank: r.rank,
-        r1Rank,
         rankDelta: null,
         rankDeltaSource: null,
         rankDeltaBaseline: null,
@@ -209,8 +427,8 @@ export function attachRankProgression(
         const effectiveBib = r.bib - bibOffset;
         return {
           ...r,
+          ...runMetrics,
           displayRank: r1Rank,
-          r1Rank,
           rankDelta: effectiveBib - r1Rank,
           rankDeltaSource: 'bib' as const,
           rankDeltaBaseline: r.bib,
@@ -218,8 +436,8 @@ export function attachRankProgression(
       }
       return {
         ...r,
+        ...runMetrics,
         displayRank: r1Rank,
-        r1Rank,
         rankDelta: null,
         rankDeltaSource: null,
         rankDeltaBaseline: null,
@@ -228,8 +446,8 @@ export function attachRankProgression(
 
     return {
       ...r,
+      ...runMetrics,
       displayRank: null,
-      r1Rank,
       rankDelta: null,
       rankDeltaSource: null,
       rankDeltaBaseline: null,
@@ -399,6 +617,14 @@ export function normalizeRacers(
           rank: r.rank,
           displayRank: r.rank,
           r1Rank: null,
+          r1DiffMs: null,
+          r1DiffDisplay: '',
+          r2Rank: null,
+          r2DiffMs: null,
+          r2DiffDisplay: '',
+          r3Rank: null,
+          r3DiffMs: null,
+          r3DiffDisplay: '',
           rankDelta: null,
           rankDeltaSource: null,
           rankDeltaBaseline: null,
@@ -417,6 +643,7 @@ export function normalizeRacers(
           r2Display: r.r2_display,
           r2Ms: r.r2_ms,
           r3Display: r.r3_display,
+          r3Ms: r.r3_ms,
           totalDisplay: r.total_display,
           totalMs: r.total_ms,
           diffDisplay: diffDisp,
@@ -459,21 +686,54 @@ export function normalizeRacers(
           expPts !== null && startPts !== null
             ? Number((expPts - startPts).toFixed(2))
             : null;
-        const r1Ms = parseTimeToMsClient(r.r1_display);
-        const r2Ms = parseTimeToMsClient(r.r2_display);
+        const r1Ms =
+          typeof r.r1_ms === 'number' && r.r1_ms > 0
+            ? r.r1_ms
+            : parseTimeToMsClient(r.r1_display);
+        const r2Ms =
+          typeof r.r2_ms === 'number' && r.r2_ms > 0
+            ? r.r2_ms
+            : parseTimeToMsClient(r.r2_display);
+        const r3Ms =
+          typeof r.r3_ms === 'number' && r.r3_ms > 0
+            ? r.r3_ms
+            : parseTimeToMsClient(r.r3_display);
         const diffMs =
-          r.total_ms !== null && fisData.leader_time_ms !== null
+          typeof r.diff_ms === 'number' && Number.isFinite(r.diff_ms)
+            ? r.diff_ms
+            : r.total_ms !== null && fisData.leader_time_ms !== null
             ? r.total_ms - fisData.leader_time_ms
             : r.diff_display && r.diff_display.trim() === '0.00'
             ? 0
             : parseTimeToMsClient(r.diff_display);
-        const sig = `${r.rank}|${r.total_ms}|${statusUp}|${expPts}`;
+        const racePts =
+          statusUp === 'QLF' &&
+          r.total_ms !== null &&
+          fisData.leader_time_ms !== null &&
+          fisData.leader_time_ms > 0 &&
+          fisData.f_value > 0
+            ? Number(
+                (
+                  fisData.f_value *
+                  (r.total_ms / fisData.leader_time_ms - 1)
+                ).toFixed(2)
+              )
+            : null;
+        const sig = `${r.rank}|${r.total_ms}|${r1Ms}|${r2Ms}|${statusUp}|${expPts}`;
         return {
           rowKey,
           pinToken,
           rank: r.rank,
           displayRank: r.rank,
           r1Rank: null,
+          r1DiffMs: null,
+          r1DiffDisplay: '',
+          r2Rank: null,
+          r2DiffMs: null,
+          r2DiffDisplay: '',
+          r3Rank: null,
+          r3DiffMs: null,
+          r3DiffDisplay: '',
           rankDelta: null,
           rankDeltaSource: null,
           rankDeltaBaseline: null,
@@ -486,21 +746,21 @@ export function normalizeRacers(
           expPts,
           ptsDelta,
           pts2027: r.points_2027,
-          racePts: null,
+          racePts,
           r1Display: r.r1_display,
           r1Ms,
           r2Display: r.r2_display,
           r2Ms,
           r3Display: r.r3_display,
+          r3Ms,
           totalDisplay: r.total_display,
           totalMs: r.total_ms,
           diffDisplay:
-            r.diff_display ||
-            (diffMs !== null
+            diffMs !== null
               ? diffMs === 0
                 ? '0.00'
                 : formatMsClient(diffMs, true)
-              : ''),
+              : r.diff_display || '',
           diffMs,
           status: statusUp,
           isOnCourse: false,
@@ -849,6 +1109,7 @@ export function mergeLiveRaceResponse(
         online: incoming.online,
         is_delta: incoming.is_delta,
         refresh_seconds: incoming.refresh_seconds,
+        run_phase: incoming.run_phase ?? prev.run_phase,
         sync: incoming.sync,
         racers: prev.racers,
         updated_racers: null,

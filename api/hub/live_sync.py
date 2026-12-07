@@ -8,7 +8,7 @@ from decimal import Decimal
 import re
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from api.hub.cache import shared_cache
 from api.hub.fis_client import NotFoundError, UpstreamError, UpstreamRateLimitError
@@ -24,6 +24,8 @@ from api.hub.fis_math import (
 )
 from api.hub.race_db import (
     LIFECYCLE_FINALIZED,
+    LIFECYCLE_INTERMISSION,
+    LIFECYCLE_PRE_RACE,
     classify_race_lifecycle,
     compute_athlete_content_hash,
     is_terminal_status,
@@ -541,6 +543,163 @@ def _hidden_penalty_dict(cat_params: Dict[str, Any], hide_mode: int) -> Dict[str
     }
 
 
+def format_iso_start_time(
+    raw_start_time: Optional[str],
+    fallback_date: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
+    """
+    Normalize start_time strings (e.g. '12/6/2026 10:10 AM', '06 Dec', '2026-12-06 09:30')
+    into (race_date_iso, display_start_time) using consistent YYYY-MM-DD [HH:mm] format.
+    """
+    txt = " ".join((raw_start_time or "").split()).strip()
+    date_iso: Optional[str] = None
+    clock_24 = ""
+
+    m_iso = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", txt)
+    if m_iso:
+        try:
+            date_iso = dt.date.fromisoformat(m_iso.group(1)).isoformat()
+        except ValueError:
+            date_iso = None
+
+    if date_iso is None:
+        m_us = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", txt)
+        if m_us:
+            try:
+                date_iso = dt.date(
+                    int(m_us.group(3)), int(m_us.group(1)), int(m_us.group(2))
+                ).isoformat()
+            except ValueError:
+                date_iso = None
+
+    m_12h = re.search(r"\b(\d{1,2}):(\d{2})\s*(AM|PM)\b", txt, re.I)
+    if m_12h:
+        hh = int(m_12h.group(1))
+        mm = int(m_12h.group(2))
+        ap = m_12h.group(3).upper()
+        if 1 <= hh <= 12 and 0 <= mm <= 59:
+            if ap == "AM":
+                hh = 0 if hh == 12 else hh
+            else:
+                hh = 12 if hh == 12 else hh + 12
+            clock_24 = f"{hh:02d}:{mm:02d}"
+    else:
+        m_24h = re.search(r"\b(\d{2}):(\d{2})\b", txt)
+        if m_24h:
+            hh, mm = int(m_24h.group(1)), int(m_24h.group(2))
+            if 0 <= hh <= 23 and 0 <= mm <= 59 and not (hh == 0 and mm == 0):
+                clock_24 = f"{hh:02d}:{mm:02d}"
+
+    if date_iso is None and fallback_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", fallback_date.strip()):
+        date_iso = fallback_date.strip()
+
+    if date_iso:
+        return date_iso, (f"{date_iso} {clock_24}" if clock_24 else date_iso)
+    return None, txt
+
+
+def infer_run_phase_from_athletes(
+    athletes: Iterable[Dict[str, Any]],
+    *,
+    num_runs: int,
+    lifecycle: str = "",
+    online: bool = False,
+    message: str = "",
+    pdf_reports: Optional[Sequence[Dict[str, Any]]] = None,
+) -> str:
+    """Derive exact run phase: RUN_1 | BETWEEN_RUNS | RUN_2 | RUN_3 | START_LIST | OFFICIAL | CANCELLED."""
+    athletes_list = list(athletes)
+    msg_low = (message or "").strip().lower()
+    if "cancel" in msg_low and not any(a.get("status") == "QLF" for a in athletes_list):
+        return "CANCELLED"
+    if lifecycle == LIFECYCLE_FINALIZED:
+        return "OFFICIAL"
+    if lifecycle == LIFECYCLE_PRE_RACE:
+        return "START_LIST"
+    if not athletes_list:
+        return "START_LIST" if online else "OFFICIAL"
+
+    r1_started = 0
+    r1_ok = 0
+    r1_not_started = 0
+    any_r2_active = False
+    any_r3_active = False
+    r2_ok_count = 0
+    r2_not_started_from_r1_ok = 0
+
+    for a in athletes_list:
+        ex = a.get("extra") or {}
+        s1 = str(ex.get("s1") or "")
+        s2 = str(ex.get("s2") or "")
+        s3 = str(ex.get("s3") or "")
+        st = str(a.get("status") or "")
+
+        if s3 == "ON_COURSE":
+            return "RUN_3"
+        if s2 == "ON_COURSE":
+            return "RUN_2"
+        if s1 == "ON_COURSE":
+            return "RUN_1"
+        if bool(a.get("is_on_course")):
+            if a.get("r2_ms"):
+                return "RUN_3"
+            if a.get("r1_ms"):
+                return "RUN_2"
+            return "RUN_1"
+
+        if s1 not in ("", "NOT_STARTED", "DNS") or a.get("r1_ms"):
+            r1_started += 1
+        elif st == "NOT_STARTED":
+            r1_not_started += 1
+
+        if s1 == "OK" or a.get("r1_ms"):
+            r1_ok += 1
+            if s2 == "OK" or a.get("r2_ms"):
+                r2_ok_count += 1
+            elif s2 in ("", "NOT_STARTED"):
+                r2_not_started_from_r1_ok += 1
+
+        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF") or a.get("r2_ms"):
+            any_r2_active = True
+        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DNF3", "DSQ", "DNF") or a.get("r3_ms"):
+            any_r3_active = True
+
+    if r1_started == 0:
+        return "START_LIST"
+
+    if num_runs <= 1:
+        return "RUN_1" if (online or r1_not_started > 0) else "OFFICIAL"
+
+    has_r2_hint = any(
+        kw in msg_low for kw in ("run 2", "2nd run", "second run", "manche 2", "2e manche")
+    ) or any(
+        any(kw in str(rep.get("label") or "").lower() for kw in ("run 2", "2nd run", "r2 start", "manche 2"))
+        for rep in (pdf_reports or [])
+    )
+
+    if num_runs == 2:
+        if any_r2_active:
+            return "RUN_2"
+        if r1_ok > 0 and (
+            lifecycle == LIFECYCLE_INTERMISSION
+            or r1_not_started == 0
+            or (not online)
+            or has_r2_hint
+        ):
+            return "BETWEEN_RUNS"
+        return "RUN_1"
+
+    if any_r3_active:
+        return "RUN_3"
+    if any_r2_active:
+        if lifecycle == LIFECYCLE_INTERMISSION or (r2_ok_count > 0 and r2_not_started_from_r1_ok == 0):
+            return "BETWEEN_RUNS"
+        return "RUN_2"
+    if r1_ok > 0 and (lifecycle == LIFECYCLE_INTERMISSION or r1_not_started == 0 or has_r2_hint):
+        return "BETWEEN_RUNS"
+    return "RUN_1"
+
+
 def build_live_race_response_from_db(
     *,
     meta: Dict[str, Any],
@@ -778,10 +937,23 @@ def build_live_race_response_from_db(
         if not is_non_fis:
             _sort_u_racer_rows(racers_out, hide_mode)
 
-    is_finalized = meta.get("lifecycle") == LIFECYCLE_FINALIZED
+    lifecycle_str = str(meta.get("lifecycle", "LIVE_ACTIVE"))
+    is_finalized = lifecycle_str == LIFECYCLE_FINALIZED
+    run_phase = infer_run_phase_from_athletes(
+        athletes.values(),
+        num_runs=num_runs,
+        lifecycle=lifecycle_str,
+        online=online,
+        message=str(header_meta.get("message", "") or ""),
+        pdf_reports=header_meta.get("pdf_reports") or [],
+    )
+    race_date_iso, start_time_iso = format_iso_start_time(
+        header_meta.get("start_time", ""),
+        fallback_date=meta.get("race_date"),
+    )
     sync_meta = {
         "source": sync_source,
-        "lifecycle": str(meta.get("lifecycle", "LIVE_ACTIVE")),
+        "lifecycle": lifecycle_str,
         "is_finalized": is_finalized,
         "revision": rev,
         "base_revision": known_rev if can_compact else None,
@@ -816,6 +988,7 @@ def build_live_race_response_from_db(
         "refresh_seconds": int(meta.get("refresh_seconds", 30)),
         "num_runs": num_runs,
         "hide_times_mode": hide_mode,
+        "run_phase": run_phase,
         "race": {
             "name": header_meta.get("name", ""),
             "discipline": header_meta.get("discipline", "") or disc_code,
@@ -824,10 +997,14 @@ def build_live_race_response_from_db(
             "resort": header_meta.get("resort", ""),
             "country": header_meta.get("country", ""),
             "region": header_meta.get("region", ""),
-            "start_time": header_meta.get("start_time", ""),
+            "race_date": race_date_iso or meta.get("race_date"),
+            "start_time": start_time_iso,
             "fis_codex": None if is_non_fis else header_meta.get("fis_codex"),
             "national_codex": header_meta.get("national_codex"),
             "fis_race_id": None if is_non_fis else header_meta.get("fis_race_id"),
+            "fis_live_codex": None,
+            "ficr_id": None,
+            "live_source": "live-timing",
             "category": eff_cat,
             "season": eff_season,
             "f_value": f_value,

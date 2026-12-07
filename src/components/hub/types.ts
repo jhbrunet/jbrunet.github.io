@@ -32,6 +32,8 @@ export interface HealthResponse {
   upstream_sources?: {
     live_timing: string;
     fis_ski: string;
+    fis_live?: string;
+    ficr?: string;
   };
   timing_db?: TimingDbHealthInfo;
 }
@@ -53,11 +55,16 @@ export interface RaceSummary {
   country: string;
   region: string;
   resort: string;
+  race_date?: string | null;
   start_time: string;
   zone_status: string;
+  run_phase?: string | null;
   fis_codex: string | null;
   national_codex: string | null;
   fis_race_id: number | null;
+  fis_live_codex?: string | null;
+  ficr_id?: string | null;
+  live_source?: string | null;
   fis_category: string | null;
   event_id: number | null;
   hide_times_mode: number;
@@ -71,6 +78,8 @@ export interface RaceSummary {
 export interface RacesSourcesStatus {
   live_timing_ok: boolean;
   fis_calendar_ok: boolean;
+  fis_live_ok?: boolean;
+  ficr_ok?: boolean;
 }
 
 export interface RacesListResponse {
@@ -88,10 +97,14 @@ export interface LiveRaceMetadata {
   resort: string;
   country: string;
   region: string;
+  race_date?: string | null;
   start_time: string;
   fis_codex: string | null;
   national_codex: string | null;
   fis_race_id: number | null;
+  fis_live_codex?: string | null;
+  ficr_id?: string | null;
+  live_source?: string | null;
   category: string;
   season: number;
   f_value: number;
@@ -228,6 +241,7 @@ export interface LiveRaceResponse {
   is_delta: boolean;
   refresh_seconds: number;
   num_runs: number;
+  run_phase?: string | null;
   hide_times_mode: number;
   race: LiveRaceMetadata;
   penalty: PenaltyBreakdownData;
@@ -249,11 +263,15 @@ export interface FisRaceResultRow {
   birth_year: number | null;
   nation: string;
   r1_display: string;
+  r1_ms?: number | null;
   r2_display: string;
+  r2_ms?: number | null;
   r3_display: string;
+  r3_ms?: number | null;
   total_display: string;
   total_ms: number | null;
   diff_display: string;
+  diff_ms?: number | null;
   fis_points: number | null;
   points_2027: number | null;
   cup_points: number | null;
@@ -418,10 +436,30 @@ export type RaceSelection =
       ltId: number;
       sourceType: string;
       fisRaceId: number | null;
+      fisLiveCodex?: string | null;
+      ficrId?: string | null;
       label: string;
     }
   | {
       kind: 'fis';
       fisRaceId: number;
+      fisLiveCodex?: string | null;
+      ltId?: number | null;
+      ltSourceType?: string | null;
+      ficrId?: string | null;
+      date?: string | null;
+      label: string;
+    }
+  | {
+      kind: 'fis-live';
+      codex: string;
+      fisRaceId?: number | null;
+      date?: string | null;
+      label: string;
+    }
+  | {
+      kind: 'ficr';
+      ficrId: string;
+      fisRaceId?: number | null;
       label: string;
     };

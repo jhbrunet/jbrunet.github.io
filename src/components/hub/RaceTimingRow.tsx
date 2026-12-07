@@ -97,6 +97,26 @@ export const MemoTimingRow = memo(function MemoTimingRow({
         : 'is-muted'
       : '';
 
+  const r1GapLevel =
+    !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? getTimeGapLevel(racer.r1DiffMs)
+      : null;
+  const r2GapLevel =
+    !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? getTimeGapLevel(racer.r2DiffMs)
+      : null;
+  const isFastestR1 = racer.r1DiffMs === 0 && Boolean(racer.r1Display);
+  const isFastestR2 = racer.r2DiffMs === 0 && Boolean(racer.r2Display);
+  const hasTwoRunSplits = Boolean(racer.r1Display && racer.r2Display);
+  const hasR1SplitOnly = Boolean(
+    racer.r1Display &&
+      !racer.r2Display &&
+      racer.totalDisplay &&
+      racer.totalDisplay !== racer.r1Display
+  );
+  const showMobileSplitStrip =
+    !racer.isOnCourse && (hasTwoRunSplits || hasR1SplitOnly);
+
   return (
     <>
       <div
@@ -163,10 +183,49 @@ export const MemoTimingRow = memo(function MemoTimingRow({
             </span>
 
             <span className="hub-mono hub-racer-split hub-col-wide-only">
-              {racer.r1Display || '—'}
+              <span className="hub-split-primary">
+                {racer.r1Display || '—'}
+              </span>
+              {racer.r1DiffDisplay && (
+                <span
+                  className={`hub-split-sub ${
+                    isFastestR1
+                      ? 'is-fastest-run'
+                      : r1GapLevel !== null
+                      ? 'has-gap-tone'
+                      : ''
+                  }`}
+                  data-gap-level={
+                    !isFastestR1 && r1GapLevel !== null ? r1GapLevel : undefined
+                  }
+                >
+                  {racer.r1Rank !== null ? `#${racer.r1Rank} ` : ''}
+                  {racer.r1DiffDisplay}
+                </span>
+              )}
             </span>
+
             <span className="hub-mono hub-racer-split hub-col-wide-only">
-              {racer.r2Display || '—'}
+              <span className="hub-split-primary">
+                {racer.r2Display || '—'}
+              </span>
+              {racer.r2DiffDisplay && (
+                <span
+                  className={`hub-split-sub ${
+                    isFastestR2
+                      ? 'is-fastest-run'
+                      : r2GapLevel !== null
+                      ? 'has-gap-tone'
+                      : ''
+                  }`}
+                  data-gap-level={
+                    !isFastestR2 && r2GapLevel !== null ? r2GapLevel : undefined
+                  }
+                >
+                  {racer.r2Rank !== null ? `#${racer.r2Rank} ` : ''}
+                  {racer.r2DiffDisplay}
+                </span>
+              )}
             </span>
 
             <span className="hub-mono hub-racer-time">
@@ -213,6 +272,61 @@ export const MemoTimingRow = memo(function MemoTimingRow({
             <span className="hub-row-chevron" aria-hidden="true">
               {isSelected ? '⌄' : '›'}
             </span>
+
+            {showMobileSplitStrip && (
+              <span className="hub-mono hub-racer-splits-mobile tabular-nums">
+                {racer.r1Display && (
+                  <span className="hub-mobile-split-item">
+                    <span className="hub-mobile-split-lbl">{copy.colR1}</span>{' '}
+                    <span>{racer.r1Display}</span>
+                    {racer.r1DiffDisplay && (
+                      <span
+                        className={`hub-mobile-split-diff ${
+                          isFastestR1
+                            ? 'is-fastest-run'
+                            : r1GapLevel !== null
+                            ? 'has-gap-tone'
+                            : ''
+                        }`}
+                        data-gap-level={
+                          !isFastestR1 && r1GapLevel !== null
+                            ? r1GapLevel
+                            : undefined
+                        }
+                      >
+                        ({racer.r1Rank !== null ? `#${racer.r1Rank} ` : ''}
+                        {racer.r1DiffDisplay})
+                      </span>
+                    )}
+                  </span>
+                )}
+                {racer.r2Display && (
+                  <span className="hub-mobile-split-item">
+                    <span className="hub-mobile-split-lbl">{copy.colR2}</span>{' '}
+                    <span>{racer.r2Display}</span>
+                    {racer.r2DiffDisplay && (
+                      <span
+                        className={`hub-mobile-split-diff ${
+                          isFastestR2
+                            ? 'is-fastest-run'
+                            : r2GapLevel !== null
+                            ? 'has-gap-tone'
+                            : ''
+                        }`}
+                        data-gap-level={
+                          !isFastestR2 && r2GapLevel !== null
+                            ? r2GapLevel
+                            : undefined
+                        }
+                      >
+                        ({racer.r2Rank !== null ? `#${racer.r2Rank} ` : ''}
+                        {racer.r2DiffDisplay})
+                      </span>
+                    )}
+                  </span>
+                )}
+              </span>
+            )}
           </button>
         </div>
 

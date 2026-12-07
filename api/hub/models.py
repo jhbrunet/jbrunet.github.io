@@ -75,11 +75,16 @@ class RaceSummary(BaseModel):
     country: str
     region: str
     resort: str
+    race_date: Optional[str] = None
     start_time: str
     zone_status: str
+    run_phase: Optional[str] = None
     fis_codex: Optional[str] = None
     national_codex: Optional[str] = None
     fis_race_id: Optional[int] = None
+    fis_live_codex: Optional[str] = None
+    ficr_id: Optional[str] = None
+    live_source: Optional[str] = None
     fis_category: Optional[str] = None
     event_id: Optional[int] = None
     hide_times_mode: int = 0
@@ -93,6 +98,8 @@ class RaceSummary(BaseModel):
 class RacesSourcesStatus(BaseModel):
     live_timing_ok: bool
     fis_calendar_ok: bool
+    fis_live_ok: bool = True
+    ficr_ok: bool = True
 
 
 class RacesListResponse(BaseModel):
@@ -110,10 +117,14 @@ class LiveRaceMetadata(BaseModel):
     resort: str
     country: str = ""
     region: str = ""
+    race_date: Optional[str] = None
     start_time: str
     fis_codex: Optional[str] = None
     national_codex: Optional[str] = None
     fis_race_id: Optional[int] = None
+    fis_live_codex: Optional[str] = None
+    ficr_id: Optional[str] = None
+    live_source: Optional[str] = None
     category: str
     season: int
     f_value: int
@@ -248,6 +259,7 @@ class LiveRaceResponse(BaseModel):
     refresh_seconds: int
     num_runs: int
     hide_times_mode: int
+    run_phase: Optional[str] = None
     race: LiveRaceMetadata
     penalty: PenaltyBreakdown
     leader_time_ms: Optional[int] = None
@@ -268,11 +280,15 @@ class FisRaceResultRow(BaseModel):
     birth_year: Optional[int] = None
     nation: str = ""
     r1_display: str = ""
+    r1_ms: Optional[int] = None
     r2_display: str = ""
+    r2_ms: Optional[int] = None
     r3_display: str = ""
+    r3_ms: Optional[int] = None
     total_display: str = ""
     total_ms: Optional[int] = None
     diff_display: str = ""
+    diff_ms: Optional[int] = None
     fis_points: Optional[float] = None
     points_2027: Optional[float] = None
     cup_points: Optional[float] = None

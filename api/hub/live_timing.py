@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import urllib.parse
 
 from api.hub.cache import shared_cache
+from api.hub.ficr_client import fetch_ficr_races_for_date
 from api.hub.fis_client import (
     NotFoundError,
     UpstreamError,
@@ -18,6 +19,11 @@ from api.hub.fis_client import (
     fetch_url_bytes,
     fis_season_for_date,
     get_bulk_index,
+)
+from api.hub.fis_live import (
+    fetch_fis_live_directory,
+    normalize_fis_codex,
+    probe_fis_live_status,
 )
 from api.hub.fis_math import (
     calculate_penalty,
@@ -29,7 +35,11 @@ from api.hub.fis_math import (
     normalize_discipline,
     parse_time_to_ms,
 )
-from api.hub.live_sync import sync_live_race
+from api.hub.live_sync import (
+    format_iso_start_time,
+    infer_run_phase_from_athletes,
+    sync_live_race,
+)
 from api.hub.race_db import race_db
 from api.hub.rate_guard import rate_guard
 
@@ -204,19 +214,22 @@ def _normalize_gender(raw: str) -> str:
 
 
 def _season_from_start_time(start_time: str, fallback: int = 2027) -> int:
-    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", start_time or "")
-    if m:
-        month = int(m.group(1))
-        day = int(m.group(2))
-        year = int(m.group(3))
+    iso = _date_iso_from_start_time(start_time)
+    if iso:
         try:
-            return fis_season_for_date(dt.date(year, month, day))
+            return fis_season_for_date(dt.date.fromisoformat(iso))
         except ValueError:
             pass
     return fallback
 
 
 def _date_iso_from_start_time(start_time: str) -> Optional[str]:
+    m_iso = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", start_time or "")
+    if m_iso:
+        try:
+            return dt.date.fromisoformat(m_iso.group(1)).isoformat()
+        except ValueError:
+            pass
     m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", start_time or "")
     if m:
         month, day, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -273,11 +286,16 @@ def parse_daily_races(
             "country": "",
             "region": "",
             "resort": "",
+            "race_date": date_str,
             "start_time": "",
             "zone_status": "R",
+            "run_phase": None,
             "fis_codex": None,
             "national_codex": None,
             "fis_race_id": None,
+            "fis_live_codex": None,
+            "ficr_id": None,
+            "live_source": "live-timing",
             "fis_category": None,
             "event_id": None,
             "hide_times_mode": 0,
@@ -342,16 +360,21 @@ def parse_daily_races(
         if rec["lt_id"] is None:
             continue
 
+        # Normalize race_date and start_time to consistent YYYY-MM-DD [HH:mm] format
+        parsed_date_iso, norm_start_time = format_iso_start_time(
+            rec["start_time"], fallback_date=date_str
+        )
+        rec["race_date"] = parsed_date_iso or date_str
+        rec["start_time"] = norm_start_time
+
         # Match live-timing.com jsRaces.js live detection strictly:
         # 0 <= (MS - hMS) < 180 seconds AND race date is today or tomorrow.
         effective_date = req_date_obj
-        if effective_date is None and rec["start_time"]:
-            iso_st = _date_iso_from_start_time(rec["start_time"])
-            if iso_st:
-                try:
-                    effective_date = dt.date.fromisoformat(iso_st)
-                except ValueError:
-                    effective_date = None
+        if effective_date is None and rec["race_date"]:
+            try:
+                effective_date = dt.date.fromisoformat(rec["race_date"])
+            except ValueError:
+                effective_date = None
         if (
             ms_stamp is not None
             and race_hms is not None
@@ -360,6 +383,23 @@ def parse_daily_races(
             and effective_date in valid_live_dates
         ):
             rec["zone_status"] = "L"
+
+        # Detect explicit cancelled message on non-active races
+        if rec["zone_status"] != "L" and "cancel" in (rec["message"] or "").lower():
+            rec["zone_status"] = "X"
+
+        if rec["zone_status"] == "X":
+            rec["run_phase"] = "CANCELLED"
+        elif rec["zone_status"] == "C":
+            rec["run_phase"] = "START_LIST"
+        elif rec["zone_status"] == "R":
+            rec["run_phase"] = "OFFICIAL"
+        elif rec["zone_status"] == "L":
+            msg_low = (rec["message"] or "").lower()
+            if any(k in msg_low for k in ("second run", "2nd run", "run 2")):
+                rec["run_phase"] = "BETWEEN_RUNS"
+            else:
+                rec["run_phase"] = "RUN_1"
 
         if rec["resort"].lower() == "thredbo" and not rec["region"]:
             rec["region"] = "Australia"
@@ -495,16 +535,17 @@ def _has_final_results_report(reports: List[Dict[str, Any]]) -> bool:
     return False
 
 
-def _probe_aj_race_zone_status(
+def _probe_aj_race_zone_and_phase(
     raw_bytes: bytes,
     fallback_discipline_code: Optional[str] = None,
-) -> Optional[str]:
-    """Inspect a live-timing aj_race.php payload to determine active-day zone_status.
+) -> Optional[Tuple[str, str]]:
+    """Inspect a live-timing aj_race.php payload to determine (zone_status, run_phase).
 
     Returns:
-        'L' if the race is live or still in progress (e.g. Run 2 not started or not finished yet),
-        'C' if the start list is published but Run 1 has not started yet,
-        'R' if all scheduled runs are complete,
+        ('L', 'RUN_1' | 'BETWEEN_RUNS' | 'RUN_2' | 'RUN_3') if live or still in progress,
+        ('C', 'START_LIST') if the start list is published but Run 1 has not started yet,
+        ('R', 'OFFICIAL') if all scheduled runs are complete,
+        ('X', 'CANCELLED') if explicitly cancelled with no finishers,
         None if payload is empty/invalid/non-U-C.
     """
     text = decode_lt_bytes(raw_bytes).strip()
@@ -525,6 +566,7 @@ def _probe_aj_race_zone_status(
     h_nr = 0
     disc_raw = ""
     src_type = "U"
+    header_msg = ""
     reports: List[Dict[str, Any]] = []
     comps: List[Dict[str, Any]] = []
     cur: Optional[Dict[str, Any]] = None
@@ -552,6 +594,8 @@ def _probe_aj_race_zone_status(
                 src_type = v.split("=", 1)[0].strip().upper() or "U"
         elif k == "hT":
             disc_raw = clean_lt_text(v.split("=", 1)[0] if "=" in v else v)
+        elif k == "hM":
+            header_msg = clean_lt_text(v)
         elif k == "hP":
             reports.append(_build_report_ref(0, v))
         elif k == "b":
@@ -570,7 +614,7 @@ def _probe_aj_race_zone_status(
         return None
 
     if _has_final_results_report(reports):
-        return "R"
+        return ("R", "OFFICIAL")
 
     disc_code = (
         normalize_discipline(disc_raw)
@@ -578,8 +622,9 @@ def _probe_aj_race_zone_status(
         else (fallback_discipline_code or "GS")
     )
 
-    any_on_course = False
+    on_course_run = 0
     any_r1_started = False
+    r1_not_started = 0
     any_r2_active = False
     any_r3_active = False
     r1_ok_comps: List[Tuple[int, str, str]] = []  # (r1_ms, s2, s3)
@@ -591,10 +636,18 @@ def _probe_aj_race_zone_status(
         _, s2, _ = _decode_run_token(c["r2"]) if c["r2"] else ("", "NOT_STARTED", None)
         _, s3, _ = _decode_run_token(c["r3"]) if c["r3"] else ("", "NOT_STARTED", None)
 
-        if "ON_COURSE" in (s1, s2, s3):
-            any_on_course = True
+        if s3 == "ON_COURSE":
+            on_course_run = max(on_course_run, 3)
+        elif s2 == "ON_COURSE":
+            on_course_run = max(on_course_run, 2)
+        elif s1 == "ON_COURSE":
+            on_course_run = max(on_course_run, 1)
+
         if s1 not in ("NOT_STARTED", "DNS"):
             any_r1_started = True
+        elif s1 == "NOT_STARTED":
+            r1_not_started += 1
+
         if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF"):
             any_r2_active = True
         if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DSQ", "DNF"):
@@ -605,12 +658,6 @@ def _probe_aj_race_zone_status(
                 r1_ok_r2_dns += 1
             if s2 == "OK" and s3 == "NOT_STARTED":
                 r2_ok_r3_pending += 1
-
-    if online or any_on_course:
-        return "L"
-
-    if not comps or not any_r1_started:
-        return "C"
 
     if h_nr == 3 or any_r3_active:
         expected_runs = 3
@@ -623,33 +670,87 @@ def _probe_aj_race_zone_status(
     else:
         expected_runs = 2
 
+    msg_low = header_msg.lower()
+    has_r2_hint = any(
+        kw in msg_low for kw in ("run 2", "2nd run", "second run", "manche 2", "2e manche")
+    ) or any(
+        any(kw in (rep.get("label") or "").lower() for kw in ("run 2", "2nd run", "r2 start", "manche 2"))
+        for rep in reports
+    )
+
+    def _infer_active_phase() -> str:
+        if on_course_run == 3:
+            return "RUN_3"
+        if on_course_run == 2:
+            return "RUN_2"
+        if on_course_run == 1:
+            return "RUN_1"
+        if not any_r1_started:
+            return "RUN_1"
+        if expected_runs == 1:
+            return "RUN_1"
+        if expected_runs == 2:
+            if any_r2_active:
+                return "RUN_2"
+            if r1_ok_comps and (r1_not_started == 0 or (not online) or has_r2_hint):
+                return "BETWEEN_RUNS"
+            return "RUN_1"
+        if any_r3_active:
+            return "RUN_3"
+        if any_r2_active:
+            if r2_ok_r3_pending > 0 and all(s2 != "NOT_STARTED" for _, s2, _ in r1_ok_comps):
+                return "BETWEEN_RUNS"
+            return "RUN_2"
+        if r1_ok_comps and (r1_not_started == 0 or (not online) or has_r2_hint):
+            return "BETWEEN_RUNS"
+        return "RUN_1"
+
+    if online or on_course_run > 0:
+        return ("L", _infer_active_phase())
+
+    if not comps or not any_r1_started:
+        if "cancel" in msg_low:
+            return ("X", "CANCELLED")
+        return ("C", "START_LIST")
+
     if expected_runs == 2:
         if r1_ok_comps and not any_r2_active:
             # Run 1 has finishers, Run 2 has not started yet
-            return "L"
+            return ("L", "BETWEEN_RUNS" if (r1_not_started == 0 or has_r2_hint or not online) else "RUN_1")
         r1_ok_r2_pending = [item for item in r1_ok_comps if item[1] == "NOT_STARTED"]
         if any_r2_active and r1_ok_r2_pending:
             r1_sorted = sorted(r1_ok_comps, key=lambda x: x[0])
             top_30 = r1_sorted[:30]
-            # If any top-30 Run 1 finisher hasn't started Run 2, Run 2 is definitely not done
             if any(s2 == "NOT_STARTED" for _, s2, _ in top_30):
-                return "L"
-            # Check racers ranked 31+ (distinguish ongoing Run 2 from a completed top-30 / top-60 cut)
+                return ("L", "RUN_2")
             rest_31_plus = r1_sorted[30:]
             if any(s2 != "NOT_STARTED" for _, s2, _ in rest_31_plus):
                 top_60 = r1_sorted[:60]
                 if any(s2 == "NOT_STARTED" for _, s2, _ in top_60):
-                    return "L"
+                    return ("L", "RUN_2")
                 rest_61_plus = r1_sorted[60:]
                 if any(s2 != "NOT_STARTED" for _, s2, _ in rest_61_plus) and any(
                     s2 == "NOT_STARTED" for _, s2, _ in rest_61_plus
                 ):
-                    return "L"
+                    return ("L", "RUN_2")
     elif expected_runs == 3:
-        if any(s2 == "NOT_STARTED" for _, s2, _ in r1_ok_comps) or r2_ok_r3_pending > 0:
-            return "L"
+        if any(s2 == "NOT_STARTED" for _, s2, _ in r1_ok_comps):
+            return ("L", "RUN_2" if any_r2_active else "BETWEEN_RUNS")
+        if r2_ok_r3_pending > 0:
+            return ("L", "RUN_3" if any_r3_active else "BETWEEN_RUNS")
 
-    return "R"
+    return ("R", "OFFICIAL")
+
+
+def _probe_aj_race_zone_status(
+    raw_bytes: bytes,
+    fallback_discipline_code: Optional[str] = None,
+) -> Optional[str]:
+    """Inspect a live-timing aj_race.php payload to determine active-day zone_status."""
+    res = _probe_aj_race_zone_and_phase(
+        raw_bytes, fallback_discipline_code=fallback_discipline_code
+    )
+    return res[0] if res is not None else None
 
 
 def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[str, Any]:
@@ -657,7 +758,12 @@ def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[st
     filtered: List[Dict[str, Any]] = []
     for r in races_raw:
         if fis_only:
-            is_fis_race = bool(r.get("fis_codex")) and r.get("source_type") not in ("C2", "N", "FIS_CALENDAR")
+            is_fis_race = bool(r.get("fis_codex")) and r.get("source_type") not in (
+                "C2",
+                "N",
+                "FIS_CALENDAR",
+                "FICR",
+            )
             if not is_fis_race:
                 continue
         filtered.append(dict(r))
@@ -673,12 +779,57 @@ def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[st
             r.setdefault("db_lifecycle", None)
             r.setdefault("db_cached", False)
 
+    src_map = dict(
+        board.get("sources")
+        or {
+            "live_timing_ok": True,
+            "fis_calendar_ok": True,
+            "fis_live_ok": True,
+            "ficr_ok": True,
+        }
+    )
+    src_map.setdefault("fis_live_ok", True)
+    src_map.setdefault("ficr_ok", True)
+
     return {
         "date": board["date"],
         "count": len(filtered),
-        "sources": dict(board.get("sources") or {"live_timing_ok": True, "fis_calendar_ok": True}),
+        "sources": src_map,
         "races": filtered,
     }
+
+
+def _resolve_fis_live_zone_and_phase(
+    entry: Dict[str, Any],
+    *,
+    is_active_day: bool,
+    d_obj: dt.date,
+    ref_today: dt.date,
+    probed: Optional[Tuple[str, str, str]] = None,
+) -> Tuple[str, str, str]:
+    """Resolve (zone_status, run_phase, message) for a FIS Live directory entry."""
+    if entry.get("is_cancelled"):
+        return "X", "CANCELLED", "Cancelled"
+    if probed is not None:
+        p_zone, p_phase, p_msg = probed
+        if p_zone in ("L", "C", "R", "X", "S"):
+            default_phase = (
+                "OFFICIAL" if p_zone == "R" else ("SCHEDULED" if p_zone == "S" else "RUN_1")
+            )
+            return p_zone, p_phase or default_phase, p_msg
+
+    badge = str(entry.get("live_badge") or "scheduled")
+    if entry.get("is_official") or badge == "review":
+        return "R", "OFFICIAL", ""
+    if badge == "prelive":
+        return "C", "START_LIST", ""
+    if badge == "live":
+        if d_obj < ref_today - dt.timedelta(days=1):
+            return "R", "OFFICIAL", ""
+        if entry.get("is_scheduled_text"):
+            return "C", "START_LIST", ""
+        return ("L", "RUN_1", "") if is_active_day else ("C", "START_LIST", "")
+    return ("R", "OFFICIAL", "") if d_obj < ref_today else ("S", "SCHEDULED", "")
 
 
 def fetch_races_for_date(
@@ -686,7 +837,13 @@ def fetch_races_for_date(
     fis_only: bool = False,
     today: Optional[dt.date] = None,
 ) -> Dict[str, Any]:
-    """Fetch & merge live-timing.com dailyRaces and fis-ski.com calendar for YYYY-MM-DD with DB archival."""
+    """
+    Fetch & merge all global alpine race sources for YYYY-MM-DD with DB archival:
+      1. live-timing.com (North America Split Second Timing)
+      2. live.fis-ski.com / load_live_data.html (Global WC / EC / NAC / FIS / NJR / NC / ENL / TRA live timing)
+      3. fis-ski.com calendar + full event-details resolution (Official results & cancelled races — zero 4-event cap!)
+      4. apisci.ficr.it (Italy FICr Alpine FIS / NJR / FISI timing)
+    """
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str or ""):
         raise ValueError(f"Invalid date format '{date_str}'; expected YYYY-MM-DD")
     try:
@@ -731,52 +888,84 @@ def fetch_races_for_date(
             except Exception:
                 return [], False
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        def _fetch_fis_live() -> Tuple[List[Dict[str, Any]], bool]:
+            try:
+                return fetch_fis_live_directory(
+                    date_str=date_str,
+                    today=ref_today,
+                    fetch_url_bytes_fn=fetch_url_bytes,
+                )
+            except Exception:
+                return [], False
+
+        def _fetch_ficr() -> Tuple[List[Dict[str, Any]], bool]:
+            try:
+                return fetch_ficr_races_for_date(
+                    date_str=date_str,
+                    today=ref_today,
+                    fetch_url_bytes_fn=fetch_url_bytes,
+                )
+            except Exception:
+                return [], False
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
             lt_fut = pool.submit(_fetch_lt)
             cal_fut = pool.submit(_fetch_cal)
+            fl_fut = pool.submit(_fetch_fis_live)
+            ficr_fut = pool.submit(_fetch_ficr)
             lt_races, live_timing_ok = lt_fut.result()
             cal_events, fis_calendar_ok = cal_fut.result()
+            fis_live_entries, fis_live_ok = fl_fut.result()
+            ficr_races, ficr_ok = ficr_fut.result()
 
-        # Graceful stale-DB fallback if both upstreams are degraded/rate-limited
-        if not live_timing_ok and not fis_calendar_ok:
+        # Graceful stale-DB fallback if primary upstreams are degraded/rate-limited
+        if not live_timing_ok and not fis_calendar_ok and not fis_live_ok:
             stale_board = race_db.get_daily_board(date_str, allow_expired=True)
             if stale_board is not None:
                 rate_guard.record_db_routed_hit()
                 return stale_board
 
-        # On active race days, reconcile U/C races that dailyRaces marks 'R' (e.g. between
-        # Run 1 and Run 2 or during a hold > 180s) using race_db first (0 upstream) then probing.
+        # On active race days, reconcile U/C live-timing races (both 'R' and 'L') using
+        # race_db first (0 upstream) then probing to determine accurate zone_status & run_phase.
         if is_active_day and lt_races:
             probe_candidates = [
                 r
                 for r in lt_races
                 if r.get("lt_id") is not None
                 and r.get("source_type") in ("U", "C")
-                and r.get("zone_status") == "R"
-                and (r.get("message") or "").strip().lower() != "cancelled"
+                and r.get("zone_status") in ("R", "L")
+                and "cancel" not in (r.get("message") or "").strip().lower()
                 and not _has_final_results_report(r.get("pdf_reports") or [])
             ][:24]
 
             if probe_candidates:
-                def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[str]]:
+                def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[Tuple[str, str]]]:
                     lt_id = int(race["lt_id"])
                     # 1. Zero-upstream check in persistent race_db first
                     db_hit = race_db.find_race_any_source(lt_id, check_remote=False)
                     if db_hit is not None:
-                        _, db_meta, _, _ = db_hit
+                        _, db_meta, db_athletes, _ = db_hit
                         lc = str(db_meta.get("lifecycle") or "")
+                        phase = infer_run_phase_from_athletes(
+                            db_athletes.values(),
+                            num_runs=int(db_meta.get("num_runs", 2)),
+                            lifecycle=lc,
+                            online=bool(db_meta.get("online", False)),
+                            message=str((db_meta.get("header_meta") or {}).get("message") or ""),
+                            pdf_reports=(db_meta.get("header_meta") or {}).get("pdf_reports") or [],
+                        )
                         if lc == "FINALIZED":
-                            return lt_id, "R"
+                            return lt_id, ("R", "OFFICIAL")
                         if lc in ("LIVE_ACTIVE", "LIVE_IDLE", "INTERMISSION"):
-                            return lt_id, "L"
+                            return lt_id, ("L", phase)
                         if lc == "PRE_RACE":
-                            return lt_id, "C"
+                            return lt_id, ("C", "START_LIST")
 
                     # 2. Short TTL probe cache
-                    cache_key = f"lt_zone_probe:{lt_id}"
+                    cache_key = f"lt_zone_probe_v2:{lt_id}"
                     cached = shared_cache.get_json(cache_key)
                     if isinstance(cached, dict) and "zone" in cached:
-                        return lt_id, cached["zone"]
+                        return lt_id, (str(cached["zone"]), str(cached.get("phase") or ""))
 
                     # 3. Respect rate-limit cooldown — never burst probes during cooldown
                     if rate_guard.is_in_cooldown("www.live-timing.com")[0]:
@@ -792,30 +981,76 @@ def fetch_races_for_date(
                             timeout=3,
                             retries=0,
                         )
-                        zone = _probe_aj_race_zone_status(
+                        probed = _probe_aj_race_zone_and_phase(
                             raw, fallback_discipline_code=race.get("discipline_code")
                         )
                     except Exception:
-                        zone = None
-                    if zone is not None:
-                        shared_cache.set_json(cache_key, {"zone": zone}, ttl_seconds=45)
-                    return lt_id, zone
+                        probed = None
+                    if probed is not None:
+                        shared_cache.set_json(
+                            cache_key,
+                            {"zone": probed[0], "phase": probed[1]},
+                            ttl_seconds=45,
+                        )
+                    return lt_id, probed
 
                 with ThreadPoolExecutor(max_workers=min(8, len(probe_candidates))) as probe_pool:
                     probe_results = dict(probe_pool.map(_probe_race, probe_candidates))
 
                 for r in probe_candidates:
-                    probed_zone = probe_results.get(int(r["lt_id"]))
-                    if probed_zone in ("L", "C", "R"):
-                        r["zone_status"] = probed_zone
+                    probed = probe_results.get(int(r["lt_id"]))
+                    if probed is not None:
+                        p_zone, p_phase = probed
+                        if p_zone in ("L", "C", "R", "X"):
+                            # Keep 'L' if dailyRaces saw fresh heartbeat <180s unless finalized
+                            if r["zone_status"] == "L" and p_zone == "C":
+                                r["run_phase"] = p_phase or "START_LIST"
+                            else:
+                                r["zone_status"] = p_zone
+                                if p_phase:
+                                    r["run_phase"] = p_phase
+
+        # Probe active FIS Live races on active race days for exact zone_status (L vs C vs R) and run_phase
+        fis_live_by_codex: Dict[str, Dict[str, Any]] = {}
+        for fl in fis_live_entries:
+            c_norm = normalize_fis_codex(fl.get("codex"))
+            if c_norm:
+                fis_live_by_codex[c_norm] = fl
+
+        fis_live_probes: Dict[str, Tuple[str, str, str]] = {}
+        if is_active_day and fis_live_by_codex:
+            active_fl_codices = [
+                c
+                for c, fl in fis_live_by_codex.items()
+                if fl.get("live_badge") in ("live", "prelive") and not fl.get("is_cancelled")
+            ][:16]
+            if active_fl_codices:
+                def _probe_fl(codex_key: str) -> Tuple[str, Optional[Tuple[str, str, str]]]:
+                    return (
+                        codex_key,
+                        probe_fis_live_status(
+                            codex_key,
+                            date_hint=date_str,
+                            fetch_url_bytes_fn=fetch_url_bytes,
+                        ),
+                    )
+
+                with ThreadPoolExecutor(max_workers=min(4, len(active_fl_codices))) as fl_pool:
+                    for ck, p_res in fl_pool.map(_probe_fl, active_fl_codices):
+                        if p_res is not None:
+                            fis_live_probes[ck] = p_res
 
         bulk_idx = get_bulk_index()
 
         matched_event_ids: set = set()
+        consumed_fis_live_codices: set = set()
+        consumed_fis_race_ids: set = set()
         event_races_cache: Dict[int, List[Dict[str, Any]]] = {}
 
         for r in lt_races:
-            codex = r.get("fis_codex")
+            codex = _pad_codex(r.get("fis_codex"))
+            if codex:
+                r["fis_codex"] = codex
             inferred_cat = (
                 infer_category_from_race_text(r.get("name"))
                 if r.get("source_type") in ("U", "C")
@@ -828,8 +1063,18 @@ def fetch_races_for_date(
                     r["fis_race_id"] = rac_hit["race_id"]
                     r["fis_category"] = rac_hit["category"]
                     r["event_id"] = rac_hit["event_id"]
+                    if rac_hit["race_id"]:
+                        consumed_fis_race_ids.add(int(rac_hit["race_id"]))
                     if rac_hit["event_id"]:
                         matched_event_ids.add(rac_hit["event_id"])
+
+                # Cross-link FIS Live Timing if same codex exists on live.fis-ski.com
+                fl_match = fis_live_by_codex.get(codex)
+                if fl_match:
+                    r["fis_live_codex"] = codex
+                    consumed_fis_live_codices.add(codex)
+                    if not r.get("fis_category") and fl_match.get("category"):
+                        r["fis_category"] = fl_match["category"]
 
             # 2. Match against fis-ski.com calendar events on this date (U/C races only)
             if r.get("source_type") in ("U", "C") and (r["event_id"] is None or not r["fis_category"]):
@@ -857,7 +1102,7 @@ def fetch_races_for_date(
             # 3. Resolve fis_race_id & exact per-race category from matched FIS event page if codex present
             if codex and codex.isdigit() and r["fis_race_id"] is None and r["event_id"] is not None:
                 eid = r["event_id"]
-                if eid not in event_races_cache and len(event_races_cache) < 5:
+                if eid not in event_races_cache and len(event_races_cache) < 8:
                     try:
                         event_races_cache[eid] = fetch_event_details(
                             eid, season=season, timeout=6, retries=1
@@ -867,6 +1112,7 @@ def fetch_races_for_date(
                 for er in event_races_cache.get(eid, []):
                     if er.get("codex") and er["codex"].isdigit() and int(er["codex"]) == int(codex):
                         r["fis_race_id"] = er["race_id"]
+                        consumed_fis_race_ids.add(int(er["race_id"]))
                         if er.get("category"):
                             r["fis_category"] = er["category"]
                         break
@@ -894,7 +1140,8 @@ def fetch_races_for_date(
                 if reid in unmatched_eids and rac.get("race_date") == date_str:
                     bulk_races_by_event.setdefault(reid, []).append(rac)
 
-        # 2. Bounded concurrent fetch of event-details for up to 4 unmatched events with has_data=True
+        # 2. Fetch event-details.html for ALL unmatched has_data=True events (up to 24 — no 4-event cap!)
+        #    using gentle concurrency (max_workers=3) and rate_guard protection so ZERO races are dropped.
         eids_to_fetch: List[int] = []
         for ev in unmatched_events:
             eid = ev["event_id"]
@@ -903,22 +1150,24 @@ def fetch_races_for_date(
                 and ev["has_data"]
                 and not bulk_races_by_event.get(eid)
                 and eid not in event_races_cache
-                and len(eids_to_fetch) < 4
+                and len(eids_to_fetch) < 24
             ):
                 eids_to_fetch.append(eid)
 
-        if eids_to_fetch:
+        if eids_to_fetch and not rate_guard.is_in_cooldown("www.fis-ski.com")[0]:
             def _fetch_ev(ev_id: int) -> Tuple[int, List[Dict[str, Any]]]:
                 try:
                     return ev_id, fetch_event_details(
-                        ev_id, season=season, timeout=5, retries=1
+                        ev_id, season=season, timeout=6, retries=1
                     )
                 except Exception:
                     return ev_id, []
 
-            with ThreadPoolExecutor(max_workers=min(4, len(eids_to_fetch))) as ev_pool:
+            with ThreadPoolExecutor(max_workers=min(3, len(eids_to_fetch))) as ev_pool:
                 for ev_id, ev_races in ev_pool.map(_fetch_ev, eids_to_fetch):
                     event_races_cache[ev_id] = ev_races
+
+        any_unresolved_has_data = False
 
         for ev in unmatched_events:
             eid = ev["event_id"]
@@ -934,11 +1183,16 @@ def fetch_races_for_date(
                         "country": ev["nation"],
                         "region": "",
                         "resort": ev["place"],
-                        "start_time": ev["date_text"],
+                        "race_date": date_str,
+                        "start_time": date_str,
                         "zone_status": "X",
+                        "run_phase": "CANCELLED",
                         "fis_codex": None,
                         "national_codex": None,
                         "fis_race_id": None,
+                        "fis_live_codex": None,
+                        "ficr_id": None,
+                        "live_source": None,
                         "fis_category": ev["category_code"],
                         "event_id": eid,
                         "hide_times_mode": 0,
@@ -954,12 +1208,20 @@ def fetch_races_for_date(
                 bulk_hits = bulk_races_by_event.get(eid, [])
                 if bulk_hits:
                     for rac in bulk_hits:
+                        if int(rac["race_id"]) in consumed_fis_race_ids:
+                            continue
+                        consumed_fis_race_ids.add(int(rac["race_id"]))
                         d_code = rac.get("discipline_code") or None
                         cat_code = rac.get("category") or ev["category_code"]
+                        pad_c = _pad_codex(rac.get("codex"))
+                        fl_hit = fis_live_by_codex.get(pad_c) if pad_c else None
+                        if fl_hit and pad_c:
+                            consumed_fis_live_codices.add(pad_c)
+                        st_time = (fl_hit.get("start_time") if fl_hit else None) or date_str
                         merged.append(
                             {
                                 "lt_id": None,
-                                "source_type": "FIS_CALENDAR",
+                                "source_type": "FIS_LIVE" if fl_hit else "FIS_CALENDAR",
                                 "name": f"{ev['place']} ({cat_code or 'FIS'})",
                                 "discipline": _DISC_LABELS.get(d_code or "", ev["disciplines"] or "Alpine"),
                                 "discipline_code": d_code,
@@ -967,11 +1229,16 @@ def fetch_races_for_date(
                                 "country": ev["nation"],
                                 "region": "",
                                 "resort": ev["place"],
-                                "start_time": date_str,
+                                "race_date": date_str,
+                                "start_time": st_time,
                                 "zone_status": "R",
-                                "fis_codex": _pad_codex(rac.get("codex")),
+                                "run_phase": "OFFICIAL",
+                                "fis_codex": pad_c,
                                 "national_codex": None,
                                 "fis_race_id": rac["race_id"],
+                                "fis_live_codex": pad_c if fl_hit else None,
+                                "ficr_id": None,
+                                "live_source": "fis-official",
                                 "fis_category": cat_code,
                                 "event_id": eid,
                                 "hide_times_mode": 0,
@@ -987,7 +1254,19 @@ def fetch_races_for_date(
                 day_races = [er for er in ev_races if er.get("race_date") == date_str]
                 if day_races:
                     for er in day_races:
+                        if er.get("race_id") and int(er["race_id"]) in consumed_fis_race_ids:
+                            continue
+                        if er.get("race_id"):
+                            consumed_fis_race_ids.add(int(er["race_id"]))
                         cat_code = er.get("category") or ev["category_code"]
+                        pad_c = _pad_codex(er.get("codex"))
+                        fl_hit = fis_live_by_codex.get(pad_c) if pad_c else None
+                        if fl_hit and pad_c:
+                            consumed_fis_live_codices.add(pad_c)
+
+                        er_clock = er.get("start_time_local") or (fl_hit.get("start_time_local") if fl_hit else "")
+                        st_time = f"{date_str} {er_clock}" if er_clock else date_str
+
                         if er.get("is_cancelled"):
                             merged.append(
                                 {
@@ -1000,11 +1279,16 @@ def fetch_races_for_date(
                                     "country": ev["nation"],
                                     "region": "",
                                     "resort": ev["place"],
-                                    "start_time": er.get("date_text") or ev["date_text"],
+                                    "race_date": date_str,
+                                    "start_time": st_time,
                                     "zone_status": "X",
-                                    "fis_codex": _pad_codex(er.get("codex")),
+                                    "run_phase": "CANCELLED",
+                                    "fis_codex": pad_c,
                                     "national_codex": None,
                                     "fis_race_id": None,
+                                    "fis_live_codex": None,
+                                    "ficr_id": None,
+                                    "live_source": None,
                                     "fis_category": cat_code,
                                     "event_id": eid,
                                     "hide_times_mode": 0,
@@ -1014,11 +1298,40 @@ def fetch_races_for_date(
                                 }
                             )
                         else:
-                            z_stat = "R" if er.get("has_data") else "S"
+                            if fl_hit and pad_c:
+                                probed_fl = fis_live_probes.get(pad_c)
+                                fl_z, fl_phase, fl_msg = _resolve_fis_live_zone_and_phase(
+                                    fl_hit,
+                                    is_active_day=is_active_day,
+                                    d_obj=d_obj,
+                                    ref_today=ref_today,
+                                    probed=probed_fl,
+                                )
+                                fl_feed_pending = probed_fl is not None and probed_fl[0] == "S"
+                                # Official results uploaded on FIS -> ensure 'R' only if FIS Live confirms official or isn't live/startlist
+                                if er.get("has_data") and (fl_hit.get("is_official") or fl_z not in ("L", "C")):
+                                    z_stat = "R"
+                                    r_phase = "OFFICIAL"
+                                    l_src = "fis-official"
+                                else:
+                                    z_stat = fl_z
+                                    r_phase = fl_phase
+                                    l_src = None if fl_feed_pending else "fis-live"
+                                src_t = "FIS_CALENDAR" if fl_feed_pending else "FIS_LIVE"
+                                msg_s = fl_msg
+                                fl_codex_out = None if fl_feed_pending else pad_c
+                            else:
+                                z_stat = "R" if er.get("has_data") else "S"
+                                r_phase = "OFFICIAL" if z_stat == "R" else "SCHEDULED"
+                                l_src = "fis-official" if er.get("has_data") else None
+                                src_t = "FIS_CALENDAR"
+                                msg_s = ""
+                                fl_codex_out = None
+
                             merged.append(
                                 {
                                     "lt_id": None,
-                                    "source_type": "FIS_CALENDAR",
+                                    "source_type": src_t,
                                     "name": f"{ev['place']} ({cat_code or 'FIS'})",
                                     "discipline": er.get("discipline") or ev["disciplines"] or "Alpine",
                                     "discipline_code": er.get("discipline_code"),
@@ -1026,19 +1339,60 @@ def fetch_races_for_date(
                                     "country": ev["nation"],
                                     "region": "",
                                     "resort": ev["place"],
-                                    "start_time": er.get("date_text") or ev["date_text"],
+                                    "race_date": date_str,
+                                    "start_time": st_time,
                                     "zone_status": z_stat,
-                                    "fis_codex": _pad_codex(er.get("codex")),
+                                    "run_phase": r_phase,
+                                    "fis_codex": pad_c,
                                     "national_codex": None,
                                     "fis_race_id": er["race_id"],
+                                    "fis_live_codex": fl_codex_out,
+                                    "ficr_id": None,
+                                    "live_source": l_src,
                                     "fis_category": cat_code,
                                     "event_id": eid,
                                     "hide_times_mode": 0,
                                     "has_pdf_report": False,
                                     "pdf_reports": [],
-                                    "message": "",
+                                    "message": msg_s,
                                 }
                             )
+                    continue
+
+                # If event-details succeeded with dated races ALL on other dates (rest/rescheduled day),
+                # this multi-day event has ZERO races on date_str — do not emit a phantom card!
+                if ev_races and any(er.get("race_date") for er in ev_races):
+                    continue
+
+                # If event-details didn't resolve, check if FIS Live directory covers this event!
+                fl_event_matches = [
+                    fl
+                    for c_key, fl in fis_live_by_codex.items()
+                    if c_key not in consumed_fis_live_codices
+                    and (
+                        _venue_matches(fl.get("place") or "", fl.get("name") or "", ev["place"])
+                        or _venue_matches(ev["place"], "", fl.get("place") or "")
+                    )
+                ]
+                if fl_event_matches:
+                    any_unresolved_has_data = True
+                    # Let the FIS Live pass below emit individual openable FIS_LIVE cards for this event!
+                    continue
+                any_unresolved_has_data = True
+
+            else:
+                # Upcoming/active-morning event without official FIS results yet:
+                # if FIS Live directory already has live/startlist race(s) for this venue, let FIS Live replace the stub!
+                fl_upcoming_matches = [
+                    fl
+                    for c_key, fl in fis_live_by_codex.items()
+                    if c_key not in consumed_fis_live_codices
+                    and (
+                        _venue_matches(fl.get("place") or "", fl.get("name") or "", ev["place"])
+                        or _venue_matches(ev["place"], "", fl.get("place") or "")
+                    )
+                ]
+                if fl_upcoming_matches:
                     continue
 
             # Fallback stub for upcoming ('S') or unresolved has_data ('R') event — NEVER 'L'
@@ -1053,11 +1407,16 @@ def fetch_races_for_date(
                     "country": ev["nation"],
                     "region": "",
                     "resort": ev["place"],
-                    "start_time": ev["date_text"],
+                    "race_date": date_str,
+                    "start_time": date_str,
                     "zone_status": "R" if ev["has_data"] else "S",
+                    "run_phase": "OFFICIAL" if ev["has_data"] else "SCHEDULED",
                     "fis_codex": None,
                     "national_codex": None,
                     "fis_race_id": None,
+                    "fis_live_codex": None,
+                    "ficr_id": None,
+                    "live_source": None,
                     "fis_category": ev["category_code"],
                     "event_id": eid,
                     "hide_times_mode": 0,
@@ -1067,19 +1426,109 @@ def fetch_races_for_date(
                 }
             )
 
+        # 3. Emit any remaining FIS Live Timing races (e.g. World Cup, Europa Cup, Italian NJR, live morning races)
+        for c_key, fl in fis_live_by_codex.items():
+            if c_key in consumed_fis_live_codices:
+                continue
+            consumed_fis_live_codices.add(c_key)
+            probed_fl = fis_live_probes.get(c_key)
+            fl_z, fl_phase, fl_msg = _resolve_fis_live_zone_and_phase(
+                fl,
+                is_active_day=is_active_day,
+                d_obj=d_obj,
+                ref_today=ref_today,
+                probed=probed_fl,
+            )
+            fl_feed_pending = probed_fl is not None and probed_fl[0] == "S"
+            rac_hit = (
+                bulk_idx.races_by_season_codex.get((season, int(c_key)))
+                if c_key.isdigit()
+                else None
+            )
+            fis_rid = rac_hit["race_id"] if rac_hit else None
+            ev_id = rac_hit["event_id"] if rac_hit else None
+            if ev_id is None:
+                for ev in cal_events:
+                    if _venue_matches(fl.get("place") or "", fl.get("name") or "", ev["place"]):
+                        ev_id = ev["event_id"]
+                        break
+
+            merged.append(
+                {
+                    "lt_id": None,
+                    "source_type": "FIS_CALENDAR" if fl_feed_pending else "FIS_LIVE",
+                    "name": fl.get("name") or f"{fl.get('place', 'FIS')} ({fl.get('category', 'FIS')})",
+                    "discipline": fl.get("discipline") or "Alpine",
+                    "discipline_code": fl.get("discipline_code"),
+                    "gender": fl.get("gender") or "",
+                    "country": fl.get("nation") or "",
+                    "region": "",
+                    "resort": fl.get("place") or "",
+                    "race_date": date_str,
+                    "start_time": fl.get("start_time") or date_str,
+                    "zone_status": fl_z,
+                    "run_phase": fl_phase,
+                    "fis_codex": c_key,
+                    "national_codex": None,
+                    "fis_race_id": fis_rid,
+                    "fis_live_codex": None if fl_feed_pending else c_key,
+                    "ficr_id": None,
+                    "live_source": None if fl_feed_pending else "fis-live",
+                    "fis_category": fl.get("category") or "FIS",
+                    "event_id": ev_id,
+                    "hide_times_mode": 0,
+                    "has_pdf_report": False,
+                    "pdf_reports": [],
+                    "message": fl_msg,
+                }
+            )
+
+        # 4. Merge Italy FICr Alpine races (enrich matching ITA card or append standalone regional/NJR race)
+        for fr in ficr_races:
+            matched_existing = False
+            for existing in merged:
+                if (
+                    (existing.get("country") or "").upper() == "ITA"
+                    and (
+                        not fr.get("gender")
+                        or not existing.get("gender")
+                        or existing.get("gender") == fr.get("gender")
+                    )
+                    and (
+                        not fr.get("discipline_code")
+                        or not existing.get("discipline_code")
+                        or existing.get("discipline_code") == fr.get("discipline_code")
+                    )
+                    and (
+                        _venue_matches(fr.get("resort") or "", fr.get("name") or "", existing.get("resort") or "")
+                        or _venue_matches(existing.get("resort") or "", existing.get("name") or "", fr.get("resort") or "")
+                    )
+                ):
+                    if not existing.get("ficr_id"):
+                        existing["ficr_id"] = fr.get("ficr_id")
+                    matched_existing = True
+                    break
+            if not matched_existing:
+                merged.append(fr)
+
         full_board = {
             "date": date_str,
             "count": len(merged),
             "sources": {
                 "live_timing_ok": live_timing_ok,
                 "fis_calendar_ok": fis_calendar_ok,
+                "fis_live_ok": fis_live_ok,
+                "ficr_ok": ficr_ok,
             },
             "races": merged,
         }
         is_archived = bool(
-            (ref_today - d_obj).days >= 2 and live_timing_ok and fis_calendar_ok
+            (ref_today - d_obj).days >= 2
+            and live_timing_ok
+            and fis_calendar_ok
+            and not any_unresolved_has_data
         )
-        if live_timing_ok or fis_calendar_ok:
+        if live_timing_ok or fis_calendar_ok or fis_live_ok:
             race_db.save_daily_board(
                 date_str,
                 full_board,
@@ -1590,6 +2039,14 @@ def _non_fis_response(
     note: str,
     is_delta: bool = False,
 ) -> Dict[str, Any]:
+    num_runs_nf = 2 if any(r["r2_display"] for r in racers) else 1
+    iso_date, iso_start = format_iso_start_time(header_meta.get("start_time", ""))
+    run_phase = infer_run_phase_from_athletes(
+        racers,
+        num_runs=num_runs_nf,
+        online=online,
+        message=header_meta.get("message", ""),
+    )
     return {
         "lt_id": lt_id,
         "source_type": source_type,
@@ -1598,7 +2055,8 @@ def _non_fis_response(
         "online": online,
         "is_delta": is_delta,
         "refresh_seconds": refresh_seconds,
-        "num_runs": 2 if any(r["r2_display"] for r in racers) else 1,
+        "num_runs": num_runs_nf,
+        "run_phase": run_phase,
         "hide_times_mode": header_meta.get("hide_times_mode", 0),
         "race": {
             "name": header_meta.get("name", ""),
@@ -1608,12 +2066,16 @@ def _non_fis_response(
             "resort": header_meta.get("resort", ""),
             "country": header_meta.get("country", ""),
             "region": header_meta.get("region", ""),
-            "start_time": header_meta.get("start_time", ""),
+            "race_date": iso_date,
+            "start_time": iso_start,
             "fis_codex": None,
             "national_codex": header_meta.get("national_codex"),
             "fis_race_id": None,
+            "fis_live_codex": None,
+            "ficr_id": None,
+            "live_source": "live-timing",
             "category": source_type,
-            "season": _season_from_start_time(header_meta.get("start_time", "")),
+            "season": _season_from_start_time(iso_start or header_meta.get("start_time", "")),
             "f_value": 0,
             "max_points": 0.0,
             "adder": 0.0,
@@ -2563,6 +3025,14 @@ def _parse_aj_race_with_state(
 
         racers.sort(key=_sort_key)
 
+    iso_date, iso_start = format_iso_start_time(header_meta.get("start_time", ""))
+    run_phase = infer_run_phase_from_athletes(
+        racers,
+        num_runs=num_runs,
+        online=online,
+        message=header_meta.get("message", ""),
+    )
+
     payload = {
         "lt_id": lt_id,
         "source_type": src_type,
@@ -2572,6 +3042,7 @@ def _parse_aj_race_with_state(
         "is_delta": is_delta,
         "refresh_seconds": refresh_seconds,
         "num_runs": num_runs,
+        "run_phase": run_phase,
         "hide_times_mode": hide_mode,
         "race": {
             "name": header_meta["name"],
@@ -2581,10 +3052,14 @@ def _parse_aj_race_with_state(
             "resort": header_meta["resort"],
             "country": header_meta["country"],
             "region": header_meta["region"],
-            "start_time": header_meta["start_time"],
+            "race_date": iso_date,
+            "start_time": iso_start,
             "fis_codex": header_meta.get("fis_codex"),
             "national_codex": header_meta.get("national_codex"),
             "fis_race_id": header_meta.get("fis_race_id"),
+            "fis_live_codex": None,
+            "ficr_id": None,
+            "live_source": "live-timing",
             "category": cat_params["category"],
             "season": season_int,
             "f_value": int(dis_params["f_value"]),

@@ -15,6 +15,7 @@ _REPO_ROOT = str(Path(__file__).resolve().parent.parent)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from api.hub.ficr_client import fetch_ficr_race
 from api.hub.fis_client import (
     NotFoundError,
     UpstreamError,
@@ -24,6 +25,7 @@ from api.hub.fis_client import (
     get_bulk_index,
     search_athletes,
 )
+from api.hub.fis_live import fetch_fis_live_race
 from api.hub.fis_math import (
     calculate_penalty,
     calculate_target_time,
@@ -138,6 +140,8 @@ class _CacheControlMiddleware:
                         or method != "GET"
                         or path == "/api/hub/health"
                         or path.endswith("/live")
+                        or path.startswith("/api/hub/fis-live/")
+                        or path.startswith("/api/hub/ficr/")
                         or path.startswith("/api/hub/calc/")
                     ):
                         cc_val = b"no-store"
@@ -180,7 +184,12 @@ def hub_health() -> HealthResponse:
             "source": idx.source,
         },
         cache_mode="memory+tmp",
-        upstream_sources={"live_timing": "ok", "fis_ski": fis_status},
+        upstream_sources={
+            "live_timing": "ok",
+            "fis_ski": fis_status,
+            "fis_live": "ok",
+            "ficr": "ok",
+        },
         timing_db=TimingDbHealthInfo(
             backend=db_stats["backend"],
             cached_races=db_stats["cached_races"],
@@ -260,6 +269,49 @@ def hub_live_race(
         response.headers["X-Hub-Revision"] = str(sync_info.get("revision", ""))
         response.headers["X-Hub-Delta-Mode"] = str(sync_info.get("delta_mode", "full"))
         response.headers["X-Hub-DB-Routed"] = str(sync_info.get("routed_from_db_count", 0))
+    return LiveRaceResponse(**payload)
+
+
+@app.get("/api/hub/fis-live/{codex}", response_model=LiveRaceResponse)
+def hub_fis_live_race(
+    codex: str,
+    season: Optional[int] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    date: Optional[str] = Query(default=None, description="Optional ISO date hint YYYY-MM-DD"),
+) -> LiveRaceResponse:
+    cleaned_codex = codex.strip()
+    if cleaned_codex.lower().startswith("al"):
+        cleaned_codex = cleaned_codex[2:]
+    if not cleaned_codex.isdigit() or len(cleaned_codex) > 6:
+        raise ValueError(f"Invalid FIS live codex '{codex}'")
+    payload = fetch_fis_live_race(
+        codex=cleaned_codex,
+        season=season,
+        category=category,
+        date_hint=date.strip() if date else None,
+    )
+    return LiveRaceResponse(**payload)
+
+
+@app.get("/api/hub/ficr/{year}/{equipe}/{gara}/{category}", response_model=LiveRaceResponse)
+def hub_ficr_race(
+    year: int,
+    equipe: int,
+    gara: int,
+    category: str,
+    season: Optional[int] = Query(default=None),
+    fis_category: Optional[str] = Query(default=None),
+) -> LiveRaceResponse:
+    if year < 2015 or year > 2035 or equipe <= 0 or gara <= 0:
+        raise ValueError("Invalid FICr race identifier parameters")
+    payload = fetch_ficr_race(
+        year=year,
+        equipe=equipe,
+        gara=gara,
+        cat_code=category.strip(),
+        season=season,
+        category_override=fis_category,
+    )
     return LiveRaceResponse(**payload)
 
 

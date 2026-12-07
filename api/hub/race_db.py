@@ -64,7 +64,7 @@ BETWEEN_RUNS_STATUSES = frozenset({"RUN1_FINISHED", "PENDING_R2", "PENDING_R3"})
 
 _GZIP_PREFIX = "gz:"
 _KV_PREFIX = "jbrunet:hub:v3"
-_SQLITE_CACHE_VERSION = 2
+_SQLITE_CACHE_VERSION = 3
 
 
 def is_terminal_status(status: str) -> bool:

@@ -73,6 +73,14 @@ export function HubShell() {
     }
   }, [myFisOpen, myFisCode]);
 
+  const getSelectionSig = (sel: typeof selectedRace) => {
+    if (!sel) return '';
+    if (sel.kind === 'live') return `lt:${sel.ltId}`;
+    if (sel.kind === 'fis-live') return `fislive:${sel.codex}`;
+    if (sel.kind === 'ficr') return `ficr:${sel.ficrId}`;
+    return `fis:${sel.fisRaceId}`;
+  };
+
   // Hydrate initial deep-linked URL state & wire browser Back/Forward popstate sync
   useEffect(() => {
     if (!initializedFromUrlRef.current) {
@@ -88,11 +96,7 @@ export function HubShell() {
       const st = useHubStore.getState();
       lastNavSigRef.current = [
         st.mode,
-        st.selectedRace
-          ? st.selectedRace.kind === 'live'
-            ? `lt:${st.selectedRace.ltId}`
-            : `fis:${st.selectedRace.fisRaceId}`
-          : '',
+        getSelectionSig(st.selectedRace),
         st.raceSeasonOverride ?? '',
         st.raceCategoryOverride ?? '',
       ].join('|');
@@ -105,11 +109,7 @@ export function HubShell() {
       const st = useHubStore.getState();
       lastNavSigRef.current = [
         st.mode,
-        st.selectedRace
-          ? st.selectedRace.kind === 'live'
-            ? `lt:${st.selectedRace.ltId}`
-            : `fis:${st.selectedRace.fisRaceId}`
-          : '',
+        getSelectionSig(st.selectedRace),
         st.raceSeasonOverride ?? '',
         st.raceCategoryOverride ?? '',
       ].join('|');
@@ -126,11 +126,7 @@ export function HubShell() {
 
     const navSig = [
       mode,
-      selectedRace
-        ? selectedRace.kind === 'live'
-          ? `lt:${selectedRace.ltId}`
-          : `fis:${selectedRace.fisRaceId}`
-        : '',
+      getSelectionSig(selectedRace),
       raceSeasonOverride ?? '',
       raceCategoryOverride ?? '',
     ].join('|');
@@ -154,6 +150,19 @@ export function HubShell() {
         if (raceCategoryOverride !== null) {
           qs.set('cat', raceCategoryOverride);
         }
+      } else if (selectedRace.kind === 'fis-live') {
+        qs.set('fislive', selectedRace.codex);
+        if (selectedRace.date) {
+          qs.set('date', selectedRace.date);
+        }
+        if (raceSeasonOverride !== null) {
+          qs.set('season', String(raceSeasonOverride));
+        }
+        if (raceCategoryOverride !== null) {
+          qs.set('cat', raceCategoryOverride);
+        }
+      } else if (selectedRace.kind === 'ficr') {
+        qs.set('ficr', selectedRace.ficrId);
       } else {
         qs.set('fis', String(selectedRace.fisRaceId));
       }
@@ -420,6 +429,7 @@ export function HubShell() {
             fisData={cachedFisData}
             loadedRaceKey={cachedRaceKey}
             onRaceDataLoaded={setRaceDataLoaded}
+            onSelectRace={(sel) => selectRace(sel)}
             onBackToLive={() => setMode('LIVE')}
             onLoadDemoMsa={openDemoMsa}
             onOpenTargetCalc={(params) => openTargetCalc(params)}

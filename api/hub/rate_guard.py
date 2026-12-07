@@ -33,10 +33,12 @@ class RateLimitBlockedError(RuntimeError):
 # Conservative per-host defaults calibrated to never trigger upstream rate limits
 DEFAULT_HOST_LIMITS: Dict[str, Tuple[float, float]] = {
     # (refill_tokens_per_second, max_burst_tokens)
-    "www.live-timing.com": (1.5, 6.0),
-    "live-timing.com": (1.5, 6.0),
-    "www.fis-ski.com": (1.0, 5.0),
-    "fis-ski.com": (1.0, 5.0),
+    "www.live-timing.com": (2.0, 8.0),
+    "live-timing.com": (2.0, 8.0),
+    "www.fis-ski.com": (3.5, 16.0),
+    "fis-ski.com": (3.5, 16.0),
+    "live.fis-ski.com": (4.0, 16.0),
+    "apisci.ficr.it": (3.0, 12.0),
 }
 FALLBACK_HOST_LIMIT: Tuple[float, float] = (2.0, 6.0)
 

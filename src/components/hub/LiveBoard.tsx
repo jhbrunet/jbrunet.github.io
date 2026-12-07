@@ -11,6 +11,7 @@ import {
   type LiveFilter,
   type LiveGenderFilter,
 } from './hubStore';
+import { formatDateTimeIso, formatRunPhase } from './raceTelemetryUtils';
 import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
 
 const NA_COUNTRIES = new Set(['CAN', 'CANADA', 'USA', 'UNITED STATES']);
@@ -21,7 +22,12 @@ interface LiveBoardProps {
   onLoadDemoMsa: () => void;
 }
 
-type UrgencyGroupKey = 'LIVE' | 'START_LIST' | 'RESULTS' | 'SCHEDULED';
+type UrgencyGroupKey =
+  | 'LIVE'
+  | 'START_LIST'
+  | 'RESULTS'
+  | 'SCHEDULED'
+  | 'CANCELLED';
 
 function normalizeRaceDisc(race: RaceSummary): string {
   const code = (race.discipline_code || '').trim().toUpperCase();
@@ -47,13 +53,36 @@ function normalizeRaceGender(race: RaceSummary): 'M' | 'W' | '' {
   return '';
 }
 
-function classifyUrgency(race: RaceSummary): UrgencyGroupKey {
+function isRaceOpenable(race: RaceSummary): boolean {
+  return Boolean(
+    race.lt_id !== null ||
+      race.fis_race_id !== null ||
+      race.fis_live_codex ||
+      race.ficr_id
+  );
+}
+
+function isCancelledRace(race: RaceSummary): boolean {
   const zone = (race.zone_status || '').trim().toUpperCase();
-  const isCancelled = zone === 'X' || race.message?.trim().toLowerCase() === 'cancelled';
-  if (isCancelled) return 'SCHEDULED';
+  const phase = (race.run_phase || '').trim().toUpperCase();
+  const msg = (race.message || '').trim().toLowerCase();
+  return zone === 'X' || phase === 'CANCELLED' || msg.includes('cancel');
+}
+
+function classifyUrgency(
+  race: RaceSummary,
+  boardDate: string,
+  todayIso: string
+): UrgencyGroupKey {
+  if (isCancelledRace(race)) return 'CANCELLED';
+  const zone = (race.zone_status || '').trim().toUpperCase();
   if (zone === 'L') return 'LIVE';
   if (zone === 'C') return 'START_LIST';
   if (zone === 'R') return 'RESULTS';
+  // Past unopenable scheduled stubs belong in Cancelled & Archived
+  if (boardDate < todayIso && !isRaceOpenable(race)) {
+    return 'CANCELLED';
+  }
   return 'SCHEDULED';
 }
 
@@ -63,6 +92,7 @@ export function LiveBoard({
   onLoadDemoMsa,
 }: LiveBoardProps) {
   const t = HUB_COPY[locale].live;
+  const racePhasesCopy = HUB_COPY[locale].race.phases;
 
   const date = useHubStore((s) => s.liveDate);
   const setDate = useHubStore((s) => s.setLiveDate);
@@ -82,6 +112,7 @@ export function LiveBoard({
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const todayIso = getTodayIso();
 
   const loadRaces = useCallback(
     async (targetDate: string) => {
@@ -146,19 +177,37 @@ export function LiveBoard({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [search, setSearch]);
 
-  const liveCount = useMemo(
-    () => (data ? data.races.filter((r) => r.zone_status === 'L').length : 0),
-    [data]
-  );
+  const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
+    if (!data) return { liveCount: 0, resultsCount: 0, cancelledCount: 0 };
+    let live = 0;
+    let res = 0;
+    let canc = 0;
+    for (const r of data.races) {
+      const grp = classifyUrgency(r, date, todayIso);
+      if (grp === 'LIVE') live += 1;
+      else if (grp === 'RESULTS') res += 1;
+      else if (grp === 'CANCELLED') canc += 1;
+    }
+    return { liveCount: live, resultsCount: res, cancelledCount: canc };
+  }, [data, date, todayIso]);
 
   const filteredRaces = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
     return data.races.filter((r) => {
-      if (filter === 'LIVE' && r.zone_status !== 'L') return false;
+      const grp = classifyUrgency(r, date, todayIso);
+      if (filter === 'LIVE' && grp !== 'LIVE') return false;
+      if (filter === 'RESULTS' && grp !== 'RESULTS') return false;
+      if (filter === 'CANCELLED' && grp !== 'CANCELLED') return false;
       if (
         filter === 'FIS' &&
-        !(r.fis_codex || r.fis_race_id || r.source_type === 'FIS_CALENDAR')
+        !(
+          r.fis_codex ||
+          r.fis_race_id ||
+          r.fis_live_codex ||
+          r.source_type === 'FIS_CALENDAR' ||
+          r.source_type === 'FIS_LIVE'
+        )
       ) {
         return false;
       }
@@ -181,7 +230,9 @@ export function LiveBoard({
           r.country,
           r.region,
           r.fis_codex,
+          r.fis_live_codex,
           r.national_codex,
+          r.ficr_id,
           r.discipline,
           r.discipline_code,
           r.fis_category,
@@ -194,7 +245,7 @@ export function LiveBoard({
       }
       return true;
     });
-  }, [data, filter, discFilter, genderFilter, search]);
+  }, [data, date, todayIso, filter, discFilter, genderFilter, search]);
 
   const groupedRaces = useMemo(() => {
     const buckets: Record<UrgencyGroupKey, RaceSummary[]> = {
@@ -202,23 +253,82 @@ export function LiveBoard({
       START_LIST: [],
       RESULTS: [],
       SCHEDULED: [],
+      CANCELLED: [],
     };
     for (const race of filteredRaces) {
-      buckets[classifyUrgency(race)].push(race);
+      buckets[classifyUrgency(race, date, todayIso)].push(race);
     }
-    const order: UrgencyGroupKey[] = ['LIVE', 'START_LIST', 'RESULTS', 'SCHEDULED'];
+    const order: UrgencyGroupKey[] = [
+      'LIVE',
+      'START_LIST',
+      'RESULTS',
+      'SCHEDULED',
+      'CANCELLED',
+    ];
     return order
       .map((key) => ({ key, races: buckets[key] }))
       .filter((g) => g.races.length > 0);
-  }, [filteredRaces]);
+  }, [filteredRaces, date, todayIso]);
 
   const handleOpenRace = (race: RaceSummary) => {
+    const zone = (race.zone_status || '').trim().toUpperCase();
+    const isActiveOrStartList = zone === 'L' || zone === 'C';
+
+    if (isActiveOrStartList) {
+      if (race.lt_id !== null) {
+        onSelectRace({
+          kind: 'live',
+          ltId: race.lt_id,
+          sourceType: race.source_type,
+          fisRaceId: race.fis_race_id,
+          fisLiveCodex: race.fis_live_codex ?? null,
+          ficrId: race.ficr_id ?? null,
+          label: race.name,
+        });
+        return;
+      }
+      if (race.fis_live_codex) {
+        onSelectRace({
+          kind: 'fis-live',
+          codex: race.fis_live_codex,
+          fisRaceId: race.fis_race_id,
+          date: race.race_date ?? date,
+          label: race.name,
+        });
+        return;
+      }
+      if (race.ficr_id) {
+        onSelectRace({
+          kind: 'ficr',
+          ficrId: race.ficr_id,
+          fisRaceId: race.fis_race_id,
+          label: race.name,
+        });
+        return;
+      }
+      if (race.fis_race_id !== null) {
+        onSelectRace({
+          kind: 'fis',
+          fisRaceId: race.fis_race_id,
+          fisLiveCodex: race.fis_live_codex ?? null,
+          ficrId: race.ficr_id ?? null,
+          date: race.race_date ?? date,
+          label: race.name,
+        });
+        return;
+      }
+      return;
+    }
+
+    // Completed / Results or Scheduled-with-ID
     if (race.lt_id !== null) {
       onSelectRace({
         kind: 'live',
         ltId: race.lt_id,
         sourceType: race.source_type,
         fisRaceId: race.fis_race_id,
+        fisLiveCodex: race.fis_live_codex ?? null,
+        ficrId: race.ficr_id ?? null,
         label: race.name,
       });
       return;
@@ -227,20 +337,64 @@ export function LiveBoard({
       onSelectRace({
         kind: 'fis',
         fisRaceId: race.fis_race_id,
+        fisLiveCodex: race.fis_live_codex ?? null,
+        ficrId: race.ficr_id ?? null,
+        date: race.race_date ?? date,
+        label: race.name,
+      });
+      return;
+    }
+    if (race.fis_live_codex) {
+      onSelectRace({
+        kind: 'fis-live',
+        codex: race.fis_live_codex,
+        fisRaceId: null,
+        date: race.race_date ?? date,
+        label: race.name,
+      });
+      return;
+    }
+    if (race.ficr_id) {
+      onSelectRace({
+        kind: 'ficr',
+        ficrId: race.ficr_id,
+        fisRaceId: null,
         label: race.name,
       });
     }
   };
 
   const getZoneMeta = (race: RaceSummary) => {
-    const zone = (race.zone_status || '').toUpperCase();
-    if (zone === 'X' || race.message?.trim().toLowerCase() === 'cancelled') {
+    if (isCancelledRace(race)) {
       return { label: t.statusCancelled, tone: 'is-danger' };
     }
+    const zone = (race.zone_status || '').toUpperCase();
     if (zone === 'L') return { label: t.statusLive, tone: 'is-live' };
     if (zone === 'C') return { label: t.statusStartList, tone: 'is-positive' };
     if (zone === 'R') return { label: t.statusResults, tone: 'is-neutral' };
     return { label: t.statusUpcoming, tone: 'is-warning' };
+  };
+
+  const getSourceLabel = (race: RaceSummary): string => {
+    const src = (race.live_source || '').toLowerCase();
+    if (src === 'ficr' || race.ficr_id || race.source_type === 'FICR') {
+      return t.sourceLabels.ficr;
+    }
+    if (src === 'fis-live' || (race.fis_live_codex && !race.fis_race_id)) {
+      return t.sourceLabels.fisLive;
+    }
+    if (race.fis_live_codex && race.fis_race_id) {
+      return race.zone_status === 'R'
+        ? t.sourceLabels.fisOfficial
+        : t.sourceLabels.fisLive;
+    }
+    if (race.lt_id !== null) {
+      return t.sourceLabels.liveTiming;
+    }
+    if (race.fis_race_id !== null) {
+      return t.sourceLabels.fisOfficial;
+    }
+    return '';
   };
 
   const resetAllFilters = () => {
@@ -257,10 +411,13 @@ export function LiveBoard({
     search.trim().length > 0;
 
   const showDegradedStrip = Boolean(
-    data && (!data.sources.live_timing_ok || !data.sources.fis_calendar_ok)
+    data &&
+      (!data.sources.live_timing_ok ||
+        !data.sources.fis_calendar_ok ||
+        data.sources.fis_live_ok === false ||
+        data.sources.ficr_ok === false)
   );
   const hasBoardRaces = Boolean(data && data.races.length > 0);
-  const todayIso = getTodayIso();
 
   return (
     <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
@@ -279,16 +436,21 @@ export function LiveBoard({
             >
               ←
             </button>
-            <input
-              id="hub-race-date"
-              type="date"
-              className="hub-input hub-date-input"
-              aria-label={t.dateLabel}
-              value={date}
-              onChange={(e) => {
-                if (e.target.value) setDate(e.target.value);
-              }}
-            />
+            <div className="hub-date-input-cell">
+              <input
+                id="hub-race-date"
+                type="date"
+                className="hub-input hub-date-input"
+                aria-label={t.dateLabel}
+                value={date}
+                onChange={(e) => {
+                  if (e.target.value) setDate(e.target.value);
+                }}
+              />
+              <span className="hub-date-iso-overlay tabular-nums" aria-hidden="true">
+                {date}
+              </span>
+            </div>
             <button
               type="button"
               className="hub-stepper-btn"
@@ -355,8 +517,20 @@ export function LiveBoard({
           {(
             [
               ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
+              [
+                'RESULTS',
+                resultsCount > 0
+                  ? `${t.filters.RESULTS} (${resultsCount})`
+                  : t.filters.RESULTS,
+              ],
               ['FIS', t.filters.FIS],
               ['NA', t.filters.NA],
+              [
+                'CANCELLED',
+                cancelledCount > 0
+                  ? `${t.filters.CANCELLED} (${cancelledCount})`
+                  : t.filters.CANCELLED,
+              ],
               ['ALL', t.filters.ALL],
             ] as Array<[LiveFilter, string]>
           ).map(([key, label]) => (
@@ -417,6 +591,12 @@ export function LiveBoard({
             )}
             {!data.sources.fis_calendar_ok && (
               <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
+            )}
+            {data.sources.fis_live_ok === false && (
+              <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
+            )}
+            {data.sources.ficr_ok === false && (
+              <span className="hub-badge hub-badge-warning">{t.sourceFicrDown}</span>
             )}
           </div>
         )}
@@ -505,7 +685,11 @@ export function LiveBoard({
       {!loading && !error && groupedRaces.length > 0 && (
         <div className="hub-race-groups">
           {groupedRaces.map((group) => (
-            <div key={group.key} className="hub-race-group">
+            <div
+              key={group.key}
+              className="hub-race-group"
+              data-race-group={group.key}
+            >
               <div className="hub-group-head">
                 <div className="hub-group-title-wrap">
                   {group.key === 'LIVE' && (
@@ -513,7 +697,11 @@ export function LiveBoard({
                   )}
                   <h2
                     className={`hub-group-title ${
-                      group.key === 'LIVE' ? 'is-live' : ''
+                      group.key === 'LIVE'
+                        ? 'is-live'
+                        : group.key === 'CANCELLED'
+                        ? 'is-danger'
+                        : ''
                     }`}
                   >
                     {t.groups[group.key]}
@@ -526,9 +714,16 @@ export function LiveBoard({
 
               <ul className="hub-race-grid">
                 {group.races.map((race, idx) => {
-                  const key = `${race.lt_id ?? 'fis'}-${race.fis_race_id ?? idx}`;
-                  const isOpenable = race.lt_id !== null || race.fis_race_id !== null;
+                  const key = `${race.lt_id ?? 'x'}-${race.fis_race_id ?? 'x'}-${
+                    race.fis_live_codex ?? 'x'
+                  }-${race.ficr_id ?? idx}`;
+                  const openable = isRaceOpenable(race);
                   const zoneMeta = getZoneMeta(race);
+                  const phaseBadge =
+                    group.key === 'LIVE'
+                      ? formatRunPhase(race.run_phase, racePhasesCopy)
+                      : null;
+                  const sourceLabel = getSourceLabel(race);
                   const discCode = normalizeRaceDisc(race);
                   const metaTags = [
                     discCode,
@@ -552,14 +747,28 @@ export function LiveBoard({
                     .filter(Boolean)
                     .join(' · ');
 
+                  const dateTimeDisplay =
+                    formatDateTimeIso(race.race_date ?? date, race.start_time) ||
+                    date;
+
                   const pdfCount = race.pdf_reports?.length ?? 0;
 
                   const content = (
                     <>
                       <div className="hub-race-top">
-                        <span className={`hub-zone-badge ${zoneMeta.tone}`}>
-                          {zoneMeta.label}
-                        </span>
+                        <div className="hub-race-status-pair">
+                          <span className={`hub-zone-badge ${zoneMeta.tone}`}>
+                            {zoneMeta.label}
+                          </span>
+                          {phaseBadge && (
+                            <span
+                              className={`hub-phase-badge ${phaseBadge.tone}`}
+                              data-run-phase={race.run_phase ?? undefined}
+                            >
+                              {phaseBadge.label}
+                            </span>
+                          )}
+                        </div>
                         <div className="hub-race-tags">
                           {metaTags.map((tag, ti) => (
                             <span
@@ -571,7 +780,7 @@ export function LiveBoard({
                           ))}
                         </div>
                         <span className="hub-race-time tabular-nums">
-                          {race.start_time || '--:--'}
+                          {dateTimeDisplay}
                         </span>
                       </div>
 
@@ -580,12 +789,17 @@ export function LiveBoard({
                       <div className="hub-race-bottom">
                         <span className="hub-race-resort">{resortLine || '—'}</span>
                         <span className="hub-race-bottom-right">
+                          {sourceLabel && (
+                            <span className="hub-race-source-tag">
+                              {sourceLabel}
+                            </span>
+                          )}
                           {pdfCount > 0 && (
                             <span className="hub-race-pdf-tag">
                               {pdfCount} {t.pdfCountLabel}
                             </span>
                           )}
-                          {isOpenable && (
+                          {openable && (
                             <span className="hub-race-cta" aria-hidden="true">
                               {t.openRaceCta} →
                             </span>
@@ -597,7 +811,7 @@ export function LiveBoard({
 
                   return (
                     <li key={key} className="hub-race-item">
-                      {isOpenable ? (
+                      {openable ? (
                         <button
                           type="button"
                           className={`hub-race-card hub-race-btn ${zoneMeta.tone}`}

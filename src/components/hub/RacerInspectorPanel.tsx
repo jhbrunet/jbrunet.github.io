@@ -148,18 +148,69 @@ export function RacerDetailPanel({
           <span className="hub-mono">
             {racer.r1Display || '—'}
             {racer.r1Rank !== null && (
-              <span className="hub-inline-meta"> (#{racer.r1Rank})</span>
+              <span className="hub-inline-meta"> #{racer.r1Rank}</span>
             )}
+            {racer.r1DiffDisplay && (() => {
+              const isFast = racer.r1DiffMs === 0;
+              const lvl = !isFast ? getTimeGapLevel(racer.r1DiffMs) : null;
+              return (
+                <span
+                  className={`hub-inline-diff ${
+                    isFast
+                      ? 'is-fastest-run'
+                      : lvl !== null
+                      ? 'has-gap-tone'
+                      : ''
+                  }`}
+                  data-gap-level={lvl !== null ? lvl : undefined}
+                >
+                  {' '}
+                  ({racer.r1DiffDisplay})
+                </span>
+              );
+            })()}
           </span>
         </div>
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerR2}</span>
-          <span className="hub-mono">{racer.r2Display || '—'}</span>
+          <span className="hub-mono">
+            {racer.r2Display || '—'}
+            {racer.r2Rank !== null && (
+              <span className="hub-inline-meta"> #{racer.r2Rank}</span>
+            )}
+            {racer.r2DiffDisplay && (() => {
+              const isFast = racer.r2DiffMs === 0;
+              const lvl = !isFast ? getTimeGapLevel(racer.r2DiffMs) : null;
+              return (
+                <span
+                  className={`hub-inline-diff ${
+                    isFast
+                      ? 'is-fastest-run'
+                      : lvl !== null
+                      ? 'has-gap-tone'
+                      : ''
+                  }`}
+                  data-gap-level={lvl !== null ? lvl : undefined}
+                >
+                  {' '}
+                  ({racer.r2DiffDisplay})
+                </span>
+              );
+            })()}
+          </span>
         </div>
         {(numRuns === 3 || racer.r3Display) && (
           <div className="hub-drawer-cell">
             <span className="hub-field-label">{copy.drawerR3}</span>
-            <span className="hub-mono">{racer.r3Display || '—'}</span>
+            <span className="hub-mono">
+              {racer.r3Display || '—'}
+              {racer.r3Rank !== null && (
+                <span className="hub-inline-meta"> #{racer.r3Rank}</span>
+              )}
+              {racer.r3DiffDisplay && (
+                <span className="hub-inline-meta"> ({racer.r3DiffDisplay})</span>
+              )}
+            </span>
           </div>
         )}
         <div className="hub-drawer-cell">
@@ -178,6 +229,23 @@ export function RacerDetailPanel({
               </span>
             );
           })()}
+        </div>
+        <div className="hub-drawer-cell">
+          <span className="hub-field-label">{copy.drawerPosDelta}</span>
+          <span className="hub-mono hub-drawer-pos-val">
+            {racer.rankDelta !== null && racer.rankDelta !== 0 ? (
+              <RankDeltaBadge
+                delta={racer.rankDelta}
+                source={racer.rankDeltaSource}
+                baselinePos={racer.rankDeltaBaseline}
+                copy={copy}
+              />
+            ) : racer.rankDelta === 0 ? (
+              <span className="hub-inline-meta">{copy.noPosChange}</span>
+            ) : (
+              '—'
+            )}
+          </span>
         </div>
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerStartPts}</span>
@@ -202,19 +270,16 @@ export function RacerDetailPanel({
             )}
           </span>
         </div>
-        {!isFisArchive ? (
-          <div className="hub-drawer-cell">
-            <span className="hub-field-label">{copy.drawerRacePts}</span>
-            <span className="hub-mono">
-              {racer.racePts !== null ? racer.racePts.toFixed(2) : '—'}
-            </span>
-          </div>
-        ) : (
+        <div className="hub-drawer-cell">
+          <span className="hub-field-label">{copy.drawerRacePts}</span>
+          <span className="hub-mono">
+            {racer.racePts !== null ? racer.racePts.toFixed(2) : '—'}
+          </span>
+        </div>
+        {isFisArchive && racer.pts2027 !== null && (
           <div className="hub-drawer-cell">
             <span className="hub-field-label">{copy.drawerPts2027}</span>
-            <span className="hub-mono">
-              {racer.pts2027 !== null ? racer.pts2027.toFixed(2) : '—'}
-            </span>
+            <span className="hub-mono">{racer.pts2027.toFixed(2)}</span>
           </div>
         )}
         <div className="hub-drawer-cell">
@@ -231,10 +296,12 @@ export function RacerDetailPanel({
             {statusDisplay}
           </span>
         </div>
-        <div className="hub-drawer-cell">
-          <span className="hub-field-label">{copy.drawerClub}</span>
-          <span className="hub-mono">{racer.club || '—'}</span>
-        </div>
+        {racer.club && (
+          <div className="hub-drawer-cell">
+            <span className="hub-field-label">{copy.drawerClub}</span>
+            <span className="hub-mono">{racer.club}</span>
+          </div>
+        )}
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerFisCode}</span>
           <span className="hub-mono">{racer.fisCode || '—'}</span>

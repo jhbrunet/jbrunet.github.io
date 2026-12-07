@@ -7,6 +7,7 @@ import type { Locale } from '@/data/runStore';
 import { AthleteTrajectoryChart } from './AthleteTrajectoryChart';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
+import { formatDateIso } from './raceTelemetryUtils';
 import type {
   AthleteDetailResponse,
   AthleteResultEntry,
@@ -230,10 +231,12 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
   const handleOpenRecentRace = (r: AthleteResultEntry) => {
     if (!r.race_id) return;
     const shortDisc = normalizeShortDisc(r.discipline);
+    const isoDate = formatDateIso(r.date);
     selectRace({
       kind: 'fis',
       fisRaceId: r.race_id,
-      label: `${r.place} · ${shortDisc} (${r.date})`,
+      date: isoDate || null,
+      label: `${r.place} · ${shortDisc} (${isoDate})`,
     });
   };
 
@@ -685,7 +688,9 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
 
                   const rowCells = (
                     <>
-                      <span className="hub-mono hub-recent-date">{r.date}</span>
+                      <span className="hub-mono hub-recent-date">
+                        {formatDateIso(r.date)}
+                      </span>
                       <span className="hub-recent-place">
                         <span className="hub-cell-primary">
                           {r.place}

@@ -13,7 +13,7 @@ import type {
 
 export type RaceSubTab = 'SHEET' | 'PENALTY' | 'THREATS';
 export type CalcSubTab = 'TARGET' | 'SIM' | 'PENALTY';
-export type LiveFilter = 'ALL' | 'LIVE' | 'FIS' | 'NA';
+export type LiveFilter = 'ALL' | 'LIVE' | 'RESULTS' | 'FIS' | 'NA' | 'CANCELLED';
 export type LiveDisciplineFilter = 'ALL' | 'SL' | 'GS' | 'SG' | 'DH';
 export type LiveGenderFilter = 'ALL' | 'M' | 'W';
 export type RaceStatusFilter = 'ALL' | 'QLF' | 'ON_COURSE' | 'DNF_DNS';
@@ -322,11 +322,18 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         : null;
     const ltParam = params.get('lt') || params.get('race');
     const fisParam = params.get('fis');
+    const fisLiveParam = params.get('fislive');
+    const ficrParam = params.get('ficr');
+    const dateParam = params.get('date');
     const seasonParam = params.get('season');
     const catParam = params.get('cat');
     const qParam = params.get('q');
 
     const cur = get();
+
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam.trim())) {
+      set({ liveDate: dateParam.trim() });
+    }
 
     if (ltParam && /^\d+$/.test(ltParam)) {
       const ltId = Number(ltParam);
@@ -342,7 +349,12 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
               kind: 'live',
               ltId,
               sourceType: 'U',
-              fisRaceId: ltId === 309223 ? 130671 : null,
+              fisRaceId:
+                fisParam && /^\d+$/.test(fisParam)
+                  ? Number(fisParam)
+                  : ltId === 309223
+                  ? 130671
+                  : null,
               label:
                 ltId === 309223
                   ? 'Mont Sainte-Anne · GS (2026-04-11)'
@@ -350,6 +362,64 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: nextSeason,
         raceCategoryOverride: nextCat,
+        selectedRacerKey: isSame ? cur.selectedRacerKey : null,
+        raceSearch: isSame ? cur.raceSearch : '',
+        raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
+        mode: parsedMode ?? 'RACE',
+      });
+      return;
+    }
+
+    if (fisLiveParam && /^(?:al)?\d{1,6}$/i.test(fisLiveParam.trim())) {
+      const codex = fisLiveParam.trim().replace(/^al/i, '').padStart(4, '0');
+      const isSame =
+        cur.selectedRace?.kind === 'fis-live' &&
+        cur.selectedRace.codex === codex;
+      const nextSeason =
+        seasonParam && /^\d{4}$/.test(seasonParam) ? Number(seasonParam) : null;
+      const nextCat = catParam ? catParam.toUpperCase() : null;
+      set({
+        selectedRace: isSame
+          ? cur.selectedRace
+          : {
+              kind: 'fis-live',
+              codex,
+              fisRaceId:
+                fisParam && /^\d+$/.test(fisParam) ? Number(fisParam) : null,
+              date:
+                dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam.trim())
+                  ? dateParam.trim()
+                  : null,
+              label: `FIS Live #${codex}`,
+            },
+        raceSeasonOverride: nextSeason,
+        raceCategoryOverride: nextCat,
+        selectedRacerKey: isSame ? cur.selectedRacerKey : null,
+        raceSearch: isSame ? cur.raceSearch : '',
+        raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
+        mode: parsedMode ?? 'RACE',
+      });
+      return;
+    }
+
+    if (ficrParam && /^\d{4}\/\d+\/\d+\/[A-Za-z0-9_-]+$/.test(ficrParam.trim())) {
+      const ficrId = ficrParam.trim();
+      const isSame =
+        cur.selectedRace?.kind === 'ficr' && cur.selectedRace.ficrId === ficrId;
+      set({
+        selectedRace: isSame
+          ? cur.selectedRace
+          : {
+              kind: 'ficr',
+              ficrId,
+              fisRaceId:
+                fisParam && /^\d+$/.test(fisParam) ? Number(fisParam) : null,
+              label: `FICr ${ficrId}`,
+            },
+        raceSeasonOverride: null,
+        raceCategoryOverride: null,
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -433,11 +503,15 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   selectRace: (sel, opts) => {
     const prev = get().selectedRace;
     const isSame =
-      prev &&
+      prev !== null &&
       prev.kind === sel.kind &&
       (sel.kind === 'live'
         ? prev.kind === 'live' && prev.ltId === sel.ltId
-        : prev.kind === 'fis' && prev.fisRaceId === sel.fisRaceId);
+        : sel.kind === 'fis'
+        ? prev.kind === 'fis' && prev.fisRaceId === sel.fisRaceId
+        : sel.kind === 'fis-live'
+        ? prev.kind === 'fis-live' && prev.codex === sel.codex
+        : prev.kind === 'ficr' && prev.ficrId === sel.ficrId);
 
     set({
       selectedRace: sel,
