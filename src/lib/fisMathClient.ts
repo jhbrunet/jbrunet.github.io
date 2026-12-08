@@ -85,6 +85,47 @@ export function formatMsClient(ms: number | null, signed = false): string {
   return `${sign}${seconds}.${String(centis).padStart(2, '0')}`;
 }
 
+export interface QuickRacePointsResult {
+  discipline: string;
+  fValue: number;
+  leaderDisplay: string;
+  racerDisplay: string;
+  diffDisplay: string;
+  racePoints: number;
+  penalty: number;
+  totalFisPoints: number;
+}
+
+export function computeRacePointsLocal(params: {
+  discipline: string;
+  leaderDisplay: string;
+  racerDisplay: string;
+  penalty: number;
+}): QuickRacePointsResult | null {
+  const leaderMs = parseTimeToMsClient(params.leaderDisplay);
+  const racerMs = parseTimeToMsClient(params.racerDisplay);
+  if (!leaderMs || !racerMs || leaderMs <= 0 || racerMs <= 0) return null;
+  if (!Number.isFinite(params.penalty) || params.penalty < 0) return null;
+
+  const dCode = normalizeDisciplineClient(params.discipline);
+  const fValue = F_VALUES[dCode] ?? 1010;
+  const rawRacePts = Math.max(0, (racerMs / leaderMs - 1) * fValue);
+  const racePoints = roundHalfUp(rawRacePts, 2);
+  const penalty = roundHalfUp(params.penalty, 2);
+  const totalFisPoints = roundHalfUp(racePoints + penalty, 2);
+
+  return {
+    discipline: dCode,
+    fValue,
+    leaderDisplay: formatMsClient(leaderMs),
+    racerDisplay: formatMsClient(racerMs),
+    diffDisplay: formatMsClient(racerMs - leaderMs, true),
+    racePoints,
+    penalty,
+    totalFisPoints,
+  };
+}
+
 export function computeTargetTimeLocal(params: {
   discipline: string;
   leaderDisplay: string;

@@ -1,0 +1,37 @@
+# Julian Brunet (Julian Hyun Brunet) — jbrunet.com
+
+> Official website, alpine ski racing portfolio, 2026/27 FIS Points Calculator, and Live FIS Timing Room engineered by Julian Brunet (Julian Hyun Brunet / Julian Hyun / jbrunet, CAN · FIS 6100596).
+
+## Identity & Credentials
+- Full Name: Julian Brunet (Julian Hyun Brunet / Julian Hyun / jbrunet)
+- Nationality: Canada (Quebec)
+- FIS Code / Competitor ID: 6100596 / 256564
+- Current Role: Head Coach, U18 FIS Men at Club de Ski Mont Garceau (Mont Garceau, QC)
+- Athletic Career: Former Équipe du Québec Giant Slalom specialist; career-best GS race score 34.95 (Mont Sainte-Anne, Apr 11, 2026); peak World FIS GS rank #459 (Top 500, 2024/25 Lists 5–13); #1 U18 Super Series Champion (2021–22); 147 FIS entries, 96 finishes (65%), 6 podiums, 1 win.
+- Official Email: coach@jbrunet.com
+- Official Profiles:
+  - Website: https://www.jbrunet.com/
+  - FIS Athlete Biography: https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564
+  - LinkedIn: https://www.linkedin.com/in/julian-hyun-brunet
+  - GitHub: https://github.com/jhbrunet
+  - Instagram: https://www.instagram.com/julian.hyun.brunet/ and https://www.instagram.com/kingjulianhq/
+  - TikTok: https://www.tiktok.com/@kingjulianhq
+
+## Public Pages & Alpine Ski Tools
+- [Julian Brunet — Official Profile & Alpine Career](https://www.jbrunet.com/): Interactive 8-gate career chronology, FIS points progression curve, coaching background, and links to all FIS tools.
+- [FIS Points Calculator (2026/27 — English)](https://www.jbrunet.com/fis-points-calculator): Free 2026/27 alpine ski racing FIS points calculator featuring instant race points calculation (`P = ((Tx / T0) - 1) * F`), Run 2 target time solver, Best-3 SL/GS next-list simulator, and 2026/27 FIS penalty sandbox (`+8.00` adder & category floors).
+- [Calculateur de Points FIS (2026/27 — Français)](https://www.jbrunet.com/calculateur-points-fis): Calculateur gratuit de points FIS ski alpin 2026/27 en français (points de course, pénalité FIS +8,00, temps cible 2e manche, simulateur de liste Best-3 et guide complet des valeurs F).
+- [FIS Live Timing & Live Points Hub](https://www.jbrunet.com/hub): Real-time alpine ski race board aggregating Live-Timing.com, FIS Live, FICR Italy, and official FIS results with live provisional 2026/27 penalty estimation and FIS athlete lookup.
+- [Verified FIS Dossier, Partners & Contact](https://www.jbrunet.com/partners): Printable 1-page verified alpine dossier, official social channels, and direct email contact.
+- [Alpine Lab — Coaching & FIS Strategy Interest Gauge](https://www.jbrunet.com/shop): Anonymous interest board for private alpine ski coaching, remote video line-geometry review, and 2026/27 FIS points strategy.
+
+## 2026/27 FIS Alpine Points Reference
+- Race Points Formula: `P = ((Tx / T0) - 1) * F`
+- Total FIS Race Score: `Race Points (P) + Race Penalty`
+- Official F-Values & Max Points:
+  - Slalom (SL): F = 730, Max = 165.00, 2026/27 List = Best 3
+  - Giant Slalom (GS): F = 1010, Max = 220.00, 2026/27 List = Best 3
+  - Super-G (SG): F = 1190, Max = 270.00, 2026/27 List = Best 2
+  - Downhill (DH): F = 1250, Max = 330.00, 2026/27 List = Best 2
+  - Alpine Combined (AC): F = 1360, Max = 270.00, 2026/27 List = Best 2
+- 2026/27 Penalty Formula: `Penalty = (A + B - C) / 10 + Z + Adder`, with `+8.00` adder on Level 2–4 races (NC min 20.00, FIS/NJR/UNI min 23.00, CIT min 40.00, ENL min 60.00; OWG/WSC/WC min 0.00; NAC/EC/WJC min 15.00).

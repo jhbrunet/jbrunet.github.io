@@ -4860,7 +4860,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-guide-link {
-  min-height: 36px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   font-family: var(--font-mono);
@@ -4876,12 +4876,135 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   color: var(--color-ink);
 }
 
+/* Instant Forward FIS Race Points Calculator Strip */
+.fis-quick-card {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fis-quick-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.fis-quick-f-badge {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+}
+
+.fis-quick-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.3fr) repeat(3, minmax(120px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.fis-quick-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fis-quick-disc-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.fis-quick-disc-btn {
+  min-height: 44px;
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  color: var(--color-ink-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              color var(--dur-fast) var(--ease-physical),
+              background-color var(--dur-fast) var(--ease-physical);
+}
+
+.fis-quick-disc-btn:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.fis-quick-disc-btn.is-active {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-dim);
+  color: var(--color-accent);
+}
+
+.fis-quick-readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: var(--border-subtle);
+  padding-top: var(--space-3);
+  gap: var(--space-3);
+}
+
+.fis-quick-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fis-quick-val {
+  font-family: var(--font-mono);
+  font-size: var(--text-kpi-ribbon);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--color-ink);
+}
+
+.fis-quick-val.is-accent {
+  color: var(--color-accent);
+}
+
+.fis-quick-error {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  color: var(--color-signal-warning);
+}
+
+@media (max-width: 899px) {
+  .fis-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fis-quick-field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 639px) {
   .fis-calc-live-cta {
     width: 100%;
     justify-content: center;
   }
 
+  .fis-calc-locale-link,
+  .fis-calc-jump-link {
+    min-height: 44px;
+  }
+
+  .fis-quick-card,
   .fis-guide-formula-card,
   .fis-guide-worked-card,
   .fis-guide-author {

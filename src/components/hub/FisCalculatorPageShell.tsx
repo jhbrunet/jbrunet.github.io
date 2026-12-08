@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { CALC_GUIDE_COPY } from '@/data/seoData';
+import { computeRacePointsLocal } from '@/lib/fisMathClient';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
@@ -12,6 +13,33 @@ import type { HealthResponse } from './types';
 interface FisCalculatorPageShellProps {
   routeLocale: Locale;
 }
+
+const QUICK_DISCS = ['SL', 'GS', 'SG', 'DH', 'AC'] as const;
+
+const QUICK_COPY = {
+  en: {
+    kicker: 'INSTANT SCORE SOLVER · P = ((Tx / T0) − 1) × F + PENALTY',
+    discLabel: 'DISCIPLINE',
+    leaderLabel: 'WINNER TIME (T0)',
+    racerLabel: 'YOUR TIME (Tx)',
+    penaltyLabel: 'RACE PENALTY',
+    racePtsLabel: 'RACE PTS',
+    totalPtsLabel: 'TOTAL FIS SCORE',
+    diffLabel: 'GAP',
+    invalidMsg: 'Enter valid times (e.g. 1:40.00 or 52.34) and penalty ≥ 0.',
+  },
+  fr: {
+    kicker: 'CALCUL INSTANTANÉ · P = ((Tx / T0) − 1) × F + PÉNALITÉ',
+    discLabel: 'DISCIPLINE',
+    leaderLabel: 'TEMPS VAINQUEUR (T0)',
+    racerLabel: 'VOTRE TEMPS (Tx)',
+    penaltyLabel: 'PÉNALITÉ COURSE',
+    racePtsLabel: 'PTS COURSE',
+    totalPtsLabel: 'SCORE FIS TOTAL',
+    diffLabel: 'ÉCART',
+    invalidMsg: 'Entrez des temps valides (ex. 1:40.00 ou 52.34) et une pénalité ≥ 0.',
+  },
+} as const;
 
 export function FisCalculatorPageShell({
   routeLocale,
@@ -23,6 +51,23 @@ export function FisCalculatorPageShell({
 
   const copy = CALC_GUIDE_COPY[routeLocale];
   const hubCopy = HUB_COPY[routeLocale];
+  const qc = QUICK_COPY[routeLocale];
+
+  const [quickDisc, setQuickDisc] = useState<string>('GS');
+  const [quickLeader, setQuickLeader] = useState<string>('1:40.00');
+  const [quickRacer, setQuickRacer] = useState<string>('1:41.00');
+  const [quickPenalty, setQuickPenalty] = useState<string>('24.85');
+
+  const quickOut = useMemo(() => {
+    const pen = Number(quickPenalty.trim());
+    if (!Number.isFinite(pen) || pen < 0) return null;
+    return computeRacePointsLocal({
+      discipline: quickDisc,
+      leaderDisplay: quickLeader,
+      racerDisplay: quickRacer,
+      penalty: pen,
+    });
+  }, [quickDisc, quickLeader, quickRacer, quickPenalty]);
 
   // Align client shell chrome (TimingRail) with the route's canonical SSR language
   useEffect(() => {
@@ -114,6 +159,91 @@ export function FisCalculatorPageShell({
           ))}
         </nav>
       </header>
+
+      {/* Instant Forward FIS Race Points Calculator (T0 + Tx + Penalty -> Total FIS Score) */}
+      <section className="fis-quick-card" aria-label={qc.kicker}>
+        <div className="fis-quick-top">
+          <span className="fis-guide-kicker">{qc.kicker}</span>
+          {quickOut && (
+            <span className="fis-quick-f-badge tabular-nums">
+              {quickOut.discipline} · F = {quickOut.fValue}
+            </span>
+          )}
+        </div>
+
+        <div className="fis-quick-grid">
+          <div className="fis-quick-field">
+            <span className="hub-field-label">{qc.discLabel}</span>
+            <div className="fis-quick-disc-row" role="group" aria-label={qc.discLabel}>
+              {QUICK_DISCS.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={quickDisc === d}
+                  className={`fis-quick-disc-btn ${quickDisc === d ? 'is-active' : ''}`}
+                  onClick={() => setQuickDisc(d)}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="fis-quick-field">
+            <span className="hub-field-label">{qc.leaderLabel}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              className="hub-input tabular-nums"
+              value={quickLeader}
+              onChange={(e) => setQuickLeader(e.target.value)}
+            />
+          </label>
+
+          <label className="fis-quick-field">
+            <span className="hub-field-label">{qc.racerLabel}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              className="hub-input tabular-nums"
+              value={quickRacer}
+              onChange={(e) => setQuickRacer(e.target.value)}
+            />
+          </label>
+
+          <label className="fis-quick-field">
+            <span className="hub-field-label">{qc.penaltyLabel}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              className="hub-input tabular-nums"
+              value={quickPenalty}
+              onChange={(e) => setQuickPenalty(e.target.value)}
+            />
+          </label>
+        </div>
+
+        {quickOut ? (
+          <div className="fis-quick-readout tabular-nums" aria-live="polite">
+            <div className="fis-quick-metric">
+              <span className="hub-field-label">{qc.diffLabel}</span>
+              <span className="fis-quick-val">{quickOut.diffDisplay}</span>
+            </div>
+            <div className="fis-quick-metric">
+              <span className="hub-field-label">{qc.racePtsLabel}</span>
+              <span className="fis-quick-val">{quickOut.racePoints.toFixed(2)}</span>
+            </div>
+            <div className="fis-quick-metric is-total">
+              <span className="hub-field-label">{qc.totalPtsLabel}</span>
+              <span className="fis-quick-val is-accent">
+                {quickOut.totalFisPoints.toFixed(2)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <p className="fis-quick-error">{qc.invalidMsg}</p>
+        )}
+      </section>
 
       <div className="hub-workspace">
         <CalcSuite locale={routeLocale} />

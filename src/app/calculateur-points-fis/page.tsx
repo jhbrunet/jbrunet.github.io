@@ -73,7 +73,7 @@ export default function CalculateurPointsFisPage() {
         }}
       />
       <TimingRail />
-      <main id="start-gate" className="course-main hub-main">
+      <main id="start-gate" lang="fr" className="course-main hub-main">
         <FisCalculatorPageShell routeLocale="fr" />
         <FisCalculatorGuide locale="fr" />
       </main>
