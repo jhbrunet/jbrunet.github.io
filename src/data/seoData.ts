@@ -24,7 +24,7 @@ export const PERSON_IDENTITY = {
   portraitUrl: `${SITE_URL}/media/hero/hero-portrait.webp`,
   sameAs: [
     'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564',
-    'https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455',
+    'https://www.linkedin.com/in/julian-hyun-brunet',
     'https://github.com/jhbrunet',
     'https://www.instagram.com/julian.hyun.brunet/',
     'https://www.instagram.com/kingjulianhq/',

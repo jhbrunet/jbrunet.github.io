@@ -1378,7 +1378,7 @@ export function TheCourse() {
                 COACH@JBRUNET.COM
               </a>
               <a
-                href="https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455"
+                href="https://www.linkedin.com/in/julian-hyun-brunet"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="gate-08-colophon-link"

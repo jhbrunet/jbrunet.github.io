@@ -22,7 +22,7 @@ export const SOCIAL_CHANNELS = [
     id: 'li-julian',
     platform: 'LINKEDIN',
     handle: 'Julian Hyun Brunet',
-    href: 'https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455',
+    href: 'https://www.linkedin.com/in/julian-hyun-brunet',
   },
   {
     id: 'ig-julian',
