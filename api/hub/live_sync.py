@@ -406,12 +406,21 @@ def _reconcile_on_course_bounds(
         a["elapsed_live_ms"] = None
         a["status"] = exp_status
         a["is_terminal"] = is_terminal_status(exp_status)
+        ex_copy = dict(a.get("extra") or {})
         if run_num == 1:
             a["r1_display"] = ""
+            if ex_copy.get("s1") == "ON_COURSE":
+                ex_copy["s1"] = "NO_TIME"
         elif run_num == 2:
             a["r2_display"] = ""
+            if ex_copy.get("s2") == "ON_COURSE":
+                ex_copy["s2"] = "NOT_STARTED"
         elif run_num == 3:
             a["r3_display"] = ""
+            if ex_copy.get("s3") == "ON_COURSE":
+                ex_copy["s3"] = "NOT_STARTED"
+        if ex_copy:
+            a["extra"] = ex_copy
         a["updated_rev"] = new_rev
         a["derived_rev"] = new_rev
         athletes_map[ak] = a
@@ -614,14 +623,39 @@ def infer_run_phase_from_athletes(
         return "CANCELLED"
     if lifecycle == LIFECYCLE_FINALIZED:
         return "OFFICIAL"
-    if lifecycle == LIFECYCLE_PRE_RACE:
-        return "START_LIST"
     if not athletes_list:
+        if lifecycle == LIFECYCLE_PRE_RACE:
+            return "START_LIST"
         return "START_LIST" if online else "OFFICIAL"
+
+    _NON_ACTIVE_DISP = frozenset({"", "DNS", "DNS1", "DNS2", "DNS3", "DNQ", "DNQ2", "NPS", "-"})
+    _STARTED_STATUSES = frozenset(
+        {
+            "QLF",
+            "ON_COURSE",
+            "RUN1_FINISHED",
+            "PENDING_R2",
+            "PENDING_R3",
+            "DNF",
+            "DNF1",
+            "DNF2",
+            "DNF3",
+            "DSQ",
+            "DSQ1",
+            "DSQ2",
+            "DSQ3",
+            "DNQ",
+            "DNQ2",
+            "NO_TIME",
+        }
+    )
 
     r1_started = 0
     r1_ok = 0
     r1_not_started = 0
+    on_course_r1 = False
+    on_course_r2 = False
+    on_course_r3 = False
     any_r2_active = False
     any_r3_active = False
     r2_ok_count = 0
@@ -632,39 +666,91 @@ def infer_run_phase_from_athletes(
         s1 = str(ex.get("s1") or "")
         s2 = str(ex.get("s2") or "")
         s3 = str(ex.get("s3") or "")
-        st = str(a.get("status") or "")
+        st = str(a.get("status") or "").strip().upper()
+        is_oc_val = a.get("is_on_course")
+        # Respect explicit is_on_course=False (e.g. expired on-course athletes)
+        can_be_oc = is_oc_val is not False
+        r1_ms = a.get("r1_ms")
+        r2_ms = a.get("r2_ms")
+        r3_ms = a.get("r3_ms")
+        r2_disp_up = str(a.get("r2_display") or "").strip().upper()
+        r3_disp_up = str(a.get("r3_display") or "").strip().upper()
+        inters = a.get("intermediates_cs") or {}
+        speeds = a.get("speeds") or {}
+        has_r2_split = any(str(k).startswith("i2") for k in inters) or any(
+            str(k).startswith("sp2") for k in speeds
+        )
+        has_r3_split = any(str(k).startswith("i3") for k in inters) or any(
+            str(k).startswith("sp3") for k in speeds
+        )
 
-        if s3 == "ON_COURSE":
-            return "RUN_3"
-        if s2 == "ON_COURSE":
-            return "RUN_2"
-        if s1 == "ON_COURSE":
-            return "RUN_1"
-        if bool(a.get("is_on_course")):
-            if a.get("r2_ms"):
-                return "RUN_3"
-            if a.get("r1_ms"):
-                return "RUN_2"
-            return "RUN_1"
+        if can_be_oc and s3 == "ON_COURSE":
+            on_course_r3 = True
+        elif can_be_oc and s2 == "ON_COURSE":
+            on_course_r2 = True
+        elif can_be_oc and s1 == "ON_COURSE":
+            on_course_r1 = True
+        elif bool(is_oc_val):
+            if r2_ms:
+                on_course_r3 = True
+            elif r1_ms:
+                on_course_r2 = True
+            else:
+                on_course_r1 = True
 
-        if s1 not in ("", "NOT_STARTED", "DNS") or a.get("r1_ms"):
+        if (
+            s1 not in ("", "NOT_STARTED", "DNS")
+            or r1_ms
+            or st in _STARTED_STATUSES
+        ):
             r1_started += 1
         elif st == "NOT_STARTED":
             r1_not_started += 1
 
-        if s1 == "OK" or a.get("r1_ms"):
+        if s1 == "OK" or r1_ms:
             r1_ok += 1
-            if s2 == "OK" or a.get("r2_ms"):
+            if s2 == "OK" or r2_ms:
                 r2_ok_count += 1
-            elif s2 in ("", "NOT_STARTED"):
+            elif s2 in ("", "NOT_STARTED") and st not in ("DNF2", "DSQ2", "DNS2", "DNQ2"):
                 r2_not_started_from_r1_ok += 1
 
-        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF") or a.get("r2_ms"):
+        if (
+            (can_be_oc and s2 == "ON_COURSE")
+            or s2 in ("OK", "DNF2", "DNF1", "DSQ", "DSQ2", "DNF")
+            or r2_ms
+            or st in ("DNF2", "DSQ2")
+            or (r2_disp_up not in _NON_ACTIVE_DISP and (r2_disp_up != "ON COURSE" or can_be_oc))
+            or has_r2_split
+        ):
             any_r2_active = True
-        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DNF3", "DSQ", "DNF") or a.get("r3_ms"):
+
+        if (
+            (can_be_oc and s3 == "ON_COURSE")
+            or s3 in ("OK", "DNF1", "DNF2", "DNF3", "DSQ", "DSQ3", "DNF")
+            or r3_ms
+            or st in ("DNF3", "DSQ3")
+            or (r3_disp_up not in _NON_ACTIVE_DISP and (r3_disp_up != "ON COURSE" or can_be_oc))
+            or has_r3_split
+        ):
             any_r3_active = True
 
-    if r1_started == 0:
+    if on_course_r3:
+        return "RUN_3"
+    if num_runs >= 3 and any_r3_active:
+        return "RUN_3"
+    if on_course_r2:
+        return "RUN_2"
+    if num_runs == 2 and any_r2_active:
+        return "RUN_2"
+    if num_runs >= 3 and any_r2_active:
+        if lifecycle == LIFECYCLE_INTERMISSION or (r2_ok_count > 0 and r2_not_started_from_r1_ok == 0):
+            return "BETWEEN_RUNS"
+        return "RUN_2"
+
+    if on_course_r1:
+        return "RUN_1"
+
+    if lifecycle == LIFECYCLE_PRE_RACE or r1_started == 0:
         return "START_LIST"
 
     if num_runs <= 1:
@@ -678,8 +764,6 @@ def infer_run_phase_from_athletes(
     )
 
     if num_runs == 2:
-        if any_r2_active:
-            return "RUN_2"
         if r1_ok > 0 and (
             lifecycle == LIFECYCLE_INTERMISSION
             or r1_not_started == 0
@@ -689,12 +773,6 @@ def infer_run_phase_from_athletes(
             return "BETWEEN_RUNS"
         return "RUN_1"
 
-    if any_r3_active:
-        return "RUN_3"
-    if any_r2_active:
-        if lifecycle == LIFECYCLE_INTERMISSION or (r2_ok_count > 0 and r2_not_started_from_r1_ok == 0):
-            return "BETWEEN_RUNS"
-        return "RUN_2"
     if r1_ok > 0 and (lifecycle == LIFECYCLE_INTERMISSION or r1_not_started == 0 or has_r2_hint):
         return "BETWEEN_RUNS"
     return "RUN_1"
@@ -2354,7 +2432,10 @@ def _merge_u_stream(
     for ak, a in athletes_map.items():
         if ak in decoded_cache:
             r1_d, s1, _, _, s2, _, _, s3, _ = decoded_cache[ak]
-            tt_raw = merged_raw_by_key[ak]["tt"]
+            raw_cur = merged_raw_by_key[ak]
+            tt_raw = raw_cur["tt"]
+            inters = raw_cur.get("intermediates_cs") or {}
+            speeds = raw_cur.get("speeds") or {}
         else:
             ex_extra = a.get("extra") or {}
             s1 = ex_extra.get("s1", "NOT_STARTED")
@@ -2362,10 +2443,19 @@ def _merge_u_stream(
             s3 = ex_extra.get("s3", "NOT_STARTED")
             r1_d = a.get("r1_display", "")
             tt_raw = ex_extra.get("tt_raw", a.get("total_display", ""))
+            inters = a.get("intermediates_cs") or {}
+            speeds = a.get("speeds") or {}
 
-        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DSQ", "DNF"):
+        has_r2_split = any(str(k).startswith("i2") for k in inters) or any(
+            str(k).startswith("sp2") for k in speeds
+        )
+        has_r3_split = any(str(k).startswith("i3") for k in inters) or any(
+            str(k).startswith("sp3") for k in speeds
+        )
+
+        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DNF3", "DSQ", "DSQ3", "DNF") or has_r3_split:
             any_r3_active = True
-        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF"):
+        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DSQ2", "DNF") or has_r2_split:
             any_r2_active = True
         if s1 == "OK" and s2 == "NOT_STARTED" and tt_raw != r1_d:
             any_r1_valid_with_pending_r2 = True
@@ -2373,7 +2463,7 @@ def _merge_u_stream(
             any_r1_ok_r2_dns = True
         if s1 == "OK" and r1_d and tt_raw == r1_d:
             any_r1_ok_tt_eq_r1 = True
-        if s2 not in ("NOT_STARTED", "DNS"):
+        if s2 not in ("NOT_STARTED", "DNS") or has_r2_split:
             all_r2_not_started_or_dns = False
 
     ref_today = (

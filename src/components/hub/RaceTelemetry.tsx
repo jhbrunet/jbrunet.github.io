@@ -30,6 +30,7 @@ import {
   mergeLiveRaceResponse,
   normalizeRacers,
   normalizeRaceText,
+  resolveEffectiveRunPhase,
   sanitizePdfReports,
   sortNormalizedRacers,
 } from './raceTelemetryUtils';
@@ -309,8 +310,12 @@ export function RaceTelemetry({
             const errBody = await res.json().catch(() => ({}));
             throw new Error(errBody.detail || `HTTP ${res.status}`);
           }
-          const json = (await res.json()) as LiveRaceResponse;
+          const rawJson = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
+          const json: LiveRaceResponse = {
+            ...rawJson,
+            run_phase: resolveEffectiveRunPhase(rawJson),
+          };
           consecutiveErrorsRef.current = 0;
           stampRef.current = json.server_stamp;
           liveSnapshotRef.current = { key: reqKey, data: json };
@@ -343,8 +348,12 @@ export function RaceTelemetry({
             const errBody = await res.json().catch(() => ({}));
             throw new Error(errBody.detail || `HTTP ${res.status}`);
           }
-          const json = (await res.json()) as LiveRaceResponse;
+          const rawJson = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
+          const json: LiveRaceResponse = {
+            ...rawJson,
+            run_phase: resolveEffectiveRunPhase(rawJson),
+          };
           consecutiveErrorsRef.current = 0;
           stampRef.current = json.server_stamp;
           liveSnapshotRef.current = { key: reqKey, data: json };
@@ -480,6 +489,12 @@ export function RaceTelemetry({
 
   // Smart Adaptive Visibility-Aware Polling (keeps unfinished Run 2 active, stops completely when FINALIZED!)
   const hasLiveData = Boolean(liveData);
+  const resolvedLivePhase = resolveEffectiveRunPhase(liveData);
+  const hasActivePhase = Boolean(
+    resolvedLivePhase &&
+      resolvedLivePhase !== 'OFFICIAL' &&
+      resolvedLivePhase !== 'CANCELLED'
+  );
   const hasPendingRunRacers = Boolean(
     liveData &&
       liveData.racers.some(
@@ -492,15 +507,16 @@ export function RaceTelemetry({
       )
   );
   const isLiveOnline = Boolean(
-    liveData && (liveData.online || hasPendingRunRacers)
+    liveData && (liveData.online || hasPendingRunRacers || hasActivePhase)
   );
   const isFinalizedDb = Boolean(
     liveData &&
       !liveData.online &&
       !hasPendingRunRacers &&
+      !hasActivePhase &&
       (liveData.sync?.is_finalized ||
-        liveData.run_phase === 'OFFICIAL' ||
-        liveData.run_phase === 'CANCELLED')
+        resolvedLivePhase === 'OFFICIAL' ||
+        resolvedLivePhase === 'CANCELLED')
   );
   const syncRecommendedPollMs = liveData?.sync?.recommended_poll_ms ?? null;
   const syncRateGuarded = Boolean(liveData?.sync?.rate_guarded);
@@ -1006,7 +1022,7 @@ export function RaceTelemetry({
     : '';
 
   const effectiveRunPhase = liveData
-    ? liveData.run_phase
+    ? resolvedLivePhase
     : fisData
     ? fisData.results.some((r) => r.status === 'QLF' && r.total_ms !== null)
       ? 'OFFICIAL'
@@ -1115,8 +1131,8 @@ export function RaceTelemetry({
       !isLiveOnline &&
       (!liveData.sync ||
         liveData.sync.is_finalized ||
-        liveData.run_phase === 'OFFICIAL' ||
-        liveData.run_phase === 'CANCELLED')
+        resolvedLivePhase === 'OFFICIAL' ||
+        resolvedLivePhase === 'CANCELLED')
   );
   const syncAgeText = formatSyncAge(lastSyncAt, nowTick, t);
   const syncPill = formatSyncStatusPill(liveData, t);
@@ -1190,6 +1206,7 @@ export function RaceTelemetry({
         liveData={liveData}
         raceTitle={raceTitle}
         raceMetaLine={raceMetaLine}
+        runPhaseCode={effectiveRunPhase}
         runPhaseBadge={runPhaseBadge}
         sourceBadgeLabel={sourceBadgeLabel}
         altSourceAction={altSourceAction}

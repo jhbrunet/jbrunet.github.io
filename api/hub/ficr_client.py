@@ -420,8 +420,8 @@ def fetch_ficr_race(
 
         # Also check liveplus pedana (on-course athletes)
         pedana_bibs: set = set()
+        active_m = 2 if m2_rows else 1
         try:
-            active_m = 2 if m2_rows else 1
             lp_json = _ficr_get_json(
                 f"mpcache-5/get/plus/live/{year}/{equipe}/{gara}/{active_m}/{clean_cat}",
                 cache_key=None,
@@ -510,6 +510,8 @@ def fetch_ficr_race(
                     status = "RUN1_FINISHED" if r1_ms is not None else "NOT_STARTED"
                 if status == "NOT_STARTED":
                     any_r1_pending = True
+                if status in ("DNF2", "DSQ2"):
+                    any_r2_data = True
 
             racers_out.append(
                 {
@@ -573,11 +575,27 @@ def fetch_ficr_race(
             r["diff_ms"] = int(r["total_ms"]) - int(leader_ms) if leader_ms else None
 
         # Determine run_phase & online
+        any_r2_pending = any(r["status"] in ("RUN1_FINISHED", "PENDING_R2") for r in racers_out)
+        r2_on_course = bool(pedana_bibs) and (
+            active_m == 2
+            or any_r2_data
+            or any(r["is_on_course"] and r["r1_ms"] is not None for r in racers_out)
+        )
+        if r2_on_course:
+            any_r2_data = True
         online = bool(pedana_bibs) or (
-            not is_old_date and ev_meta.get("VersioneProgramma") == "LIVE" and (any_r1_pending or (num_runs == 2 and not any_r2_data and len(m1_rows) > 0))
+            not is_old_date
+            and ev_meta.get("VersioneProgramma") == "LIVE"
+            and (
+                any_r1_pending
+                or any_r2_pending
+                or (num_runs == 2 and not any_r2_data and len(m1_rows) > 0)
+            )
         )
         if pedana_bibs:
-            run_phase = "RUN_2" if any_r2_data else "RUN_1"
+            run_phase = "RUN_2" if r2_on_course else "RUN_1"
+        elif online and num_runs == 2 and any_r2_data:
+            run_phase = "RUN_2"
         elif online and num_runs == 2 and not any_r2_data and len(m1_rows) > 0:
             run_phase = "BETWEEN_RUNS"
         elif online:

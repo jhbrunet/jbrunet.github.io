@@ -38,6 +38,7 @@ from api.hub.fis_math import (
 )
 from api.hub.live_sync import (
     format_iso_start_time,
+    get_sync_now,
     infer_run_phase_from_athletes,
     sync_live_race,
 )
@@ -610,10 +611,14 @@ def _probe_aj_race_zone_and_phase(
             in_header = False
             if cur is not None:
                 comps.append(cur)
-            cur = {"r1": "", "r2": "", "r3": ""}
+            cur = {"r1": "", "r2": "", "r3": "", "has_r2_split": False, "has_r3_split": False}
         elif not in_header and cur is not None:
             if k in ("r1", "r2", "r3"):
                 cur[k] = v
+            elif (k.startswith("i2") or k.startswith("sp2")) and v.strip():
+                cur["has_r2_split"] = True
+            elif (k.startswith("i3") or k.startswith("sp3")) and v.strip():
+                cur["has_r3_split"] = True
 
     if cur is not None:
         comps.append(cur)
@@ -656,9 +661,9 @@ def _probe_aj_race_zone_and_phase(
         elif s1 == "NOT_STARTED":
             r1_not_started += 1
 
-        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF"):
+        if s2 in ("OK", "ON_COURSE", "DNF2", "DNF1", "DSQ", "DNF") or c.get("has_r2_split"):
             any_r2_active = True
-        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DSQ", "DNF"):
+        if s3 in ("OK", "ON_COURSE", "DNF1", "DNF2", "DSQ", "DNF") or c.get("has_r3_split"):
             any_r3_active = True
         if s1 == "OK" and r1_ms is not None:
             r1_ok_comps.append((r1_ms, s2, s3))
@@ -687,9 +692,15 @@ def _probe_aj_race_zone_and_phase(
     )
 
     def _infer_active_phase() -> str:
-        if on_course_run == 3:
+        if on_course_run == 3 or (expected_runs == 3 and any_r3_active):
             return "RUN_3"
         if on_course_run == 2:
+            return "RUN_2"
+        if expected_runs == 2 and any_r2_active:
+            return "RUN_2"
+        if expected_runs == 3 and any_r2_active:
+            if r2_ok_r3_pending > 0 and all(s2 != "NOT_STARTED" for _, s2, _ in r1_ok_comps):
+                return "BETWEEN_RUNS"
             return "RUN_2"
         if on_course_run == 1:
             return "RUN_1"
@@ -697,18 +708,6 @@ def _probe_aj_race_zone_and_phase(
             return "RUN_1"
         if expected_runs == 1:
             return "RUN_1"
-        if expected_runs == 2:
-            if any_r2_active:
-                return "RUN_2"
-            if r1_ok_comps and (r1_not_started == 0 or (not online) or has_r2_hint):
-                return "BETWEEN_RUNS"
-            return "RUN_1"
-        if any_r3_active:
-            return "RUN_3"
-        if any_r2_active:
-            if r2_ok_r3_pending > 0 and all(s2 != "NOT_STARTED" for _, s2, _ in r1_ok_comps):
-                return "BETWEEN_RUNS"
-            return "RUN_2"
         if r1_ok_comps and (r1_not_started == 0 or (not online) or has_r2_hint):
             return "BETWEEN_RUNS"
         return "RUN_1"
@@ -858,17 +857,97 @@ def fetch_races_for_date(
     ref_today = today or dt.date.today()
     is_active_day = abs((d_obj - ref_today).days) <= 1
 
+    def _fresh_db_zone_and_phase(
+        lt_id: int,
+        *,
+        now_ts: float,
+        max_age_s: float = 30.0,
+    ) -> Optional[Tuple[str, str]]:
+        db_hit = race_db.find_race_any_source(lt_id, check_remote=False)
+        if db_hit is None:
+            return None
+        _, db_meta, db_athletes, _ = db_hit
+        lc = str(db_meta.get("lifecycle") or "")
+        if lc == "FINALIZED":
+            return ("R", "OFFICIAL")
+        recheck_after = db_meta.get("recheck_after")
+        last_poll = float(
+            db_meta.get("last_upstream_poll_at") or db_meta.get("updated_at") or 0.0
+        )
+        is_fresh = (recheck_after is not None and now_ts < float(recheck_after)) or (
+            last_poll > 0.0 and (now_ts - last_poll) < max_age_s
+        )
+        if not is_fresh:
+            return None
+        phase = infer_run_phase_from_athletes(
+            db_athletes.values(),
+            num_runs=int(db_meta.get("num_runs", 2)),
+            lifecycle=lc,
+            online=bool(db_meta.get("online", False)),
+            message=str((db_meta.get("header_meta") or {}).get("message") or ""),
+            pdf_reports=(db_meta.get("header_meta") or {}).get("pdf_reports") or [],
+        )
+        if phase == "CANCELLED":
+            return ("X", "CANCELLED")
+        if phase == "OFFICIAL":
+            return ("R", "OFFICIAL")
+        if lc == "PRE_RACE" and phase == "START_LIST":
+            return ("C", "START_LIST")
+        if lc in ("LIVE_ACTIVE", "LIVE_IDLE", "INTERMISSION", "POST_RACE_SETTLING") or phase in (
+            "RUN_1",
+            "BETWEEN_RUNS",
+            "RUN_2",
+            "RUN_3",
+        ):
+            return ("L", phase)
+        if lc == "PRE_RACE":
+            return ("C", "START_LIST")
+        return None
+
+    def _overlay_fresh_db_phases(board_in: Dict[str, Any]) -> Dict[str, Any]:
+        if not is_active_day:
+            return board_in
+        races_in = board_in.get("races")
+        if not isinstance(races_in, list) or not races_in:
+            return board_in
+        now_ts = get_sync_now()
+        mutated_any = False
+        races_out: List[Dict[str, Any]] = []
+        for r in races_in:
+            updated_r = r
+            if r.get("lt_id") is not None and r.get("source_type") in ("U", "C"):
+                fresh = _fresh_db_zone_and_phase(int(r["lt_id"]), now_ts=now_ts, max_age_s=45.0)
+                if fresh is not None:
+                    f_zone, f_phase = fresh
+                    if r.get("zone_status") != f_zone or r.get("run_phase") != f_phase:
+                        updated_r = {**r, "zone_status": f_zone, "run_phase": f_phase}
+                        mutated_any = True
+            elif r.get("fis_live_codex") and r.get("source_type") == "FIS_LIVE":
+                fl_cached = shared_cache.get_json(f"fis_live_probe:{r['fis_live_codex']}")
+                if isinstance(fl_cached, dict) and "zone" in fl_cached and "phase" in fl_cached:
+                    f_zone = str(fl_cached["zone"])
+                    f_phase = str(fl_cached["phase"])
+                    if f_zone in ("L", "C", "R", "X") and (
+                        r.get("zone_status") != f_zone or r.get("run_phase") != f_phase
+                    ):
+                        updated_r = {**r, "zone_status": f_zone, "run_phase": f_phase}
+                        mutated_any = True
+            races_out.append(updated_r)
+        if not mutated_any:
+            return board_in
+        return {**board_in, "races": races_out}
+
     # Fast path: serve archived past dates or fresh board directly from persistent DB (0 upstream calls!)
     cached_board = race_db.get_daily_board(date_str)
     if cached_board is not None:
         rate_guard.record_db_routed_hit()
-        return _filter_and_annotate_board(cached_board, fis_only=fis_only)
+        return _filter_and_annotate_board(_overlay_fresh_db_phases(cached_board), fis_only=fis_only)
 
     def _build_full_board() -> Dict[str, Any]:
         cached_inner = race_db.get_daily_board(date_str)
         if cached_inner is not None:
             rate_guard.record_db_routed_hit()
-            return cached_inner
+            return _overlay_fresh_db_phases(cached_inner)
 
         ttl_lt = 30 if (d_obj >= ref_today or is_active_day) else 3600
         season = fis_season_for_date(d_obj)
@@ -930,7 +1009,7 @@ def fetch_races_for_date(
                 return stale_board
 
         # On active race days, reconcile U/C live-timing races (both 'R' and 'L') using
-        # race_db first (0 upstream) then probing to determine accurate zone_status & run_phase.
+        # fresh race_db state first (0 upstream) then probing to determine accurate zone_status & run_phase.
         if is_active_day and lt_races:
             probe_candidates = [
                 r
@@ -943,27 +1022,14 @@ def fetch_races_for_date(
             ][:24]
 
             if probe_candidates:
+                probe_now = get_sync_now()
+
                 def _probe_race(race: Dict[str, Any]) -> Tuple[int, Optional[Tuple[str, str]]]:
                     lt_id = int(race["lt_id"])
-                    # 1. Zero-upstream check in persistent race_db first
-                    db_hit = race_db.find_race_any_source(lt_id, check_remote=False)
-                    if db_hit is not None:
-                        _, db_meta, db_athletes, _ = db_hit
-                        lc = str(db_meta.get("lifecycle") or "")
-                        phase = infer_run_phase_from_athletes(
-                            db_athletes.values(),
-                            num_runs=int(db_meta.get("num_runs", 2)),
-                            lifecycle=lc,
-                            online=bool(db_meta.get("online", False)),
-                            message=str((db_meta.get("header_meta") or {}).get("message") or ""),
-                            pdf_reports=(db_meta.get("header_meta") or {}).get("pdf_reports") or [],
-                        )
-                        if lc == "FINALIZED":
-                            return lt_id, ("R", "OFFICIAL")
-                        if lc in ("LIVE_ACTIVE", "LIVE_IDLE", "INTERMISSION"):
-                            return lt_id, ("L", phase)
-                        if lc == "PRE_RACE":
-                            return lt_id, ("C", "START_LIST")
+                    # 1. Zero-upstream check in persistent race_db ONLY when finalized or fresh
+                    fresh_db = _fresh_db_zone_and_phase(lt_id, now_ts=probe_now, max_age_s=30.0)
+                    if fresh_db is not None:
+                        return lt_id, fresh_db
 
                     # 2. Short TTL probe cache
                     cache_key = f"lt_zone_probe_v2:{lt_id}"
@@ -991,10 +1057,11 @@ def fetch_races_for_date(
                     except Exception:
                         probed = None
                     if probed is not None:
+                        probe_ttl = 20 if probed[0] == "L" else (45 if probed[0] == "C" else 60)
                         shared_cache.set_json(
                             cache_key,
                             {"zone": probed[0], "phase": probed[1]},
-                            ttl_seconds=45,
+                            ttl_seconds=probe_ttl,
                         )
                     return lt_id, probed
 

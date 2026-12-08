@@ -1191,6 +1191,275 @@ class TestMultiSourceAndPhases(unittest.TestCase):
         self.assertEqual(len(fis_board["races"]), 4)
         self.assertTrue(all(r["is_fis_points_race"] for r in fis_board["races"]))
 
+    def test_11_run2_phase_transition_without_stale_run1_lock(self) -> None:
+        from api.hub.live_sync import _reconcile_on_course_bounds, set_sync_clock
+
+        # 1. Expired Run 1 ON_COURSE clears extra['s1'] so Run 2 is never masked as RUN_1
+        athletes_map = {
+            "bib:1": {
+                "athlete_key": "bib:1",
+                "bib": 1,
+                "status": "ON_COURSE",
+                "is_on_course": True,
+                "is_on_final_run": False,
+                "r1_ms": None,
+                "r2_ms": None,
+                "r1_display": "On Course",
+                "r2_display": "",
+                "r3_display": "",
+                "my_stamp": 1000.0,
+                "elapsed_live_ms": 250_000,
+                "extra": {"s1": "ON_COURSE", "s2": "NOT_STARTED", "s3": "NOT_STARTED"},
+            },
+            "bib:2": {
+                "athlete_key": "bib:2",
+                "bib": 2,
+                "status": "QLF",
+                "is_on_course": False,
+                "is_on_final_run": False,
+                "r1_ms": 52100,
+                "r2_ms": 51800,
+                "r1_display": "52.10",
+                "r2_display": "51.80",
+                "r3_display": "",
+                "my_stamp": 2000.0,
+                "elapsed_live_ms": None,
+                "extra": {"s1": "OK", "s2": "OK", "s3": "NOT_STARTED"},
+            },
+        }
+        mutated = _reconcile_on_course_bounds(
+            athletes_map=athletes_map,
+            disc_code="GS",
+            num_runs=2,
+            online=True,
+            server_stamp=2000.0,
+            new_rev=2,
+        )
+        self.assertIn("bib:1", mutated)
+        self.assertFalse(athletes_map["bib:1"]["is_on_course"])
+        self.assertEqual(athletes_map["bib:1"]["extra"]["s1"], "NO_TIME")
+        self.assertEqual(
+            infer_run_phase_from_athletes(athletes_map.values(), num_runs=2, online=True),
+            "RUN_2",
+        )
+
+        # 2. Even if an earlier athlete STILL has s1=='ON_COURSE', any Run 2 activity wins
+        stale_r1_vs_r2 = [
+            {
+                "bib": 1,
+                "status": "ON_COURSE",
+                "is_on_course": True,
+                "r1_ms": None,
+                "r2_ms": None,
+                "extra": {"s1": "ON_COURSE", "s2": "NOT_STARTED", "s3": "NOT_STARTED"},
+            },
+            {
+                "bib": 2,
+                "status": "DNF2",
+                "is_on_course": False,
+                "r1_ms": 52100,
+                "r2_ms": None,
+                "r2_display": "DNF",
+            },
+        ]
+        self.assertEqual(
+            infer_run_phase_from_athletes(stale_r1_vs_r2, num_runs=2, online=True),
+            "RUN_2",
+        )
+
+        # 3. LiveRacerRow (no extra dict) with Run 2 intermediate split detects RUN_2
+        r2_split_only = [
+            {
+                "bib": 1,
+                "status": "RUN1_FINISHED",
+                "is_on_course": False,
+                "r1_ms": 52100,
+                "r2_ms": None,
+                "r2_display": "",
+                "intermediates_cs": {"i11": 1800, "i21": 1790},
+            },
+        ]
+        self.assertEqual(
+            infer_run_phase_from_athletes(r2_split_only, num_runs=2, online=True),
+            "RUN_2",
+        )
+
+        # 4. _probe_aj_race_zone_and_phase: stale Run 1 On Course + Run 2 finisher -> RUN_2
+        aj_stale_r1_with_r2 = (
+            "1=0=1765005000=Y=10|hN=U=TEST GS|hT=Giant Slalom=M|hNR=2|"
+            "b=1|m=STALE ONE|r1=On Course=2147483500|r2=|tt=|"
+            "b=2|m=ACTIVE TWO|r1=52.10=52100|r2=51.90=51900|tt=1:44.00|tm=104000|endC"
+        ).encode("iso-8859-1")
+        self.assertEqual(_probe_aj_race_zone_and_phase(aj_stale_r1_with_r2), ("L", "RUN_2"))
+
+        # 5. _probe_aj_race_zone_and_phase: Run 2 intermediate split before finish -> RUN_2
+        aj_r2_split = (
+            "1=0=1765005000=Y=10|hN=U=TEST GS|hT=Giant Slalom=M|hNR=2|"
+            "b=1|m=A ONE|r1=52.10=52100|r2=|i21=17.90=1790|tt=|"
+            "b=2|m=B TWO|r1=52.40=52400|r2=|tt=|endC"
+        ).encode("iso-8859-1")
+        self.assertEqual(_probe_aj_race_zone_and_phase(aj_r2_split), ("L", "RUN_2"))
+
+        # 6. FIS Live: stale Run 1 'start' on bib 1 while Run 2 is underway -> RUN_2
+        xml_stale_r1_r2 = _make_fis_live_xml(
+            {
+                "meta": {"schema": 2},
+                "raceinfo": ["Senales", "GS", "Lazaun", "GS", "W", "NJR", "Senales", "C", "m", "kmh"],
+                "racers": [
+                    ["6296001", "ENGL", "Elisa", "ITA", "U21"],
+                    ["6296002", "RANIERI", "Carlotta", "ITA", "U21"],
+                    ["6296003", "DEMERS", "Laurence", "CAN", "U21"],
+                ],
+                "racedef": [[[["inter", 1], ["finish", 1]], [["inter", 1], ["finish", 1]]]],
+                "runinfo": [[["0_1", "", 2026, 12, 8, 9, 30], ["0_2", "", 2026, 12, 8, 12, 0]]],
+                "message": "Run 2 live",
+                "runno": [0, 2],
+                "startlist": [
+                    [
+                        [
+                            [
+                                ["6296001", 1, "start", ""],  # stale Run 1 start!
+                                ["6296002", 2, "fin", ""],
+                                ["6296003", 3, "fin", ""],
+                            ],
+                            [
+                                ["6296003", 3, "fin", ""],
+                                ["6296002", 2, "", ""],
+                            ],
+                        ]
+                    ]
+                ],
+                "result": [
+                    [
+                        [["", ""], ["18400:p2", "63900:p2"], ["18600:p2", "64200:p2"]],
+                        [["82000:p2", "125200:p2"], ["", ""]],
+                    ]
+                ],
+            }
+        )
+        p_fl = parse_fis_live_main_xml(
+            xml_stale_r1_r2, codex="5526", date_hint="2026-12-08", today=dt.date(2026, 12, 8)
+        )
+        self.assertEqual(p_fl["zone_status"], "L")
+        self.assertEqual(p_fl["run_phase"], "RUN_2")
+        stale_racer = next(r for r in p_fl["racers"] if r["fis_code"] == "6296001")
+        self.assertFalse(stale_racer["is_on_course"])
+
+        # 7. FICr: Run 2 just started (pedana on manche 2, 0 TempoM2 yet) -> RUN_2, not RUN_1
+        today_str = dt.date.today().isoformat()
+        ficr_sched = {
+            "data": [
+                {
+                    "Gara": 2201,
+                    "CodiceEquipe": 899,
+                    "Disciplina": "A",
+                    "Descrizione": "TROFEO TEST SLALOM",
+                    "Luogo": "Bormio",
+                    "Data": today_str,
+                    "Specialita": 1,
+                    "TipoFederazione": 1,
+                    "VersioneProgramma": "LIVE",
+                }
+            ]
+        }
+        ficr_m1 = {
+            "data": {
+                "data": [
+                    {"Bib": "1", "Cognome": "BIANCHI", "Nome": "Marco", "Naz": "ITA", "TempoM1": "46.10", "Tempo": "46.10", "Stato": "QLF"},
+                    {"Bib": "2", "Cognome": "VERDI", "Nome": "Luca", "Naz": "ITA", "TempoM1": "46.50", "Tempo": "46.50", "Stato": "QLF"},
+                ]
+            }
+        }
+        ficr_m2_start = {
+            "data": {
+                "data": [
+                    {"Bib": "2", "Cognome": "VERDI", "Nome": "Luca", "Naz": "ITA", "TempoM1": "46.50", "TempoM2": "", "Tempo": "", "Stato": ""},
+                    {"Bib": "1", "Cognome": "BIANCHI", "Nome": "Marco", "Naz": "ITA", "TempoM1": "46.10", "TempoM2": "", "Tempo": "", "Stato": ""},
+                ]
+            }
+        }
+        ficr_live_m2 = {"data": {"pedana": [{"Bib": "2"}]}}
+
+        def fake_ficr_r2_start(url: str, **_kw: Any) -> bytes:
+            if "/schedule/" in url:
+                return json.dumps(ficr_sched).encode("utf-8")
+            if "/program/" in url:
+                return json.dumps({"data": {"program": {"TOTMANCHES": 2}}}).encode("utf-8")
+            if "/results/" in url and "/2/" in url:
+                return json.dumps(ficr_m2_start).encode("utf-8")
+            if "/results/" in url and "/1/" in url:
+                return json.dumps(ficr_m1).encode("utf-8")
+            if "/live/" in url and "/2/" in url:
+                return json.dumps(ficr_live_m2).encode("utf-8")
+            return json.dumps({"data": {}}).encode("utf-8")
+
+        ficr_res = fetch_ficr_race(2026, 899, 2201, "G_M", fetch_url_bytes_fn=fake_ficr_r2_start)
+        self.assertTrue(ficr_res["online"])
+        self.assertEqual(ficr_res["run_phase"], "RUN_2")
+
+        # 8. Daily board probe does NOT get stuck on stale Run 1 race_db row once Run 2 starts
+        lt_daily = (
+            "MS=1765005000~"
+            "hID=409999|hN=U=LIVE RUN2 BOARD TEST|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
+            "hST=12/08/2026 09:30 AM|hZ=L|hMS=1765004990|hFCODE=0555~"
+        ).encode("iso-8859-1")
+        stale_db_hit = (
+            "U",
+            {
+                "lifecycle": "LIVE_ACTIVE",
+                "num_runs": 2,
+                "online": True,
+                "header_meta": {"message": "", "pdf_reports": []},
+                "last_upstream_poll_at": 1000.0,
+                "recheck_after": 1005.0,
+            },
+            {
+                "bib:1": {
+                    "bib": 1,
+                    "status": "RUN1_FINISHED",
+                    "is_on_course": False,
+                    "r1_ms": 52100,
+                    "r2_ms": None,
+                    "extra": {"s1": "OK", "s2": "NOT_STARTED", "s3": "NOT_STARTED"},
+                },
+                "bib:2": {
+                    "bib": 2,
+                    "status": "NOT_STARTED",
+                    "is_on_course": False,
+                    "r1_ms": None,
+                    "r2_ms": None,
+                    "extra": {"s1": "NOT_STARTED", "s2": "NOT_STARTED", "s3": "NOT_STARTED"},
+                },
+            },
+            {},
+        )
+
+        def fake_fetch_board(url: str, **_kw: Any) -> bytes:
+            if "races_2026-12-08.txt" in url:
+                return lt_daily
+            if "aj_race.php" in url and "r=409999" in url:
+                return aj_stale_r1_with_r2
+            return b""
+
+        import time as _time
+        set_sync_clock(lambda: 5000.0)
+        try:
+            with (
+                patch.object(race_db, "get_daily_board", return_value=None),
+                patch.object(race_db, "save_daily_board"),
+                patch.object(race_db, "find_race_any_source", return_value=stale_db_hit),
+                patch("api.hub.live_timing.fetch_url_bytes", side_effect=fake_fetch_board),
+                patch("api.hub.live_timing.fetch_calendar_for_date", return_value=([], True)),
+                patch("api.hub.live_timing.fetch_fis_live_directory", return_value=([], True)),
+                patch("api.hub.live_timing.fetch_ficr_races_for_date", return_value=([], True)),
+            ):
+                board = fetch_races_for_date("2026-12-08", today=dt.date(2026, 12, 8))
+            card = next(r for r in board["races"] if r.get("lt_id") == 409999)
+            self.assertEqual(card["zone_status"], "L")
+            self.assertEqual(card["run_phase"], "RUN_2")
+        finally:
+            set_sync_clock(_time.time)
+
 
 if __name__ == "__main__":
     unittest.main()

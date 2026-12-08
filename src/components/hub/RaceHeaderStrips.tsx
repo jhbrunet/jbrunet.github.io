@@ -27,6 +27,7 @@ interface RaceHeaderBarProps {
   liveData: LiveRaceResponse | null;
   raceTitle: string;
   raceMetaLine: string;
+  runPhaseCode?: string | null;
   runPhaseBadge: { label: string; tone: string } | null;
   sourceBadgeLabel: string;
   altSourceAction: { label: string; onClick: () => void } | null;
@@ -71,6 +72,7 @@ export function RaceHeaderBar({
   liveData,
   raceTitle,
   raceMetaLine,
+  runPhaseCode,
   runPhaseBadge,
   sourceBadgeLabel,
   altSourceAction,
@@ -279,7 +281,7 @@ export function RaceHeaderBar({
             {runPhaseBadge && (
               <span
                 className={`hub-phase-badge ${runPhaseBadge.tone}`}
-                data-run-phase={liveData?.run_phase ?? undefined}
+                data-run-phase={runPhaseCode ?? liveData?.run_phase ?? undefined}
               >
                 {runPhaseBadge.label}
               </span>

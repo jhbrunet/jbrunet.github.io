@@ -91,6 +91,25 @@ function classifyUrgency(
   return 'SCHEDULED';
 }
 
+function isActiveBoardDate(boardDate: string, todayIso: string): boolean {
+  const bParts = boardDate.split('-').map(Number);
+  const tParts = todayIso.split('-').map(Number);
+  if (
+    bParts.length !== 3 ||
+    tParts.length !== 3 ||
+    bParts.some((n) => !Number.isFinite(n)) ||
+    tParts.some((n) => !Number.isFinite(n))
+  ) {
+    return boardDate === todayIso;
+  }
+  const bMs = Date.UTC(bParts[0], bParts[1] - 1, bParts[2]);
+  const tMs = Date.UTC(tParts[0], tParts[1] - 1, tParts[2]);
+  return Math.abs(bMs - tMs) <= 86_400_000;
+}
+
+const LIVE_BOARD_POLL_MS = 25_000;
+const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
+
 export function LiveBoard({
   locale,
   onSelectRace,
@@ -119,17 +138,21 @@ export function LiveBoard({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const todayIso = getTodayIso();
 
   const loadRaces = useCallback(
-    async (targetDate: string) => {
+    async (targetDate: string, opts?: { silent?: boolean }) => {
+      const silent = Boolean(opts?.silent);
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
-      setLoading(true);
-      setError(null);
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
         const res = await fetch(
           `/api/hub/races?date=${encodeURIComponent(targetDate)}&fis_only=false`,
@@ -142,12 +165,15 @@ export function LiveBoard({
         const json = (await res.json()) as RacesListResponse;
         if (controller.signal.aborted) return;
         setLiveRacesData(targetDate, json);
+        setError(null);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : t.loadError);
+        if (!silent) {
+          setError(err instanceof Error ? err.message : t.loadError);
+        }
       } finally {
-        if (abortRef.current === controller) {
+        if (abortRef.current === controller && !silent) {
           setLoading(false);
         }
       }
@@ -155,17 +181,116 @@ export function LiveBoard({
     [setLiveRacesData, t.loadError]
   );
 
-  // Only fetch when date changes or cache is empty (preserves state across tab switches!)
+  const hasLiveOrStartListRaces = useMemo(
+    () =>
+      Boolean(
+        data?.races.some((r) => {
+          const z = (r.zone_status || '').trim().toUpperCase();
+          return z === 'L' || z === 'C';
+        })
+      ),
+    [data]
+  );
+
+  const hasBoardData = data !== null;
+  const shouldAutoRefreshBoard =
+    isActiveBoardDate(date, todayIso) || hasLiveOrStartListRaces;
+
+  // Fetch when date changes or cache is empty; on active race days also silently refresh stale cached board
   useEffect(() => {
-    if (loadedDate === date && data !== null) {
+    if (loadedDate === date && hasBoardData) {
+      if (shouldAutoRefreshBoard) {
+        const loadedAt = useHubStore.getState().liveRacesLoadedAt;
+        if (loadedAt === null || Date.now() - loadedAt >= LIVE_BOARD_MIN_REFETCH_MS) {
+          void loadRaces(date, { silent: true });
+        }
+      }
       return;
     }
     void loadRaces(date);
-  }, [date, loadedDate, data, loadRaces]);
+  }, [date, loadedDate, hasBoardData, shouldAutoRefreshBoard, loadRaces]);
+
+  // Background visibility-aware auto-refresh so RUN 1 -> BETWEEN RUNS -> RUN 2 updates without page reload
+  useEffect(() => {
+    if (!shouldAutoRefreshBoard || loadedDate !== date || !hasBoardData) {
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      pollTimerRef.current = window.setTimeout(async () => {
+        if (cancelled) return;
+        await loadRaces(date, { silent: true });
+        if (!cancelled) {
+          scheduleNext();
+        }
+      }, LIVE_BOARD_POLL_MS);
+    };
+
+    const refreshOnResume = () => {
+      if (cancelled) return;
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden'
+      ) {
+        if (pollTimerRef.current) {
+          window.clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      const loadedAt = useHubStore.getState().liveRacesLoadedAt;
+      if (loadedAt === null || Date.now() - loadedAt >= LIVE_BOARD_MIN_REFETCH_MS) {
+        if (pollTimerRef.current) window.clearTimeout(pollTimerRef.current);
+        void loadRaces(date, { silent: true }).then(() => {
+          if (!cancelled) scheduleNext();
+        });
+      } else {
+        scheduleNext();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener('visibilitychange', refreshOnResume);
+    window.addEventListener('online', refreshOnResume);
+
+    return () => {
+      cancelled = true;
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      document.removeEventListener('visibilitychange', refreshOnResume);
+      window.removeEventListener('online', refreshOnResume);
+    };
+  }, [shouldAutoRefreshBoard, date, loadedDate, hasBoardData, loadRaces]);
 
   // Unconditional unmount abort — even on cached early-returns or manual retry clicks
   useEffect(() => {
     return () => {
+      if (pollTimerRef.current) {
+        window.clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
       abortRef.current?.abort();
     };
   }, []);

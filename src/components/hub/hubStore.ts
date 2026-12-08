@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { resolveEffectiveRunPhase } from './raceTelemetryUtils';
 import type {
   AthleteDetailResponse,
   AthleteSearchItem,
@@ -110,6 +111,7 @@ interface HubStoreState {
   liveSearch: string;
   liveRacesData: RacesListResponse | null;
   liveRacesLoadedDate: string | null;
+  liveRacesLoadedAt: number | null;
 
   // RACE Cockpit State (preserved across mode switches)
   selectedRace: RaceSelection | null;
@@ -251,6 +253,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   liveSearch: '',
   liveRacesData: null,
   liveRacesLoadedDate: null,
+  liveRacesLoadedAt: null,
 
   selectedRace: null,
   raceSeasonOverride: null,
@@ -504,7 +507,11 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setLiveGender: (liveGender) => set({ liveGender }),
   setLiveSearch: (liveSearch) => set({ liveSearch }),
   setLiveRacesData: (liveRacesLoadedDate, liveRacesData) =>
-    set({ liveRacesLoadedDate, liveRacesData }),
+    set({
+      liveRacesLoadedDate,
+      liveRacesData,
+      liveRacesLoadedAt: liveRacesData ? Date.now() : null,
+    }),
 
   selectRace: (sel, opts) => {
     const prev = get().selectedRace;
@@ -545,11 +552,60 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setRaceCategoryOverride: (raceCategoryOverride) => set({ raceCategoryOverride }),
   setRaceSubTab: (raceSubTab) => set({ raceSubTab }),
   setRaceDataLoaded: (cachedRaceKey, cachedLiveData, cachedFisData) =>
-    set({
-      cachedRaceKey,
-      cachedLiveData,
-      cachedFisData,
-      lastSyncAt: Date.now(),
+    set((state) => {
+      let nextBoard = state.liveRacesData;
+      if (cachedLiveData && state.liveRacesData) {
+        const effPhase = resolveEffectiveRunPhase(cachedLiveData);
+        if (effPhase) {
+          const nextZone =
+            effPhase === 'OFFICIAL'
+              ? 'R'
+              : effPhase === 'CANCELLED'
+              ? 'X'
+              : effPhase === 'START_LIST'
+              ? 'C'
+              : effPhase === 'SCHEDULED'
+              ? 'S'
+              : 'L';
+          const isLt =
+            cachedLiveData.source_type !== 'FIS_LIVE' &&
+            cachedLiveData.source_type !== 'FICR' &&
+            cachedLiveData.lt_id > 0;
+          const flCodex = cachedLiveData.race.fis_live_codex || null;
+          const ficrId = cachedLiveData.race.ficr_id || null;
+
+          let changed = false;
+          const patchedRaces = state.liveRacesData.races.map((r) => {
+            const matched =
+              (isLt && r.lt_id !== null && r.lt_id === cachedLiveData.lt_id) ||
+              (Boolean(flCodex) && r.fis_live_codex === flCodex) ||
+              (Boolean(ficrId) && r.ficr_id === ficrId);
+            if (!matched) return r;
+            if (r.run_phase === effPhase && r.zone_status === nextZone) {
+              return r;
+            }
+            changed = true;
+            return {
+              ...r,
+              run_phase: effPhase,
+              zone_status: nextZone,
+            };
+          });
+          if (changed) {
+            nextBoard = {
+              ...state.liveRacesData,
+              races: patchedRaces,
+            };
+          }
+        }
+      }
+      return {
+        cachedRaceKey,
+        cachedLiveData,
+        cachedFisData,
+        liveRacesData: nextBoard,
+        lastSyncAt: Date.now(),
+      };
     }),
   setPollingEnabled: (pollingEnabled) => set({ pollingEnabled }),
   setRaceSearch: (raceSearch) => set({ raceSearch }),

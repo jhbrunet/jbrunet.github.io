@@ -539,6 +539,7 @@ def _detect_fis_live_phase(
     active_run_1based: int,
     run_start_statuses: List[Dict[str, str]],
     run_finish_counts: List[int],
+    run_has_results: Optional[List[bool]] = None,
     message: str,
     race_date_iso: Optional[str],
     today: Optional[dt.date] = None,
@@ -552,11 +553,16 @@ def _detect_fis_live_phase(
     """
     msg = (message or "").strip()
     total_finishes = sum(run_finish_counts)
+    has_res_flags = (
+        list(run_has_results)
+        if run_has_results is not None
+        else [c > 0 for c in run_finish_counts]
+    )
     any_started_any_run = any(
         st in ("start", "finish", "dnf", "dsq", "dq")
         for st_map in run_start_statuses
         for st in st_map.values()
-    )
+    ) or any(has_res_flags)
     any_on_course_by_run = [
         any(st == "start" for st in st_map.values()) for st_map in run_start_statuses
     ]
@@ -578,16 +584,6 @@ def _detect_fis_live_phase(
             return "S", "SCHEDULED", False
         return "C", "START_LIST", False
 
-    # Check if any skier is actively on course right now
-    for r_idx, has_oc in enumerate(any_on_course_by_run):
-        if has_oc:
-            phase = f"RUN_{r_idx + 1}" if r_idx < 3 else "RUN_3"
-            return "L", phase, True
-
-    # Check explicit final/official message
-    if _OFFICIAL_MSG_RE.search(msg):
-        return "R", "OFFICIAL", False
-
     # Multi-run progression checks
     r1_map = run_start_statuses[0] if len(run_start_statuses) >= 1 else {}
     r2_map = run_start_statuses[1] if len(run_start_statuses) >= 2 else {}
@@ -608,8 +604,29 @@ def _detect_fis_live_phase(
     r2_done, r2_pending, r2_tot = _run_counts(r2_map)
     r3_done, r3_pending, r3_tot = _run_counts(r3_map)
 
-    r2_started = any(st in ("start", "finish", "dnf", "dsq", "dq") for st in r2_map.values())
-    r3_started = any(st in ("start", "finish", "dnf", "dsq", "dq") for st in r3_map.values())
+    r2_started = (
+        any(st in ("start", "finish", "dnf", "dsq", "dq") for st in r2_map.values())
+        or (len(run_finish_counts) >= 2 and run_finish_counts[1] > 0)
+        or (len(has_res_flags) >= 2 and bool(has_res_flags[1]))
+    )
+    r3_started = (
+        any(st in ("start", "finish", "dnf", "dsq", "dq") for st in r3_map.values())
+        or (len(run_finish_counts) >= 3 and run_finish_counts[2] > 0)
+        or (len(has_res_flags) >= 3 and bool(has_res_flags[2]))
+    )
+
+    # Check if any skier is actively on course in highest active run first
+    # (never allow a stale Run 1 'start' entry to mask an active Run 2 / Run 3!)
+    if num_runs >= 3 and len(any_on_course_by_run) >= 3 and any_on_course_by_run[2]:
+        return "L", "RUN_3", True
+    if num_runs >= 2 and len(any_on_course_by_run) >= 2 and any_on_course_by_run[1] and not r3_started:
+        return "L", "RUN_2", True
+    if len(any_on_course_by_run) >= 1 and any_on_course_by_run[0] and not r2_started and not r3_started:
+        return "L", "RUN_1", True
+
+    # Check explicit final/official message
+    if _OFFICIAL_MSG_RE.search(msg):
+        return "R", "OFFICIAL", False
 
     if num_runs == 1:
         if r1_tot > 0 and r1_pending == 0:
@@ -974,6 +991,7 @@ def parse_fis_live_main_xml(
         active_run_1based=active_run_1based,
         run_start_statuses=run_start_statuses,
         run_finish_counts=run_finish_counts,
+        run_has_results=[bool(r) for r in run_raw_results],
         message=message,
         race_date_iso=race_date_iso,
         today=today,
@@ -1024,7 +1042,7 @@ def parse_fis_live_main_xml(
 
         if num_runs == 1:
             term1 = _norm_terminal(s1, 1)
-            if s1 == "start":
+            if s1 == "start" and not r1_ms:
                 status = "ON_COURSE"
                 is_on_course = True
                 is_on_final_run = True
@@ -1041,14 +1059,7 @@ def parse_fis_live_main_xml(
         elif num_runs == 2:
             term1 = _norm_terminal(s1, 1)
             term2 = _norm_terminal(s2, 2)
-            if s1 == "start":
-                status = "ON_COURSE"
-                is_on_course = True
-                total_disp = "On Course"
-            elif term1:
-                status = term1
-                total_disp = term1
-            elif s2 == "start":
+            if s2 == "start" and not r2_ms:
                 status = "ON_COURSE"
                 is_on_course = True
                 is_on_final_run = True
@@ -1061,6 +1072,13 @@ def parse_fis_live_main_xml(
                 status = "QLF"
                 total_ms = r1_ms + r2_ms
                 total_disp = format_ms(total_ms)
+            elif term1:
+                status = term1
+                total_disp = term1
+            elif s1 == "start" and not r1_ms and not r2_started_or_complete:
+                status = "ON_COURSE"
+                is_on_course = True
+                total_disp = "On Course"
             elif r1_ms:
                 # Finished Run 1: either awaiting Run 2, or DNQ2 (missed top-30 cut)
                 in_r2_startlist = fc in run_start_statuses[1]
@@ -1073,20 +1091,32 @@ def parse_fis_live_main_xml(
                 else:
                     status = "RUN1_FINISHED"
                     total_disp = r1_disp
+            elif s1 == "start" and r2_started_or_complete:
+                status = "NO_TIME"
+                total_disp = "NO_TIME"
             else:
                 status = "NOT_STARTED"
         else:
             term1 = _norm_terminal(s1, 1)
             term2 = _norm_terminal(s2, 2)
             term3 = _norm_terminal(s3, 3)
-            if s1 == "start" or s2 == "start" or s3 == "start":
+            r3_started_or_complete = run_phase in ("RUN_3", "OFFICIAL") or run_finish_counts[2] > 0
+            if s3 == "start" and not r3_ms:
                 status = "ON_COURSE"
                 is_on_course = True
-                is_on_final_run = s3 == "start"
-                if s3 == "start" and r1_ms and r2_ms:
+                is_on_final_run = True
+                if r1_ms and r2_ms:
                     prior_runs_ms = r1_ms + r2_ms
-                elif s2 == "start" and r1_ms:
+                total_disp = "On Course"
+            elif s2 == "start" and not r2_ms and not r3_started_or_complete:
+                status = "ON_COURSE"
+                is_on_course = True
+                if r1_ms:
                     prior_runs_ms = r1_ms
+                total_disp = "On Course"
+            elif s1 == "start" and not r1_ms and not r2_started_or_complete:
+                status = "ON_COURSE"
+                is_on_course = True
                 total_disp = "On Course"
             elif term1:
                 status = term1
@@ -1475,6 +1505,15 @@ def fetch_fis_live_race(
                 race_meta["start_time"] = dir_hint["start_time"]
         ttl = 5 if parsed.get("online") else (120 if parsed.get("zone_status") == "R" else 25)
         shared_cache.set_json(cache_key, parsed, ttl_seconds=ttl)
+        probe_zone = str(parsed.get("zone_status") or "R")
+        probe_phase = str(parsed.get("run_phase") or "")
+        probe_msg = str((parsed.get("race") or {}).get("message") or "")
+        probe_ttl = 20 if probe_zone == "L" else (60 if probe_zone == "C" else 300)
+        shared_cache.set_json(
+            f"fis_live_probe:{norm_codex}",
+            {"zone": probe_zone, "phase": probe_phase, "message": probe_msg},
+            ttl_seconds=probe_ttl,
+        )
         return parsed
 
     res, _ = rate_guard.singleflight.do(f"fis_live_fetch:{cache_key}", _load)
