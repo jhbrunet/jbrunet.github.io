@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 import { useRunStore } from '@/data/runStore';
 import { AthleteLookup } from './AthleteLookup';
 import { CalcSuite } from './CalcSuite';
@@ -20,7 +19,6 @@ export type { RaceSubTab, TargetPrefill };
 
 export function HubShell() {
   const locale = useRunStore((s) => s.locale);
-  const searchParams = useSearchParams();
   const syncFromUrlParams = useHubStore((s) => s.syncFromUrlParams);
   const initializedFromUrlRef = useRef(false);
   const isApplyingPopstateRef = useRef(false);
@@ -87,10 +85,7 @@ export function HubShell() {
   useEffect(() => {
     if (!initializedFromUrlRef.current) {
       initializedFromUrlRef.current = true;
-      const initialParams =
-        typeof window !== 'undefined'
-          ? new URLSearchParams(window.location.search)
-          : new URLSearchParams(searchParams.toString());
+      const initialParams = new URLSearchParams(window.location.search);
       if (initialParams.toString().length > 0) {
         isApplyingPopstateRef.current = true;
         syncFromUrlParams(initialParams);

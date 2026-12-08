@@ -4464,6 +4464,15 @@
   gap: var(--space-1) var(--space-3);
 }
 
+.gate-08-colophon-id {
+  flex: 1 0 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: 0.08em;
+  color: var(--color-ink-subtle);
+  padding: var(--space-1) 0;
+}
+
 .gate-08-colophon-link {
   min-height: 44px;
   display: inline-flex;

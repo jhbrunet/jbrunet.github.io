@@ -18,6 +18,7 @@ const PARTNERS_COPY = {
     focalRightSub: 'GS · 2024/25 Lists 5–13 Top 500',
     statsHeading: 'VERIFIED RECORD',
     stats: [
+      { label: 'FULL NAME', value: 'JULIAN HYUN BRUNET (JBRUNET)' },
       { label: 'FIS CODE / ID', value: '6100596 / 256564' },
       { label: 'PROVINCIAL TITLE', value: '#1 U18 SUPER SERIES (2021–22)' },
       { label: 'FIS TOTALS', value: '147 ENTRIES · 96 FIN (65%) · 6 PODIUMS' },
@@ -35,6 +36,7 @@ const PARTNERS_COPY = {
     recordsHeading: 'LINKS & TOOLS',
     fisBioLabel: 'FIS BIO · ID 256564 →',
     hubLabel: 'TIMING ROOM →',
+    calcLabel: 'FIS POINTS CALCULATOR →',
     interestLabel: 'COACHING VOTE →',
   },
   fr: {
@@ -49,6 +51,7 @@ const PARTNERS_COPY = {
     focalRightSub: 'GS · 2024/25 Listes 5–13 Top 500',
     statsHeading: 'DOSSIER VÉRIFIÉ',
     stats: [
+      { label: 'NOM COMPLET', value: 'JULIAN HYUN BRUNET (JBRUNET)' },
       { label: 'CODE FIS / ID', value: '6100596 / 256564' },
       { label: 'TITRE PROVINCIAL', value: '#1 U18 SUPER SÉRIE (2021–22)' },
       { label: 'BILAN FIS', value: '147 INSCRIPTIONS · 96 FIN (65 %) · 6 PODIUMS' },
@@ -66,6 +69,7 @@ const PARTNERS_COPY = {
     recordsHeading: 'LIENS & OUTILS',
     fisBioLabel: 'FICHE FIS · ID 256564 →',
     hubLabel: 'SALLE DE CHRONO →',
+    calcLabel: 'CALCULATEUR POINTS FIS →',
     interestLabel: 'VOTE COACHING →',
   },
 } as const;
@@ -143,6 +147,16 @@ export function PartnersView() {
             </a>
             <Link href="/hub" className="finish-channel-link">
               {t.hubLabel}
+            </Link>
+            <Link
+              href={
+                locale === 'fr'
+                  ? '/calculateur-points-fis'
+                  : '/fis-points-calculator'
+              }
+              className="finish-channel-link"
+            >
+              {t.calcLabel}
             </Link>
             <Link href="/shop" className="finish-channel-link">
               {t.interestLabel}

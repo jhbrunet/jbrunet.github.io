@@ -1,0 +1,82 @@
+import type { Metadata } from 'next';
+import { TimingRail } from '@/components/TimingRail';
+import { FisCalculatorGuide } from '@/components/hub/FisCalculatorGuide';
+import { FisCalculatorPageShell } from '@/components/hub/FisCalculatorPageShell';
+import { buildCalculatorJsonLd, SITE_URL } from '@/data/seoData';
+
+export const metadata: Metadata = {
+  title: {
+    absolute: 'Calculateur de Points FIS (2026/27) — Ski Alpin | jbrunet',
+  },
+  description:
+    'Calculateur gratuit de points FIS ski alpin 2026/27 par Julian Brunet (FIS 6100596) : calcul exact des points de course, pénalité FIS (+8,00 et planchers), temps cible 2e manche et simulateur liste Best-3.',
+  keywords: [
+    'calculateur points FIS',
+    'calculateur de points FIS',
+    'calcul points FIS',
+    'points FIS ski alpin',
+    'points ski',
+    'calculateur points ski',
+    'calculateur pénalité FIS',
+    'pénalité FIS 2026/27',
+    'temps cible points FIS',
+    'simulateur liste FIS Best-3',
+    'Julian Brunet',
+    'Julian Hyun Brunet',
+    'jbrunet',
+  ],
+  alternates: {
+    canonical: '/calculateur-points-fis',
+    languages: {
+      fr: '/calculateur-points-fis',
+      'fr-CA': '/calculateur-points-fis',
+      en: '/fis-points-calculator',
+      'x-default': '/fis-points-calculator',
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'fr_CA',
+    alternateLocale: ['en_CA', 'fr_FR'],
+    url: `${SITE_URL}/calculateur-points-fis`,
+    siteName: 'Julian Brunet',
+    title: 'Calculateur de Points FIS (2026/27) — Pénalité & Temps Cible Ski Alpin',
+    description:
+      'Calculateur gratuit de points FIS ski alpin 2026/27 : points de course, pénalité (+8,00), temps cible en 2e manche et simulateur de liste Best-3.',
+    images: [
+      {
+        url: '/media/og/og-hub.png',
+        width: 1200,
+        height: 630,
+        alt: 'Calculateur de points FIS (2026/27) par Julian Brunet — Ski Alpin',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Calculateur de Points FIS (2026/27) — Ski Alpin',
+    description:
+      'Calculateur gratuit de points FIS ski alpin 2026/27 : points de course, pénalité (+8,00), temps cible 2e manche et simulateur Best-3.',
+    images: ['/media/og/og-hub.png'],
+  },
+};
+
+const CALCULATOR_FR_JSONLD = buildCalculatorJsonLd('fr');
+
+export default function CalculateurPointsFisPage() {
+  return (
+    <div className="course-shell">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(CALCULATOR_FR_JSONLD),
+        }}
+      />
+      <TimingRail />
+      <main id="start-gate" className="course-main hub-main">
+        <FisCalculatorPageShell routeLocale="fr" />
+        <FisCalculatorGuide locale="fr" />
+      </main>
+    </div>
+  );
+}

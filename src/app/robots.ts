@@ -1,15 +1,23 @@
 import type { MetadataRoute } from 'next';
+import { SITE_URL } from '@/data/seoData';
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/hub', '/shop', '/partners'],
+        allow: [
+          '/',
+          '/fis-points-calculator',
+          '/calculateur-points-fis',
+          '/hub',
+          '/shop',
+          '/partners',
+        ],
         disallow: ['/sig', '/sig/', '/api/'],
       },
     ],
-    sitemap: 'https://www.jbrunet.com/sitemap.xml',
-    host: 'https://www.jbrunet.com',
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   };
 }

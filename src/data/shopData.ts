@@ -19,6 +19,12 @@ export const CONTACT_EMAIL = 'coach@jbrunet.com';
 
 export const SOCIAL_CHANNELS = [
   {
+    id: 'li-julian',
+    platform: 'LINKEDIN',
+    handle: 'Julian Hyun Brunet',
+    href: 'https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455',
+  },
+  {
     id: 'ig-julian',
     platform: 'INSTAGRAM',
     handle: '@julian.hyun.brunet',

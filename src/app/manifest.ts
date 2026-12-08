@@ -2,10 +2,10 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Julian Brunet — Alpine Portfolio & FIS Timing Room',
+    name: 'Julian Brunet — FIS Points Calculator & Live Timing Room',
     short_name: 'JB Timing',
     description:
-      'Alpine GS specialist (Best GS 34.95, #459 World) & Head Coach U18 FIS Men. Live FIS timing telemetry, 2026/27 penalty engine, and Alpine Lab.',
+      'Julian Brunet (FIS 6100596): Free 2026/27 FIS alpine ski points calculator, live FIS timing telemetry, Run 2 target time solver, and Best-3 list simulator.',
     start_url: '/hub',
     scope: '/',
     display: 'standalone',

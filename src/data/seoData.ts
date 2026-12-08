@@ -1,0 +1,575 @@
+import type { Locale } from './runStore';
+
+export const SITE_URL = 'https://www.jbrunet.com';
+
+export const PERSON_IDENTITY = {
+  name: 'Julian Brunet',
+  fullName: 'Julian Hyun Brunet',
+  givenName: 'Julian',
+  additionalName: 'Hyun',
+  familyName: 'Brunet',
+  alternateNames: [
+    'Julian Hyun Brunet',
+    'Julian Hyun',
+    'jbrunet',
+    'J. Brunet',
+    'kingjulianhq',
+  ],
+  fisCode: '6100596',
+  fisCompetitorId: '256564',
+  email: 'coach@jbrunet.com',
+  jobTitle: 'Head Coach, U18 FIS Men',
+  club: 'Club de Ski Mont Garceau',
+  alumniTeam: 'Équipe du Québec — Ski Alpin',
+  portraitUrl: `${SITE_URL}/media/hero/hero-portrait.webp`,
+  sameAs: [
+    'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564',
+    'https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455',
+    'https://github.com/jhbrunet',
+    'https://www.instagram.com/julian.hyun.brunet/',
+    'https://www.instagram.com/kingjulianhq/',
+    'https://www.tiktok.com/@kingjulianhq',
+  ],
+} as const;
+
+export const FIS_DISCIPLINE_TABLE = [
+  {
+    code: 'SL',
+    name: { en: 'Slalom', fr: 'Slalom' },
+    fValue: 730,
+    maxPoints: '165.00',
+    doubleMax: '330.00',
+    listSlots2027: { en: 'Best 3', fr: '3 meilleurs' },
+  },
+  {
+    code: 'GS',
+    name: { en: 'Giant Slalom', fr: 'Slalom Géant' },
+    fValue: 1010,
+    maxPoints: '220.00',
+    doubleMax: '440.00',
+    listSlots2027: { en: 'Best 3', fr: '3 meilleurs' },
+  },
+  {
+    code: 'SG',
+    name: { en: 'Super-G', fr: 'Super-G' },
+    fValue: 1190,
+    maxPoints: '270.00',
+    doubleMax: '540.00',
+    listSlots2027: { en: 'Best 2', fr: '2 meilleurs' },
+  },
+  {
+    code: 'DH',
+    name: { en: 'Downhill', fr: 'Descente' },
+    fValue: 1250,
+    maxPoints: '330.00',
+    doubleMax: '660.00',
+    listSlots2027: { en: 'Best 2', fr: '2 meilleurs' },
+  },
+  {
+    code: 'AC',
+    name: { en: 'Alpine Combined', fr: 'Combiné Alpin' },
+    fValue: 1360,
+    maxPoints: '270.00',
+    doubleMax: '540.00',
+    listSlots2027: { en: 'Best 2', fr: '2 meilleurs' },
+  },
+] as const;
+
+export const FIS_CATEGORY_FLOORS = [
+  {
+    level: 'L0',
+    codes: 'OWG, WSC, WC',
+    label: { en: 'Olympics, World Champs, World Cup', fr: 'JO, Mondiaux, Coupe du monde' },
+    minPenalty: '0.00',
+    adder2027: '+0.00',
+  },
+  {
+    level: 'L1',
+    codes: 'NAC, EC, WJC, ANC, SAC, FEC',
+    label: { en: 'Nor-Am, Europa Cup, World Juniors', fr: 'Nor-Am, Coupe d’Europe, Mondiaux Juniors' },
+    minPenalty: '15.00',
+    adder2027: '+0.00',
+  },
+  {
+    level: 'L2',
+    codes: 'NC',
+    label: { en: 'National Championships', fr: 'Championnats nationaux' },
+    minPenalty: '20.00',
+    adder2027: '+8.00',
+  },
+  {
+    level: 'L3',
+    codes: 'FIS, NJR, NJC, JUN, UNI',
+    label: { en: 'Standard FIS, Junior & University', fr: 'FIS standard, Junior et Universitaire' },
+    minPenalty: '23.00',
+    adder2027: '+8.00',
+  },
+  {
+    level: 'L3-CIT',
+    codes: 'CIT, CITWC',
+    label: { en: 'Citizen FIS Races', fr: 'Courses FIS Citadin (CIT)' },
+    minPenalty: '40.00',
+    adder2027: '+8.00',
+  },
+  {
+    level: 'L4',
+    codes: 'ENL',
+    label: { en: 'Entry League FIS', fr: 'FIS Entry League (ENL)' },
+    minPenalty: '60.00',
+    adder2027: '+8.00',
+  },
+] as const;
+
+export interface SeoFaqItem {
+  q: string;
+  a: string;
+}
+
+export const CALC_GUIDE_COPY = {
+  en: {
+    pageTag: 'FIS POINTS ENGINE · 2026/27',
+    h1: 'FIS POINTS CALCULATOR',
+    subtitle:
+      'Free 2026/27 alpine ski racing FIS points calculator by Julian Brunet (FIS 6100596): compute exact race points, FIS penalty with the +8.00 adder, Run 2 target times, and Best-3 next-list projections.',
+    liveCta: 'OPEN LIVE RACE TIMING →',
+    switchLocaleLabel: 'FR · CALCULATEUR POINTS FIS',
+    switchLocaleHref: '/calculateur-points-fis',
+    quickNavLabel: 'Calculator sections',
+    quickLinks: [
+      { href: '#fis-formula', label: 'RACE POINTS FORMULA' },
+      { href: '#fis-f-values', label: 'F-VALUES TABLE' },
+      { href: '#fis-penalty-rules', label: '2026/27 PENALTY & +8 ADDER' },
+      { href: '#fis-faq', label: 'FIS POINTS FAQ' },
+    ],
+    formulaKicker: '01 · OFFICIAL ALPINE SKI POINTS EQUATION',
+    formulaTitle: 'How Are FIS Ski Points Calculated?',
+    formulaLead:
+      'Every finisher in an alpine FIS race earns Race Points from their time gap behind the race winner, then adds the official Race Penalty to get their final FIS score. Lower points are better (0.00 is World Cup leader pace).',
+    formulaExpr: 'P = ((Tx / T0) − 1) × F',
+    totalExpr: 'Total FIS Score = Race Points (P) + Race Penalty',
+    formulaVars: [
+      { sym: 'Tx', desc: 'Your total race time in seconds (e.g., 1:41.00 = 101.00 s).' },
+      { sym: 'T0', desc: 'Winning time of the race in seconds (e.g., 1:40.00 = 100.00 s).' },
+      { sym: 'F', desc: 'Official FIS discipline factor (SL 730, GS 1010, SG 1190, DH 1250, AC 1360).' },
+    ],
+    workedTitle: 'Worked Giant Slalom Example (34.95 FIS Points)',
+    workedBody:
+      'Suppose the Giant Slalom (F = 1010) winner finishes in T0 = 1:40.00 (100.00 s), you finish 1.00 s back in Tx = 1:41.00 (101.00 s), and the race penalty is 24.85. Your race points are ((101.00 / 100.00) − 1) × 1010 = 10.10. Adding the 24.85 penalty yields a 34.95 FIS GS result.',
+    fTableKicker: '02 · 2026/27 ALPINE DISCIPLINE CONSTANTS',
+    fTableTitle: 'Official FIS F-Values, Max Points & Best-3 Counting Slots',
+    fTableCols: ['DISC', 'DISCIPLINE', 'F-VALUE', 'MAX PTS', '2×MAX CAP', '2026/27 LIST'],
+    penaltyKicker: '03 · RACE PENALTY & 2026/27 RULE UPDATES',
+    penaltyTitle: 'How the FIS Penalty Formula Works (A + B − C) / 10',
+    penaltyExpr: 'Penalty = (A + B − C) / 10 + Z + Adder',
+    penaltyBullets: [
+      'A = Sum of the 5 lowest FIS list points among the top 10 finishers (each capped at discipline MAX points).',
+      'B = Sum of the 5 lowest FIS list points among all racers who started the race (regardless of finish status).',
+      'C = Sum of the Race Points of the exact 5 finishers used in A.',
+      '2026/27 +8.00 Adder: FIS Level 2–4 races (NC, FIS, NJR, UNI, CIT, ENL) add +8.00 points to the calculated penalty, clamped against category minimum floors (e.g. 23.00 for standard FIS).',
+      '2026/27 Best-3 Tech Lists: Slalom (SL) and Giant Slalom (GS) list points average your 3 best scores (down from 2). Missing 1 result applies a +20% multiplier (^); missing 2 applies +44% (^^). Speed disciplines (SG, DH, AC) remain Best 2.',
+    ],
+    catTableTitle: '2026/27 FIS Category Penalty Floors & Adders',
+    catTableCols: ['LEVEL', 'CATEGORIES', 'RACE TIER', 'MIN PENALTY', '2026/27 ADDER'],
+    faqKicker: '04 · FREQUENTLY ASKED QUESTIONS',
+    faqTitle: 'FIS Points Calculator & Alpine Ski Points FAQ',
+    faqs: [
+      {
+        q: 'How are FIS ski points calculated in alpine racing?',
+        a: 'FIS alpine race points use the formula P = ((Tx / T0) − 1) × F, where Tx is the athlete’s time, T0 is the winner’s time, and F is the discipline factor (SL 730, GS 1010, SG 1190, DH 1250, AC 1360). Your final race score equals Race Points plus the Race Penalty.',
+      },
+      {
+        q: 'What are the official FIS F-values for SL, GS, SG, and DH?',
+        a: 'For alpine skiing, the FIS F-values are 730 for Slalom (SL), 1010 for Giant Slalom (GS), 1190 for Super-G (SG), 1250 for Downhill (DH), and 1360 for Alpine Combined (AC).',
+      },
+      {
+        q: 'How does the 2026/27 FIS penalty calculation (+8 adder) work?',
+        a: 'Take the 5 lowest-point racers in the top 10 at the finish (sum A), the 5 lowest-point starters in the field (sum B), and the race points of the 5 finishers from A (sum C). Compute (A + B − C) / 10, apply the category floor (23.00 for standard FIS, 15.00 for Nor-Am/Europa Cup, 20.00 for Nationals), and add the 2026/27 +8.00 adder on Level 2–4 races.',
+      },
+      {
+        q: 'How do I calculate the exact Run 2 target time needed for a FIS points score?',
+        a: 'Invert the race points formula: T_target = T0 × (1 + (TargetScore − Penalty) / F). Enter the leader’s total time, expected race penalty, your Run 1 time, and your target FIS score in the Target Time calculator above to see the exact Run 2 time needed to the hundredth of a second.',
+      },
+      {
+        q: 'What changed on the 2026/27 FIS points list (Best-3 rule)?',
+        a: 'Starting in 2026/27, Slalom (SL) and Giant Slalom (GS) FIS list points average an athlete’s best 3 valid results instead of 2. Having only 2 results triggers a +20% penalty (×1.20), and having only 1 result triggers +44% (×1.44). Super-G and Downhill remain Best 2.',
+      },
+      {
+        q: 'Can I calculate live FIS points during an active ski race?',
+        a: 'Yes. Open the Live Timing Room (/hub) to connect to live-timing.com, FIS Live, and FICR Italy feeds. It computes real-time provisional FIS penalties, expected FIS points for every finisher, and one-tap Run 2 target times as racers cross the finish line.',
+      },
+      {
+        q: 'What is a good FIS points score in alpine skiing?',
+        a: 'Lower FIS points mean faster skiing. World Cup top seeds sit between 0 and 15 points, Nor-Am and Europa Cup contenders typically hold 15 to 35 points, strong U18/U21 FIS racers target 35 to 65 points, and first-year U18 FIS athletes usually start above 80–120 points and drop their profile across the season.',
+      },
+      {
+        q: 'Who built this FIS points calculator?',
+        a: 'This free FIS points calculator and live alpine timing hub was built by Julian Brunet (Julian Hyun Brunet, FIS 6100596) — former Équipe du Québec Giant Slalom racer (career-best 34.95 GS, #459 World peak) and Head Coach, U18 FIS Men at Club de Ski Mont Garceau in Quebec, Canada.',
+      },
+    ] as SeoFaqItem[],
+    authorKicker: 'BUILT BY JULIAN BRUNET · JBRUNET.COM',
+    authorBio:
+      'Engineered by Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), Head Coach U18 FIS Men at Club de Ski Mont Garceau and former #459 World GS specialist (34.95 PB). Zero ads, zero paywalls, exact 2026/27 ROUND_HALF_UP FIS math.',
+    authorLinks: [
+      { href: '/', label: 'Julian Brunet — Career & Coaching Profile →' },
+      { href: '/hub', label: 'Live FIS Timing & Athlete Lookup →' },
+      { href: '/calculateur-points-fis', label: 'Version française : Calculateur de points FIS →' },
+      { href: '/partners', label: 'Verified FIS Dossier & Contact →' },
+    ],
+  },
+  fr: {
+    pageTag: 'MOTEUR POINTS FIS · 2026/27',
+    h1: 'CALCULATEUR DE POINTS FIS',
+    subtitle:
+      'Calculateur gratuit de points FIS en ski alpin 2026/27 par Julian Brunet (FIS 6100596) : calcul exact des points de course, pénalité FIS (+8,00), temps cible en 2e manche et simulateur de liste Best-3.',
+    liveCta: 'OUVRIR LE CHRONO EN DIRECT →',
+    switchLocaleLabel: 'EN · FIS POINTS CALCULATOR',
+    switchLocaleHref: '/fis-points-calculator',
+    quickNavLabel: 'Sections du calculateur',
+    quickLinks: [
+      { href: '#fis-formula', label: 'FORMULE POINTS FIS' },
+      { href: '#fis-f-values', label: 'TABLEAU VALEURS F' },
+      { href: '#fis-penalty-rules', label: 'PÉNALITÉ 2026/27 (+8)' },
+      { href: '#fis-faq', label: 'FAQ POINTS FIS' },
+    ],
+    formulaKicker: '01 · ÉQUATION OFFICIELLE DES POINTS SKI ALPIN',
+    formulaTitle: 'Comment calculer ses points FIS en ski alpin ?',
+    formulaLead:
+      'Chaque skieur classé dans une course FIS obtient des points de course selon son écart de temps avec le vainqueur, auxquels s’ajoute la pénalité officielle de la course. Plus les points FIS sont bas, meilleur est le classement mondial (0,00 correspond au rythme Coupe du monde).',
+    formulaExpr: 'P = ((Tx / T0) − 1) × F',
+    totalExpr: 'Score FIS total = Points de course (P) + Pénalité de course',
+    formulaVars: [
+      { sym: 'Tx', desc: 'Votre temps total en secondes (ex. 1:41.00 = 101,00 s).' },
+      { sym: 'T0', desc: 'Temps du vainqueur en secondes (ex. 1:40.00 = 100,00 s).' },
+      { sym: 'F', desc: 'Facteur F officiel de la discipline (SL 730, GS 1010, SG 1190, DH 1250, AC 1360).' },
+    ],
+    workedTitle: 'Exemple concret en Slalom Géant (34,95 points FIS)',
+    workedBody:
+      'Si le vainqueur en Slalom Géant (F = 1010) signe T0 = 1:40.00 (100,00 s), que vous terminez à 1,00 s en Tx = 1:41.00 (101,00 s) et que la pénalité est de 24,85 : vos points de course valent ((101,00 / 100,00) − 1) × 1010 = 10,10. En ajoutant 24,85 de pénalité, vous obtenez un résultat FIS GS de 34,95 points.',
+    fTableKicker: '02 · CONSTANTES OFFICIELLES SKI ALPIN 2026/27',
+    fTableTitle: 'Valeurs F FIS, points maximums et règle Best-3',
+    fTableCols: ['DISC', 'DISCIPLINE', 'VALEUR F', 'PTS MAX', 'PLAFOND 2×MAX', 'LISTE 2026/27'],
+    penaltyKicker: '03 · PÉNALITÉ DE COURSE & RÈGLES 2026/27',
+    penaltyTitle: 'Comment fonctionne le calcul de pénalité FIS (A + B − C) / 10 ?',
+    penaltyExpr: 'Pénalité = (A + B − C) / 10 + Z + Additionneur',
+    penaltyBullets: [
+      'A = Somme des 5 meilleurs points de liste FIS parmi les 10 premiers à l’arrivée (plafonnés au MAX de la discipline).',
+      'B = Somme des 5 meilleurs points de liste FIS parmi tous les skieurs ayant pris le départ (peu importe l’arrivée).',
+      'C = Somme des points de course des 5 mêmes skieurs classés retenus pour A.',
+      'Additionneur +8,00 (2026/27) : les courses FIS de niveaux 2 à 4 (NC, FIS, NJR, UNI, CIT, ENL) ajoutent +8,00 points à la pénalité calculée, avec respect du plancher de catégorie (ex. 23,00 en FIS standard).',
+      'Liste technique Best-3 (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats (au lieu de 2). Un résultat manquant applique +20 % (^), deux résultats manquants +44 % (^^). Les disciplines de vitesse (SG, DH, AC) restent en Best-2.',
+    ],
+    catTableTitle: 'Planchers de pénalité par catégorie FIS 2026/27',
+    catTableCols: ['NIVEAU', 'CATÉGORIES', 'CIRCUIT', 'PÉNALITÉ MIN', 'ADD. 2026/27'],
+    faqKicker: '04 · QUESTIONS FRÉQUENTES',
+    faqTitle: 'FAQ — Calculateur de points FIS & points ski alpin',
+    faqs: [
+      {
+        q: 'Comment calculer les points FIS en ski alpin ?',
+        a: 'Les points de course FIS se calculent avec P = ((Tx / T0) − 1) × F, où Tx est votre temps, T0 le temps du vainqueur et F le facteur de discipline (SL 730, GS 1010, SG 1190, DH 1250, AC 1360). On ajoute ensuite la pénalité de la course pour obtenir le score FIS final.',
+      },
+      {
+        q: 'Quelles sont les valeurs F officielles en slalom, géant, super-G et descente ?',
+        a: 'Les facteurs F officiels de la FIS en ski alpin sont : 730 en Slalom (SL), 1010 en Slalom Géant (GS), 1190 en Super-G (SG), 1250 en Descente (DH) et 1360 en Combiné Alpin (AC).',
+      },
+      {
+        q: 'Comment fonctionne la pénalité FIS 2026/27 avec l’additionneur +8 ?',
+        a: 'On additionne les 5 meilleurs points FIS du top 10 à l’arrivée (A) et les 5 meilleurs au départ (B), on soustrait les points de course des 5 skieurs de A (C), puis on divise par 10. En 2026/27, un additionneur de +8,00 points s’applique aux courses de niveaux 2 à 4 (NC, FIS, NJR, UNI, CIT, ENL), tout en respectant le plancher minimal de la catégorie.',
+      },
+      {
+        q: 'Comment calculer le temps cible en 2e manche pour viser un score FIS ?',
+        a: 'Il suffit d’inverser la formule : T_cible = T0 × (1 + (PointsCibles − Pénalité) / F). Entrez le temps du meneur, la pénalité estimée, votre temps de 1re manche et votre objectif de points dans l’onglet Temps Cible ci-dessus pour obtenir le chrono exact à skier au centième près.',
+      },
+      {
+        q: 'Qu’est-ce qui change avec la règle Best-3 des listes FIS 2026/27 ?',
+        a: 'À partir de la saison 2026/27, le calcul des points de liste FIS en Slalom (SL) et Slalom Géant (GS) repose sur la moyenne des 3 meilleurs résultats valides (au lieu de 2). Avec seulement 2 résultats, une majoration de +20 % (×1,20) s’applique ; avec 1 seul résultat, +44 % (×1,44). Le Super-G et la Descente restent sur 2 résultats.',
+      },
+      {
+        q: 'Peut-on estimer les points FIS en direct pendant une course ?',
+        a: 'Oui. La Salle de Chrono (/hub) se connecte aux flux Live-Timing, FIS Live et FICR Italie pour estimer en temps réel la pénalité de course, les points FIS attendus de chaque coureur et les temps cibles de 2e manche dès le passage à l’arrivée.',
+      },
+      {
+        q: 'Quel est un bon niveau de points FIS en ski alpin ?',
+        a: 'Plus le chiffre est bas, meilleur est le niveau. L’élite Coupe du monde se situe sous les 15 points, le niveau Nor-Am et Coupe d’Europe autour de 15 à 35 points, les bons coureurs FIS U18/U21 entre 35 et 65 points, et une première saison U18 FIS débute généralement au-dessus de 80 à 120 points.',
+      },
+      {
+        q: 'Qui a développé ce calculateur de points FIS ?',
+        a: 'Cet outil gratuit de calcul de points FIS et de chronométrage en direct a été créé par Julian Brunet (Julian Hyun Brunet, FIS 6100596), ancien spécialiste de géant d’Équipe du Québec (record personnel 34,95 GS, sommet #459 mondial) et entraîneur-chef U18 FIS masculin au Club de Ski Mont Garceau, au Québec.',
+      },
+    ] as SeoFaqItem[],
+    authorKicker: 'CONÇU PAR JULIAN BRUNET · JBRUNET.COM',
+    authorBio:
+      'Développé par Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), coach-chef U18 FIS au Club de Ski Mont Garceau et ancien #459 mondial en GS (record 34,95). 100 % gratuit, sans publicité, calculs FIS 2026/27 exacts (ROUND_HALF_UP).',
+    authorLinks: [
+      { href: '/', label: 'Julian Brunet — Parcours & Coaching →' },
+      { href: '/hub', label: 'Chronométrage FIS en direct & Recherche d’athlètes →' },
+      { href: '/fis-points-calculator', label: 'English version: FIS Points Calculator →' },
+      { href: '/partners', label: 'Dossier FIS vérifié & Contact →' },
+    ],
+  },
+} as const;
+
+export const HUB_SEO_FOOTER = {
+  kicker: 'LIVE FIS ALPINE TIMING & POINTS ENGINE · JBRUNET.COM',
+  title: 'Real-Time FIS Ski Points, Penalty Estimates & Athlete Scouting',
+  summary:
+    'Built by Julian Brunet (Julian Hyun Brunet, FIS 6100596 — Head Coach, U18 FIS Men at Club de Ski Mont Garceau), the Timing Room connects Live-Timing.com, FIS Live, and FICR Italy feeds directly to an exact 2026/27 FIS points engine. Track provisional race penalties (+8.00 adder & category floors), expected FIS points per racer, Run 2 target times, and full athlete career trajectories.',
+  links: [
+    { href: '/fis-points-calculator', label: 'FIS Points Calculator (2026/27 EN) →' },
+    { href: '/calculateur-points-fis', label: 'Calculateur de points FIS (2026/27 FR) →' },
+    { href: '/', label: 'Julian Brunet — Alpine Career & Coaching →' },
+    { href: '/partners', label: 'Verified FIS Dossier & Contact →' },
+  ],
+  faqs: [
+    {
+      q: 'Which live alpine ski timing feeds does the jbrunet.com Hub support?',
+      a: 'The Timing Room aggregates live FIS alpine races from Live-Timing.com, FIS Live (live.fis-ski.com), FICR Italy, and official FIS calendar results, calculating provisional 2026/27 FIS penalties and expected race points in real time.',
+    },
+    {
+      q: 'Can I look up any alpine ski racer’s FIS points history?',
+      a: 'Yes. Switch to the ATHLETES tab in /hub to search by name or 7-digit FIS code (such as 6100596) and inspect current SL, GS, SG, and DH points, world rank progression, and load scores directly into the 2026/27 Best-3 list simulator.',
+    },
+  ] as SeoFaqItem[],
+} as const;
+
+export function buildRootGraphJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: `${SITE_URL}/`,
+        name: 'Julian Brunet',
+        alternateName: ['jbrunet', 'jbrunet.com', 'Julian Hyun Brunet', 'JB Timing'],
+        inLanguage: ['en', 'fr'],
+        publisher: { '@id': `${SITE_URL}/#person` },
+      },
+      {
+        '@type': 'Person',
+        '@id': `${SITE_URL}/#person`,
+        name: PERSON_IDENTITY.name,
+        givenName: PERSON_IDENTITY.givenName,
+        additionalName: PERSON_IDENTITY.additionalName,
+        familyName: PERSON_IDENTITY.familyName,
+        alternateName: [...PERSON_IDENTITY.alternateNames],
+        url: `${SITE_URL}/`,
+        image: {
+          '@type': 'ImageObject',
+          url: PERSON_IDENTITY.portraitUrl,
+        },
+        description:
+          'Julian Brunet (Julian Hyun Brunet, FIS 6100596) is a Canadian alpine ski racing coach (Head Coach, U18 FIS Men at Club de Ski Mont Garceau), former Équipe du Québec Giant Slalom specialist (career-best 34.95 GS, #459 World FIS peak), and creator of the jbrunet.com FIS Points Calculator and Live Timing Room.',
+        jobTitle: PERSON_IDENTITY.jobTitle,
+        affiliation: {
+          '@type': 'SportsOrganization',
+          name: PERSON_IDENTITY.club,
+        },
+        alumniOf: {
+          '@type': 'SportsTeam',
+          name: PERSON_IDENTITY.alumniTeam,
+        },
+        nationality: 'Canada',
+        identifier: `FIS ${PERSON_IDENTITY.fisCode}`,
+        email: `mailto:${PERSON_IDENTITY.email}`,
+        knowsAbout: [
+          'Alpine Ski Racing',
+          'FIS Points Calculation',
+          'FIS Alpine Penalty Rules',
+          'Giant Slalom',
+          'Slalom',
+          'Ski Alpin',
+          'Points FIS',
+          'U18 FIS Coaching',
+        ],
+        sameAs: [...PERSON_IDENTITY.sameAs],
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${SITE_URL}/hub#app`,
+        name: 'Julian Brunet FIS Timing Room & Live Points Calculator',
+        url: `${SITE_URL}/hub`,
+        applicationCategory: 'SportsApplication',
+        operatingSystem: 'Any',
+        isAccessibleForFree: true,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+        description:
+          'Live FIS alpine ski racing timing telemetry, real-time 2026/27 penalty estimator, inverse Run 2 target time calculator, Best-3 next-list simulator, and FIS athlete lookup.',
+        author: { '@id': `${SITE_URL}/#person` },
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${SITE_URL}/fis-points-calculator#app`,
+        name: 'FIS Points Calculator (2026/27) — Alpine Ski Racing',
+        alternateName: ['Calculateur de points FIS', 'FIS Ski Points Calculator', 'FIS Penalty Calculator'],
+        url: `${SITE_URL}/fis-points-calculator`,
+        applicationCategory: 'SportsApplication',
+        operatingSystem: 'Any',
+        isAccessibleForFree: true,
+        inLanguage: ['en', 'fr'],
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
+        featureList: [
+          '2026/27 FIS Alpine Race Points Calculator (SL, GS, SG, DH, AC)',
+          '2026/27 FIS Penalty Sandbox with +8.00 Adder & Category Floors',
+          'Inverse Run 2 Target Time Calculator to 0.01s Precision',
+          '2026/27 Best-3 SL/GS Next-List Points Simulator',
+        ],
+        author: { '@id': `${SITE_URL}/#person` },
+      },
+    ],
+  };
+}
+
+export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string }>) {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: item.name,
+      item: `${SITE_URL}${item.path}`,
+    })),
+  };
+}
+
+export function buildHomeJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ProfilePage',
+        '@id': `${SITE_URL}/#profilepage`,
+        url: `${SITE_URL}/`,
+        name: 'Julian Brunet (Julian Hyun Brunet) — Alpine Ski Coach & Former FIS Racer',
+        inLanguage: ['en', 'fr'],
+        mainEntity: { '@id': `${SITE_URL}/#person` },
+        isPartOf: { '@id': `${SITE_URL}/#website` },
+      },
+      buildBreadcrumbJsonLd([{ name: 'Julian Brunet', path: '/' }]),
+    ],
+  };
+}
+
+export function buildCalculatorJsonLd(locale: Locale) {
+  const isFr = locale === 'fr';
+  const copy = CALC_GUIDE_COPY[locale];
+  const path = isFr ? '/calculateur-points-fis' : '/fis-points-calculator';
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        '@id': `${SITE_URL}${path}#tool`,
+        name: isFr
+          ? 'Calculateur de points FIS (2026/27) — Ski Alpin'
+          : 'FIS Points Calculator (2026/27) — Alpine Ski Racing',
+        alternateName: isFr
+          ? ['Calculateur points FIS', 'Calcul points ski alpin', 'Calculateur pénalité FIS']
+          : ['FIS Ski Points Calculator', 'FIS Penalty Calculator', 'Ski Points Calculator'],
+        url: `${SITE_URL}${path}`,
+        applicationCategory: 'SportsApplication',
+        operatingSystem: 'Any',
+        inLanguage: isFr ? 'fr' : 'en',
+        isAccessibleForFree: true,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: isFr ? 'CAD' : 'USD',
+        },
+        description: copy.subtitle,
+        author: { '@id': `${SITE_URL}/#person` },
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${SITE_URL}${path}#faq`,
+        inLanguage: isFr ? 'fr' : 'en',
+        mainEntity: copy.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: f.a,
+          },
+        })),
+      },
+      buildBreadcrumbJsonLd([
+        { name: 'Julian Brunet', path: '/' },
+        {
+          name: isFr ? 'Calculateur de points FIS' : 'FIS Points Calculator',
+          path,
+        },
+      ]),
+    ],
+  };
+}
+
+export function buildHubJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'FAQPage',
+        '@id': `${SITE_URL}/hub#faq`,
+        inLanguage: 'en',
+        mainEntity: HUB_SEO_FOOTER.faqs.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: f.a,
+          },
+        })),
+      },
+      buildBreadcrumbJsonLd([
+        { name: 'Julian Brunet', path: '/' },
+        { name: 'FIS Live Timing & Points Hub', path: '/hub' },
+      ]),
+    ],
+  };
+}
+
+export function buildPartnersJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ContactPage',
+        '@id': `${SITE_URL}/partners#contact`,
+        url: `${SITE_URL}/partners`,
+        name: 'Julian Brunet (Julian Hyun Brunet) — Partners, Verified FIS Dossier & Contact',
+        mainEntity: { '@id': `${SITE_URL}/#person` },
+      },
+      buildBreadcrumbJsonLd([
+        { name: 'Julian Brunet', path: '/' },
+        { name: 'Partners & Verified Dossier', path: '/partners' },
+      ]),
+    ],
+  };
+}
+
+export function buildShopJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${SITE_URL}/shop#page`,
+        url: `${SITE_URL}/shop`,
+        name: 'Alpine Lab — Private Ski Coaching & FIS Points Strategy Interest Gauge',
+        author: { '@id': `${SITE_URL}/#person` },
+      },
+      buildBreadcrumbJsonLd([
+        { name: 'Julian Brunet', path: '/' },
+        { name: 'Alpine Lab', path: '/shop' },
+      ]),
+    ],
+  };
+}

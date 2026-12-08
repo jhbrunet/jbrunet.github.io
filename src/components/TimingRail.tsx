@@ -49,7 +49,10 @@ export function TimingRail() {
     COURSE_GATE_STATUSES[0];
 
   const isHome = pathname === '/';
-  const isHub = pathname.startsWith('/hub');
+  const isCalcRoute =
+    pathname.startsWith('/fis-points-calculator') ||
+    pathname.startsWith('/calculateur-points-fis');
+  const isHub = pathname.startsWith('/hub') || isCalcRoute;
   const isSnowMode = hubTheme === 'snow';
   const mobileTopLabel =
     !isHome || activeGate === '00'
@@ -59,6 +62,20 @@ export function TimingRail() {
   const handleToggleSound = () => {
     const next = toggleSound();
     if (next) playStartWand(true);
+  };
+
+  const handleToggleLocale = () => {
+    if (pathname.startsWith('/fis-points-calculator')) {
+      toggleLocale();
+      window.location.href = '/calculateur-points-fis';
+      return;
+    }
+    if (pathname.startsWith('/calculateur-points-fis')) {
+      toggleLocale();
+      window.location.href = '/fis-points-calculator';
+      return;
+    }
+    toggleLocale();
   };
 
   useEffect(() => {
@@ -150,6 +167,13 @@ export function TimingRail() {
     };
   }, [mobileNavOpen, setMobileNavOpen]);
 
+  const resolveNavHref = (item: NavGateItem) => {
+    if (item.gate === 'CALC') {
+      return locale === 'fr' ? '/calculateur-points-fis' : '/fis-points-calculator';
+    }
+    return item.href;
+  };
+
   const isNavItemActive = (item: NavGateItem) => {
     if (pathname === '/') {
       if (item.gate === activeGate) return true;
@@ -161,6 +185,9 @@ export function TimingRail() {
         return true;
       }
       return false;
+    }
+    if (item.gate === 'CALC') {
+      return isCalcRoute;
     }
     if (item.href.startsWith('/#')) return false;
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -203,6 +230,8 @@ export function TimingRail() {
 
   const routeSectorName = pathname.startsWith('/hub')
     ? copy.routeHub
+    : isCalcRoute
+    ? copy.routeCalc
     : pathname.startsWith('/shop')
     ? copy.routeShop
     : pathname.startsWith('/partners')
@@ -308,7 +337,7 @@ export function TimingRail() {
               <button
                 type="button"
                 className="topbar-lang-btn"
-                onClick={toggleLocale}
+                onClick={handleToggleLocale}
                 aria-label="Toggle language between English and French"
               >
                 {locale === 'en' ? 'FR' : 'EN'}
@@ -437,19 +466,20 @@ export function TimingRail() {
             <nav className="mobile-gate-list" aria-label="Primary course gates">
               {COURSE_NAV_ITEMS.map((item) => {
                 const isActive = isNavItemActive(item);
+                const resolvedHref = resolveNavHref(item);
                 return (
                   <Link
                     key={item.gate}
-                    href={item.href}
+                    href={resolvedHref}
                     aria-current={
                       isActive
-                        ? item.href.startsWith('/#')
+                        ? resolvedHref.startsWith('/#')
                           ? 'location'
                           : 'page'
                         : undefined
                     }
                     className={`mobile-gate-item ${isActive ? 'is-active' : ''}`}
-                    onClick={(e) => handleNavClick(e, item.href, true)}
+                    onClick={(e) => handleNavClick(e, resolvedHref, true)}
                   >
                     <span>{item.label[locale]}</span>
                     <span className="rail-nav-gate-num">
@@ -510,7 +540,7 @@ export function TimingRail() {
               <button
                 type="button"
                 className="lang-toggle-btn"
-                onClick={toggleLocale}
+                onClick={handleToggleLocale}
               >
                 {locale === 'en' ? 'FR' : 'EN'}
               </button>
@@ -634,19 +664,20 @@ export function TimingRail() {
           <nav className="rail-nav" aria-label="Course gate navigation">
             {COURSE_NAV_ITEMS.map((item) => {
               const isActive = isNavItemActive(item);
+              const resolvedHref = resolveNavHref(item);
               const tagText = item.gateTag ? item.gateTag[locale] : item.gate;
               return (
                 <Link
                   key={item.gate}
-                  href={item.href}
+                  href={resolvedHref}
                   aria-current={
                     isActive
-                      ? item.href.startsWith('/#')
+                      ? resolvedHref.startsWith('/#')
                         ? 'location'
                         : 'page'
                       : undefined
                   }
-                  onClick={(e) => handleNavClick(e, item.href, false)}
+                  onClick={(e) => handleNavClick(e, resolvedHref, false)}
                   className={`rail-nav-link ${isActive ? 'is-active' : ''}`}
                 >
                   <span>{item.label[locale]}</span>
@@ -683,7 +714,7 @@ export function TimingRail() {
             <button
               type="button"
               className="lang-toggle-btn"
-              onClick={toggleLocale}
+              onClick={handleToggleLocale}
               aria-label="Toggle language between English and French"
             >
               {locale === 'en' ? 'FR' : 'EN'}

@@ -24,6 +24,8 @@ const ibmPlexMono = IBM_Plex_Mono({
   adjustFontFallback: false,
 });
 
+import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
+
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
@@ -32,13 +34,41 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.jbrunet.com'),
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Julian Brunet / FIS 6100596 / Head Coach U18 FIS Men',
+    default: 'Julian Brunet — Alpine Ski Coach & FIS Points Calculator',
     template: '%s — Julian Brunet',
   },
   description:
-    'Julian Brunet: Alpine GS specialist (Best GS 34.95, #459 World FIS peak) turned Head Coach, U18 FIS Men at Club de Ski Mont Garceau. Live FIS timing telemetry and Alpine Lab.',
+    'Julian Brunet (Julian Hyun Brunet / jbrunet) — Head Coach U18 FIS Men at Club de Ski Mont Garceau, former #459 world GS racer (34.95, FIS 6100596). Free 2026/27 FIS points calculator & live alpine ski timing.',
+  keywords: [
+    'Julian Brunet',
+    'Julian Hyun Brunet',
+    'Julian Hyun',
+    'jbrunet',
+    'jbrunet ski',
+    'FIS 6100596',
+    'Club de Ski Mont Garceau',
+    'FIS points calculator',
+    'FIS ski points',
+    'ski points',
+    'calculateur points FIS',
+    'points FIS ski alpin',
+  ],
+  authors: [{ name: 'Julian Brunet (Julian Hyun Brunet)', url: SITE_URL }],
+  creator: 'Julian Brunet',
+  publisher: 'Julian Brunet',
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
   alternates: {
     canonical: '/',
   },
@@ -51,65 +81,32 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: 'website',
-    url: 'https://www.jbrunet.com/',
+    locale: 'en_CA',
+    alternateLocale: ['fr_CA', 'fr_FR'],
+    url: `${SITE_URL}/`,
     siteName: 'Julian Brunet',
-    title: 'Julian Brunet / The Run (FIS 6100596)',
+    title: 'Julian Brunet — Alpine Ski Coach, FIS Racer & Points Calculator',
     description:
-      'Alpine GS specialist (Best GS 34.95, #459 World) & Head Coach U18 FIS Men at Club de Ski Mont Garceau. Live FIS timing engine & Alpine Lab.',
+      'Julian Brunet (Julian Hyun Brunet / jbrunet): former #459 world GS racer (34.95, FIS 6100596) & Head Coach U18 FIS Men at Mont Garceau. Free 2026/27 FIS points calculator & live timing hub.',
     images: [
       {
         url: '/media/og/og-home.png',
         width: 1200,
         height: 630,
-        alt: 'Julian Brunet — 34.95 Best GS, #459 World, Head Coach U18 FIS Men',
+        alt: 'Julian Brunet (Julian Hyun Brunet) — 34.95 Best GS, #459 World, Head Coach U18 FIS Men',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Julian Brunet / FIS 6100596 / Head Coach U18 FIS Men',
+    title: 'Julian Brunet — Alpine Ski Coach, FIS Racer & Points Calculator',
     description:
-      'Alpine GS specialist (Best GS 34.95, #459 World) & Head Coach U18 FIS Men. Live FIS timing telemetry and Alpine Lab.',
+      'Julian Brunet (Julian Hyun Brunet / jbrunet): 34.95 Best GS, #459 World & Head Coach U18 FIS Men. Free 2026/27 FIS points calculator & live alpine timing.',
     images: ['/media/og/og-home.png'],
   },
 };
 
-const STRUCTURED_DATA = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'Person',
-      '@id': 'https://www.jbrunet.com/#person',
-      name: 'Julian Brunet',
-      url: 'https://www.jbrunet.com/',
-      jobTitle: 'Head Coach, U18 FIS Men',
-      affiliation: {
-        '@type': 'SportsOrganization',
-        name: 'Club de Ski Mont Garceau',
-      },
-      nationality: 'Canada',
-      identifier: 'FIS 6100596',
-      email: 'mailto:coach@jbrunet.com',
-      sameAs: [
-        'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564',
-        'https://www.instagram.com/julian.hyun.brunet/',
-        'https://www.instagram.com/kingjulianhq/',
-        'https://www.tiktok.com/@kingjulianhq',
-      ],
-    },
-    {
-      '@type': 'WebApplication',
-      '@id': 'https://www.jbrunet.com/hub#app',
-      name: 'Julian Brunet FIS Timing Room',
-      url: 'https://www.jbrunet.com/hub',
-      applicationCategory: 'SportsApplication',
-      operatingSystem: 'Any',
-      description:
-        'Live FIS alpine ski racing timing telemetry, 2026/27 penalty calculator, inverse target time calculator, next-list simulator, and athlete lookup.',
-      author: { '@id': 'https://www.jbrunet.com/#person' },
-    },
-  ],
-};
+const STRUCTURED_DATA = buildRootGraphJsonLd();
 
 export default function RootLayout({
   children,

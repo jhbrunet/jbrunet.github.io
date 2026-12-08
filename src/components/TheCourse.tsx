@@ -1346,6 +1346,16 @@ export function TheCourse() {
               <Link href="/hub" className="course-handoff-link is-primary">
                 {copy.gates.g08.ctaHub}
               </Link>
+              <Link
+                href={
+                  locale === 'fr'
+                    ? '/calculateur-points-fis'
+                    : '/fis-points-calculator'
+                }
+                className="course-handoff-link"
+              >
+                {copy.gates.g08.ctaCalc}
+              </Link>
               <Link href="/shop" className="course-handoff-link">
                 {copy.gates.g08.ctaShop}
               </Link>
@@ -1356,13 +1366,32 @@ export function TheCourse() {
 
             <footer
               className="gate-08-colophon"
-              aria-label={locale === 'en' ? 'Direct contact and socials' : 'Contact direct et réseaux'}
+              aria-label={locale === 'en' ? 'Direct contact, identity, and socials' : 'Contact direct, identité et réseaux'}
             >
+              <span className="gate-08-colophon-id">
+                JULIAN BRUNET · JULIAN HYUN BRUNET · JBRUNET.COM · FIS 6100596
+              </span>
               <a
                 href="mailto:coach@jbrunet.com"
                 className="gate-08-colophon-link is-email"
               >
                 COACH@JBRUNET.COM
+              </a>
+              <a
+                href="https://www.linkedin.com/in/julian-hyun-brunet-19b2a4455"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gate-08-colophon-link"
+              >
+                LINKEDIN · JULIAN HYUN BRUNET
+              </a>
+              <a
+                href="https://github.com/jhbrunet"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gate-08-colophon-link"
+              >
+                GITHUB @JHBRUNET
               </a>
               <a
                 href="https://www.instagram.com/julian.hyun.brunet/"
@@ -1388,6 +1417,18 @@ export function TheCourse() {
               >
                 TIKTOK @KINGJULIANHQ
               </a>
+              <Link
+                href="/fis-points-calculator"
+                className="gate-08-colophon-link"
+              >
+                FIS POINTS CALCULATOR
+              </Link>
+              <Link
+                href="/calculateur-points-fis"
+                className="gate-08-colophon-link"
+              >
+                CALCULATEUR POINTS FIS
+              </Link>
             </footer>
           </article>
 

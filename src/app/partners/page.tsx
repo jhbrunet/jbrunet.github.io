@@ -1,25 +1,37 @@
 import type { Metadata } from 'next';
 import { PartnersView } from '@/components/PartnersView';
 import { TimingRail } from '@/components/TimingRail';
+import { buildPartnersJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
-  title: 'Finish Area / Partners & Contact',
+  title: {
+    absolute: 'Julian Brunet (Julian Hyun Brunet) — FIS Dossier & Contact',
+  },
   description:
-    'Direct email contact (coach@jbrunet.com), official Instagram & TikTok socials, printable 1-page dossier, and verified alpine career record for Julian Brunet (FIS 6100596).',
+    'Official verified alpine career dossier, LinkedIn, Instagram, TikTok, and direct email contact (coach@jbrunet.com) for Julian Brunet (Julian Hyun Brunet, FIS 6100596 — Head Coach, U18 FIS Men at Club de Ski Mont Garceau).',
+  keywords: [
+    'Julian Brunet',
+    'Julian Hyun Brunet',
+    'Julian Hyun',
+    'jbrunet',
+    'Julian Brunet contact',
+    'Julian Brunet Mont Garceau',
+    'FIS 6100596',
+  ],
   alternates: {
     canonical: '/partners',
   },
   openGraph: {
-    url: 'https://www.jbrunet.com/partners',
-    title: 'Finish Area / Partners & Contact — Julian Brunet',
+    url: `${SITE_URL}/partners`,
+    title: 'Julian Brunet (Julian Hyun Brunet) — Verified FIS Dossier & Contact',
     description:
-      'Direct email contact (coach@jbrunet.com), official socials, and verified alpine career dossier for Julian Brunet (FIS 6100596).',
+      'Direct email contact (coach@jbrunet.com), official socials, LinkedIn, and verified alpine career dossier for Julian Brunet (FIS 6100596).',
     images: [
       {
         url: '/media/og/og-partners.png',
         width: 1200,
         height: 630,
-        alt: 'Julian Brunet — Partners, Direct Contact & Verified FIS Dossier',
+        alt: 'Julian Brunet (Julian Hyun Brunet) — Partners, Direct Contact & Verified FIS Dossier',
       },
     ],
   },
@@ -29,9 +41,15 @@ export const metadata: Metadata = {
   },
 };
 
+const PARTNERS_JSONLD = buildPartnersJsonLd();
+
 export default function PartnersPage() {
   return (
     <div className="course-shell">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(PARTNERS_JSONLD) }}
+      />
       <TimingRail />
       <main id="start-gate" className="course-main">
         <PartnersView />

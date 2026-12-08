@@ -1,32 +1,60 @@
 import type { MetadataRoute } from 'next';
+import { SITE_URL } from '@/data/seoData';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://www.jbrunet.com';
-  const lastModified = new Date('2026-11-30');
+  const lastModified = new Date('2026-12-08');
 
   return [
     {
-      url: `${baseUrl}/`,
+      url: `${SITE_URL}/`,
       lastModified,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
     {
-      url: `${baseUrl}/hub`,
+      url: `${SITE_URL}/fis-points-calculator`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.98,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/fis-points-calculator`,
+          fr: `${SITE_URL}/calculateur-points-fis`,
+          'fr-CA': `${SITE_URL}/calculateur-points-fis`,
+          'x-default': `${SITE_URL}/fis-points-calculator`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/calculateur-points-fis`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.96,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/calculateur-points-fis`,
+          'fr-CA': `${SITE_URL}/calculateur-points-fis`,
+          en: `${SITE_URL}/fis-points-calculator`,
+          'x-default': `${SITE_URL}/fis-points-calculator`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/hub`,
       lastModified,
       changeFrequency: 'daily',
       priority: 0.95,
     },
     {
-      url: `${baseUrl}/shop`,
+      url: `${SITE_URL}/partners`,
       lastModified,
-      changeFrequency: 'weekly',
+      changeFrequency: 'monthly',
       priority: 0.85,
     },
     {
-      url: `${baseUrl}/partners`,
+      url: `${SITE_URL}/shop`,
       lastModified,
-      changeFrequency: 'monthly',
+      changeFrequency: 'weekly',
       priority: 0.8,
     },
   ];

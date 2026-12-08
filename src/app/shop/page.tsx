@@ -1,19 +1,29 @@
 import type { Metadata } from 'next';
 import { ShopView } from '@/components/ShopView';
 import { TimingRail } from '@/components/TimingRail';
+import { buildShopJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
-  title: 'Alpine Lab / Interest Gauge',
+  title: {
+    absolute: 'Alpine Lab — Ski Coaching & FIS Strategy | Julian Brunet',
+  },
   description:
-    'Nothing is for sale yet. Anonymous interest voting board for potential private alpine ski coaching, remote video line-geometry review, and future FIS projects from Julian Brunet.',
+    'Anonymous interest voting board for private alpine ski coaching around Mont Garceau, remote GS/SL video line-geometry review, and 2026/27 FIS points strategy from Julian Brunet (Julian Hyun Brunet).',
+  keywords: [
+    'Julian Brunet coaching',
+    'private alpine ski coaching Quebec',
+    'FIS points strategy',
+    'Mont Garceau ski coaching',
+    'jbrunet alpine lab',
+  ],
   alternates: {
     canonical: '/shop',
   },
   openGraph: {
-    url: 'https://www.jbrunet.com/shop',
-    title: 'Alpine Lab / Interest Gauge — Julian Brunet',
+    url: `${SITE_URL}/shop`,
+    title: 'Alpine Lab — Private Ski Coaching & FIS Strategy — Julian Brunet',
     description:
-      'Interested in private alpine coaching or video review? Vote anonymously to gauge demand—zero emails or personal data collected.',
+      'Interested in private alpine coaching, video review, or 2026/27 FIS points strategy? Vote anonymously to gauge demand.',
     images: [
       {
         url: '/media/og/og-shop.png',
@@ -29,9 +39,15 @@ export const metadata: Metadata = {
   },
 };
 
+const SHOP_JSONLD = buildShopJsonLd();
+
 export default function ShopPage() {
   return (
     <div className="course-shell">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(SHOP_JSONLD) }}
+      />
       <TimingRail />
       <main id="start-gate" className="course-main">
         <ShopView />
