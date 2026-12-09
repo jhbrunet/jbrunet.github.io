@@ -57,5 +57,61 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 0.8,
     },
+    {
+      url: `${SITE_URL}/privacy`,
+      lastModified,
+      changeFrequency: 'yearly',
+      priority: 0.4,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/privacy`,
+          fr: `${SITE_URL}/confidentialite`,
+          'fr-CA': `${SITE_URL}/confidentialite`,
+          'x-default': `${SITE_URL}/privacy`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/confidentialite`,
+      lastModified,
+      changeFrequency: 'yearly',
+      priority: 0.4,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/confidentialite`,
+          'fr-CA': `${SITE_URL}/confidentialite`,
+          en: `${SITE_URL}/privacy`,
+          'x-default': `${SITE_URL}/privacy`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/terms`,
+      lastModified,
+      changeFrequency: 'yearly',
+      priority: 0.4,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/terms`,
+          fr: `${SITE_URL}/conditions`,
+          'fr-CA': `${SITE_URL}/conditions`,
+          'x-default': `${SITE_URL}/terms`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/conditions`,
+      lastModified,
+      changeFrequency: 'yearly',
+      priority: 0.4,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/conditions`,
+          'fr-CA': `${SITE_URL}/conditions`,
+          en: `${SITE_URL}/terms`,
+          'x-default': `${SITE_URL}/terms`,
+        },
+      },
+    },
   ];
 }

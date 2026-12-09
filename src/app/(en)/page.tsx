@@ -1,3 +1,4 @@
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
 import { TheCourse } from '@/components/TheCourse';
 import { TimingRail } from '@/components/TimingRail';
@@ -16,6 +17,7 @@ export default function HomePage() {
       <main className="course-main">
         <StartGateHero />
         <TheCourse />
+        <SiteLegalFooter />
       </main>
     </div>
   );

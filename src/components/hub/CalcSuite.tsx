@@ -7,6 +7,12 @@ import {
   computeTargetTimeLocal,
   simulateNextListLocal,
 } from '@/lib/fisMathClient';
+import {
+  formatDecimal,
+  formatSignedDecimal,
+  formatTimeDisplayLocale,
+  parseLocaleNumber,
+} from '@/lib/formatLocale';
 import { HUB_COPY } from './hubCopy';
 import {
   DEFAULT_PENALTY_ROWS,
@@ -50,10 +56,7 @@ const PENALTY_CATEGORIES = [
 ] as const;
 
 function parseOptionalNumber(raw: string): number | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : undefined;
+  return parseLocaleNumber(raw);
 }
 
 /**
@@ -251,8 +254,9 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
       season: simSeason,
       results: simScores,
       currentListPoints: parseOptionalNumber(simCurrentPts),
+      locale,
     });
-  }, [simDisc, simSeason, simScores, simCurrentPts]);
+  }, [simDisc, simSeason, simScores, simCurrentPts, locale]);
 
   const sortedIndexedScores = useMemo(() => {
     return simScores
@@ -272,9 +276,11 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   }, [simDisc, simSeason, simScores, simReverseTarget]);
 
   const parseScoresInput = (raw: string): number[] => {
-    return raw
-      .split(/[,\s;]+/)
-      .map((s) => s.trim())
+    const tokens = raw.includes(';') || /\s/.test(raw.trim())
+      ? raw.split(/[;\s]+/)
+      : raw.split(/,(?!\d{1,2}\b)/);
+    return tokens
+      .map((s) => s.trim().replace(',', '.'))
       .filter(Boolean)
       .map((s) => Number(s))
       .filter((n) => Number.isFinite(n) && n >= 0 && n <= 999)
@@ -474,20 +480,35 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   <div className="hub-hero-kpi is-primary">
                     <span className="hub-stat-label">{t.targetTotalOut}</span>
                     <span className="hub-stat-value is-hero is-accent">
-                      {displayedTargetOut.target_time_display}
+                      {formatTimeDisplayLocale(
+                        displayedTargetOut.target_time_display,
+                        locale
+                      )}
                     </span>
                     <span className="hub-stat-sub">
-                      {t.targetDiffOut}: {displayedTargetOut.diff_behind_leader_display}
+                      {t.targetDiffOut}:{' '}
+                      {formatTimeDisplayLocale(
+                        displayedTargetOut.diff_behind_leader_display,
+                        locale
+                      )}
                     </span>
                   </div>
 
                   <div className="hub-hero-kpi">
                     <span className="hub-stat-label">{t.targetRun2Out}</span>
                     <span className="hub-stat-value is-hero is-positive">
-                      {displayedTargetOut.run2_needed_display ?? '—'}
+                      {formatTimeDisplayLocale(
+                        displayedTargetOut.run2_needed_display,
+                        locale
+                      )}
                     </span>
                     <span className="hub-stat-sub">
-                      {t.targetRacePtsOut}: {displayedTargetOut.target_race_points.toFixed(2)}
+                      {t.targetRacePtsOut}:{' '}
+                      {formatDecimal(
+                        displayedTargetOut.target_race_points,
+                        locale,
+                        2
+                      )}
                     </span>
                   </div>
                 </div>
@@ -504,7 +525,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       isUnachievable ? 'is-danger-text' : ''
                     }`}
                   >
-                    {sliderVal.toFixed(2)} FIS PTS
+                    {formatDecimal(sliderVal, locale, 2)} {t.fisPtsUnit}
                   </span>
                 </div>
 
@@ -605,11 +626,11 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       className="hub-svg-floor-line"
                     />
                     <text
-                      x={Math.min(SVG_W - 60, Math.max(PAD_X + 2, penaltyX + 4))}
+                      x={Math.min(SVG_W - 68, Math.max(PAD_X + 2, penaltyX + 4))}
                       y={10}
                       className="hub-svg-floor-text"
                     >
-                      {t.targetFloorLabel} {penaltyNum.toFixed(1)}
+                      {t.targetFloorLabel} {formatDecimal(penaltyNum, locale, 2)}
                     </text>
 
                     {/* Razor-Sharp Square Swiss Thumb */}
@@ -787,8 +808,8 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       >
                         <div className="hub-score-chip-meta">
                           <span className="hub-score-chip-val">
-                            {val.toFixed(2)}
-                          </span>
+                            {formatDecimal(val, locale, 2)}
+                          </span>{' '}
                           <span className="hub-score-chip-tag">
                             {isCounting ? t.simCountingTag : t.simDroppedTag}
                           </span>
@@ -796,7 +817,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                         <button
                           type="button"
                           className="hub-score-chip-remove"
-                          aria-label={`${t.simRemoveScoreAria} ${val.toFixed(2)}`}
+                          aria-label={`${t.simRemoveScoreAria} ${formatDecimal(val, locale, 2)}`}
                           onClick={() => handleRemoveScore(origIdx)}
                         >
                           ×
@@ -816,7 +837,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       className="hub-score-slot-empty"
                       aria-hidden="true"
                     >
-                      +20% SLOT
+                      {t.simEmptySlotTag}
                     </div>
                   ))}
                 </div>
@@ -829,16 +850,12 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                 <div className="hub-hero-kpi is-primary">
                   <span className="hub-stat-label">{t.simOutPts}</span>
                   <span className="hub-stat-value is-hero is-accent">
-                    {liveSimOut.simulated_points !== null
-                      ? liveSimOut.simulated_points.toFixed(2)
-                      : '—'}
+                    {formatDecimal(liveSimOut.simulated_points, locale, 2)}
                   </span>
                   <span className="hub-stat-sub">
                     {t.simOutAvg}:{' '}
-                    {liveSimOut.raw_average !== null
-                      ? liveSimOut.raw_average.toFixed(2)
-                      : '—'}{' '}
-                    · ×{liveSimOut.multiplier.toFixed(2)}
+                    {formatDecimal(liveSimOut.raw_average, locale, 2)} · ×
+                    {formatDecimal(liveSimOut.multiplier, locale, 2)}
                   </span>
                 </div>
 
@@ -852,12 +869,10 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                         : ''
                     }`}
                   >
-                    {liveSimOut.delta_vs_current !== null
-                      ? `${liveSimOut.delta_vs_current > 0 ? '+' : ''}${liveSimOut.delta_vs_current.toFixed(2)}`
-                      : '—'}
+                    {formatSignedDecimal(liveSimOut.delta_vs_current, locale, 2)}
                   </span>
                   <span className="hub-stat-sub">
-                    {t.simOutMult}: ×{liveSimOut.multiplier.toFixed(2)}
+                    {t.simOutMult}: ×{formatDecimal(liveSimOut.multiplier, locale, 2)}
                   </span>
                 </div>
               </div>
@@ -906,7 +921,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     ) : reverseOutcome?.state === 'achievable' &&
                       reverseOutcome.scoreNeeded !== null ? (
                       <span className="hub-reverse-val is-positive">
-                        ≤ {reverseOutcome.scoreNeeded.toFixed(2)} PTS
+                        ≤ {formatDecimal(reverseOutcome.scoreNeeded, locale, 2)} PTS
                       </span>
                     ) : (
                       <span className="hub-reverse-val is-danger">
@@ -975,8 +990,8 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   value={penGender}
                   onChange={(e) => setPenField('penGender', e.target.value)}
                 >
-                  <option value="M">M</option>
-                  <option value="W">W</option>
+                  <option value="M">{t.penGenderMen}</option>
+                  <option value="W">{t.penGenderWomen}</option>
                 </select>
               </div>
 
@@ -1123,7 +1138,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     ...penRows,
                     {
                       bib: String(penRows.length + 1),
-                      name: `RACER ${penRows.length + 1}`,
+                      name: `${t.penDefaultRacerPrefix} ${penRows.length + 1}`,
                       list_points: '40.00',
                       time_display: '1:45.50',
                       status: 'QLF',
@@ -1180,17 +1195,13 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                           <td>{c.name}</td>
                           <td className="hub-mono">{c.status}</td>
                           <td className="hub-mono hub-col-num">
-                            {c.total_display || '—'}
+                            {formatTimeDisplayLocale(c.total_display, locale)}
                           </td>
                           <td className="hub-mono hub-col-num">
-                            {c.race_points !== null
-                              ? c.race_points.toFixed(2)
-                              : '—'}
+                            {formatDecimal(c.race_points, locale, 2)}
                           </td>
                           <td className="hub-mono hub-col-num">
-                            {c.expected_fis_points !== null
-                              ? c.expected_fis_points.toFixed(2)
-                              : '—'}
+                            {formatDecimal(c.expected_fis_points, locale, 2)}
                           </td>
                         </tr>
                       ))}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PartnersView } from '@/components/PartnersView';
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { TimingRail } from '@/components/TimingRail';
 import { buildPartnersJsonLd, SITE_URL } from '@/data/seoData';
 
@@ -53,6 +54,7 @@ export default function PartnersPage() {
       <TimingRail />
       <main id="start-gate" className="course-main">
         <PartnersView />
+        <SiteLegalFooter />
       </main>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import type { Locale } from '@/data/runStore';
 import { formatMsClient } from '@/lib/fisMathClient';
+import { formatDecimal, formatTimeDisplayLocale } from '@/lib/formatLocale';
 import { HUB_COPY } from './hubCopy';
 import type {
   LiveRacerRow,
@@ -22,11 +23,13 @@ function PoolTable({
   entries,
   mode,
   copy,
+  locale,
 }: {
   title: string;
   entries: PenaltyPoolEntry[];
   mode: 'list' | 'race';
   copy: (typeof HUB_COPY)[Locale]['race'];
+  locale: Locale;
 }) {
   return (
     <div className="hub-pool-block">
@@ -77,18 +80,14 @@ function PoolTable({
                     </td>
                     <td className="hub-mono hub-col-num">{row.rank ?? '—'}</td>
                     <td className="hub-mono hub-col-num">
-                      {primaryVal !== null && Number.isFinite(primaryVal)
-                        ? primaryVal.toFixed(2)
-                        : '—'}
+                      {formatDecimal(primaryVal, locale, 2)}
                     </td>
                     <td
                       className={`hub-mono hub-col-num ${
                         wasCapped ? 'hub-text-warning' : ''
                       }`}
                     >
-                      {cappedVal !== null && Number.isFinite(cappedVal)
-                        ? cappedVal.toFixed(2)
-                        : '—'}
+                      {formatDecimal(cappedVal, locale, 2)}
                     </td>
                   </tr>
                 );
@@ -241,10 +240,15 @@ export function PenaltyBreakdown({
                           </span>
                         </td>
                         <td className="hub-mono hub-col-num">
-                          {racer.r1_display || '—'}
+                          {formatTimeDisplayLocale(racer.r1_display, locale)}
                         </td>
                         <td className="hub-mono hub-col-num">
-                          {r1GapMs === 0 ? '0.00' : formatMsClient(r1GapMs, true)}
+                          {r1GapMs === 0
+                            ? formatDecimal(0, locale, 2)
+                            : formatTimeDisplayLocale(
+                                formatMsClient(r1GapMs, true),
+                                locale
+                              )}
                         </td>
                       </tr>
                     )
@@ -296,21 +300,21 @@ export function PenaltyBreakdown({
             <div className="hub-eq-term">
               <span className="hub-eq-label">{t.sumALabel}</span>
               <span className="hub-eq-val">
-                {penalty.sum_a != null ? penalty.sum_a.toFixed(2) : '—'}
+                {formatDecimal(penalty.sum_a, locale, 2)}
               </span>
             </div>
             <span className="hub-eq-op">+</span>
             <div className="hub-eq-term">
               <span className="hub-eq-label">{t.sumBLabel}</span>
               <span className="hub-eq-val">
-                {penalty.sum_b != null ? penalty.sum_b.toFixed(2) : '—'}
+                {formatDecimal(penalty.sum_b, locale, 2)}
               </span>
             </div>
             <span className="hub-eq-op">−</span>
             <div className="hub-eq-term">
               <span className="hub-eq-label">{t.sumCLabel}</span>
               <span className="hub-eq-val">
-                {penalty.sum_c != null ? penalty.sum_c.toFixed(2) : '—'}
+                {formatDecimal(penalty.sum_c, locale, 2)}
               </span>
             </div>
             <span className="hub-eq-paren">)</span>
@@ -322,7 +326,7 @@ export function PenaltyBreakdown({
           <div className="hub-eq-term">
             <span className="hub-eq-label">{t.rawCalcLabel}</span>
             <span className="hub-eq-val">
-              {penalty.raw_calc != null ? penalty.raw_calc.toFixed(2) : '—'}
+              {formatDecimal(penalty.raw_calc, locale, 2)}
             </span>
           </div>
 
@@ -331,7 +335,9 @@ export function PenaltyBreakdown({
               <span className="hub-eq-op">+</span>
               <div className="hub-eq-term is-warning">
                 <span className="hub-eq-label">{t.zTermLabel}</span>
-                <span className="hub-eq-val">{penalty.z_value.toFixed(2)}</span>
+                <span className="hub-eq-val">
+                  {formatDecimal(penalty.z_value, locale, 2)}
+                </span>
               </div>
             </>
           )}
@@ -341,7 +347,9 @@ export function PenaltyBreakdown({
               <span className="hub-eq-op">+</span>
               <div className="hub-eq-term is-warning">
                 <span className="hub-eq-label">{t.adderTermLabel}</span>
-                <span className="hub-eq-val">{penalty.adder.toFixed(2)}</span>
+                <span className="hub-eq-val">
+                  {formatDecimal(penalty.adder, locale, 2)}
+                </span>
               </div>
             </>
           )}
@@ -351,11 +359,11 @@ export function PenaltyBreakdown({
           <div className="hub-eq-term is-result">
             <span className="hub-eq-label">{t.appliedLabel}</span>
             <span className="hub-eq-val is-accent">
-              {penalty.applied_penalty != null
-                ? penalty.applied_penalty.toFixed(2)
-                : penalty.provisional_calc != null
-                ? penalty.provisional_calc.toFixed(2)
-                : '—'}
+              {formatDecimal(
+                penalty.applied_penalty ?? penalty.provisional_calc,
+                locale,
+                2
+              )}
             </span>
           </div>
         </div>
@@ -365,9 +373,9 @@ export function PenaltyBreakdown({
         )}
       </div>
 
-      <PoolTable title={t.poolALabel} entries={aPool} mode="list" copy={t} />
-      <PoolTable title={t.poolBLabel} entries={bPool} mode="list" copy={t} />
-      <PoolTable title={t.poolCLabel} entries={aPool} mode="race" copy={t} />
+      <PoolTable title={t.poolALabel} entries={aPool} mode="list" copy={t} locale={locale} />
+      <PoolTable title={t.poolBLabel} entries={bPool} mode="list" copy={t} locale={locale} />
+      <PoolTable title={t.poolCLabel} entries={aPool} mode="race" copy={t} locale={locale} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { TimingRail } from '@/components/TimingRail';
 import { FisCalculatorGuide } from '@/components/hub/FisCalculatorGuide';
 import { FisCalculatorPageShell } from '@/components/hub/FisCalculatorPageShell';
@@ -72,10 +73,11 @@ export default function CalculateurPointsFisPage() {
           __html: JSON.stringify(CALCULATOR_FR_JSONLD),
         }}
       />
-      <TimingRail />
+      <TimingRail routeLocale="fr" />
       <main id="start-gate" lang="fr" className="course-main hub-main">
         <FisCalculatorPageShell routeLocale="fr" />
         <FisCalculatorGuide locale="fr" />
+        <SiteLegalFooter routeLocale="fr" isToolRoute />
       </main>
     </div>
   );

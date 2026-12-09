@@ -71,6 +71,7 @@ interface RaceTelemetryProps {
     targetPts?: number;
   }) => void;
   onLookupAthlete: (fisCode: string) => void;
+  onOpenCalc?: () => void;
 }
 
 const SEASONS = [2027, 2026];
@@ -112,6 +113,7 @@ export function RaceTelemetry({
   onLoadDemoMsa,
   onOpenTargetCalc,
   onLookupAthlete,
+  onOpenCalc,
 }: RaceTelemetryProps) {
   const t = HUB_COPY[locale].race;
 
@@ -1364,6 +1366,7 @@ export function RaceTelemetry({
       {error && !hasSheetData && (
         <div className="hub-state-box hub-state-error" role="alert">
           <div>{error}</div>
+          <p className="hub-sources-hint">{t.rateLimitedHint}</p>
           <div className="hub-empty-actions">
             <button
               type="button"
@@ -1375,6 +1378,29 @@ export function RaceTelemetry({
             >
               {t.retryBtn}
             </button>
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary"
+              onClick={onBackToLive}
+            >
+              {t.backToLive}
+            </button>
+            <button
+              type="button"
+              className="hub-btn hub-btn-accent"
+              onClick={onLoadDemoMsa}
+            >
+              {t.loadDemoBtn}
+            </button>
+            {onOpenCalc && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary"
+                onClick={onOpenCalc}
+              >
+                {t.openCalcBtn}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1396,6 +1422,12 @@ export function RaceTelemetry({
             {t.retryBtn}
           </button>
         </div>
+      )}
+
+      {hasSheetData && (
+        <p className="hub-provisional-notice" role="note">
+          {t.provisionalNotice}
+        </p>
       )}
 
       {hasSheetData && subTab === 'PENALTY' && penalty && (

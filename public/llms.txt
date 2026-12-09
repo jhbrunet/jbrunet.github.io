@@ -24,6 +24,8 @@
 - [FIS Live Timing & Live Points Hub](https://www.jbrunet.com/hub): Real-time alpine ski race board aggregating Live-Timing.com, FIS Live, FICR Italy, and official FIS results with live provisional 2026/27 penalty estimation and FIS athlete lookup.
 - [Verified FIS Dossier, Partners & Contact](https://www.jbrunet.com/partners): Printable 1-page verified alpine dossier, official social channels, and direct email contact.
 - [Alpine Lab — Coaching & FIS Strategy Interest Gauge](https://www.jbrunet.com/shop): Anonymous interest board for private alpine ski coaching, remote video line-geometry review, and 2026/27 FIS points strategy.
+- [Privacy Policy (Québec Law 25 — EN)](https://www.jbrunet.com/privacy) & [Politique de confidentialité (Loi 25 — FR)](https://www.jbrunet.com/confidentialite): Minimal-data, zero-form privacy disclosures and Privacy Officer contact (Julian Brunet, coach@jbrunet.com).
+- [Terms of Use & FIS Non-Affiliation (EN)](https://www.jbrunet.com/terms) & [Conditions d'utilisation (FR)](https://www.jbrunet.com/conditions): Independent project disclaimer — not affiliated with FIS, Live-Timing.com, or FICR; all points and timing readouts are provisional estimates.
 
 ## 2026/27 FIS Alpine Points Reference
 - Race Points Formula: `P = ((Tx / T0) - 1) * F`

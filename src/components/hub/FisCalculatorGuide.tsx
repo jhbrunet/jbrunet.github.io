@@ -5,6 +5,7 @@ import {
   FIS_CATEGORY_FLOORS,
   FIS_DISCIPLINE_TABLE,
 } from '@/data/seoData';
+import { formatNumericToken } from '@/lib/formatLocale';
 
 interface FisCalculatorGuideProps {
   locale: Locale;
@@ -72,8 +73,8 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
                   <td className="is-code">{row.code}</td>
                   <td>{row.name[locale]}</td>
                   <td className="is-accent">{row.fValue}</td>
-                  <td>{row.maxPoints}</td>
-                  <td>{row.doubleMax}</td>
+                  <td>{formatNumericToken(row.maxPoints, locale)}</td>
+                  <td>{formatNumericToken(row.doubleMax, locale)}</td>
                   <td>{row.listSlots2027[locale]}</td>
                 </tr>
               ))}
@@ -115,8 +116,8 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
                   <td className="is-code">{row.level}</td>
                   <td className="is-mono">{row.codes}</td>
                   <td>{row.label[locale]}</td>
-                  <td className="is-accent">{row.minPenalty}</td>
-                  <td>{row.adder2027}</td>
+                  <td className="is-accent">{formatNumericToken(row.minPenalty, locale)}</td>
+                  <td>{formatNumericToken(row.adder2027, locale)}</td>
                 </tr>
               ))}
             </tbody>

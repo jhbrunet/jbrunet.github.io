@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { CALC_GUIDE_COPY } from '@/data/seoData';
 import { computeRacePointsLocal } from '@/lib/fisMathClient';
+import {
+  formatDecimal,
+  formatTimeDisplayLocale,
+  parseLocaleNumber,
+} from '@/lib/formatLocale';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
@@ -37,7 +42,7 @@ const QUICK_COPY = {
     racePtsLabel: 'PTS COURSE',
     totalPtsLabel: 'SCORE FIS TOTAL',
     diffLabel: 'ÉCART',
-    invalidMsg: 'Entrez des temps valides (ex. 1:40.00 ou 52.34) et une pénalité ≥ 0.',
+    invalidMsg: 'Entrez des temps valides (ex. 1:40,00 ou 52,34) et une pénalité ≥ 0.',
   },
 } as const;
 
@@ -59,8 +64,8 @@ export function FisCalculatorPageShell({
   const [quickPenalty, setQuickPenalty] = useState<string>('24.85');
 
   const quickOut = useMemo(() => {
-    const pen = Number(quickPenalty.trim());
-    if (!Number.isFinite(pen) || pen < 0) return null;
+    const pen = parseLocaleNumber(quickPenalty);
+    if (pen === undefined || pen < 0) return null;
     return computeRacePointsLocal({
       discipline: quickDisc,
       leaderDisplay: quickLeader,
@@ -227,16 +232,20 @@ export function FisCalculatorPageShell({
           <div className="fis-quick-readout tabular-nums" aria-live="polite">
             <div className="fis-quick-metric">
               <span className="hub-field-label">{qc.diffLabel}</span>
-              <span className="fis-quick-val">{quickOut.diffDisplay}</span>
+              <span className="fis-quick-val">
+                {formatTimeDisplayLocale(quickOut.diffDisplay, routeLocale)}
+              </span>
             </div>
             <div className="fis-quick-metric">
               <span className="hub-field-label">{qc.racePtsLabel}</span>
-              <span className="fis-quick-val">{quickOut.racePoints.toFixed(2)}</span>
+              <span className="fis-quick-val">
+                {formatDecimal(quickOut.racePoints, routeLocale, 2)}
+              </span>
             </div>
             <div className="fis-quick-metric is-total">
               <span className="hub-field-label">{qc.totalPtsLabel}</span>
               <span className="fis-quick-val is-accent">
-                {quickOut.totalFisPoints.toFixed(2)}
+                {formatDecimal(quickOut.totalFisPoints, routeLocale, 2)}
               </span>
             </div>
           </div>

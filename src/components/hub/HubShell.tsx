@@ -411,6 +411,7 @@ export function HubShell() {
             locale={locale}
             onSelectRace={(sel) => selectRace(sel)}
             onLoadDemoMsa={openDemoMsa}
+            onOpenCalc={() => setMode('CALC')}
           />
         )}
 
@@ -433,6 +434,7 @@ export function HubShell() {
             onLoadDemoMsa={openDemoMsa}
             onOpenTargetCalc={(params) => openTargetCalc(params)}
             onLookupAthlete={(fisCode) => lookupAthlete(fisCode)}
+            onOpenCalc={() => setMode('CALC')}
           />
         )}
 

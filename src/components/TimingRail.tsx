@@ -16,24 +16,44 @@ import {
   formatRunClock,
   subscribeRunTelemetry,
   useRunStore,
+  type Locale,
 } from '@/data/runStore';
 import { playSplitTick, playStartWand } from '@/lib/alpineAudio';
 
-export function TimingRail() {
+interface TimingRailProps {
+  routeLocale?: Locale;
+}
+
+export function TimingRail({ routeLocale }: TimingRailProps = {}) {
   const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const desktopClockRef = useRef<HTMLSpanElement | null>(null);
   const mobileClockRef = useRef<HTMLSpanElement | null>(null);
   const edgeBarsRef = useRef<HTMLDivElement | null>(null);
 
+  const inferredRouteLocale: Locale | undefined =
+    routeLocale ??
+    (pathname.startsWith('/calculateur-points-fis') ||
+    pathname.startsWith('/confidentialite') ||
+    pathname.startsWith('/conditions') ||
+    pathname.startsWith('/fr')
+      ? 'fr'
+      : pathname.startsWith('/fis-points-calculator') ||
+        pathname.startsWith('/privacy') ||
+        pathname.startsWith('/terms')
+      ? 'en'
+      : undefined);
+
   // Atomic Zustand selectors — zero re-renders on scroll pixels!
-  const locale = useRunStore((s) => s.locale);
+  const storeLocale = useRunStore((s) => s.locale);
+  const locale: Locale = inferredRouteLocale ?? storeLocale;
   const hubTheme = useRunStore((s) => s.hubTheme);
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
   const soundEnabled = useRunStore((s) => s.soundEnabled);
   const visitedGates = useRunStore((s) => s.visitedGates);
+  const setLocale = useRunStore((s) => s.setLocale);
   const toggleLocale = useRunStore((s) => s.toggleLocale);
   const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
   const toggleSound = useRunStore((s) => s.toggleSound);
@@ -66,22 +86,46 @@ export function TimingRail() {
 
   const handleToggleLocale = () => {
     if (pathname.startsWith('/fis-points-calculator')) {
-      toggleLocale();
+      setLocale('fr');
       window.location.href = '/calculateur-points-fis';
       return;
     }
     if (pathname.startsWith('/calculateur-points-fis')) {
-      toggleLocale();
+      setLocale('en');
       window.location.href = '/fis-points-calculator';
+      return;
+    }
+    if (pathname.startsWith('/privacy')) {
+      setLocale('fr');
+      window.location.href = '/confidentialite';
+      return;
+    }
+    if (pathname.startsWith('/confidentialite')) {
+      setLocale('en');
+      window.location.href = '/privacy';
+      return;
+    }
+    if (pathname.startsWith('/terms')) {
+      setLocale('fr');
+      window.location.href = '/conditions';
+      return;
+    }
+    if (pathname.startsWith('/conditions')) {
+      setLocale('en');
+      window.location.href = '/terms';
       return;
     }
     toggleLocale();
   };
 
   useEffect(() => {
-    hydrateLocale();
+    if (inferredRouteLocale) {
+      setLocale(inferredRouteLocale);
+    } else {
+      hydrateLocale();
+    }
     hydrateHubTheme();
-  }, [hydrateLocale, hydrateHubTheme]);
+  }, [inferredRouteLocale, setLocale, hydrateLocale, hydrateHubTheme]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -236,6 +280,10 @@ export function TimingRail() {
     ? copy.routeShop
     : pathname.startsWith('/partners')
     ? copy.routePartners
+    : pathname.startsWith('/privacy') || pathname.startsWith('/confidentialite')
+    ? copy.routePrivacy
+    : pathname.startsWith('/terms') || pathname.startsWith('/conditions')
+    ? copy.routeTerms
     : copy.routeNotFound;
 
   return (
@@ -243,13 +291,13 @@ export function TimingRail() {
       {/* Mobile: Single Unified Fixed Telemetry Top Bar (< 960px) */}
       <header
         className={`timing-topbar ${isHub ? 'is-hub-topbar' : ''}`}
-        aria-label="Timing bar and navigation"
+        aria-label={copy.topbarAria}
       >
         <div className="topbar-left">
           <Link
             href="/"
             className="topbar-home-link"
-            aria-label="Start Gate Home"
+            aria-label={copy.homeAria}
             onClick={(e) => {
               if (isHome) {
                 e.preventDefault();
@@ -260,7 +308,7 @@ export function TimingRail() {
             }}
           >
             <BrandLogoMark variant="nav" />
-          </Link>
+          </Link>{' '}
           <span className="topbar-bib">{mobileTopLabel}</span>
         </div>
 
@@ -273,7 +321,7 @@ export function TimingRail() {
                 aria-label={copy.runTimeLabel}
               >
                 00:00.00
-              </span>
+              </span>{' '}
               <button
                 type="button"
                 className={`topbar-curve-btn ${
@@ -333,12 +381,12 @@ export function TimingRail() {
                   </svg>
                   <span>{isSnowMode ? copy.darkModeLabel : copy.snowModeLabel}</span>
                 </button>
-              )}
+              )}{' '}
               <button
                 type="button"
                 className="topbar-lang-btn"
                 onClick={handleToggleLocale}
-                aria-label="Toggle language between English and French"
+                aria-label={copy.langToggleAria}
               >
                 {locale === 'en' ? 'FR' : 'EN'}
               </button>
@@ -357,7 +405,7 @@ export function TimingRail() {
       {/* Mobile: Thumb-Zone Floating Bottom Command Dock (< 960px) */}
       <nav
         className="mobile-bottom-dock"
-        aria-label="Mobile primary navigation"
+        aria-label={copy.mobileDockAria}
       >
         <Link
           href="/"
@@ -376,7 +424,7 @@ export function TimingRail() {
         >
           <span className="dock-code" aria-hidden="true">
             00
-          </span>
+          </span>{' '}
           <span className="dock-label">{copy.dockRun}</span>
         </Link>
 
@@ -385,7 +433,7 @@ export function TimingRail() {
           className={`dock-item ${pathname.startsWith('/hub') ? 'is-active' : ''}`}
           aria-current={pathname.startsWith('/hub') ? 'page' : undefined}
         >
-          <span className="dock-live-sq" aria-hidden="true" />
+          <span className="dock-live-sq" aria-hidden="true" />{' '}
           <span className="dock-label">{copy.dockTools}</span>
         </Link>
 
@@ -396,7 +444,7 @@ export function TimingRail() {
         >
           <span className="dock-code" aria-hidden="true">
             02
-          </span>
+          </span>{' '}
           <span className="dock-label">{copy.dockShop}</span>
         </Link>
 
@@ -421,7 +469,7 @@ export function TimingRail() {
         >
           <span className="dock-code" aria-hidden="true">
             {mobileNavOpen ? '×' : '≡'}
-          </span>
+          </span>{' '}
           <span className="dock-label">
             {mobileNavOpen ? copy.closeLabel : copy.dockMenu}
           </span>
@@ -435,7 +483,7 @@ export function TimingRail() {
           className="mobile-gate-drawer"
           role="dialog"
           aria-modal="true"
-          aria-label="Course gates navigation"
+          aria-label={copy.drawerAria}
           data-lenis-prevent
         >
           <div className="mobile-drawer-topbar">
@@ -463,7 +511,7 @@ export function TimingRail() {
           </div>
 
           <div className="mobile-drawer-scroll">
-            <nav className="mobile-gate-list" aria-label="Primary course gates">
+            <nav className="mobile-gate-list" aria-label={copy.primaryGatesAria}>
               {COURSE_NAV_ITEMS.map((item) => {
                 const isActive = isNavItemActive(item);
                 const resolvedHref = resolveNavHref(item);
@@ -481,7 +529,7 @@ export function TimingRail() {
                     className={`mobile-gate-item ${isActive ? 'is-active' : ''}`}
                     onClick={(e) => handleNavClick(e, resolvedHref, true)}
                   >
-                    <span>{item.label[locale]}</span>
+                    <span>{item.label[locale]}</span>{' '}
                     <span className="rail-nav-gate-num">
                       {item.gateTag ? item.gateTag[locale] : item.gate}
                     </span>
@@ -504,7 +552,7 @@ export function TimingRail() {
                     }`}
                     onClick={() => handleQuickGateJump(g.gate)}
                   >
-                    <span className="scrubber-chip-num">G{g.gate}</span>
+                    <span className="scrubber-chip-num">G{g.gate}</span>{' '}
                     <span className="scrubber-chip-sub">
                       {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
                     </span>
@@ -541,6 +589,7 @@ export function TimingRail() {
                 type="button"
                 className="lang-toggle-btn"
                 onClick={handleToggleLocale}
+                aria-label={copy.langToggleAria}
               >
                 {locale === 'en' ? 'FR' : 'EN'}
               </button>
@@ -550,7 +599,7 @@ export function TimingRail() {
       )}
 
       {/* Desktop: Persistent Timing & Gate Navigation Rail (Cols 1-2) */}
-      <aside className="timing-rail" aria-label="Course timing and gate navigation">
+      <aside className="timing-rail" aria-label={copy.railAria}>
         <div>
           {/* Brand Monogram + Compact Bib Block at Top of Rail */}
           <div className="rail-bib-block">
@@ -558,10 +607,10 @@ export function TimingRail() {
               <Link
                 href="/"
                 className="rail-bib-home-link"
-                aria-label="Start Gate Home"
+                aria-label={copy.homeAria}
               >
                 <BrandLogoMark variant="nav" />
-              </Link>
+              </Link>{' '}
               <span className="rail-brand-domain">JBRUNET.COM</span>
             </div>
             <div className="rail-bib-code">
@@ -576,7 +625,7 @@ export function TimingRail() {
           {isHome ? (
             <div className="rail-clock-box">
               <div className="rail-clock-head-row">
-                <span className="rail-clock-label">{copy.runTimeLabel}</span>
+                <span className="rail-clock-label">{copy.runTimeLabel}</span>{' '}
                 <span
                   key={activeGate}
                   className={`rail-split-delta tabular-nums ${
@@ -655,13 +704,13 @@ export function TimingRail() {
             </div>
           ) : (
             <div className="rail-route-box">
-              <span className="rail-route-kicker">{copy.sectorLabel}</span>
+              <span className="rail-route-kicker">{copy.sectorLabel}</span>{' '}
               <span className="rail-route-name">{routeSectorName}</span>
             </div>
           )}
 
           {/* Persistent Gate & Ecosystem Navigation */}
-          <nav className="rail-nav" aria-label="Course gate navigation">
+          <nav className="rail-nav" aria-label={copy.railNavAria}>
             {COURSE_NAV_ITEMS.map((item) => {
               const isActive = isNavItemActive(item);
               const resolvedHref = resolveNavHref(item);
@@ -680,7 +729,7 @@ export function TimingRail() {
                   onClick={(e) => handleNavClick(e, resolvedHref, false)}
                   className={`rail-nav-link ${isActive ? 'is-active' : ''}`}
                 >
-                  <span>{item.label[locale]}</span>
+                  <span>{item.label[locale]}</span>{' '}
                   <span className="rail-nav-gate-num">{tagText}</span>
                 </Link>
               );
@@ -715,7 +764,7 @@ export function TimingRail() {
               type="button"
               className="lang-toggle-btn"
               onClick={handleToggleLocale}
-              aria-label="Toggle language between English and French"
+              aria-label={copy.langToggleAria}
             >
               {locale === 'en' ? 'FR' : 'EN'}
             </button>

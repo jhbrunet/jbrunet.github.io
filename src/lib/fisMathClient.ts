@@ -5,6 +5,7 @@
  */
 
 import type { ListSimResponse, TargetTimeResponse } from '@/components/hub/types';
+import type { Locale } from '@/data/runStore';
 
 const F_VALUES: Record<string, number> = {
   SL: 730,
@@ -32,7 +33,7 @@ export function normalizeDisciplineClient(raw: string): string {
 }
 
 export function parseTimeToMsClient(raw: string): number | null {
-  const cleaned = (raw || '').trim().replace(/^\+/, '');
+  const cleaned = (raw || '').trim().replace(/^\+/, '').replace(',', '.');
   if (!cleaned) return null;
   const parts = cleaned.split(':');
   let totalSec = 0;
@@ -196,7 +197,9 @@ export function simulateNextListLocal(params: {
   season: number;
   results: number[];
   currentListPoints?: number;
+  locale?: Locale;
 }): ListSimResponse {
+  const isFr = params.locale === 'fr';
   const dCode = normalizeDisciplineClient(params.discipline);
   const seasonInt = Number(params.season) || 2027;
   const countingSlots = seasonInt >= 2027 && (dCode === 'SL' || dCode === 'GS') ? 3 : 2;
@@ -223,7 +226,9 @@ export function simulateNextListLocal(params: {
       raw_average: null,
       multiplier: 1.0,
       penalty_flag: curRounded !== null ? '>' : '',
-      penalty_note: 'No race results entered; retains Base/Current list fallback.',
+      penalty_note: isFr
+        ? 'Aucun résultat saisi ; la liste de base ou actuelle est conservée.'
+        : 'No race results entered; retains Base/Current list fallback.',
       simulated_points: curRounded,
       current_list_points: curRounded,
       delta_vs_current: curRounded !== null ? 0 : null,
@@ -236,15 +241,21 @@ export function simulateNextListLocal(params: {
 
   let multiplier = 1.0;
   let flag = '*';
-  let note = `Full ${countingSlots}-result average (${dCode}, season ${seasonInt}).`;
+  let note = isFr
+    ? `Moyenne complète sur ${countingSlots} résultats (${dCode}, saison ${seasonInt}).`
+    : `Full ${countingSlots}-result average (${dCode}, season ${seasonInt}).`;
   if (missing === 1) {
     multiplier = 1.2;
     flag = countingSlots === 3 ? '^' : '+';
-    note = `+20% single missing result penalty (${used.length}/${countingSlots} results for ${dCode} ${seasonInt}).`;
+    note = isFr
+      ? `Majoration +20 % pour 1 résultat manquant (${used.length}/${countingSlots} en ${dCode} ${seasonInt}).`
+      : `+20% single missing result penalty (${used.length}/${countingSlots} results for ${dCode} ${seasonInt}).`;
   } else if (missing >= 2) {
     multiplier = 1.44;
     flag = '^^';
-    note = `+44% (x1.44) two missing results penalty (1/${countingSlots} results for ${dCode} ${seasonInt}).`;
+    note = isFr
+      ? `Majoration +44 % (×1,44) pour 2 résultats manquants (1/${countingSlots} en ${dCode} ${seasonInt}).`
+      : `+44% (x1.44) two missing results penalty (1/${countingSlots} results for ${dCode} ${seasonInt}).`;
   }
 
   const simulated = roundHalfUp(rawAvg * multiplier, 2);

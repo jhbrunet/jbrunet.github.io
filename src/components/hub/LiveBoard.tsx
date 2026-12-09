@@ -25,6 +25,7 @@ interface LiveBoardProps {
   locale: Locale;
   onSelectRace: (selection: RaceSelection) => void;
   onLoadDemoMsa: () => void;
+  onOpenCalc?: () => void;
 }
 
 type UrgencyGroupKey =
@@ -114,6 +115,7 @@ export function LiveBoard({
   locale,
   onSelectRace,
   onLoadDemoMsa,
+  onOpenCalc,
 }: LiveBoardProps) {
   const t = HUB_COPY[locale].live;
   const racePhasesCopy = HUB_COPY[locale].race.phases;
@@ -725,19 +727,22 @@ export function LiveBoard({
         </div>
 
         {showDegradedStrip && data && (
-          <div className="hub-sources-banner">
-            {!data.sources.live_timing_ok && (
-              <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
-            )}
-            {!data.sources.fis_calendar_ok && (
-              <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
-            )}
-            {data.sources.fis_live_ok === false && (
-              <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
-            )}
-            {data.sources.ficr_ok === false && (
-              <span className="hub-badge hub-badge-warning">{t.sourceFicrDown}</span>
-            )}
+          <div className="hub-sources-banner" role="status">
+            <div className="hub-sources-badges">
+              {!data.sources.live_timing_ok && (
+                <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
+              )}
+              {!data.sources.fis_calendar_ok && (
+                <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
+              )}
+              {data.sources.fis_live_ok === false && (
+                <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
+              )}
+              {data.sources.ficr_ok === false && (
+                <span className="hub-badge hub-badge-warning">{t.sourceFicrDown}</span>
+              )}
+            </div>
+            <p className="hub-sources-hint">{t.degradedRecoveryHint}</p>
           </div>
         )}
       </div>
@@ -772,6 +777,7 @@ export function LiveBoard({
           <div>
             {t.errorPrefix} {error}
           </div>
+          <p className="hub-sources-hint">{t.degradedRecoveryHint}</p>
           <div className="hub-empty-actions">
             <button
               type="button"
@@ -790,6 +796,15 @@ export function LiveBoard({
             >
               {t.demoBtn}
             </button>
+            {onOpenCalc && (
+              <button
+                type="button"
+                className="hub-btn hub-btn-secondary"
+                onClick={onOpenCalc}
+              >
+                {t.feedFallbackCalcBtn}
+              </button>
+            )}
           </div>
         </div>
       )}

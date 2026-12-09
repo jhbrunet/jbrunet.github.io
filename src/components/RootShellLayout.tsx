@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import { SiteLoader } from '@/components/SiteLoader';
+import type { Locale } from '@/data/runStore';
+import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
 import '@/styles/layout.css';
@@ -10,7 +12,6 @@ import '@/styles/utilities.css';
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
   variable: '--font-plex-sans',
   display: 'swap',
   adjustFontFallback: false,
@@ -24,16 +25,14 @@ const ibmPlexMono = IBM_Plex_Mono({
   adjustFontFallback: false,
 });
 
-import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
-
-export const viewport: Viewport = {
+export const ROOT_VIEWPORT: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
   themeColor: '#0a0a0a',
 };
 
-export const metadata: Metadata = {
+export const ROOT_METADATA: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: 'Julian Brunet — Alpine Ski Coach & FIS Points Calculator',
@@ -108,14 +107,18 @@ export const metadata: Metadata = {
 
 const STRUCTURED_DATA = buildRootGraphJsonLd();
 
-export default function RootLayout({
-  children,
-}: Readonly<{
+interface RootShellLayoutProps {
+  lang: Locale;
   children: React.ReactNode;
-}>) {
+}
+
+export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
+  const skipLabel =
+    lang === 'fr' ? 'Aller au portillon de départ' : 'Skip to Start Gate';
+
   return (
     <html
-      lang="en"
+      lang={lang}
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <head>
@@ -140,7 +143,7 @@ export default function RootLayout({
       </head>
       <body>
         <a href="#start-gate" className="skip-link">
-          Skip to Start Gate
+          {skipLabel}
         </a>
         <SiteLoader />
         {children}

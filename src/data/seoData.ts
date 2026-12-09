@@ -208,7 +208,7 @@ export const CALC_GUIDE_COPY = {
     ] as SeoFaqItem[],
     authorKicker: 'BUILT BY JULIAN BRUNET · JBRUNET.COM',
     authorBio:
-      'Engineered by Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), Head Coach U18 FIS Men at Club de Ski Mont Garceau and former #459 World GS specialist (34.95 PB). Zero ads, zero paywalls, exact 2026/27 ROUND_HALF_UP FIS math.',
+      'Engineered by Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), Head Coach U18 FIS Men at Club de Ski Mont Garceau and former #459 World GS specialist (34.95 PB). Zero ads, zero paywalls, exact 2026/27 FIS centisecond rounding.',
     authorLinks: [
       { href: '/', label: 'Julian Brunet — Career & Coaching Profile →' },
       { href: '/hub', label: 'Live FIS Timing & Athlete Lookup →' },
@@ -220,7 +220,7 @@ export const CALC_GUIDE_COPY = {
     pageTag: 'MOTEUR POINTS FIS · 2026/27',
     h1: 'CALCULATEUR DE POINTS FIS',
     subtitle:
-      'Calculateur gratuit de points FIS en ski alpin 2026/27 par Julian Brunet (FIS 6100596) : calcul exact des points de course, pénalité FIS (+8,00), temps cible en 2e manche et simulateur de liste Best-3.',
+      'Calculateur gratuit de points FIS en ski alpin 2026/27 par Julian Brunet (FIS 6100596) : calcul exact des points de course, pénalité FIS (+8,00), temps cible en 2e manche et simulateur de liste (3 meilleurs résultats).',
     liveCta: 'OUVRIR LE CHRONO EN DIRECT →',
     switchLocaleLabel: 'EN · FIS POINTS CALCULATOR',
     switchLocaleHref: '/fis-points-calculator',
@@ -238,15 +238,15 @@ export const CALC_GUIDE_COPY = {
     formulaExpr: 'P = ((Tx / T0) − 1) × F',
     totalExpr: 'Score FIS total = Points de course (P) + Pénalité de course',
     formulaVars: [
-      { sym: 'Tx', desc: 'Votre temps total en secondes (ex. 1:41.00 = 101,00 s).' },
-      { sym: 'T0', desc: 'Temps du vainqueur en secondes (ex. 1:40.00 = 100,00 s).' },
+      { sym: 'Tx', desc: 'Votre temps total en secondes (ex. 1:41,00 = 101,00 s).' },
+      { sym: 'T0', desc: 'Temps du vainqueur en secondes (ex. 1:40,00 = 100,00 s).' },
       { sym: 'F', desc: 'Facteur F officiel de la discipline (SL 730, GS 1010, SG 1190, DH 1250, AC 1360).' },
     ],
     workedTitle: 'Exemple concret en Slalom Géant (34,95 points FIS)',
     workedBody:
-      'Si le vainqueur en Slalom Géant (F = 1010) signe T0 = 1:40.00 (100,00 s), que vous terminez à 1,00 s en Tx = 1:41.00 (101,00 s) et que la pénalité est de 24,85 : vos points de course valent ((101,00 / 100,00) − 1) × 1010 = 10,10. En ajoutant 24,85 de pénalité, vous obtenez un résultat FIS GS de 34,95 points.',
+      'Si le vainqueur en Slalom Géant (F = 1010) signe T0 = 1:40,00 (100,00 s), que vous terminez à 1,00 s en Tx = 1:41,00 (101,00 s) et que la pénalité est de 24,85 : vos points de course valent ((101,00 / 100,00) − 1) × 1010 = 10,10. En ajoutant 24,85 de pénalité, vous obtenez un résultat FIS GS de 34,95 points.',
     fTableKicker: '02 · CONSTANTES OFFICIELLES SKI ALPIN 2026/27',
-    fTableTitle: 'Valeurs F FIS, points maximums et règle Best-3',
+    fTableTitle: 'Valeurs F FIS, points maximums et règle des 3 meilleurs résultats',
     fTableCols: ['DISC', 'DISCIPLINE', 'VALEUR F', 'PTS MAX', 'PLAFOND 2×MAX', 'LISTE 2026/27'],
     penaltyKicker: '03 · PÉNALITÉ DE COURSE & RÈGLES 2026/27',
     penaltyTitle: 'Comment fonctionne le calcul de pénalité FIS (A + B − C) / 10 ?',
@@ -256,7 +256,7 @@ export const CALC_GUIDE_COPY = {
       'B = Somme des 5 meilleurs points de liste FIS parmi tous les skieurs ayant pris le départ (peu importe l’arrivée).',
       'C = Somme des points de course des 5 mêmes skieurs classés retenus pour A.',
       'Additionneur +8,00 (2026/27) : les courses FIS de niveaux 2 à 4 (NC, FIS, NJR, UNI, CIT, ENL) ajoutent +8,00 points à la pénalité calculée, avec respect du plancher de catégorie (ex. 23,00 en FIS standard).',
-      'Liste technique Best-3 (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats (au lieu de 2). Un résultat manquant applique +20 % (^), deux résultats manquants +44 % (^^). Les disciplines de vitesse (SG, DH, AC) restent en Best-2.',
+      'Liste technique sur 3 résultats (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats (au lieu de 2). Un résultat manquant applique +20 % (^), deux résultats manquants +44 % (^^). Les disciplines de vitesse (SG, DH, AC) restent sur les 2 meilleurs résultats.',
     ],
     catTableTitle: 'Planchers de pénalité par catégorie FIS 2026/27',
     catTableCols: ['NIVEAU', 'CATÉGORIES', 'CIRCUIT', 'PÉNALITÉ MIN', 'ADD. 2026/27'],
@@ -280,7 +280,7 @@ export const CALC_GUIDE_COPY = {
         a: 'Il suffit d’inverser la formule : T_cible = T0 × (1 + (PointsCibles − Pénalité) / F). Entrez le temps du meneur, la pénalité estimée, votre temps de 1re manche et votre objectif de points dans l’onglet Temps Cible ci-dessus pour obtenir le chrono exact à skier au centième près.',
       },
       {
-        q: 'Qu’est-ce qui change avec la règle Best-3 des listes FIS 2026/27 ?',
+        q: 'Qu’est-ce qui change avec la règle des 3 meilleurs résultats sur les listes FIS 2026/27 ?',
         a: 'À partir de la saison 2026/27, le calcul des points de liste FIS en Slalom (SL) et Slalom Géant (GS) repose sur la moyenne des 3 meilleurs résultats valides (au lieu de 2). Avec seulement 2 résultats, une majoration de +20 % (×1,20) s’applique ; avec 1 seul résultat, +44 % (×1,44). Le Super-G et la Descente restent sur 2 résultats.',
       },
       {
@@ -298,7 +298,7 @@ export const CALC_GUIDE_COPY = {
     ] as SeoFaqItem[],
     authorKicker: 'CONÇU PAR JULIAN BRUNET · JBRUNET.COM',
     authorBio:
-      'Développé par Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), coach-chef U18 FIS au Club de Ski Mont Garceau et ancien #459 mondial en GS (record 34,95). 100 % gratuit, sans publicité, calculs FIS 2026/27 exacts (ROUND_HALF_UP).',
+      'Développé par Julian Brunet (Julian Hyun Brunet, CAN · FIS 6100596), entraîneur-chef U18 FIS au Club de Ski Mont Garceau et ancien #459 mondial en GS (record 34,95). 100 % gratuit, sans publicité, arrondi officiel FIS 2026/27 au centième.',
     authorLinks: [
       { href: '/', label: 'Julian Brunet — Parcours & Coaching →' },
       { href: '/hub', label: 'Chronométrage FIS en direct & Recherche d’athlètes →' },

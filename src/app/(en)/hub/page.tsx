@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { TimingRail } from '@/components/TimingRail';
 import { HubShell } from '@/components/hub/HubShell';
 import { buildHubJsonLd, HUB_SEO_FOOTER, SITE_URL } from '@/data/seoData';
@@ -86,6 +87,7 @@ export default function HubPage() {
             ))}
           </nav>
         </section>
+        <SiteLegalFooter isToolRoute />
       </main>
     </div>
   );

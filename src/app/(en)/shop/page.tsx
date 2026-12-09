@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ShopView } from '@/components/ShopView';
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { TimingRail } from '@/components/TimingRail';
 import { buildShopJsonLd, SITE_URL } from '@/data/seoData';
 
@@ -51,6 +52,7 @@ export default function ShopPage() {
       <TimingRail />
       <main id="start-gate" className="course-main">
         <ShopView />
+        <SiteLegalFooter />
       </main>
     </div>
   );
