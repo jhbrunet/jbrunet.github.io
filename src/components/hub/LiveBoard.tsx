@@ -139,10 +139,40 @@ export function LiveBoard({
 
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [jumpingLatest, setJumpingLatest] = useState<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const todayIso = getTodayIso();
+
+  const handleJumpToLatest = useCallback(async () => {
+    setJumpingLatest(true);
+    try {
+      const res = await fetch(
+        `/api/hub/races/latest-date?before=${encodeURIComponent(date)}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as { date?: string };
+      const target =
+        json.date && /^\d{4}-\d{2}-\d{2}$/.test(json.date)
+          ? json.date
+          : '2026-04-11';
+      setFilter('ALL');
+      setDiscFilter('ALL');
+      setGenderFilter('ALL');
+      setSearch('');
+      setDate(target);
+    } catch {
+      setFilter('ALL');
+      setDiscFilter('ALL');
+      setGenderFilter('ALL');
+      setSearch('');
+      setDate('2026-04-11');
+    } finally {
+      setJumpingLatest(false);
+    }
+  }, [date, setDate, setDiscFilter, setFilter, setGenderFilter, setSearch]);
 
   const loadRaces = useCallback(
     async (targetDate: string, opts?: { silent?: boolean }) => {
@@ -833,6 +863,14 @@ export function LiveBoard({
                 {t.showAllRacesBtn}
               </button>
             )}
+            <button
+              type="button"
+              className="hub-btn hub-btn-secondary"
+              disabled={jumpingLatest}
+              onClick={() => void handleJumpToLatest()}
+            >
+              {jumpingLatest ? t.jumpLatestBusy : t.jumpLatestBtn}
+            </button>
             <button
               type="button"
               className="hub-btn hub-btn-accent"

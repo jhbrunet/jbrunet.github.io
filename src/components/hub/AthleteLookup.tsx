@@ -801,7 +801,10 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
 
       <aside className="hub-shop-bridge" aria-label={t.shopBridgeCta}>
         <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
-        <Link href="/shop" className="hub-btn hub-btn-secondary">
+        <Link
+          href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+          className="hub-btn hub-btn-secondary"
+        >
           {t.shopBridgeCta}
         </Link>
       </aside>

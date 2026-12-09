@@ -82,6 +82,7 @@ const CATEGORIES = [
   'WJC',
   'NAC',
   'EC',
+  'EQUA',
   'SAC',
   'ANC',
   'FEC',
@@ -91,6 +92,7 @@ const CATEGORIES = [
   'NJC',
   'JUN',
   'UNI',
+  'CHL',
   'CIT',
   'ENL',
 ];

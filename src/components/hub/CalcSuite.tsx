@@ -42,6 +42,7 @@ const PENALTY_CATEGORIES = [
   'WJC',
   'NAC',
   'EC',
+  'EQUA',
   'SAC',
   'ANC',
   'FEC',
@@ -51,6 +52,7 @@ const PENALTY_CATEGORIES = [
   'NJC',
   'JUN',
   'UNI',
+  'CHL',
   'CIT',
   'ENL',
 ] as const;
@@ -1223,7 +1225,10 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
       {/* Earned Contextual Utility-to-Lab Cross-Link */}
       <aside className="hub-shop-bridge" aria-label={t.shopBridgeCta}>
         <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
-        <Link href="/shop" className="hub-btn hub-btn-secondary">
+        <Link
+          href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+          className="hub-btn hub-btn-secondary"
+        >
           {t.shopBridgeCta}
         </Link>
       </aside>

@@ -32,7 +32,12 @@ from api.hub.fis_math import (
     parse_time_to_ms,
     simulate_next_list,
 )
-from api.hub.interest import get_interest_counts, record_interest_vote
+from api.hub.interest import (
+    InterestRateLimitError,
+    check_interest_rate_limit,
+    get_interest_counts,
+    record_interest_vote,
+)
 from api.hub.live_timing import fetch_live_race, fetch_races_for_date
 from api.hub.models import (
     AthleteDetailResponse,
@@ -75,6 +80,23 @@ async def _not_found_handler(_request: Request, exc: NotFoundError) -> JSONRespo
 @app.exception_handler(UpstreamRateLimitError)
 async def _upstream_rate_limit_handler(
     _request: Request, exc: UpstreamRateLimitError
+) -> JSONResponse:
+    retry_sec = max(1, int(round(exc.retry_after)))
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(retry_sec)},
+        content={
+            "ok": False,
+            "error": "rate_limited",
+            "detail": str(exc),
+            "retry_after_seconds": retry_sec,
+        },
+    )
+
+
+@app.exception_handler(InterestRateLimitError)
+async def _interest_rate_limit_handler(
+    _request: Request, exc: InterestRateLimitError
 ) -> JSONResponse:
     retry_sec = max(1, int(round(exc.retry_after)))
     return JSONResponse(
@@ -405,6 +427,18 @@ def hub_calc_list_sim(req: ListSimRequest) -> ListSimResponse:
     return ListSimResponse(**out)
 
 
+@app.get("/api/hub/races/latest-date")
+def hub_latest_scored_date(
+    before: Optional[str] = Query(default=None, description="Optional ISO date YYYY-MM-DD"),
+) -> Dict[str, Any]:
+    """Return the most recent cached date containing scored/live FIS races, with verified demo fallback."""
+    ref = before.strip() if before and _DATE_RE.fullmatch(before.strip()) else dt.date.today().isoformat()
+    found = race_db.find_latest_scored_date(before_or_equal=ref)
+    if found:
+        return {"ok": True, "date": found, "source": "race_db"}
+    return {"ok": True, "date": "2026-04-11", "source": "verified_season_anchor"}
+
+
 @app.get("/api/hub/interest", response_model=InterestCountsResponse)
 def hub_interest_counts() -> InterestCountsResponse:
     """Return anonymous aggregate interest counts only (zero PII stored)."""
@@ -413,8 +447,18 @@ def hub_interest_counts() -> InterestCountsResponse:
 
 
 @app.post("/api/hub/interest", response_model=InterestCountsResponse)
-def hub_interest_vote(req: InterestVoteRequest) -> InterestCountsResponse:
-    """Record an anonymous interest click count increment/decrement (zero PII)."""
+def hub_interest_vote(
+    req: InterestVoteRequest,
+    request: Request,
+) -> InterestCountsResponse:
+    """Record an anonymous interest click count increment/decrement (zero PII, rate-limited)."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_ip = (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "anon")
+    )
+    check_interest_rate_limit(client_ip)
     payload = record_interest_vote(topic_id=req.topic_id, action=req.action)
     return InterestCountsResponse(**payload)
 

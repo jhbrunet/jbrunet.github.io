@@ -140,9 +140,14 @@ function GateMediaFigure({
   );
 }
 
-export function TheCourse() {
+interface TheCourseProps {
+  routeLocale?: Locale;
+}
+
+export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   // Atomic Zustand selectors — scrolling NEVER re-renders TheCourse!
-  const locale = useRunStore((s) => s.locale);
+  const storeLocale = useRunStore((s) => s.locale);
+  const locale: Locale = routeLocale ?? storeLocale;
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
@@ -576,6 +581,7 @@ export function TheCourse() {
   useEffect(() => {
     const gateOrder = ['00', '01', '02', '03', '04', '05', '06', '07', '08'];
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!useRunStore.getState().shortcutsEnabled) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -676,7 +682,7 @@ export function TheCourse() {
       id="course-gates"
       ref={courseRef}
       className="course-section"
-      aria-labelledby="course-heading"
+      aria-label={copy.boardTitle}
     >
       {/* Mobile-only Master Split Curve & Gate Scrubber Sheet (Triggered from unified 44px topbar — ZERO duplication!) */}
       {mobileCurveOpen && (
@@ -738,9 +744,9 @@ export function TheCourse() {
         <aside className="split-board-col" aria-label={copy.boardTitle}>
           <div className="split-board">
             <div className="split-board-header">
-              <h2 id="course-heading" className="split-board-title">
+              <div id="course-heading" className="split-board-title">
                 {copy.boardTitle}
-              </h2>
+              </div>
               <div className="split-legend-inline">
                 <span className="legend-item legend-gs">
                   <span className="legend-swatch-gs" aria-hidden="true" />
@@ -795,7 +801,7 @@ export function TheCourse() {
               <span className="gate-years">{copy.gates.g01.years}</span>
             </header>
 
-            <h3 className="gate-title">{copy.gates.g01.title}</h3>
+            <h2 className="gate-title">{copy.gates.g01.title}</h2>
             <p className="gate-copy">{copy.gates.g01.copy}</p>
 
             <div className="gate-mobile-bay">
@@ -909,7 +915,7 @@ export function TheCourse() {
                 </span>
               </div>
               <div>
-                <h3 className="gate-title">{copy.gates.g02.title}</h3>
+                <h2 className="gate-title">{copy.gates.g02.title}</h2>
                 <p className="gate-copy">{copy.gates.g02.copy}</p>
               </div>
             </div>
@@ -940,7 +946,7 @@ export function TheCourse() {
 
             <div className="gate-03-split">
               <div>
-                <h3 className="gate-title">{copy.gates.g03.title}</h3>
+                <h2 className="gate-title">{copy.gates.g03.title}</h2>
                 <p className="gate-copy">{copy.gates.g03.copy}</p>
 
                 <ul className="gate-stat-ribbon tabular-nums">
@@ -1009,7 +1015,7 @@ export function TheCourse() {
               <span className="gate-years">{copy.gates.g04.years}</span>
             </header>
 
-            <h3 className="gate-title">{copy.gates.g04.title}</h3>
+            <h2 className="gate-title">{copy.gates.g04.title}</h2>
             <p className="gate-copy">{copy.gates.g04.copy}</p>
 
             <ul className="gate-stat-ribbon tabular-nums">
@@ -1095,9 +1101,9 @@ export function TheCourse() {
               <span className="gate-years">{copy.gates.g05.years}</span>
             </header>
 
-            <h3 className="gate-title">
+            <h2 className="gate-title">
               {renderWithNorAmNowrap(copy.gates.g05.title)}
-            </h3>
+            </h2>
             <p className="gate-copy">
               {renderWithNorAmNowrap(copy.gates.g05.copy)}
             </p>
@@ -1149,7 +1155,7 @@ export function TheCourse() {
                 {copy.gates.g06.bigValue}
               </div>
               <div>
-                <h3 className="gate-title">{copy.gates.g06.title}</h3>
+                <h2 className="gate-title">{copy.gates.g06.title}</h2>
                 <p className="gate-copy">{copy.gates.g06.copy}</p>
               </div>
             </div>
@@ -1191,10 +1197,14 @@ export function TheCourse() {
                 </div>
               </div>
               <div>
-                <h3 className="gate-title">{copy.gates.g07.title}</h3>
+                <h2 className="gate-title">{copy.gates.g07.title}</h2>
                 <p className="gate-copy">{copy.gates.g07.copy}</p>
                 <Link
-                  href="/hub?mode=race&lt=309223&season=2026"
+                  href={
+                    locale === 'fr'
+                      ? '/fr/chrono?mode=race&lt=309223&season=2026'
+                      : '/hub?mode=race&lt=309223&season=2026'
+                  }
                   className="gate-07-telemetry-bridge"
                 >
                   {copy.gates.g07.ctaInspectRace}
@@ -1300,7 +1310,7 @@ export function TheCourse() {
 
             <div className="gate-08-grid">
               <div>
-                <h3 className="gate-title">{copy.gates.g08.title}</h3>
+                <h2 className="gate-title">{copy.gates.g08.title}</h2>
                 <p className="gate-copy">{copy.gates.g08.copy}</p>
               </div>
 
@@ -1343,7 +1353,10 @@ export function TheCourse() {
             </div>
 
             <div className="gate-08-handoff">
-              <Link href="/hub" className="course-handoff-link is-primary">
+              <Link
+                href={locale === 'fr' ? '/fr/chrono' : '/hub'}
+                className="course-handoff-link is-primary"
+              >
                 {copy.gates.g08.ctaHub}
               </Link>
               <Link
@@ -1356,10 +1369,16 @@ export function TheCourse() {
               >
                 {copy.gates.g08.ctaCalc}
               </Link>
-              <Link href="/shop" className="course-handoff-link">
+              <Link
+                href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+                className="course-handoff-link"
+              >
                 {copy.gates.g08.ctaShop}
               </Link>
-              <Link href="/partners" className="course-handoff-link">
+              <Link
+                href={locale === 'fr' ? '/fr/partenaires' : '/partners'}
+                className="course-handoff-link"
+              >
                 {copy.gates.g08.ctaPartners}
               </Link>
             </div>

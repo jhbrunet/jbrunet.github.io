@@ -7,30 +7,33 @@ import { BrandLogoMark } from '@/components/BrandLogoMark';
 type LoaderPhase = 'idle' | 'playing' | 'exiting' | 'done';
 
 const SESSION_INTRO_KEY = 'jb_intro_played_v1';
-const MIN_PLAY_MS = 820;
-const MAX_WAIT_MS = 1200;
-const EXIT_DUR_MS = 320;
+const MIN_PLAY_MS = 280;
+const MAX_WAIT_MS = 450;
+const EXIT_DUR_MS = 200;
 
 export function SiteLoader() {
   const pathname = usePathname();
   const [phase, setPhase] = useState<LoaderPhase>('idle');
 
-  const isHomeRoute = pathname === '/';
+  const isHomeRoute = pathname === '/' || pathname === '/fr';
 
   useEffect(() => {
     const emitReady = () => {
       window.dispatchEvent(new CustomEvent('jb:hero-ready'));
     };
 
-    // Never block /hub, /shop, /partners, /sig, or any sub-route
+    // Never block /hub, /coaching, /partners, /sig, or any sub-route
     if (!isHomeRoute) {
       setPhase('done');
       return;
     }
 
+    // Preserve instant mobile LCP and respect reduced-motion preferences
     if (
       typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        window.matchMedia('(pointer: coarse)').matches ||
+        window.innerWidth < 768)
     ) {
       setPhase('done');
       emitReady();

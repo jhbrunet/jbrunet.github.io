@@ -151,7 +151,10 @@ export function FisCalculatorPageShell({
             <h1 className="hub-title">{copy.h1}</h1>
             <p className="fis-calc-subtitle">{copy.subtitle}</p>
           </div>
-          <Link href="/hub" className="hub-btn hub-btn-secondary fis-calc-live-cta">
+          <Link
+            href={routeLocale === 'fr' ? '/fr/chrono' : '/hub'}
+            className="hub-btn hub-btn-secondary fis-calc-live-cta"
+          >
             {copy.liveCta}
           </Link>
         </div>

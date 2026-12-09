@@ -11,14 +11,18 @@ Zero PII is collected, accepted, logged, or stored:
 
 from __future__ import annotations
 
+from collections import deque
+import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Dict, Optional, Tuple
+from typing import Deque, Dict, Optional, Tuple
 
 
 VALID_INTEREST_TOPICS: Tuple[str, ...] = (
@@ -34,6 +38,53 @@ _TMP_COUNTS_PATH = Path(
 )
 _LOCK = threading.Lock()
 _MEMORY_COUNTS: Dict[str, int] = {topic: 0 for topic in VALID_INTEREST_TOPICS}
+
+# Ephemeral process-local salt so raw client IPs are never stored or logged
+_RL_SALT = secrets.token_bytes(16)
+_RL_WINDOW_SECONDS = 60.0
+_RL_MAX_VOTES_PER_WINDOW = 20
+_RL_BUCKETS: Dict[str, Deque[float]] = {}
+
+
+class InterestRateLimitError(RuntimeError):
+    """Raised when a client exceeds the per-window vote rate limit."""
+
+    def __init__(self, retry_after: float = 60.0) -> None:
+        super().__init__("Too many interest vote requests; please retry shortly.")
+        self.retry_after = max(1.0, float(retry_after))
+
+
+def check_interest_rate_limit(client_key: str, now: Optional[float] = None) -> None:
+    """Enforce a zero-PII sliding-window vote rate limit using an ephemeral salted digest."""
+    if os.environ.get("HUB_DISABLE_INTEREST_RATE_LIMIT") == "1":
+        return
+    ts = time.monotonic() if now is None else float(now)
+    digest = hashlib.sha256(_RL_SALT + (client_key or "anon").encode("utf-8")).hexdigest()[:24]
+    with _LOCK:
+        bucket = _RL_BUCKETS.get(digest)
+        if bucket is None:
+            bucket = deque()
+            _RL_BUCKETS[digest] = bucket
+        cutoff = ts - _RL_WINDOW_SECONDS
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= _RL_MAX_VOTES_PER_WINDOW:
+            retry_after = max(1.0, _RL_WINDOW_SECONDS - (ts - bucket[0]))
+            raise InterestRateLimitError(retry_after=retry_after)
+        bucket.append(ts)
+        # Bound memory footprint under high unique-client churn
+        if len(_RL_BUCKETS) > 4096:
+            stale_keys = [
+                k for k, dq in _RL_BUCKETS.items() if not dq or dq[-1] <= cutoff
+            ]
+            for k in stale_keys:
+                _RL_BUCKETS.pop(k, None)
+
+
+def reset_interest_rate_limits() -> None:
+    """Clear ephemeral rate-limit buckets (used by unit tests)."""
+    with _LOCK:
+        _RL_BUCKETS.clear()
 
 
 def _zero_counts() -> Dict[str, int]:

@@ -5,6 +5,7 @@ export type HubTheme = 'dark' | 'snow';
 
 const LOCALE_STORAGE_KEY = 'jb_locale_v1';
 const HUB_THEME_STORAGE_KEY = 'jb_hub_theme_v1';
+const SHORTCUTS_STORAGE_KEY = 'jb_shortcuts_v1';
 
 /* --------------------------------------------------------------------------
  * Zero-Re-Render High-Frequency Scroll Telemetry Channel
@@ -87,6 +88,7 @@ interface RunState {
   mobileNavOpen: boolean;
   mobileCurveOpen: boolean;
   soundEnabled: boolean;
+  shortcutsEnabled: boolean;
   visitedGates: string[];
   runStartMs: number | null;
   runFinishSec: number | null;
@@ -101,6 +103,8 @@ interface RunState {
   setMobileNavOpen: (open: boolean) => void;
   setMobileCurveOpen: (open: boolean) => void;
   toggleSound: () => boolean;
+  toggleShortcuts: () => boolean;
+  hydrateShortcuts: () => void;
   markGateVisited: (gate: string) => void;
   recordRunStart: () => void;
   recordRunFinish: () => void;
@@ -126,6 +130,15 @@ function persistHubTheme(theme: HubTheme) {
   }
 }
 
+function persistShortcuts(enabled: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SHORTCUTS_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore private mode storage errors
+  }
+}
+
 export const useRunStore = create<RunState>((set, get) => ({
   locale: 'en',
   hubTheme: 'dark',
@@ -133,6 +146,7 @@ export const useRunStore = create<RunState>((set, get) => ({
   mobileNavOpen: false,
   mobileCurveOpen: false,
   soundEnabled: false,
+  shortcutsEnabled: true,
   visitedGates: [],
   runStartMs: null,
   runFinishSec: null,
@@ -195,6 +209,25 @@ export const useRunStore = create<RunState>((set, get) => ({
     const next = !get().soundEnabled;
     set({ soundEnabled: next });
     return next;
+  },
+  toggleShortcuts: () => {
+    const next = !get().shortcutsEnabled;
+    persistShortcuts(next);
+    set({ shortcutsEnabled: next });
+    return next;
+  },
+  hydrateShortcuts: () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = window.localStorage.getItem(SHORTCUTS_STORAGE_KEY);
+      if (stored === '0') {
+        set({ shortcutsEnabled: false });
+      } else if (stored === '1') {
+        set({ shortcutsEnabled: true });
+      }
+    } catch {
+      // Ignore storage failures
+    }
   },
   markGateVisited: (gate) => {
     if (!VALID_COURSE_GATES.has(gate)) return;

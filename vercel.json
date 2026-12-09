@@ -1,5 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/shop",
+      "destination": "/coaching",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/hub/(.*)",

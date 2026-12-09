@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRunStore } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
 import { CONTACT_EMAIL, SOCIAL_CHANNELS } from '@/data/shopData';
 
 const PARTNERS_COPY = {
@@ -37,15 +37,15 @@ const PARTNERS_COPY = {
     fisBioLabel: 'FIS BIO · ID 256564 →',
     hubLabel: 'TIMING ROOM →',
     calcLabel: 'FIS POINTS CALCULATOR →',
-    interestLabel: 'COACHING VOTE →',
+    interestLabel: 'COACHING & LAB →',
   },
   fr: {
     tag: 'AIRE D’ARRIVÉE / PARTENAIRES',
     title: 'PARTENAIRES',
-    lead: 'Coach-chef U18 FIS au Club de Ski Mont Garceau. Ancien spécialiste de GS d’Équipe du Québec.',
+    lead: 'Entraîneur-chef U18 FIS au Club de Ski Mont Garceau. Ancien spécialiste de GS d’Équipe du Québec.',
     focalLeftLabel: 'RECORD GS COURSE',
-    focalLeftVal: '34.95',
-    focalLeftSub: '12e Mont Sainte-Anne · 11 avr 2026',
+    focalLeftVal: '34,95',
+    focalLeftSub: '12e Mont Sainte-Anne · 11 avr. 2026',
     focalRightLabel: 'SOMMET MONDIAL',
     focalRightVal: '#459',
     focalRightSub: 'GS · 2024/25 Listes 5–13 Top 500',
@@ -70,12 +70,17 @@ const PARTNERS_COPY = {
     fisBioLabel: 'FICHE FIS · ID 256564 →',
     hubLabel: 'SALLE DE CHRONO →',
     calcLabel: 'CALCULATEUR POINTS FIS →',
-    interestLabel: 'VOTE COACHING →',
+    interestLabel: 'COACHING & LABO →',
   },
 } as const;
 
-export function PartnersView() {
-  const locale = useRunStore((s) => s.locale);
+interface PartnersViewProps {
+  routeLocale?: Locale;
+}
+
+export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
+  const storeLocale = useRunStore((s) => s.locale);
+  const locale: Locale = routeLocale ?? storeLocale;
   const t = PARTNERS_COPY[locale];
   const [copied, setCopied] = useState(false);
 
@@ -110,15 +115,15 @@ export function PartnersView() {
 
       <section className="finish-focal-strip" aria-label={t.statsHeading}>
         <div className="finish-focal-anchor">
-          <span className="hub-field-label">{t.focalLeftLabel}</span>
-          <span className="finish-focal-num tabular-nums">{t.focalLeftVal}</span>
+          <span className="hub-field-label">{t.focalLeftLabel}</span>{' '}
+          <span className="finish-focal-num tabular-nums">{t.focalLeftVal}</span>{' '}
           <span className="finish-focal-sub">{t.focalLeftSub}</span>
         </div>
         <div className="finish-focal-anchor is-secondary">
-          <span className="hub-field-label">{t.focalRightLabel}</span>
+          <span className="hub-field-label">{t.focalRightLabel}</span>{' '}
           <span className="finish-focal-num is-ink tabular-nums">
             {t.focalRightVal}
-          </span>
+          </span>{' '}
           <span className="finish-focal-sub">{t.focalRightSub}</span>
         </div>
       </section>
@@ -145,7 +150,10 @@ export function PartnersView() {
             >
               {t.fisBioLabel}
             </a>
-            <Link href="/hub" className="finish-channel-link">
+            <Link
+              href={locale === 'fr' ? '/fr/chrono' : '/hub'}
+              className="finish-channel-link"
+            >
               {t.hubLabel}
             </Link>
             <Link
@@ -158,7 +166,10 @@ export function PartnersView() {
             >
               {t.calcLabel}
             </Link>
-            <Link href="/shop" className="finish-channel-link">
+            <Link
+              href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+              className="finish-channel-link"
+            >
               {t.interestLabel}
             </Link>
           </div>

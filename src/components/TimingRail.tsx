@@ -33,12 +33,17 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
 
   const inferredRouteLocale: Locale | undefined =
     routeLocale ??
-    (pathname.startsWith('/calculateur-points-fis') ||
+    (pathname === '/fr' ||
+    pathname.startsWith('/fr/') ||
+    pathname.startsWith('/calculateur-points-fis') ||
     pathname.startsWith('/confidentialite') ||
-    pathname.startsWith('/conditions') ||
-    pathname.startsWith('/fr')
+    pathname.startsWith('/conditions')
       ? 'fr'
-      : pathname.startsWith('/fis-points-calculator') ||
+      : pathname === '/' ||
+        pathname.startsWith('/hub') ||
+        pathname.startsWith('/coaching') ||
+        pathname.startsWith('/partners') ||
+        pathname.startsWith('/fis-points-calculator') ||
         pathname.startsWith('/privacy') ||
         pathname.startsWith('/terms')
       ? 'en'
@@ -52,13 +57,16 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
   const soundEnabled = useRunStore((s) => s.soundEnabled);
+  const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
   const visitedGates = useRunStore((s) => s.visitedGates);
   const setLocale = useRunStore((s) => s.setLocale);
   const toggleLocale = useRunStore((s) => s.toggleLocale);
   const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
   const toggleSound = useRunStore((s) => s.toggleSound);
+  const toggleShortcuts = useRunStore((s) => s.toggleShortcuts);
   const hydrateLocale = useRunStore((s) => s.hydrateLocale);
   const hydrateHubTheme = useRunStore((s) => s.hydrateHubTheme);
+  const hydrateShortcuts = useRunStore((s) => s.hydrateShortcuts);
   const setMobileNavOpen = useRunStore((s) => s.setMobileNavOpen);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
 
@@ -68,16 +76,29 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
     COURSE_GATE_STATUSES.find((g) => g.gate === activeGate) ??
     COURSE_GATE_STATUSES[0];
 
-  const isHome = pathname === '/';
+  const isHome = pathname === '/' || pathname === '/fr';
   const isCalcRoute =
     pathname.startsWith('/fis-points-calculator') ||
     pathname.startsWith('/calculateur-points-fis');
-  const isHub = pathname.startsWith('/hub') || isCalcRoute;
+  const isHub =
+    pathname.startsWith('/hub') ||
+    pathname.startsWith('/fr/chrono') ||
+    isCalcRoute;
+  const isCoachingRoute =
+    pathname.startsWith('/coaching') ||
+    pathname.startsWith('/fr/coaching') ||
+    pathname.startsWith('/shop');
+  const isPartnersRoute =
+    pathname.startsWith('/partners') || pathname.startsWith('/fr/partenaires');
   const isSnowMode = hubTheme === 'snow';
   const mobileTopLabel =
     !isHome || activeGate === '00'
       ? BIB_IDENTITY.mobileSlimBib
       : currentGateStatus.mobileShort[locale];
+
+  const homeHref = locale === 'fr' ? '/fr' : '/';
+  const hubHref = locale === 'fr' ? '/fr/chrono' : '/hub';
+  const coachingHref = locale === 'fr' ? '/fr/coaching' : '/coaching';
 
   const handleToggleSound = () => {
     const next = toggleSound();
@@ -85,34 +106,35 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
   };
 
   const handleToggleLocale = () => {
-    if (pathname.startsWith('/fis-points-calculator')) {
+    const routePairs: Array<[string, string]> = [
+      ['/fis-points-calculator', '/calculateur-points-fis'],
+      ['/privacy', '/confidentialite'],
+      ['/terms', '/conditions'],
+      ['/hub', '/fr/chrono'],
+      ['/coaching', '/fr/coaching'],
+      ['/shop', '/fr/coaching'],
+      ['/partners', '/fr/partenaires'],
+    ];
+    for (const [enPath, frPath] of routePairs) {
+      if (pathname === enPath || pathname.startsWith(`${enPath}/`)) {
+        setLocale('fr');
+        window.location.href = frPath;
+        return;
+      }
+      if (pathname === frPath || pathname.startsWith(`${frPath}/`)) {
+        setLocale('en');
+        window.location.href = enPath === '/shop' ? '/coaching' : enPath;
+        return;
+      }
+    }
+    if (pathname === '/') {
       setLocale('fr');
-      window.location.href = '/calculateur-points-fis';
+      window.location.href = '/fr';
       return;
     }
-    if (pathname.startsWith('/calculateur-points-fis')) {
+    if (pathname === '/fr') {
       setLocale('en');
-      window.location.href = '/fis-points-calculator';
-      return;
-    }
-    if (pathname.startsWith('/privacy')) {
-      setLocale('fr');
-      window.location.href = '/confidentialite';
-      return;
-    }
-    if (pathname.startsWith('/confidentialite')) {
-      setLocale('en');
-      window.location.href = '/privacy';
-      return;
-    }
-    if (pathname.startsWith('/terms')) {
-      setLocale('fr');
-      window.location.href = '/conditions';
-      return;
-    }
-    if (pathname.startsWith('/conditions')) {
-      setLocale('en');
-      window.location.href = '/terms';
+      window.location.href = '/';
       return;
     }
     toggleLocale();
@@ -125,7 +147,14 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
       hydrateLocale();
     }
     hydrateHubTheme();
-  }, [inferredRouteLocale, setLocale, hydrateLocale, hydrateHubTheme]);
+    hydrateShortcuts();
+  }, [
+    inferredRouteLocale,
+    setLocale,
+    hydrateLocale,
+    hydrateHubTheme,
+    hydrateShortcuts,
+  ]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -212,14 +241,22 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
   }, [mobileNavOpen, setMobileNavOpen]);
 
   const resolveNavHref = (item: NavGateItem) => {
-    if (item.gate === 'CALC') {
-      return locale === 'fr' ? '/calculateur-points-fis' : '/fis-points-calculator';
+    if (locale === 'fr') {
+      if (item.gate === '00') return '/fr#start-gate';
+      if (item.gate === '01–08') return '/fr#course-gates';
+      if (item.gate === 'TIMING') return '/fr/chrono';
+      if (item.gate === 'CALC') return '/calculateur-points-fis';
+      if (item.gate === 'LAB') return '/fr/coaching';
+      if (item.gate === 'FINISH') return '/fr/partenaires';
+    } else {
+      if (item.gate === 'CALC') return '/fis-points-calculator';
+      if (item.gate === 'LAB') return '/coaching';
     }
     return item.href;
   };
 
   const isNavItemActive = (item: NavGateItem) => {
-    if (pathname === '/') {
+    if (isHome) {
       if (item.gate === activeGate) return true;
       if (
         item.gate === '01–08' &&
@@ -230,8 +267,17 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
       }
       return false;
     }
+    if (item.gate === 'TIMING') {
+      return pathname.startsWith('/hub') || pathname.startsWith('/fr/chrono');
+    }
     if (item.gate === 'CALC') {
       return isCalcRoute;
+    }
+    if (item.gate === 'LAB') {
+      return isCoachingRoute;
+    }
+    if (item.gate === 'FINISH') {
+      return isPartnersRoute;
     }
     if (item.href.startsWith('/#')) return false;
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -245,14 +291,15 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
     if (closeMobile) {
       setMobileNavOpen(false);
     }
-    if (href.startsWith('/#') && pathname === '/') {
-      const hash = href.slice(1);
+    const hashIdx = href.indexOf('#');
+    if (hashIdx !== -1 && isHome) {
+      const hash = href.slice(hashIdx);
       const target = document.querySelector(hash);
       if (target) {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
         if (window.location.hash !== hash) {
-          window.history.replaceState(null, '', href);
+          window.history.replaceState(null, '', `${homeHref}${hash}`);
         }
       }
     }
@@ -262,29 +309,30 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
     setMobileNavOpen(false);
     setMobileCurveOpen(false);
     const hash = gateId === '00' ? '#start-gate' : `#gate-${gateId}`;
-    if (pathname === '/') {
+    if (isHome) {
       window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
       if (window.location.hash !== hash) {
-        window.history.replaceState(null, '', `/${hash}`);
+        window.history.replaceState(null, '', `${homeHref}${hash}`);
       }
     } else {
-      window.location.href = `/${hash}`;
+      window.location.href = `${homeHref}${hash}`;
     }
   };
 
-  const routeSectorName = pathname.startsWith('/hub')
-    ? copy.routeHub
-    : isCalcRoute
-    ? copy.routeCalc
-    : pathname.startsWith('/shop')
-    ? copy.routeShop
-    : pathname.startsWith('/partners')
-    ? copy.routePartners
-    : pathname.startsWith('/privacy') || pathname.startsWith('/confidentialite')
-    ? copy.routePrivacy
-    : pathname.startsWith('/terms') || pathname.startsWith('/conditions')
-    ? copy.routeTerms
-    : copy.routeNotFound;
+  const routeSectorName =
+    pathname.startsWith('/hub') || pathname.startsWith('/fr/chrono')
+      ? copy.routeHub
+      : isCalcRoute
+      ? copy.routeCalc
+      : isCoachingRoute
+      ? copy.routeShop
+      : isPartnersRoute
+      ? copy.routePartners
+      : pathname.startsWith('/privacy') || pathname.startsWith('/confidentialite')
+      ? copy.routePrivacy
+      : pathname.startsWith('/terms') || pathname.startsWith('/conditions')
+      ? copy.routeTerms
+      : copy.routeNotFound;
 
   return (
     <>
@@ -295,7 +343,7 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
       >
         <div className="topbar-left">
           <Link
-            href="/"
+            href={homeHref}
             className="topbar-home-link"
             aria-label={copy.homeAria}
             onClick={(e) => {
@@ -408,7 +456,7 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
         aria-label={copy.mobileDockAria}
       >
         <Link
-          href="/"
+          href={homeHref}
           className={`dock-item ${isHome ? 'is-active' : ''}`}
           aria-current={isHome ? 'page' : undefined}
           onClick={(e) => {
@@ -429,18 +477,26 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
         </Link>
 
         <Link
-          href="/hub"
-          className={`dock-item ${pathname.startsWith('/hub') ? 'is-active' : ''}`}
-          aria-current={pathname.startsWith('/hub') ? 'page' : undefined}
+          href={hubHref}
+          className={`dock-item ${
+            pathname.startsWith('/hub') || pathname.startsWith('/fr/chrono')
+              ? 'is-active'
+              : ''
+          }`}
+          aria-current={
+            pathname.startsWith('/hub') || pathname.startsWith('/fr/chrono')
+              ? 'page'
+              : undefined
+          }
         >
           <span className="dock-live-sq" aria-hidden="true" />{' '}
           <span className="dock-label">{copy.dockTools}</span>
         </Link>
 
         <Link
-          href="/shop"
-          className={`dock-item ${pathname.startsWith('/shop') ? 'is-active' : ''}`}
-          aria-current={pathname.startsWith('/shop') ? 'page' : undefined}
+          href={coachingHref}
+          className={`dock-item ${isCoachingRoute ? 'is-active' : ''}`}
+          aria-current={isCoachingRoute ? 'page' : undefined}
         >
           <span className="dock-code" aria-hidden="true">
             02
@@ -605,7 +661,7 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
           <div className="rail-bib-block">
             <div className="rail-brand-row">
               <Link
-                href="/"
+                href={homeHref}
                 className="rail-bib-home-link"
                 aria-label={copy.homeAria}
               >
@@ -700,7 +756,17 @@ export function TimingRail({ routeLocale }: TimingRailProps = {}) {
                 <span className="rail-progress-bar-fill" />
               </div>
 
-              <div className="rail-keys-hint">{runCopy.keysHint}</div>
+              <button
+                type="button"
+                className={`rail-keys-hint rail-keys-toggle ${
+                  shortcutsEnabled ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={shortcutsEnabled}
+                aria-label={runCopy.keysToggleAria}
+                onClick={() => toggleShortcuts()}
+              >
+                {shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint}
+              </button>
             </div>
           ) : (
             <div className="rail-route-box">

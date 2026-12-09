@@ -1690,6 +1690,40 @@ class RaceDatabase:
                 return clean
         return None
 
+    def find_latest_scored_date(self, before_or_equal: Optional[str] = None) -> Optional[str]:
+        """Return the most recent cached daily_boards date that has at least one scored/live race."""
+        with self._lock:
+            conn = self._ensure_conn()
+            if before_or_equal:
+                rows = conn.execute(
+                    "SELECT race_date, payload_json FROM daily_boards WHERE race_date <= ? ORDER BY race_date DESC LIMIT 21",
+                    (before_or_equal,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT race_date, payload_json FROM daily_boards ORDER BY race_date DESC LIMIT 21"
+                ).fetchall()
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"])
+            except ValueError:
+                continue
+            races = payload.get("races") if isinstance(payload, dict) else None
+            if not isinstance(races, list):
+                continue
+            for r in races:
+                if not isinstance(r, dict):
+                    continue
+                zone = str(r.get("zone_status") or "").strip().upper()
+                if zone in ("R", "L") and (
+                    r.get("lt_id") is not None
+                    or r.get("fis_race_id") is not None
+                    or r.get("fis_live_codex")
+                    or r.get("ficr_id")
+                ):
+                    return str(row["race_date"])
+        return None
+
     def save_daily_board(
         self,
         date_str: str,

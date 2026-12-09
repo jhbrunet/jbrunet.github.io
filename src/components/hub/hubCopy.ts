@@ -24,6 +24,8 @@ export const HUB_COPY = {
     myFisClear: 'CLEAR',
     myFisDialogAria: 'My FIS code profile',
     kbdHint: '/ SEARCH · ESC CLOSE · ↑↓ SCAN',
+    kbdHintOff: 'SHORTCUTS OFF · ESC CLOSE',
+    shortcutsToggleAria: 'Toggle single-key "/" search shortcut',
     live: {
       boardAria: 'Live race board',
       filtersAria: 'Race filters',
@@ -37,6 +39,8 @@ export const HUB_COPY = {
       searchPlaceholder: 'Resort, race name, codex...',
       clearSearchAria: 'Clear race search',
       demoBtn: 'MSA DEMO · 309223',
+      jumpLatestBtn: 'JUMP TO LATEST SCORED RACES →',
+      jumpLatestBusy: 'FINDING LATEST...',
       filters: {
         ALL: 'ALL',
         LIVE: 'LIVE NOW',
@@ -440,6 +444,8 @@ export const HUB_COPY = {
     myFisClear: 'EFFACER',
     myFisDialogAria: 'Profil mon code FIS',
     kbdHint: '/ CHERCHER · ESC FERMER · ↑↓ PARCOURIR',
+    kbdHintOff: 'RACCOURCIS DÉSACT. · ESC FERMER',
+    shortcutsToggleAria: 'Activer ou désactiver le raccourci clavier « / » de recherche',
     live: {
       boardAria: 'Tableau des courses en direct',
       filtersAria: 'Filtres de courses',
@@ -453,6 +459,8 @@ export const HUB_COPY = {
       searchPlaceholder: 'Station, course, codex...',
       clearSearchAria: 'Effacer la recherche',
       demoBtn: 'DÉMO MSA · 309223',
+      jumpLatestBtn: 'DERNIÈRES COURSES CLASSÉES →',
+      jumpLatestBusy: 'RECHERCHE...',
       filters: {
         ALL: 'TOUTES',
         LIVE: 'EN DIRECT',

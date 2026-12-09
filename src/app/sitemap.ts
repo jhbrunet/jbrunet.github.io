@@ -10,6 +10,28 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: 'weekly',
       priority: 1.0,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/`,
+          fr: `${SITE_URL}/fr`,
+          'fr-CA': `${SITE_URL}/fr`,
+          'x-default': `${SITE_URL}/`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/fr`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.98,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/fr`,
+          'fr-CA': `${SITE_URL}/fr`,
+          en: `${SITE_URL}/`,
+          'x-default': `${SITE_URL}/`,
+        },
+      },
     },
     {
       url: `${SITE_URL}/fis-points-calculator`,
@@ -44,18 +66,84 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: 'daily',
       priority: 0.95,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/hub`,
+          fr: `${SITE_URL}/fr/chrono`,
+          'fr-CA': `${SITE_URL}/fr/chrono`,
+          'x-default': `${SITE_URL}/hub`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/fr/chrono`,
+      lastModified,
+      changeFrequency: 'daily',
+      priority: 0.93,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/fr/chrono`,
+          'fr-CA': `${SITE_URL}/fr/chrono`,
+          en: `${SITE_URL}/hub`,
+          'x-default': `${SITE_URL}/hub`,
+        },
+      },
     },
     {
       url: `${SITE_URL}/partners`,
       lastModified,
       changeFrequency: 'monthly',
       priority: 0.85,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/partners`,
+          fr: `${SITE_URL}/fr/partenaires`,
+          'fr-CA': `${SITE_URL}/fr/partenaires`,
+          'x-default': `${SITE_URL}/partners`,
+        },
+      },
     },
     {
-      url: `${SITE_URL}/shop`,
+      url: `${SITE_URL}/fr/partenaires`,
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.83,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/fr/partenaires`,
+          'fr-CA': `${SITE_URL}/fr/partenaires`,
+          en: `${SITE_URL}/partners`,
+          'x-default': `${SITE_URL}/partners`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/coaching`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.82,
+      alternates: {
+        languages: {
+          en: `${SITE_URL}/coaching`,
+          fr: `${SITE_URL}/fr/coaching`,
+          'fr-CA': `${SITE_URL}/fr/coaching`,
+          'x-default': `${SITE_URL}/coaching`,
+        },
+      },
+    },
+    {
+      url: `${SITE_URL}/fr/coaching`,
       lastModified,
       changeFrequency: 'weekly',
       priority: 0.8,
+      alternates: {
+        languages: {
+          fr: `${SITE_URL}/fr/coaching`,
+          'fr-CA': `${SITE_URL}/fr/coaching`,
+          en: `${SITE_URL}/coaching`,
+          'x-default': `${SITE_URL}/coaching`,
+        },
+      },
     },
     {
       url: `${SITE_URL}/privacy`,

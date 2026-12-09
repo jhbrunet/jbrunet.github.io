@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRunStore } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
 import {
   CONTACT_EMAIL,
   INTEREST_COPY,
@@ -12,6 +12,7 @@ import {
 } from '@/data/shopData';
 
 const LOCAL_VOTES_KEY = 'jb_interest_votes_v1';
+const MIN_PUBLIC_VOTE_DISPLAY = 10;
 
 declare global {
   interface Window {
@@ -53,8 +54,13 @@ function saveLocalVotedIds(ids: InterestTopicId[]) {
   }
 }
 
-export function ShopView() {
-  const locale = useRunStore((s) => s.locale);
+interface ShopViewProps {
+  routeLocale?: Locale;
+}
+
+export function ShopView({ routeLocale }: ShopViewProps = {}) {
+  const storeLocale = useRunStore((s) => s.locale);
+  const locale: Locale = routeLocale ?? storeLocale;
   const t = INTEREST_COPY[locale];
 
   const [counts, setCounts] = useState<CountsMap>(EMPTY_COUNTS);
@@ -164,8 +170,14 @@ export function ShopView() {
         <div className="shop-header-top">
           <span className="hub-page-tag">{t.tag}</span>
           <div className="interest-total-pill tabular-nums">
-            <span className="interest-total-label">{t.totalVotesLabel}</span>
-            <span className="interest-total-val">{totalSignals}</span>
+            {totalSignals >= MIN_PUBLIC_VOTE_DISPLAY ? (
+              <>
+                <span className="interest-total-label">{t.totalVotesLabel}</span>{' '}
+                <span className="interest-total-val">{totalSignals}</span>
+              </>
+            ) : (
+              <span className="interest-total-label">{t.earlyGaugeLabel}</span>
+            )}
           </div>
         </div>
 
@@ -182,6 +194,7 @@ export function ShopView() {
           const count = Math.max(0, counts[topic.id] ?? 0);
           const isVoted = votedIds.includes(topic.id);
           const isPending = pendingId === topic.id;
+          const showPublicCount = count >= MIN_PUBLIC_VOTE_DISPLAY;
           const pct = Math.min(100, Math.round((count / topic.signalGoal) * 100));
 
           return (
@@ -192,7 +205,7 @@ export function ShopView() {
               <div className="interest-card-head tabular-nums">
                 <span className="interest-card-code">
                   {topic.index} / {topic.category[locale]}
-                </span>
+                </span>{' '}
                 <span className="interest-goal-meta">
                   {t.goalPrefix} {topic.signalGoal}
                 </span>
@@ -202,35 +215,41 @@ export function ShopView() {
                 <h2 className="interest-card-title">{topic.title[locale]}</h2>
                 <p className="interest-card-desc">{topic.summary[locale]}</p>
 
-                <div className="interest-meter-block tabular-nums">
-                  <div className="interest-meter-row">
-                    <span className="interest-count-big">{count}</span>
-                    <span className="interest-count-unit">{t.interestedUnit}</span>
-                    <span className="interest-goal-meta">{pct}%</span>
-                  </div>
+                {showPublicCount ? (
+                  <div className="interest-meter-block tabular-nums">
+                    <div className="interest-meter-row">
+                      <span className="interest-count-big">{count}</span>{' '}
+                      <span className="interest-count-unit">{t.interestedUnit}</span>{' '}
+                      <span className="interest-goal-meta">{pct}%</span>
+                    </div>
 
-                  <svg
-                    viewBox="0 0 100 4"
-                    preserveAspectRatio="none"
-                    className="interest-meter-svg"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="0"
-                      y="0"
-                      width="100"
-                      height="4"
-                      className="interest-meter-track"
-                    />
-                    <rect
-                      x="0"
-                      y="0"
-                      width={pct}
-                      height="4"
-                      className="interest-meter-fill"
-                    />
-                  </svg>
-                </div>
+                    <svg
+                      viewBox="0 0 100 4"
+                      preserveAspectRatio="none"
+                      className="interest-meter-svg"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="0"
+                        y="0"
+                        width="100"
+                        height="4"
+                        className="interest-meter-track"
+                      />
+                      <rect
+                        x="0"
+                        y="0"
+                        width={pct}
+                        height="4"
+                        className="interest-meter-fill"
+                      />
+                    </svg>
+                  </div>
+                ) : (
+                  <div className="interest-early-badge">
+                    {isVoted ? t.cardRecordedBadge : t.cardOpenBadge}
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -296,7 +315,10 @@ export function ShopView() {
       <section className="shop-footer-bridges" aria-label={t.toolsBridgeCta}>
         <div className="hub-shop-bridge">
           <p className="hub-shop-bridge-lead">{t.toolsBridgeLead}</p>
-          <Link href="/hub" className="hub-btn hub-btn-secondary">
+          <Link
+            href={locale === 'fr' ? '/fr/chrono' : '/hub'}
+            className="hub-btn hub-btn-secondary"
+          >
             {t.toolsBridgeCta}
           </Link>
         </div>

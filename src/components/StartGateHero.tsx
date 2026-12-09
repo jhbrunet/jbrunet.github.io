@@ -5,11 +5,16 @@ import gsap from 'gsap';
 import Link from 'next/link';
 import { BIB_IDENTITY, HERO_COPY, RUN_EXPERIENCE_COPY } from '@/data/careerData';
 import { getMediaSlot } from '@/data/mediaManifest';
-import { useRunStore } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
 import { playStartWand } from '@/lib/alpineAudio';
 
-export function StartGateHero() {
-  const locale = useRunStore((s) => s.locale);
+interface StartGateHeroProps {
+  routeLocale?: Locale;
+}
+
+export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
+  const storeLocale = useRunStore((s) => s.locale);
+  const locale: Locale = routeLocale ?? storeLocale;
   const soundEnabled = useRunStore((s) => s.soundEnabled);
   const toggleSound = useRunStore((s) => s.toggleSound);
   const recordRunStart = useRunStore((s) => s.recordRunStart);
@@ -142,16 +147,18 @@ export function StartGateHero() {
       {/* Mobile Left Editorial Telemetry Column (Eliminates mobile 163x223px dead void) */}
       <div className="pitch-mobile-side-stats tabular-nums" aria-hidden="true">
         <div className="mobile-side-stat">
-          <span className="mobile-side-k">GS PB</span>
-          <span className="mobile-side-v is-accent">34.95</span>
+          <span className="mobile-side-k">GS PB</span>{' '}
+          <span className="mobile-side-v is-accent">
+            {locale === 'fr' ? '34,95' : '34.95'}
+          </span>
         </div>
         <div className="mobile-side-stat">
-          <span className="mobile-side-k">WORLD</span>
+          <span className="mobile-side-k">{locale === 'fr' ? 'MONDIAL' : 'WORLD'}</span>{' '}
           <span className="mobile-side-v">#459</span>
         </div>
         <div className="mobile-side-stat">
-          <span className="mobile-side-k">ROLE</span>
-          <span className="mobile-side-v">U18 HC</span>
+          <span className="mobile-side-k">{locale === 'fr' ? 'RÔLE' : 'ROLE'}</span>{' '}
+          <span className="mobile-side-v">{locale === 'fr' ? 'U18 EC' : 'U18 HC'}</span>
         </div>
       </div>
 
@@ -236,7 +243,10 @@ export function StartGateHero() {
             >
               {copy.fallLineCta}
             </a>
-            <Link href="/hub" className="pitch-cta-btn is-secondary">
+            <Link
+              href={locale === 'fr' ? '/fr/chrono' : '/hub'}
+              className="pitch-cta-btn is-secondary"
+            >
               {copy.toolsCta}
             </Link>
             <button

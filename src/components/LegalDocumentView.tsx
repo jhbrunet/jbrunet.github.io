@@ -147,7 +147,7 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
       </div>
 
       <nav className="legal-doc-back-nav" aria-label={homeLabel}>
-        <Link href="/" className="fis-guide-link">
+        <Link href={locale === 'fr' ? '/fr' : '/'} className="fis-guide-link">
           {homeLabel}
         </Link>
         <Link href={doc.siblingHref} className="fis-guide-link">

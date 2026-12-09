@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRunStore } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
 import { AthleteLookup } from './AthleteLookup';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
@@ -17,8 +17,18 @@ import type { HealthResponse } from './types';
 
 export type { RaceSubTab, TargetPrefill };
 
-export function HubShell() {
-  const locale = useRunStore((s) => s.locale);
+interface HubShellProps {
+  routeLocale?: Locale;
+}
+
+export function HubShell({ routeLocale }: HubShellProps = {}) {
+  const storeLocale = useRunStore((s) => s.locale);
+  const setLocale = useRunStore((s) => s.setLocale);
+  const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
+  const toggleShortcuts = useRunStore((s) => s.toggleShortcuts);
+  const hydrateShortcuts = useRunStore((s) => s.hydrateShortcuts);
+  const locale: Locale = routeLocale ?? storeLocale;
+  const basePath = routeLocale === 'fr' ? '/fr/chrono' : '/hub';
   const syncFromUrlParams = useHubStore((s) => s.syncFromUrlParams);
   const initializedFromUrlRef = useRef(false);
   const isApplyingPopstateRef = useRef(false);
@@ -64,7 +74,14 @@ export function HubShell() {
 
   useEffect(() => {
     hydrateLocalPrefs();
-  }, [hydrateLocalPrefs]);
+    hydrateShortcuts();
+  }, [hydrateLocalPrefs, hydrateShortcuts]);
+
+  useEffect(() => {
+    if (routeLocale) {
+      setLocale(routeLocale);
+    }
+  }, [routeLocale, setLocale]);
 
   useEffect(() => {
     if (myFisOpen) {
@@ -168,7 +185,7 @@ export function HubShell() {
       qs.set('q', athleteQuery.trim());
     }
 
-    const nextUrl = qs.toString() ? `/hub?${qs.toString()}` : '/hub';
+    const nextUrl = qs.toString() ? `${basePath}?${qs.toString()}` : basePath;
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     const isNavChange = navSig !== lastNavSigRef.current;
     lastNavSigRef.current = navSig;
@@ -185,7 +202,14 @@ export function HubShell() {
         window.history.replaceState(nextState, '', nextUrl);
       }
     }
-  }, [mode, selectedRace, raceSeasonOverride, raceCategoryOverride, athleteQuery]);
+  }, [
+    basePath,
+    mode,
+    selectedRace,
+    raceSeasonOverride,
+    raceCategoryOverride,
+    athleteQuery,
+  ]);
 
   // Fetch FIS list health once per mount (kept in store across transitions)
   useEffect(() => {
@@ -207,7 +231,7 @@ export function HubShell() {
     };
   }, [setHealth]);
 
-  // Global keyboard shortcuts: '/' focuses active panel search; 'Escape' closes My FIS popover
+  // Global keyboard shortcuts: '/' focuses active panel search (when enabled); 'Escape' closes My FIS popover
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -225,6 +249,7 @@ export function HubShell() {
       }
 
       if (e.key === '/' && !isEditing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!useRunStore.getState().shortcutsEnabled) return;
         const searchEl = document.querySelector<HTMLInputElement>(
           '[data-hub-search="true"]'
         );
@@ -279,9 +304,17 @@ export function HubShell() {
         <div className="hub-header-meta">
           <div className="hub-meta-left">
             <span className="hub-page-tag">{t.pageTag}</span>
-            <span className="hub-kbd-hint" aria-hidden="true">
-              {t.kbdHint}
-            </span>
+            <button
+              type="button"
+              className={`hub-kbd-hint hub-kbd-toggle ${
+                shortcutsEnabled ? '' : 'is-off'
+              }`}
+              aria-pressed={shortcutsEnabled}
+              aria-label={t.shortcutsToggleAria}
+              onClick={() => toggleShortcuts()}
+            >
+              {shortcutsEnabled ? t.kbdHint : t.kbdHintOff}
+            </button>
           </div>
 
           <div className="hub-meta-right">

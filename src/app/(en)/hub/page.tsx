@@ -1,10 +1,13 @@
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { TimingRail } from '@/components/TimingRail';
 import { HubShell } from '@/components/hub/HubShell';
-import { buildHubJsonLd, HUB_SEO_FOOTER, SITE_URL } from '@/data/seoData';
+import {
+  buildHubJsonLd,
+  HUB_SEO_FOOTER_BY_LOCALE,
+  SITE_URL,
+} from '@/data/seoData';
 
 export const metadata: Metadata = {
   title: {
@@ -25,9 +28,17 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: '/hub',
+    languages: {
+      en: '/hub',
+      fr: '/fr/chrono',
+      'fr-CA': '/fr/chrono',
+      'x-default': '/hub',
+    },
   },
   openGraph: {
     url: `${SITE_URL}/hub`,
+    locale: 'en_CA',
+    alternateLocale: ['fr_CA'],
     title: 'FIS Live Timing & Live Points Calculator — Julian Brunet',
     description:
       'Live FIS alpine timing telemetry, real-time 2026/27 penalty engine, target time calculator, and athlete head-to-head lookup.',
@@ -49,7 +60,8 @@ export const metadata: Metadata = {
   },
 };
 
-const HUB_JSONLD = buildHubJsonLd();
+const HUB_JSONLD = buildHubJsonLd('en');
+const SEO_FOOTER = HUB_SEO_FOOTER_BY_LOCALE.en;
 
 export default function HubPage() {
   return (
@@ -58,21 +70,19 @@ export default function HubPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(HUB_JSONLD) }}
       />
-      <TimingRail />
+      <TimingRail routeLocale="en" />
       <main id="start-gate" className="course-main hub-main">
-        <Suspense fallback={<div className="hub-container" />}>
-          <HubShell />
-        </Suspense>
+        <HubShell routeLocale="en" />
 
         <section
           className="hub-container hub-seo-footer"
-          aria-label={HUB_SEO_FOOTER.title}
+          aria-label={SEO_FOOTER.title}
         >
-          <span className="fis-guide-kicker">{HUB_SEO_FOOTER.kicker}</span>
-          <h2 className="fis-guide-h2">{HUB_SEO_FOOTER.title}</h2>
-          <p className="fis-guide-body">{HUB_SEO_FOOTER.summary}</p>
+          <span className="fis-guide-kicker">{SEO_FOOTER.kicker}</span>
+          <h2 className="fis-guide-h2">{SEO_FOOTER.title}</h2>
+          <p className="fis-guide-body">{SEO_FOOTER.summary}</p>
           <div className="fis-guide-faq-list">
-            {HUB_SEO_FOOTER.faqs.map((item) => (
+            {SEO_FOOTER.faqs.map((item) => (
               <details key={item.q} className="fis-guide-faq-item">
                 <summary className="fis-guide-faq-q">{item.q}</summary>
                 <p className="fis-guide-faq-a">{item.a}</p>
@@ -80,14 +90,14 @@ export default function HubPage() {
             ))}
           </div>
           <nav className="fis-guide-links" aria-label="FIS tools and profile links">
-            {HUB_SEO_FOOTER.links.map((lnk) => (
+            {SEO_FOOTER.links.map((lnk) => (
               <Link key={lnk.href} href={lnk.href} className="fis-guide-link">
                 {lnk.label}
               </Link>
             ))}
           </nav>
         </section>
-        <SiteLegalFooter isToolRoute />
+        <SiteLegalFooter routeLocale="en" isToolRoute />
       </main>
     </div>
   );

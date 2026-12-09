@@ -132,7 +132,7 @@ export const PRIVACY_POLICY_COPY: Record<
           'This website sets no advertising, cross-site tracking, or profiling cookies. To make the Timing Room and calculators fast and usable on mountain cellular connections, the site stores strictly functional preferences locally in your browser (never transmitted as a user profile):',
         ],
         bullets: [
-          'localStorage preferences: language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), and local vote toggle state (jb_interest_votes_v1).',
+          'localStorage preferences: language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), keyboard shortcut preference (jb_shortcuts_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), and local vote toggle state (jb_interest_votes_v1).',
           'sessionStorage: one-time homepage intro state (jb_intro_played_v1).',
           'IndexedDB cache (jbrunet_timing_hub_db_v1): local cache of recent public race timing snapshots so sheets load instantaneously offline or on weak resort networks.',
           'You can clear all local data at any time through your browser’s site-data settings without losing access to any public tool.',
@@ -193,7 +193,7 @@ export const PRIVACY_POLICY_COPY: Record<
           'Ce site ne dépose aucun témoin publicitaire, de suivi intersites ou de profilage. Pour assurer la rapidité et la résilience de la Salle de Chrono et des calculateurs sur les réseaux cellulaires en montagne, le site enregistre uniquement des préférences fonctionnelles dans votre navigateur (jamais transmises à titre de profil utilisateur) :',
         ],
         bullets: [
-          'Préférences localStorage : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1) et état local de vote (jb_interest_votes_v1).',
+          'Préférences localStorage : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), préférence de raccourcis clavier (jb_shortcuts_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1) et état local de vote (jb_interest_votes_v1).',
           'sessionStorage : état d’animation d’entrée unique par session (jb_intro_played_v1).',
           'Cache IndexedDB (jbrunet_timing_hub_db_v1) : copie locale des instantanés publics de chronométrage récents afin d’accélérer le chargement hors ligne ou sur réseau faible.',
           'Vous pouvez effacer ces données locales en tout temps dans les paramètres de votre navigateur sans perdre l’accès aux outils publics.',
