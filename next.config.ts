@@ -41,8 +41,11 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
   images: {
     formats: ['image/avif', 'image/webp'],
+    qualities: [75, 85, 90],
   },
   async headers() {
     return [

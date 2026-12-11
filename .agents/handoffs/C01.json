@@ -1,0 +1,37 @@
+{
+  "chat_id": "C01",
+  "status": "passed",
+  "git_commit": "f7c61a4",
+  "files_changed": [
+    "AGENTS.md",
+    "package.json",
+    "package-lock.json",
+    "next.config.ts",
+    "tsconfig.json",
+    "scripts/verify-gate.mjs",
+    "tests/e2e/mock_server.mjs",
+    ".agents/rules/01..04",
+    ".agents/skills/*",
+    ".agents/handoffs/baseline.json"
+  ],
+  "exports_or_contracts": [
+    "next=16.5.1 (was 15.5.29), react=19.3.1, node=v22.23.5, cacheComponents=true, partialPrefetching=true, qualities=[75,85,90]",
+    "vercel.json: /api/hub/(.*) -> /api/index.py (C03 /api/hub/interest collides; C04/C05 /api/cron/*,/api/internal/* clear)",
+    "next.config.ts: local /api/hub/:path* -> ${HUB_API_ORIGIN??127.0.0.1:8000}/api/hub/:path*",
+    "npm run verify:gate & .agents/handoffs/baseline.json"
+  ],
+  "perf_delta": {
+    "ttfb_ms": 3.35,
+    "client_js_kb_gz": 204.68,
+    "hub_js_kb_gz": 269.06,
+    "home_js_kb_gz": 280.9,
+    "pdfjs_kb_gz": 0,
+    "regression_check": "BASELINE_ESTABLISHED"
+  },
+  "gates_passed": ["typecheck", "lint", "py_74", "build", "analyze", "verify_gate", "e2e_204_mut_15"],
+  "next_chat_prereqs": [
+    "C02: wrap usePathname in Suspense, 60px nav, drop SiteLoader",
+    "C03: scope vercel.json + next.config.ts /api/hub/* for /api/hub/interest",
+    "Avoid next dev (edits AGENTS.md unless agentRules:false); keep .agents/environment.json intact"
+  ]
+}

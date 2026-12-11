@@ -1,0 +1,219 @@
+{
+  "captured_at": "2026-12-11T13:12:49.305Z",
+  "branch": "v3-upgrade",
+  "git_commit": "f7c61a4",
+  "node_version": "v22.23.5",
+  "next_version_before": "15.5.29",
+  "next_version": "16.5.1",
+  "react_version": "19.3.1",
+  "cache_components_enabled": true,
+  "partial_prefetching_enabled": true,
+  "vercel_rewrites": [
+    {
+      "source": "/api/hub/(.*)",
+      "destination": "/api/index.py"
+    }
+  ],
+  "next_config_local_rewrites": [
+    {
+      "source": "/api/hub/:path*",
+      "destination": "${HUB_API_ORIGIN ?? http://127.0.0.1:8000}/api/hub/:path*",
+      "condition": "NODE_ENV===development || !VERCEL"
+    }
+  ],
+  "routes": {
+    "/": {
+      "status": 200,
+      "warmed_ttfb_ms": 9.06,
+      "ttfb_samples_ms": [
+        9.06,
+        18.33,
+        6.05
+      ],
+      "chunk_count": 12,
+      "client_js_kb_raw": 881.13,
+      "client_js_kb_gz": 280.9,
+      "route_only_js_kb_gz": 111.48
+    },
+    "/fr": {
+      "status": 200,
+      "warmed_ttfb_ms": 5.02,
+      "ttfb_samples_ms": [
+        5.02,
+        4.77,
+        7.36
+      ],
+      "chunk_count": 12,
+      "client_js_kb_raw": 881.13,
+      "client_js_kb_gz": 280.9,
+      "route_only_js_kb_gz": 111.48
+    },
+    "/hub": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.1,
+      "ttfb_samples_ms": [
+        3.29,
+        3.1,
+        3.03
+      ],
+      "chunk_count": 13,
+      "client_js_kb_raw": 878.08,
+      "client_js_kb_gz": 269.06,
+      "route_only_js_kb_gz": 99.64
+    },
+    "/fr/chrono": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.04,
+      "ttfb_samples_ms": [
+        6.36,
+        3.04,
+        2.86
+      ],
+      "chunk_count": 13,
+      "client_js_kb_raw": 878.08,
+      "client_js_kb_gz": 269.06,
+      "route_only_js_kb_gz": 99.64
+    },
+    "/fis-points-calculator": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.44,
+      "ttfb_samples_ms": [
+        3.25,
+        3.44,
+        3.59
+      ],
+      "chunk_count": 11,
+      "client_js_kb_raw": 733.09,
+      "client_js_kb_gz": 228.93,
+      "route_only_js_kb_gz": 59.5
+    },
+    "/calculateur-points-fis": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.5,
+      "ttfb_samples_ms": [
+        3.5,
+        4.09,
+        3.43
+      ],
+      "chunk_count": 11,
+      "client_js_kb_raw": 733.09,
+      "client_js_kb_gz": 228.93,
+      "route_only_js_kb_gz": 59.5
+    },
+    "/coaching": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.35,
+      "ttfb_samples_ms": [
+        3.35,
+        3.63,
+        2.66
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 651.5,
+      "client_js_kb_gz": 204.68,
+      "route_only_js_kb_gz": 35.26
+    },
+    "/fr/coaching": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.13,
+      "ttfb_samples_ms": [
+        3.13,
+        3.08,
+        3.15
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 651.5,
+      "client_js_kb_gz": 204.68,
+      "route_only_js_kb_gz": 35.26
+    },
+    "/partners": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.12,
+      "ttfb_samples_ms": [
+        3.54,
+        3.12,
+        3.12
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 652.31,
+      "client_js_kb_gz": 204.62,
+      "route_only_js_kb_gz": 35.2
+    },
+    "/fr/partenaires": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.2,
+      "ttfb_samples_ms": [
+        3.27,
+        2.88,
+        3.2
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 652.31,
+      "client_js_kb_gz": 204.62,
+      "route_only_js_kb_gz": 35.2
+    },
+    "/privacy": {
+      "status": 200,
+      "warmed_ttfb_ms": 6.75,
+      "ttfb_samples_ms": [
+        5.93,
+        6.75,
+        8
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 642.43,
+      "client_js_kb_gz": 201.55,
+      "route_only_js_kb_gz": 32.12
+    },
+    "/confidentialite": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.49,
+      "ttfb_samples_ms": [
+        3.88,
+        3.33,
+        3.49
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 642.43,
+      "client_js_kb_gz": 201.55,
+      "route_only_js_kb_gz": 32.12
+    },
+    "/terms": {
+      "status": 200,
+      "warmed_ttfb_ms": 3.09,
+      "ttfb_samples_ms": [
+        3.09,
+        3.45,
+        2.86
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 642.43,
+      "client_js_kb_gz": 201.55,
+      "route_only_js_kb_gz": 32.12
+    },
+    "/conditions": {
+      "status": 200,
+      "warmed_ttfb_ms": 2.94,
+      "ttfb_samples_ms": [
+        3.16,
+        2.94,
+        2.69
+      ],
+      "chunk_count": 10,
+      "client_js_kb_raw": 642.43,
+      "client_js_kb_gz": 201.55,
+      "route_only_js_kb_gz": 32.12
+    }
+  },
+  "summary": {
+    "total_routes_measured": 14,
+    "median_ttfb_ms": 3.35,
+    "max_ttfb_ms": 9.06,
+    "content_legal_max_client_js_kb_gz": 204.68,
+    "content_legal_max_route_only_js_kb_gz": 35.26,
+    "hub_client_js_kb_gz": 269.06,
+    "hub_route_only_js_kb_gz": 99.64,
+    "home_client_js_kb_gz": 280.9,
+    "pdfjs_initial_kb_gz": 0
+  }
+}

@@ -1018,6 +1018,34 @@ button, input, select {
 .badge-accent {
   border: 1px solid var(--color-accent); color: var(--color-accent); padding: 2px 6px; font-family: var(--font-mono); font-size: 11px;
 }
+[hidden] { display: none !important; }
+.hub-race-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 12px; position: relative;
+}
+.hub-reports-menu {
+  position: absolute; top: 100%; right: 0; z-index: 30; margin-top: 4px;
+  border: 1px solid #2C2B27; background: var(--color-surface); padding: 8px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 200px; max-width: 100%;
+}
+.hub-oncourse-strip {
+  display: flex; align-items: center; gap: 8px; height: 58px; max-height: 62px;
+  overflow: hidden; border: 1px solid #2C2B27; background: var(--color-surface);
+  padding: 6px 8px; margin-bottom: 12px; max-width: 100%;
+}
+.hub-oncourse-strip.is-collapsed { height: 58px; }
+.hub-oncourse-toggle {
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 6px 10px;
+}
+.hub-oncourse-chips {
+  display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; white-space: nowrap;
+}
+.hub-oncourse-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border: 1px solid #2C2B27; background: var(--color-bg); white-space: nowrap; flex: 0 0 auto; font-size: 12px;
+}
+.hub-oncourse-summary { white-space: nowrap; font-size: 12px; }
+.hub-racer-name { display: block; width: 100%; }
 @media (max-width: 959px) {
   .app-shell { display: block; }
   .timing-rail { display: none; }
@@ -1037,7 +1065,7 @@ button, input, select {
   .split-board { display: none; }
   .mobile-inline-chart { display: block; margin-top: 16px; }
   .telemetry-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .racer-row-btn { grid-template-columns: 34px 34px minmax(0, 1fr) 68px 56px; font-size: 12px; padding: 8px 6px; }
+  .racer-row-btn { grid-template-columns: 26px 28px minmax(96px, 1fr) 52px 44px; gap: 4px; font-size: 11px; padding: 8px 6px; }
 }
 ${tapRule}
 ${overflowRule}
@@ -1457,7 +1485,7 @@ function buildHubHtml(mutant) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
         <label class="mono" style="font-size:12px;"><span data-i18n="dateLabel">DATE</span> <input id="hub-date" type="date" value="2026-04-11" style="padding:8px;min-height:44px;max-width:100%;" /></label>
         <button type="button" id="filter-live-btn" class="filter-btn btn-action" data-filter="LIVE">LIVE NOW</button>
-        <button type="button" id="filter-fis-btn" class="filter-btn btn-action" data-filter="FIS">FIS</button>
+        <button type="button" id="filter-fis-btn" class="filter-btn btn-action" data-filter="FIS" data-fis-only-toggle="true" aria-pressed="true">FIS ONLY</button>
         <button type="button" id="filter-can-btn" class="filter-btn btn-action" data-filter="CAN_USA">CAN/USA</button>
         <button type="button" id="filter-all-btn" class="filter-btn btn-action" data-filter="ALL">ALL</button>
         <button type="button" id="demo-309223-btn" class="btn-action">2026-04-11 MSA 309223</button>
@@ -1466,18 +1494,34 @@ function buildHubHtml(mutant) {
     </section>
 
     <section id="panel-race" role="tabpanel" aria-labelledby="tab-race" hidden>
+      <div class="hub-race-bar">
+        <div>
+          <h2 id="race-header-title" class="mono" style="font-size:16px;margin:0;">—</h2>
+          <span id="race-sync-status" class="mono" style="font-size:11px;color:var(--color-ink-muted);"></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" id="race-sync-btn" class="btn-action">SYNC</button>
+          <button type="button" id="race-reports-btn" class="btn-action" aria-expanded="false" hidden>REPORTS</button>
+        </div>
+        <div id="race-reports-menu" class="hub-reports-menu" role="menu" hidden></div>
+      </div>
+      <div id="race-stale-banner" class="mono" hidden style="border:1px solid var(--color-accent);padding:10px 12px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span id="race-stale-text">FEED INTERRUPTED · STALE FEED</span>
+        <button type="button" id="race-retry-btn" class="btn-action">RETRY</button>
+      </div>
       <div id="race-restriction-banner" class="mono" style="margin-bottom:12px;color:var(--color-accent);" hidden></div>
+      <div id="race-oncourse-mount"></div>
       <div class="telemetry-strip">
         <div class="telemetry-cell"><div id="lbl-penalty" class="mono" style="font-size:11px;color:var(--color-ink-muted);">PENALTY</div><div id="cell-penalty" class="mono" style="font-size:20px;">—</div></div>
         <div class="telemetry-cell"><div id="lbl-to" class="mono" style="font-size:11px;color:var(--color-ink-muted);">LEADER To</div><div id="cell-to" class="mono" style="font-size:20px;">—</div></div>
         <div class="telemetry-cell"><div id="lbl-f" class="mono" style="font-size:11px;color:var(--color-ink-muted);">F-VALUE</div><div id="cell-f" class="mono" style="font-size:20px;">—</div></div>
         <div class="telemetry-cell"><div id="lbl-status" class="mono" style="font-size:11px;color:var(--color-ink-muted);">STATUS</div><div id="cell-status" class="mono" style="font-size:20px;">—</div></div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <div role="tablist" aria-label="Race Subviews" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
         <button type="button" id="subtab-results" class="btn-action">RESULTS</button>
         <button type="button" id="subtab-penalty" class="btn-action">PENALTY BREAKDOWN</button>
-        <button type="button" id="subtab-h2h" class="btn-action">START LIST / H2H</button>
-        <label class="mono" style="font-size:12px;"><span data-i18n="raceSeason">SEASON</span> <select id="race-season" style="padding:8px;min-height:44px;"><option value="2026">2026</option><option value="2027" selected>2027</option></select></label>
+        <button type="button" id="subtab-h2h" class="btn-action">THREATS / START LIST / H2H</button>
+        <label class="mono" style="font-size:12px;"><span data-i18n="raceSeason">SEASON</span> <select id="hub-race-season" style="padding:8px;min-height:44px;"><option value="2026">2026</option><option value="2027" selected>2027</option></select></label>
       </div>
       <div id="race-view-results"></div>
       <div id="race-view-penalty" hidden></div>
@@ -1488,6 +1532,10 @@ function buildHubHtml(mutant) {
       <div style="border:1px solid #2C2B27;background:var(--color-surface);padding:14px;margin-bottom:16px;">
         <h2 id="explainer-title" class="mono" style="font-size:14px;margin:0 0 6px 0;">RACE POINTS VS LIST POINTS</h2>
         <p id="explainer-body" style="margin:0;font-size:14px;">Race Points measure how fast you skied against the winner in one race (P = ((T - To) / To) * F). Your Race Total adds the Race Penalty (P + Penalty). List Points are your official FIS ranking average across your best results (Best-3 in SL/GS or Best-2 in DH/SG/AC for 2026/27).</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" id="calc-mode-target" class="btn-action">TARGET TIME</button>
+        <button type="button" id="calc-mode-sim" class="btn-action">LIST SIM</button>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;">
         <form id="target-form" style="border:1px solid #2C2B27;background:var(--color-surface);padding:14px;min-width:0;">
@@ -1508,8 +1556,12 @@ function buildHubHtml(mutant) {
           <div style="display:grid;gap:8px;">
             <label class="mono" style="font-size:12px;"><span data-i18n="discipline">Discipline</span> <select id="sim-disc" style="width:100%;padding:8px;min-height:44px;"><option value="GS" selected>GS</option><option value="SL">SL</option><option value="SG">SG</option><option value="DH">DH</option><option value="AC">AC</option></select></label>
             <label class="mono" style="font-size:12px;"><span data-i18n="season">Season</span> <select id="sim-season" style="width:100%;padding:8px;min-height:44px;"><option value="2027" selected>2027</option><option value="2026">2026</option></select></label>
-            <label class="mono" style="font-size:12px;"><span data-i18n="raceScores">Race Scores (comma separated)</span> <input id="sim-scores" type="text" value="42.95, 54.35" style="width:100%;padding:8px;min-height:44px;" /></label>
-            <button type="submit" id="sim-submit" class="btn-action" style="border-color:var(--color-accent);">SIMULATE LIST</button>
+            <label class="mono" style="font-size:12px;"><span data-i18n="raceScores">Race Scores (comma separated)</span> <input id="sim-results" type="text" value="42.95, 54.35" style="width:100%;padding:8px;min-height:44px;" /></label>
+            <div id="sim-chips" class="mono" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" id="sim-submit" class="btn-action" style="border-color:var(--color-accent);flex:1;">SIMULATE LIST</button>
+              <button type="button" id="sim-reset-btn" class="btn-action">RESET</button>
+            </div>
           </div>
           <div id="sim-output" class="mono" style="margin-top:10px;font-size:14px;"></div>
         </form>
@@ -1530,15 +1582,64 @@ function buildHubHtml(mutant) {
 <script>
 (() => {
   let lang = 'en';
+  let fisOnly = true;
   let currentFilter = 'ALL';
   let currentRaces = [];
   let currentLiveData = null;
+  let currentLtId = null;
   let pollTimer = null;
+  let onCourseCollapsed = false;
+  let simChipValues = [];
 
   const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
   const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
 
-  function showTab(name) {
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatStatusLabel(raw) {
+    const k = String(raw || '').trim().toUpperCase();
+    const mapEn = {
+      NOT_STARTED: 'Not started',
+      RUN1_FINISHED: 'Run 1 fin.',
+      PENDING_R2: 'Pending R2',
+      PENDING_R3: 'Pending R3',
+      ON_COURSE: 'On Course',
+    };
+    const mapFr = {
+      NOT_STARTED: 'Non parti',
+      RUN1_FINISHED: 'M1 term.',
+      PENDING_R2: 'Attente M2',
+      PENDING_R3: 'Attente M3',
+      ON_COURSE: 'En piste',
+    };
+    const tbl = lang === 'fr' ? mapFr : mapEn;
+    return tbl[k] || String(raw || '—');
+  }
+
+  function syncUrl(key, ltId, { replace = false } = {}) {
+    let target = '/hub';
+    if (key === 'race' && ltId) {
+      target = '/hub?mode=race&lt=' + encodeURIComponent(ltId);
+    } else if (key === 'race') {
+      target = '/hub?mode=race';
+    } else if (key === 'calc') {
+      target = '/hub?mode=calc';
+    } else if (key === 'athletes') {
+      target = '/hub?mode=athletes';
+    }
+    const cur = window.location.pathname + window.location.search;
+    if (cur === target) return;
+    if (replace) history.replaceState({ mode: key, lt: ltId || null }, '', target);
+    else history.pushState({ mode: key, lt: ltId || null }, '', target);
+  }
+
+  function showTab(name, { pushHistory = true } = {}) {
     const key = name.toLowerCase();
     tabs.forEach(t => {
       const active = t.id === 'tab-' + key;
@@ -1547,14 +1648,23 @@ function buildHubHtml(mutant) {
     panels.forEach(p => {
       p.hidden = p.id !== 'panel-' + key;
     });
+    if (pushHistory) {
+      syncUrl(key, key === 'race' ? (currentLtId || currentLiveData?.lt_id) : null);
+    }
   }
-  tabs.forEach(t => t.addEventListener('click', () => showTab(t.id.replace('tab-', ''))));
+  tabs.forEach(t => t.addEventListener('click', () => showTab(t.id.replace('tab-', ''), { pushHistory: true })));
 
   function renderRacesList() {
     const container = document.getElementById('live-races-list');
     let list = currentRaces.slice();
+    if (fisOnly) {
+      list = list.filter(r =>
+        r.is_fis_points_race !== undefined
+          ? Boolean(r.is_fis_points_race)
+          : Boolean(r.fis_codex) && r.source_type !== 'N' && r.source_type !== 'C2' && !/whistler\\s+cup|u-?(?:16|14|12|10|8)|masters?/i.test((r.name || '') + ' ' + (r.discipline || '') + ' ' + (r.gender || ''))
+      );
+    }
     if (currentFilter === 'LIVE') list = list.filter(r => r.zone_status === 'L');
-    else if (currentFilter === 'FIS') list = list.filter(r => Boolean(r.fis_codex) && r.source_type !== 'N');
     else if (currentFilter === 'CAN_USA') list = list.filter(r => r.country === 'CAN' || r.country === 'USA');
 
     if (list.length === 0) {
@@ -1563,13 +1673,13 @@ function buildHubHtml(mutant) {
       return;
     }
     container.innerHTML = list.map(r => \`
-      <button type="button" class="btn-action" data-lt-id="\${r.lt_id}" style="width:100%;justify-content:space-between;margin-bottom:8px;text-align:left;gap:8px;flex-wrap:wrap;">
-        <span class="mono">\${r.name} · \${r.resort}</span>
-        <span class="mono" style="color:var(--color-accent);">LT \${r.lt_id} · \${r.discipline} · \${r.country} · CODEX \${r.fis_codex || '—'} · \${r.zone_status}</span>
+      <button type="button" class="btn-action" data-lt-id="\${escHtml(r.lt_id)}" style="width:100%;justify-content:space-between;margin-bottom:8px;text-align:left;gap:8px;flex-wrap:wrap;">
+        <span class="mono">\${escHtml(r.name)} · \${escHtml(r.resort)}</span>
+        <span class="mono" style="color:var(--color-accent);">LT \${escHtml(r.lt_id)} · \${escHtml(r.discipline)} · \${escHtml(r.country)} · CODEX \${escHtml(r.fis_codex || '—')} · \${escHtml(r.zone_status)}</span>
       </button>
     \`).join('');
     container.querySelectorAll('[data-lt-id]').forEach(btn => {
-      btn.addEventListener('click', () => loadRaceLive(btn.getAttribute('data-lt-id')));
+      btn.addEventListener('click', () => loadRaceLive(btn.getAttribute('data-lt-id'), { pushHistory: true }));
     });
   }
 
@@ -1580,25 +1690,127 @@ function buildHubHtml(mutant) {
     renderRacesList();
   }
 
-  async function loadRaceLive(ltId) {
+  async function loadRaceLive(ltId, { pushHistory = false, categoryOverride = null } = {}) {
+    if (!ltId) return;
+    currentLtId = String(ltId);
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    const season = document.getElementById('race-season').value || '2027';
-    const res = await fetch('/api/hub/races/' + encodeURIComponent(ltId) + '/live?m=0&season=' + season + '&category=FIS');
-    if (!res.ok) return;
+    const season = document.getElementById('hub-race-season').value || '2027';
+    const cat = categoryOverride || 'FIS';
+    let res;
+    try {
+      res = await fetch('/api/hub/races/' + encodeURIComponent(ltId) + '/live?m=0&season=' + encodeURIComponent(season) + '&category=' + encodeURIComponent(cat));
+    } catch {
+      res = { ok: false };
+    }
+    if (!res || !res.ok) {
+      if (currentLiveData && String(currentLiveData.lt_id) === String(ltId)) {
+        document.getElementById('race-stale-banner').hidden = false;
+        document.getElementById('race-sync-status').textContent = 'STALE FEED';
+      }
+      return;
+    }
+    document.getElementById('race-stale-banner').hidden = true;
+    document.getElementById('race-sync-status').textContent = 'SYNCED NOW';
     currentLiveData = await res.json();
-    showTab('race');
+    if (pushHistory) syncUrl('race', ltId);
+    showTab('race', { pushHistory: false });
     renderRaceLive();
     if (currentLiveData.online) {
       pollTimer = setInterval(async () => {
-        const r = await fetch('/api/hub/races/' + encodeURIComponent(ltId) + '/live?m=' + encodeURIComponent(currentLiveData.server_stamp || '0') + '&season=' + season);
-        if (r.ok) { currentLiveData = await r.json(); renderRaceLive(); }
+        try {
+          const r = await fetch('/api/hub/races/' + encodeURIComponent(ltId) + '/live?m=' + encodeURIComponent(currentLiveData.server_stamp || '0') + '&season=' + encodeURIComponent(season));
+          if (r.ok) {
+            document.getElementById('race-stale-banner').hidden = true;
+            document.getElementById('race-sync-status').textContent = 'SYNCED NOW';
+            currentLiveData = await r.json();
+            renderRaceLive();
+          } else if (currentLiveData) {
+            document.getElementById('race-stale-banner').hidden = false;
+            document.getElementById('race-sync-status').textContent = 'STALE FEED';
+          }
+        } catch {
+          if (currentLiveData) {
+            document.getElementById('race-stale-banner').hidden = false;
+            document.getElementById('race-sync-status').textContent = 'STALE FEED';
+          }
+        }
       }, 6000);
     }
+  }
+
+  function renderOnCourseStrip(d, visibleRacers) {
+    const mount = document.getElementById('race-oncourse-mount');
+    const runTimes = [];
+    for (const r of visibleRacers) {
+      if (r.status === 'ON_COURSE' || r.is_on_course) continue;
+      if (r.r2_ms && r.r2_ms > 0) runTimes.push(r.r2_ms);
+      else if (r.r1_ms && r.r1_ms > 0) runTimes.push(r.r1_ms);
+    }
+    runTimes.sort((a, b) => a - b);
+    const medianMs = runTimes.length > 0 ? runTimes[Math.floor(runTimes.length / 2)] : 55000;
+    const maxActiveMs = Math.max(75000, medianMs + 25000);
+    const disc = String(d.race?.discipline_code || d.race?.discipline || 'GS').toUpperCase();
+    const maxChips = disc.includes('SG') || disc.includes('DH') ? 4 : 3;
+
+    const activeOnCourse = visibleRacers
+      .filter(r => (r.status === 'ON_COURSE' || r.is_on_course) && (r.elapsed_live_ms === null || r.elapsed_live_ms === undefined || r.elapsed_live_ms <= maxActiveMs))
+      .sort((a, b) => (a.elapsed_live_ms ?? 999999) - (b.elapsed_live_ms ?? 999999))
+      .slice(0, maxChips);
+
+    if (activeOnCourse.length === 0) {
+      mount.innerHTML = '';
+      return;
+    }
+
+    const bodyHtml = onCourseCollapsed
+      ? '<span class="hub-oncourse-summary mono">' + activeOnCourse.length + ' ON COURSE</span>'
+      : '<div class="hub-oncourse-chips">' + activeOnCourse.map(r => {
+          const secStr = r.elapsed_live_ms !== null && r.elapsed_live_ms !== undefined
+            ? (r.elapsed_live_ms / 1000).toFixed(1) + 's'
+            : 'LIVE';
+          const shortName = String(r.name || '').split(',')[0].slice(0, 12);
+          return '<div class="hub-oncourse-chip mono">' +
+            '<span class="hub-oncourse-bib">#' + escHtml(r.bib) + '</span>' +
+            '<span>' + escHtml(shortName) + '</span>' +
+            '<span class="hub-oncourse-metric">' + escHtml(secStr) + '</span>' +
+          '</div>';
+        }).join('') + '</div>';
+
+    mount.innerHTML = '<div class="hub-oncourse-strip' + (onCourseCollapsed ? ' is-collapsed' : '') + '" role="status" aria-live="polite">' +
+      '<button type="button" class="hub-oncourse-toggle btn-action" aria-expanded="' + (!onCourseCollapsed) + '">' + (onCourseCollapsed ? 'ON COURSE +' : 'ON COURSE') + '</button>' +
+      bodyHtml +
+    '</div>';
+
+    mount.querySelector('.hub-oncourse-toggle').addEventListener('click', () => {
+      onCourseCollapsed = !onCourseCollapsed;
+      renderOnCourseStrip(d, visibleRacers);
+    });
   }
 
   function renderRaceLive() {
     const d = currentLiveData;
     if (!d) return;
+    document.getElementById('race-header-title').textContent = d.race?.name || ('LT ' + d.lt_id);
+
+    const validReports = (d.race?.pdf_reports || []).filter(rep => {
+      const u = String(rep?.url || '').trim();
+      const lower = u.toLowerCase();
+      return Boolean(u) && (lower.startsWith('https://') || lower.startsWith('http://'));
+    });
+    const repBtn = document.getElementById('race-reports-btn');
+    const repMenu = document.getElementById('race-reports-menu');
+    repMenu.hidden = true;
+    repBtn.setAttribute('aria-expanded', 'false');
+    if (validReports.length > 0) {
+      repBtn.hidden = false;
+      repMenu.innerHTML = validReports.map(rep =>
+        '<a href="' + escHtml(String(rep.url).trim()) + '" target="_blank" rel="noopener noreferrer" class="btn-action">' + escHtml(rep.label || 'Report') + '</a>'
+      ).join('');
+    } else {
+      repBtn.hidden = true;
+      repMenu.innerHTML = '';
+    }
+
     const banner = document.getElementById('race-restriction-banner');
     if (d.restriction_notice) {
       banner.hidden = false;
@@ -1618,18 +1830,49 @@ function buildHubHtml(mutant) {
     document.getElementById('cell-f').textContent = String(d.race?.f_value ?? '—');
     document.getElementById('cell-status').textContent = d.penalty?.status || '—';
 
+    const TERMINAL_ST = new Set(['DSQ1', 'DSQ2', 'DNF1', 'DNF2', 'DNS1', 'DNS2', 'DNQ', 'DNQ2', 'NPS']);
+    function sortTier(r) {
+      const st = String(r.status || '').trim().toUpperCase();
+      if (st === 'ON_COURSE' || r.is_on_course) return 0;
+      if ((r.rank !== null && r.rank !== undefined) || (r.total_ms !== null && r.total_ms > 0) || st === 'QLF' || st === 'FIN' || st === 'RUN1_FINISHED') return 1;
+      if (st === 'PENDING_R2' || st === 'PENDING_R3') return 2;
+      if (st === 'NOT_STARTED') return 3;
+      if (TERMINAL_ST.has(st)) return 4;
+      return 3;
+    }
+
+    const visibleRacers = (d.racers || [])
+      .filter(r => String(r.status || '').trim().toUpperCase() !== 'HIDDEN')
+      .slice()
+      .sort((a, b) => {
+        const ta = sortTier(a);
+        const tb = sortTier(b);
+        if (ta !== tb) return ta - tb;
+        if (ta === 0) return (a.elapsed_live_ms ?? 999999) - (b.elapsed_live_ms ?? 999999);
+        if (ta === 1) {
+          return (a.rank ?? 9999) - (b.rank ?? 9999) ||
+            (a.total_ms ?? 99999999) - (b.total_ms ?? 99999999) ||
+            (a.r1_ms ?? 99999999) - (b.r1_ms ?? 99999999) ||
+            (a.bib ?? 9999) - (b.bib ?? 9999);
+        }
+        if (ta === 2) return (a.r1_ms ?? 99999999) - (b.r1_ms ?? 99999999) || (a.bib ?? 9999) - (b.bib ?? 9999);
+        return (a.bib ?? 9999) - (b.bib ?? 9999);
+      });
+
+    renderOnCourseStrip(d, visibleRacers);
+
     const resEl = document.getElementById('race-view-results');
-    resEl.innerHTML = (d.racers || []).map((r, idx) => \`
+    resEl.innerHTML = visibleRacers.map((r, idx) => \`
       <div>
         <button type="button" class="racer-row-btn mono" data-expand="\${idx}">
           <span>\${r.rank ?? '—'}</span>
-          <span>#\${r.bib}</span>
-          <span>\${r.name} (\${r.nation})</span>
-          <span>\${r.total_display ?? '—'}</span>
+          <span>#\${escHtml(r.bib)}</span>
+          <span><span class="hub-racer-name">\${escHtml(r.name)}</span> <span>(\${escHtml(r.nation)})</span></span>
+          <span>\${escHtml(r.total_display || r.r1_display || '—')}</span>
           <span style="color:var(--color-accent);">\${r.expected_fis_points !== null && r.expected_fis_points !== undefined ? Number(r.expected_fis_points).toFixed(2) : '—'}</span>
         </button>
         <div id="racer-detail-\${idx}" hidden style="padding:8px 12px 14px;border:1px solid #262522;margin-bottom:8px;" class="mono">
-          R1: \${r.r1_display ?? '—'} · R2: \${r.r2_display ?? '—'}\${r.r3_display ? ' · R3: ' + r.r3_display : ''} · Status: \${r.status}
+          R1: \${escHtml(r.r1_display || '—')} · R2: \${escHtml(r.r2_display || '—')}\${r.r3_display ? ' · R3: ' + escHtml(r.r3_display) : ''} · Status: \${escHtml(formatStatusLabel(r.status))}
           <button type="button" class="btn-action" data-jump-target="\${idx}" style="margin-left:12px;">Target Time</button>
         </div>
       </div>
@@ -1644,10 +1887,12 @@ function buildHubHtml(mutant) {
 
     resEl.querySelectorAll('[data-jump-target]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const r = d.racers[Number(btn.getAttribute('data-jump-target'))];
-        showTab('calc');
+        const r = visibleRacers[Number(btn.getAttribute('data-jump-target'))];
+        if (!r) return;
+        showTab('calc', { pushHistory: true });
         if (d.leader_time_ms) document.getElementById('calc-to').value = (d.leader_time_ms / 1000).toFixed(2);
-        if (d.race?.discipline) document.getElementById('calc-disc').value = d.race.discipline;
+        const dc = d.race?.discipline_code || (d.race?.discipline === 'Giant Slalom' ? 'GS' : d.race?.discipline === 'Slalom' ? 'SL' : d.race?.discipline);
+        if (dc) document.getElementById('calc-disc').value = dc;
         if (d.penalty?.applied_penalty !== null && d.penalty?.applied_penalty !== undefined) {
           document.getElementById('calc-pen').value = Number(d.penalty.applied_penalty).toFixed(2);
         }
@@ -1661,15 +1906,42 @@ function buildHubHtml(mutant) {
       <div class="mono" style="border:1px solid #2C2B27;padding:14px;">
         <div>Sum A: \${d.penalty?.sum_a ?? '—'} · Sum B: \${d.penalty?.sum_b ?? '—'} · Sum C: \${d.penalty?.sum_c ?? '—'}</div>
         <div>Raw: \${d.penalty?.raw_calc ?? '—'} · Adder: \${d.penalty?.adder ?? '—'} · Applied: \${d.penalty?.applied_penalty ?? '—'}</div>
-        <div>\${d.penalty?.confidence_note || ''}</div>
+        <div>\${escHtml(d.penalty?.confidence_note || '')}</div>
       </div>\`;
 
+    const FLIP30_EXCLUDED = new Set(['DSQ1', 'DSQ2', 'DNF1', 'DNF2', 'DNS1', 'DNS2', 'DNQ', 'DNQ2', 'NPS', 'HIDDEN']);
+    const flipQualified = (d.racers || [])
+      .filter(r => r.r1_ms !== null && r.r1_ms > 0 && !FLIP30_EXCLUDED.has(String(r.status || '').trim().toUpperCase()))
+      .slice()
+      .sort((a, b) => (a.r1_ms ?? 99999999) - (b.r1_ms ?? 99999999) || (a.bib ?? 9999) - (b.bib ?? 9999));
+    const flipOrder = [...flipQualified.slice(0, 30).reverse(), ...flipQualified.slice(30)];
+
     document.getElementById('race-view-h2h').innerHTML = \`
-      <div class="mono" style="border:1px solid #2C2B27;padding:14px;">
+      <div class="hub-threats-wrap mono" style="border:1px solid #2C2B27;padding:14px;">
         <div>START LIST / H2H THREATS: \${(d.penalty?.threats || []).length} active threats</div>
-        \${(d.penalty?.threats || []).map(t => \`<div>Bib #\${t.bib} \${t.name} (\${t.fis_points}) — \${t.status}</div>\`).join('')}
+        \${(d.penalty?.threats || []).map(t => \`<div>Bib #\${escHtml(t.bib)} \${escHtml(t.name)} (\${escHtml(t.fis_points)}) — \${escHtml(formatStatusLabel(t.status))}</div>\`).join('')}
+        <h3 style="margin:12px 0 6px 0;font-size:13px;">PROJECTED RUN 2 FLIP-30</h3>
+        \${flipOrder.length === 0 ? '<div>No Run 1 times available.</div>' : \`
+          <div class="table-scroll"><table class="dls-table"><tbody>
+            \${flipOrder.map((r, i) => \`<tr><td>#\${i + 1}</td><td>#\${escHtml(r.bib)}</td><td class="hub-cell-primary">\${escHtml(r.name)}</td><td>\${escHtml(r.r1_display || '—')}</td></tr>\`).join('')}
+          </tbody></table></div>\`}
       </div>\`;
   }
+
+  document.getElementById('race-reports-btn').addEventListener('click', () => {
+    const menu = document.getElementById('race-reports-menu');
+    const open = menu.hidden;
+    menu.hidden = !open;
+    document.getElementById('race-reports-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.getElementById('race-sync-btn').addEventListener('click', () => {
+    const id = currentLtId || currentLiveData?.lt_id || '309223';
+    loadRaceLive(id, { pushHistory: false });
+  });
+  document.getElementById('race-retry-btn').addEventListener('click', () => {
+    const id = currentLtId || currentLiveData?.lt_id || '309223';
+    loadRaceLive(id, { pushHistory: false });
+  });
 
   document.getElementById('subtab-results').addEventListener('click', () => {
     document.getElementById('race-view-results').hidden = false;
@@ -1686,18 +1958,60 @@ function buildHubHtml(mutant) {
     document.getElementById('race-view-penalty').hidden = true;
     document.getElementById('race-view-h2h').hidden = false;
   });
-  document.getElementById('race-season').addEventListener('change', () => {
-    if (currentLiveData?.lt_id) loadRaceLive(currentLiveData.lt_id);
+  document.getElementById('hub-race-season').addEventListener('change', () => {
+    if (currentLiveData?.lt_id) loadRaceLive(currentLiveData.lt_id, { pushHistory: false });
   });
 
   document.getElementById('hub-date').addEventListener('change', (e) => fetchRaces(e.target.value));
-  document.querySelectorAll('.filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => { currentFilter = btn.getAttribute('data-filter'); renderRacesList(); });
+  document.getElementById('filter-fis-btn').addEventListener('click', () => {
+    fisOnly = !fisOnly;
+    document.getElementById('filter-fis-btn').setAttribute('aria-pressed', fisOnly ? 'true' : 'false');
+    renderRacesList();
+  });
+  ['filter-live-btn', 'filter-can-btn', 'filter-all-btn'].forEach(id => {
+    const btn = document.getElementById(id);
+    btn.addEventListener('click', () => {
+      currentFilter = btn.getAttribute('data-filter');
+      renderRacesList();
+    });
   });
   document.getElementById('demo-309223-btn').addEventListener('click', async () => {
     document.getElementById('hub-date').value = '2026-04-11';
     await fetchRaces('2026-04-11');
-    await loadRaceLive('309223');
+    await loadRaceLive('309223', { pushHistory: true });
+  });
+
+  document.getElementById('calc-mode-target').addEventListener('click', () => {
+    document.getElementById('calc-to')?.focus();
+  });
+  document.getElementById('calc-mode-sim').addEventListener('click', () => {
+    document.getElementById('sim-results')?.focus();
+  });
+
+  function renderSimChips() {
+    document.getElementById('sim-chips').innerHTML = simChipValues
+      .map(v => '<span class="badge-accent">' + Number(v).toFixed(2) + '</span>')
+      .join('');
+  }
+
+  document.getElementById('sim-reset-btn').addEventListener('click', () => {
+    simChipValues = [];
+    document.getElementById('sim-results').value = '';
+    document.getElementById('sim-chips').innerHTML = '';
+    document.getElementById('sim-output').textContent = '';
+  });
+
+  document.getElementById('sim-results').addEventListener('paste', async (e) => {
+    const raw = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    if (!raw) return;
+    const nums = raw.split(/[\\s,;]+/).map(s => Number(s.trim())).filter(n => Number.isFinite(n) && n >= 0);
+    if (nums.length > 0) {
+      e.preventDefault();
+      simChipValues = [...simChipValues, ...nums];
+      document.getElementById('sim-results').value = simChipValues.map(n => n.toFixed(2)).join(', ');
+      renderSimChips();
+      await runSimCalc();
+    }
   });
 
   async function runTargetCalc() {
@@ -1728,14 +2042,20 @@ function buildHubHtml(mutant) {
   document.getElementById('target-form').addEventListener('submit', async (e) => { e.preventDefault(); await runTargetCalc(); });
 
   async function runSimCalc() {
-    const scores = document.getElementById('sim-scores').value.split(',').map(s => Number(s.trim())).filter(n => Number.isFinite(n));
+    const rawVal = document.getElementById('sim-results').value.trim();
+    const parsed = rawVal
+      ? rawVal.split(/[\\s,;]+/).map(s => Number(s.trim())).filter(n => Number.isFinite(n))
+      : simChipValues.slice();
+    if (parsed.length === 0) return;
+    simChipValues = parsed;
+    renderSimChips();
     const res = await fetch('/api/hub/calc/list-sim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         discipline: document.getElementById('sim-disc').value,
         season: Number(document.getElementById('sim-season').value),
-        results: scores
+        results: parsed
       })
     });
     const out = await res.json();
@@ -1760,8 +2080,8 @@ function buildHubHtml(mutant) {
       return;
     }
     listEl.innerHTML = data.athletes.map(a => \`
-      <button type="button" class="btn-action mono" data-comp-id="\${a.competitor_id}" style="width:100%;justify-content:space-between;margin-bottom:8px;">
-        <span>\${a.name} · \${a.nation} · FIS \${a.fis_code} (\${a.birth_year})</span>
+      <button type="button" class="btn-action mono" data-comp-id="\${escHtml(a.competitor_id)}" style="width:100%;justify-content:space-between;margin-bottom:8px;">
+        <span>\${escHtml(a.name)} · \${escHtml(a.nation)} · FIS \${escHtml(a.fis_code)} (\${escHtml(a.birth_year)})</span>
         <span>\${a.active ? 'ACTIVE' : 'NOT ACTIVE'} · GS \${a.points?.GS ?? '—'}</span>
       </button>\`).join('');
     listEl.querySelectorAll('[data-comp-id]').forEach(btn => {
@@ -1770,7 +2090,7 @@ function buildHubHtml(mutant) {
         const prof = await pr.json();
         document.getElementById('athlete-profile').innerHTML = \`
           <div class="mono" style="border:1px solid #2C2B27;padding:14px;">
-            <div><strong>\${prof.profile.name}</strong> · FIS \${prof.profile.fis_code} · \${prof.profile.club} · Status: \${prof.profile.active ? 'ACTIVE' : 'Not active'}</div>
+            <div><strong>\${escHtml(prof.profile.name)}</strong> · FIS \${escHtml(prof.profile.fis_code)} · \${escHtml(prof.profile.club)} · Status: \${prof.profile.active ? 'ACTIVE' : 'Not active'}</div>
             <div>Points: GS \${prof.current_points.GS ?? '—'} · SL \${prof.current_points.SL ?? '—'} · SG \${prof.current_points.SG ?? '—'}</div>
             <div>H2H COMPARISON READY vs ACTIVE RACE</div>
           </div>\`;
@@ -1787,7 +2107,14 @@ function buildHubHtml(mutant) {
   }
   menuBtn?.addEventListener('click', () => setDrawer(drawer.getAttribute('data-open') !== 'true'));
   drawer?.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setDrawer(false)));
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      setDrawer(false);
+      const repMenu = document.getElementById('race-reports-menu');
+      if (repMenu) repMenu.hidden = true;
+      document.getElementById('race-reports-btn')?.setAttribute('aria-expanded', 'false');
+    }
+  });
 
   const i18nHub = {
     en: {
@@ -1804,7 +2131,7 @@ function buildHubHtml(mutant) {
       lblStatus: 'STATUS',
       subResults: 'RESULTS',
       subPenalty: 'PENALTY BREAKDOWN',
-      subH2h: 'START LIST / H2H',
+      subH2h: 'THREATS / START LIST / H2H',
       explainerTitle: 'RACE POINTS VS LIST POINTS',
       targetTitle: 'TARGET TIME & RUN 2 CALCULATOR',
       simTitle: 'NEXT-LIST SIMULATOR (SEASON 2027 BEST-3 / BEST-2)',
@@ -1820,6 +2147,8 @@ function buildHubHtml(mutant) {
       run1Time: 'Run 1 Time (s)',
       season: 'Season',
       raceScores: 'Race Scores (comma separated)',
+      syncBtn: 'SYNC',
+      retryBtn: 'RETRY',
     },
     fr: {
       hubTitle: 'SALLE DE CHRONO',
@@ -1835,7 +2164,7 @@ function buildHubHtml(mutant) {
       lblStatus: 'STATUT',
       subResults: 'RÉSULTATS',
       subPenalty: 'DÉTAIL PÉNALITÉ',
-      subH2h: 'LISTE DÉPART / H2H',
+      subH2h: 'MENACES / LISTE DÉPART / H2H',
       explainerTitle: 'POINTS DE COURSE VS POINTS DE LISTE',
       targetTitle: 'CALCULATEUR TEMPS CIBLE & MANCHE 2',
       simTitle: 'SIMULATEUR PROCHAINE LISTE (SAISON 2027 MEILLEURS 3 / 2)',
@@ -1851,6 +2180,8 @@ function buildHubHtml(mutant) {
       run1Time: 'Temps Manche 1 (s)',
       season: 'Saison',
       raceScores: 'Points de course (séparés par virgule)',
+      syncBtn: 'SYNCHRO',
+      retryBtn: 'RÉESSAYER',
     }
   };
 
@@ -1873,6 +2204,8 @@ function buildHubHtml(mutant) {
     document.getElementById('subtab-results').textContent = d.subResults;
     document.getElementById('subtab-penalty').textContent = d.subPenalty;
     document.getElementById('subtab-h2h').textContent = d.subH2h;
+    document.getElementById('race-sync-btn').textContent = d.syncBtn;
+    document.getElementById('race-retry-btn').textContent = d.retryBtn;
     document.getElementById('explainer-title').textContent = d.explainerTitle;
     document.getElementById('target-form-title').textContent = d.targetTitle;
     document.getElementById('sim-form-title').textContent = d.simTitle;
@@ -1892,15 +2225,47 @@ function buildHubHtml(mutant) {
     });
     document.querySelectorAll('.lang-btn').forEach(btn => { btn.textContent = fr ? 'EN' : 'FR'; });
     renderRacesList();
+    if (currentLiveData) renderRaceLive();
   }
 
   document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => {
     applyHubLocale(lang === 'en' ? 'fr' : 'en');
   }));
 
+  async function hydrateFromUrl() {
+    const sp = new URLSearchParams(window.location.search);
+    const mode = (sp.get('mode') || '').trim().toLowerCase();
+    const lt = sp.get('lt');
+    const season = sp.get('season');
+    const cat = sp.get('cat');
+    if (season && document.getElementById('hub-race-season')) {
+      document.getElementById('hub-race-season').value = season;
+    }
+    if (lt) {
+      if (currentLiveData && String(currentLiveData.lt_id) === String(lt) && !season) {
+        currentLtId = String(lt);
+        showTab('race', { pushHistory: false });
+        renderRaceLive();
+      } else {
+        await loadRaceLive(lt, { pushHistory: false, categoryOverride: cat });
+      }
+      return;
+    }
+    if (mode === 'calc' || mode === 'athletes' || mode === 'race') {
+      showTab(mode, { pushHistory: false });
+    } else {
+      showTab('live', { pushHistory: false });
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    void hydrateFromUrl();
+  });
+
   fetchRaces('2026-04-11');
   runTargetCalc();
   runSimCalc();
+  void hydrateFromUrl();
 })();
 </script>
 </body>
