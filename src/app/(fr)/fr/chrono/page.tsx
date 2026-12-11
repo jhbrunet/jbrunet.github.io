@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { HubShell } from '@/components/hub/HubShell';
+import '@/styles/hub.css';
 import {
   buildHubJsonLd,
   HUB_SEO_FOOTER_BY_LOCALE,
@@ -69,7 +70,7 @@ export default function FrenchHubPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(HUB_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
+      <SiteHeader routeLocale="fr" currentPath="/fr/chrono" />
       <main id="start-gate" className="course-main hub-main">
         <HubShell routeLocale="fr" />
 
@@ -77,13 +78,13 @@ export default function FrenchHubPage() {
           className="hub-container hub-seo-footer"
           aria-label={SEO_FOOTER.title}
         >
-          <span className="fis-guide-kicker">{SEO_FOOTER.kicker}</span>
-          <h2 className="fis-guide-h2">{SEO_FOOTER.title}</h2>
+          <p className="fis-guide-kicker">{SEO_FOOTER.kicker}</p>{' '}
+          <h2 className="fis-guide-h2">{SEO_FOOTER.title}</h2>{' '}
           <p className="fis-guide-body">{SEO_FOOTER.summary}</p>
           <div className="fis-guide-faq-list">
             {SEO_FOOTER.faqs.map((item) => (
               <details key={item.q} className="fis-guide-faq-item">
-                <summary className="fis-guide-faq-q">{item.q}</summary>
+                <summary className="fis-guide-faq-q">{item.q}</summary>{' '}
                 <p className="fis-guide-faq-a">{item.a}</p>
               </details>
             ))}
@@ -93,9 +94,11 @@ export default function FrenchHubPage() {
             aria-label="Outils FIS et liens du profil"
           >
             {SEO_FOOTER.links.map((lnk) => (
-              <Link key={lnk.href} href={lnk.href} className="fis-guide-link">
-                {lnk.label}
-              </Link>
+              <span key={lnk.href}>
+                <Link href={lnk.href} className="fis-guide-link">
+                  {lnk.label}
+                </Link>{' '}
+              </span>
             ))}
           </nav>
         </section>

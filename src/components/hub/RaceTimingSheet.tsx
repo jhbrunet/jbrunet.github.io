@@ -1,6 +1,6 @@
 'use client';
 
-import type { RefObject } from 'react';
+import { Fragment, type RefObject } from 'react';
 import type { Locale } from '@/data/runStore';
 import type { HUB_COPY } from './hubCopy';
 import type {
@@ -176,19 +176,20 @@ export function RaceTimingSheet({
             aria-label={t.statusFilterAria}
           >
             {statusFilterOptions.map(([st, lbl]) => (
-              <button
-                key={st}
-                type="button"
-                className={`hub-micro-chip ${
-                  statusFilter === st ? 'is-active' : ''
-                }`}
-                aria-pressed={statusFilter === st}
-                onClick={() => onStatusFilterChange(st)}
-              >
-                {lbl}
-              </button>
+              <Fragment key={st}>
+                <button
+                  type="button"
+                  className={`hub-micro-chip ${
+                    statusFilter === st ? 'is-active' : ''
+                  }`}
+                  aria-pressed={statusFilter === st}
+                  onClick={() => onStatusFilterChange(st)}
+                >
+                  {lbl}
+                </button>{' '}
+              </Fragment>
             ))}
-          </div>
+          </div>{' '}
 
           <div
             className="hub-chip-group hub-timemode-group"
@@ -204,7 +205,7 @@ export function RaceTimingSheet({
               onClick={() => onTimeModeChange('TOTAL')}
             >
               {t.timeModeTotal}
-            </button>
+            </button>{' '}
             <button
               type="button"
               className={`hub-micro-chip ${
@@ -215,7 +216,7 @@ export function RaceTimingSheet({
             >
               {t.timeModeDiff}
             </button>
-          </div>
+          </div>{' '}
 
           <button
             type="button"
@@ -231,12 +232,15 @@ export function RaceTimingSheet({
           >
             {activeMobileFilterCount > 0 && (
               <span className="hub-filter-active-dot" aria-hidden="true" />
-            )}
+            )}{' '}
             <span>{t.filtersBtn}</span>
             {activeMobileFilterCount > 0 && (
-              <span className="hub-filter-count-badge tabular-nums">
-                {activeMobileFilterCount}
-              </span>
+              <>
+                {' '}
+                <span className="hub-filter-count-badge tabular-nums">
+                  {activeMobileFilterCount}
+                </span>
+              </>
             )}
           </button>
         </div>
@@ -246,46 +250,48 @@ export function RaceTimingSheet({
             <div className="hub-drawer-section">
               <span className="hub-drawer-section-lbl">
                 {t.statusSectionLabel}
-              </span>
+              </span>{' '}
               <div
                 className="hub-chip-group"
                 role="group"
                 aria-label={t.statusFilterAria}
               >
                 {statusFilterOptions.map(([st, lbl]) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className={`hub-micro-chip ${
-                      statusFilter === st ? 'is-active' : ''
-                    }`}
-                    aria-pressed={statusFilter === st}
-                    onClick={() => onStatusFilterChange(st)}
-                  >
-                    {lbl}
-                  </button>
+                  <Fragment key={st}>
+                    <button
+                      type="button"
+                      className={`hub-micro-chip ${
+                        statusFilter === st ? 'is-active' : ''
+                      }`}
+                      aria-pressed={statusFilter === st}
+                      onClick={() => onStatusFilterChange(st)}
+                    >
+                      {lbl}
+                    </button>{' '}
+                  </Fragment>
                 ))}
               </div>
-            </div>
+            </div>{' '}
 
             <div className="hub-drawer-section">
               <span className="hub-drawer-section-lbl">
                 {t.sortSectionLabel}
-              </span>
+              </span>{' '}
               <div className="hub-sort-strip">
                 {sortPillOptions.map(([k, lbl]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`hub-sort-pill ${
-                      sortKey === k ? 'is-active' : ''
-                    }`}
-                    aria-label={`${t.sortAriaPrefix} ${lbl}`}
-                    onClick={() => onToggleSort(k)}
-                  >
-                    {lbl}
-                    {sortArrow(k)}
-                  </button>
+                  <Fragment key={k}>
+                    <button
+                      type="button"
+                      className={`hub-sort-pill ${
+                        sortKey === k ? 'is-active' : ''
+                      }`}
+                      aria-label={`${t.sortAriaPrefix} ${lbl}`}
+                      onClick={() => onToggleSort(k)}
+                    >
+                      {lbl}
+                      {sortArrow(k)}
+                    </button>{' '}
+                  </Fragment>
                 ))}
               </div>
             </div>

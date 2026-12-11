@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import gsap from 'gsap';
+import Image from 'next/image';
 import Link from 'next/link';
 import { BIB_IDENTITY, HERO_COPY, RUN_EXPERIENCE_COPY } from '@/data/careerData';
 import { getMediaSlot } from '@/data/mediaManifest';
@@ -18,81 +17,9 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
   const soundEnabled = useRunStore((s) => s.soundEnabled);
   const toggleSound = useRunStore((s) => s.toggleSound);
   const recordRunStart = useRunStore((s) => s.recordRunStart);
-  const heroRef = useRef<HTMLElement | null>(null);
   const copy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
   const heroMedia = getMediaSlot('heroPortrait');
-
-  useEffect(() => {
-    const root = heroRef.current;
-    if (!root) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    let played = false;
-    const runEntrance = () => {
-      if (played) return;
-      played = true;
-
-      const ctx = gsap.context(() => {
-        const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
-
-        tl.fromTo(
-          '.pitch-horizon-rule',
-          { scaleX: 0, transformOrigin: 'left center' },
-          { scaleX: 1, duration: 0.72 },
-          0
-        )
-          .fromTo(
-            '.pitch-portrait-frame .media-slot-img',
-            { scale: 1.07 },
-            { scale: 1, duration: 0.95, ease: 'power2.out' },
-            0.04
-          )
-          .fromTo(
-            '.pitch-h1-line',
-            { yPercent: 18, clipPath: 'inset(0 0 100% 0)' },
-            {
-              yPercent: 0,
-              clipPath: 'inset(0 0 0% 0)',
-              duration: 0.68,
-              stagger: 0.09,
-            },
-            0.06
-          )
-          .fromTo(
-            '.pitch-telemetry-strip, .pitch-bottom-band',
-            { y: 12 },
-            { y: 0, duration: 0.56, stagger: 0.08 },
-            0.18
-          )
-          .fromTo(
-            '.fall-line-rule',
-            { scaleY: 0, transformOrigin: 'top center' },
-            { scaleY: 1, duration: 0.52 },
-            0.28
-          );
-      }, root);
-
-      return () => ctx.revert();
-    };
-
-    const onReady = () => {
-      runEntrance();
-    };
-
-    window.addEventListener('jb:hero-ready', onReady, { once: true });
-    // Safety fallback if intro already completed before mount
-    const fallbackTimer = window.setTimeout(() => {
-      runEntrance();
-    }, 1150);
-
-    return () => {
-      window.removeEventListener('jb:hero-ready', onReady);
-      window.clearTimeout(fallbackTimer);
-    };
-  }, []);
 
   const handleFallLineClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     recordRunStart();
@@ -114,7 +41,6 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
   return (
     <section
       id="start-gate"
-      ref={heroRef}
       className="pitch-hero"
       aria-labelledby="hero-athlete-name"
     >
@@ -123,7 +49,7 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
 
       {/* Registration Corner Marks in Dedicated Perimeter Margins */}
       <div className="pitch-grid-trace" aria-hidden="true">
-        <span className="reg-mark reg-mark-bl">+</span>
+        <span className="reg-mark reg-mark-bl">+</span>{' '}
         <span className="reg-mark reg-mark-br">+</span>
       </div>
 
@@ -133,29 +59,31 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
       {/* Top Metadata Strip */}
       <div className="pitch-meta-top">
         <div className="meta-slash-group">
-          <span>{copy.specLeft}</span>
+          <span>{copy.specLeft}</span>{' '}
           <span className="meta-slash-divider" aria-hidden="true">
             /
-          </span>
+          </span>{' '}
           <span className="meta-bib-inline">
-            {BIB_IDENTITY.nation} · FIS {BIB_IDENTITY.fisCode}
+            {BIB_IDENTITY.nation}{' '}
+            <span aria-hidden="true">·</span>{' '}
+            FIS {BIB_IDENTITY.fisCode}
           </span>
-        </div>
+        </div>{' '}
         <div className="meta-location">{copy.specRight}</div>
       </div>
 
-      {/* Mobile Left Editorial Telemetry Column (Eliminates mobile 163x223px dead void) */}
+      {/* Mobile Left Editorial Telemetry Column */}
       <div className="pitch-mobile-side-stats tabular-nums" aria-hidden="true">
         <div className="mobile-side-stat">
           <span className="mobile-side-k">GS PB</span>{' '}
           <span className="mobile-side-v is-accent">
             {locale === 'fr' ? '34,95' : '34.95'}
           </span>
-        </div>
+        </div>{' '}
         <div className="mobile-side-stat">
           <span className="mobile-side-k">{locale === 'fr' ? 'MONDIAL' : 'WORLD'}</span>{' '}
           <span className="mobile-side-v">#459</span>
-        </div>
+        </div>{' '}
         <div className="mobile-side-stat">
           <span className="mobile-side-k">{locale === 'fr' ? 'RÔLE' : 'ROLE'}</span>{' '}
           <span className="mobile-side-v">{locale === 'fr' ? 'U18 EC' : 'U18 HC'}</span>
@@ -175,24 +103,18 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
       >
         {heroMedia.available && (heroMedia.webpSrc || heroMedia.src) ? (
           <>
-            <picture className="media-slot-picture">
-              {heroMedia.avifSrc && (
-                <source srcSet={heroMedia.avifSrc} type="image/avif" />
-              )}
-              {heroMedia.webpSrc && (
-                <source srcSet={heroMedia.webpSrc} type="image/webp" />
-              )}
-              <img
-                src={heroMedia.webpSrc ?? heroMedia.src ?? ''}
-                alt={heroMedia.alt[locale]}
-                width={heroMedia.width}
-                height={heroMedia.height}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                className={`media-slot-img pos-${heroMedia.objectPosition}`}
-              />
-            </picture>
+            <Image
+              src={heroMedia.webpSrc ?? heroMedia.src ?? ''}
+              alt={heroMedia.alt[locale]}
+              width={heroMedia.width}
+              height={heroMedia.height}
+              preload
+              fetchPriority="high"
+              decoding="sync"
+              quality={85}
+              sizes="(max-width: 767px) 60vw, (max-width: 1200px) 42vw, 480px"
+              className={`media-slot-img pos-${heroMedia.objectPosition}`}
+            />
             <figcaption className="sr-only">
               {heroMedia.caption[locale]}
             </figcaption>
@@ -217,14 +139,14 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
         <div className="pitch-telemetry-strip tabular-nums">
           <div className="pitch-best-gs">
             <span className="pitch-best-gs-value">{copy.bestGsLabel}</span>
-          </div>
+          </div>{' '}
           <span className="pitch-cred-sep" aria-hidden="true">
             /
-          </span>
-          <span className="pitch-cred-item">{copy.worldPeakLabel}</span>
+          </span>{' '}
+          <span className="pitch-cred-item">{copy.worldPeakLabel}</span>{' '}
           <span className="pitch-cred-sep is-desktop-sep" aria-hidden="true">
             /
-          </span>
+          </span>{' '}
           <span className="pitch-cred-item is-desktop-sep">
             {copy.coachRoleShort}
           </span>
@@ -242,13 +164,13 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
               onClick={handleFallLineClick}
             >
               {copy.fallLineCta}
-            </a>
+            </a>{' '}
             <Link
               href={locale === 'fr' ? '/fr/chrono' : '/hub'}
               className="pitch-cta-btn is-secondary"
             >
               {copy.toolsCta}
-            </Link>
+            </Link>{' '}
             <button
               type="button"
               className={`pitch-cta-btn pitch-audio-btn ${
@@ -257,18 +179,17 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
               aria-pressed={soundEnabled}
               onClick={handleToggleSound}
             >
-              <span className="audio-dot" aria-hidden="true" />
+              <span className="audio-dot" aria-hidden="true" />{' '}
               {soundEnabled ? runCopy.sfxHeroOn : runCopy.sfxHeroOff}
             </button>
           </div>
-        </div>
-
+        </div>{' '}
         <a
           href="#course-gates"
           className="fall-line-anchor"
           onClick={handleFallLineClick}
         >
-          <span className="fall-line-label">{copy.fallLineCta}</span>
+          <span className="fall-line-label">{copy.fallLineCta}</span>{' '}
           <span className="fall-line-rule" aria-hidden="true" />
         </a>
       </div>

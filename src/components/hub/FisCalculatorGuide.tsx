@@ -26,7 +26,7 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
     >
       {/* 01 · Formula + Worked Example */}
       <section id="fis-formula" className="fis-guide-section">
-        <span className="fis-guide-kicker">{copy.formulaKicker}</span>
+        <p className="fis-guide-kicker">{copy.formulaKicker}</p>{' '}
         <h2 className="fis-guide-h2">{copy.formulaTitle}</h2>
         <p className="fis-guide-lead">{copy.formulaLead}</p>
 
@@ -37,8 +37,8 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
             <dl className="fis-guide-vars">
               {copy.formulaVars.map((v) => (
                 <div key={v.sym} className="fis-guide-var-row">
-                  <dt className="fis-guide-var-sym">{v.sym}</dt>
-                  <dd className="fis-guide-var-desc">{v.desc}</dd>
+                  <dt className="fis-guide-var-sym">{v.sym}</dt>{' '}
+                  <dd className="fis-guide-var-desc">{v.desc}</dd>{' '}
                 </div>
               ))}
             </dl>
@@ -53,7 +53,7 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
 
       {/* 02 · Official 2026/27 F-Values & Best-3 Table */}
       <section id="fis-f-values" className="fis-guide-section">
-        <span className="fis-guide-kicker">{copy.fTableKicker}</span>
+        <p className="fis-guide-kicker">{copy.fTableKicker}</p>{' '}
         <h2 className="fis-guide-h2">{copy.fTableTitle}</h2>
 
         <div className="fis-guide-table-wrap">
@@ -85,7 +85,7 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
 
       {/* 03 · 2026/27 Penalty Formula & Category Floors */}
       <section id="fis-penalty-rules" className="fis-guide-section">
-        <span className="fis-guide-kicker">{copy.penaltyKicker}</span>
+        <p className="fis-guide-kicker">{copy.penaltyKicker}</p>{' '}
         <h2 className="fis-guide-h2">{copy.penaltyTitle}</h2>
 
         <div className="fis-guide-eq-strip tabular-nums">{copy.penaltyExpr}</div>
@@ -127,14 +127,14 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
 
       {/* 04 · FAQ Accordion (Matches FAQPage JSON-LD 1:1) */}
       <section id="fis-faq" className="fis-guide-section">
-        <span className="fis-guide-kicker">{copy.faqKicker}</span>
+        <p className="fis-guide-kicker">{copy.faqKicker}</p>{' '}
         <h2 className="fis-guide-h2">{copy.faqTitle}</h2>
 
         <div className="fis-guide-faq-list">
           {copy.faqs.map((item) => (
             <details key={item.q} className="fis-guide-faq-item">
-              <summary className="fis-guide-faq-q">{item.q}</summary>
-              <p className="fis-guide-faq-a">{item.a}</p>
+              <summary className="fis-guide-faq-q">{item.q}</summary>{' '}
+              <p className="fis-guide-faq-a">{item.a}</p>{' '}
             </details>
           ))}
         </div>
@@ -142,16 +142,18 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
 
       {/* Author Attribution & Internal Link Hub */}
       <footer className="fis-guide-author">
-        <span className="fis-guide-kicker">{copy.authorKicker}</span>
+        <p className="fis-guide-kicker">{copy.authorKicker}</p>{' '}
         <p className="fis-guide-body">{copy.authorBio}</p>
         <nav
           className="fis-guide-links"
           aria-label={locale === 'en' ? 'Related jbrunet.com pages' : 'Pages associées jbrunet.com'}
         >
           {copy.authorLinks.map((lnk) => (
-            <Link key={lnk.href} href={lnk.href} className="fis-guide-link">
-              {lnk.label}
-            </Link>
+            <span key={lnk.href}>
+              <Link href={lnk.href} className="fis-guide-link">
+                {lnk.label}
+              </Link>{' '}
+            </span>
           ))}
         </nav>
       </footer>

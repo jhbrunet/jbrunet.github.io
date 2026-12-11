@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
 import {
@@ -13,6 +13,7 @@ import {
   formatTimeDisplayLocale,
   parseLocaleNumber,
 } from '@/lib/formatLocale';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { HUB_COPY } from './hubCopy';
 import {
   DEFAULT_PENALTY_ROWS,
@@ -231,7 +232,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const domainSpan = Math.max(1, domainMax - domainMin);
 
   const SVG_W = 400;
-  const SVG_H = 54;
+  const SVG_H = 40;
   const PAD_X = 10;
   const TRACK_W = SVG_W - PAD_X * 2;
   const valToX = (v: number) => PAD_X + ((v - domainMin) / domainSpan) * TRACK_W;
@@ -351,6 +352,43 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
     ? penOut.competitor_results ?? penOut.competitors ?? []
     : [];
 
+  const rawCalcStatus = useMemo(() => {
+    if (subTab === 'TARGET') {
+      if (!displayedTargetOut) return '';
+      return `${t.targetTotalOut}: ${formatTimeDisplayLocale(
+        displayedTargetOut.target_time_display,
+        locale
+      )} · ${t.targetRun2Out}: ${formatTimeDisplayLocale(
+        displayedTargetOut.run2_needed_display,
+        locale
+      )} (${formatDecimal(sliderVal, locale, 2)} ${t.fisPtsUnit})`;
+    }
+    if (subTab === 'SIM') {
+      return `${t.simOutPts}: ${formatDecimal(
+        liveSimOut.simulated_points,
+        locale,
+        2
+      )}`;
+    }
+    if (penOut?.penalty) {
+      const val =
+        penOut.penalty.applied_penalty ?? penOut.penalty.raw_calc ?? null;
+      return typeof val === 'number'
+        ? `${t.tabPenalty}: ${formatDecimal(val, locale, 2)} ${t.fisPtsUnit}`
+        : '';
+    }
+    return '';
+  }, [
+    subTab,
+    displayedTargetOut,
+    liveSimOut.simulated_points,
+    penOut,
+    sliderVal,
+    locale,
+    t,
+  ]);
+  const debouncedCalcStatus = useDebouncedValue(rawCalcStatus, 350);
+
   return (
     <section className="hub-panel hub-calc-suite" aria-label={t.sectionAria}>
       {/* Segmented Hairline Sub-Tabs */}
@@ -362,16 +400,17 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             ['PENALTY', t.tabPenalty],
           ] as Array<[CalcSubTab, string]>
         ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={subTab === id}
-            className={`hub-subtab-btn ${subTab === id ? 'is-active' : ''}`}
-            onClick={() => setSubTab(id)}
-          >
-            {label}
-          </button>
+          <Fragment key={id}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === id}
+              className={`hub-subtab-btn ${subTab === id ? 'is-active' : ''}`}
+              onClick={() => setSubTab(id)}
+            >
+              {label}
+            </button>{' '}
+          </Fragment>
         ))}
       </div>
 
@@ -480,13 +519,13 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
               ) : displayedTargetOut ? (
                 <div className="hub-hero-readout-grid">
                   <div className="hub-hero-kpi is-primary">
-                    <span className="hub-stat-label">{t.targetTotalOut}</span>
+                    <span className="hub-stat-label">{t.targetTotalOut}</span>{' '}
                     <span className="hub-stat-value is-hero is-accent">
                       {formatTimeDisplayLocale(
                         displayedTargetOut.target_time_display,
                         locale
                       )}
-                    </span>
+                    </span>{' '}
                     <span className="hub-stat-sub">
                       {t.targetDiffOut}:{' '}
                       {formatTimeDisplayLocale(
@@ -494,16 +533,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                         locale
                       )}
                     </span>
-                  </div>
+                  </div>{' '}
 
                   <div className="hub-hero-kpi">
-                    <span className="hub-stat-label">{t.targetRun2Out}</span>
+                    <span className="hub-stat-label">{t.targetRun2Out}</span>{' '}
                     <span className="hub-stat-value is-hero is-positive">
                       {formatTimeDisplayLocale(
                         displayedTargetOut.run2_needed_display,
                         locale
                       )}
-                    </span>
+                    </span>{' '}
                     <span className="hub-stat-sub">
                       {t.targetRacePtsOut}:{' '}
                       {formatDecimal(
@@ -521,13 +560,19 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                 <div className="hub-slider-head">
                   <label htmlFor="target-pts-slider" className="hub-field-label">
                     {t.targetSliderLabel}
-                  </label>
-                  <span
-                    className={`hub-slider-val ${
-                      isUnachievable ? 'is-danger-text' : ''
-                    }`}
-                  >
-                    {formatDecimal(sliderVal, locale, 2)} {t.fisPtsUnit}
+                  </label>{' '}
+                  <span className="hub-slider-head-meta">
+                    <span
+                      className={`hub-slider-val ${
+                        isUnachievable ? 'is-danger-text' : ''
+                      }`}
+                    >
+                      {formatDecimal(sliderVal, locale, 2)} {t.fisPtsUnit}
+                    </span>
+                    {' · '}
+                    <span className="hub-slider-floor-badge">
+                      {t.targetFloorLabel} {formatDecimal(penaltyNum, locale, 2)}
+                    </span>
                   </span>
                 </div>
 
@@ -558,7 +603,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     {/* Base recessed rail */}
                     <rect
                       x={PAD_X}
-                      y={16}
+                      y={12}
                       width={TRACK_W}
                       height={14}
                       className="hub-svg-track-bg"
@@ -569,14 +614,14 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       <>
                         <rect
                           x={PAD_X}
-                          y={16}
+                          y={12}
                           width={Math.max(0, penaltyX - PAD_X)}
                           height={14}
                           className="hub-svg-floor-fill"
                         />
                         <rect
                           x={PAD_X}
-                          y={16}
+                          y={12}
                           width={Math.max(0, penaltyX - PAD_X)}
                           height={14}
                           fill={`url(#${hatchId})`}
@@ -588,34 +633,25 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     {!isUnachievable && thumbX > penaltyX && (
                       <rect
                         x={penaltyX}
-                        y={16}
+                        y={12}
                         width={Math.max(0, thumbX - penaltyX)}
                         height={14}
                         className="hub-svg-active-fill"
                       />
                     )}
 
-                    {/* Tick Marks & Scale Labels */}
+                    {/* Tick Marks */}
                     {sliderTicks.map((tick) => {
                       const tx = valToX(tick);
                       return (
-                        <g key={tick}>
-                          <line
-                            x1={tx}
-                            x2={tx}
-                            y1={30}
-                            y2={36}
-                            className="hub-svg-tick"
-                          />
-                          <text
-                            x={tx}
-                            y={48}
-                            textAnchor="middle"
-                            className="hub-svg-tick-label"
-                          >
-                            {tick}
-                          </text>
-                        </g>
+                        <line
+                          key={tick}
+                          x1={tx}
+                          x2={tx}
+                          y1={26}
+                          y2={33}
+                          className="hub-svg-tick"
+                        />
                       );
                     })}
 
@@ -623,22 +659,15 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     <line
                       x1={penaltyX}
                       x2={penaltyX}
-                      y1={10}
-                      y2={34}
+                      y1={6}
+                      y2={30}
                       className="hub-svg-floor-line"
                     />
-                    <text
-                      x={Math.min(SVG_W - 68, Math.max(PAD_X + 2, penaltyX + 4))}
-                      y={10}
-                      className="hub-svg-floor-text"
-                    >
-                      {t.targetFloorLabel} {formatDecimal(penaltyNum, locale, 2)}
-                    </text>
 
                     {/* Razor-Sharp Square Swiss Thumb */}
                     <rect
                       x={thumbX - 5}
-                      y={12}
+                      y={8}
                       width={10}
                       height={22}
                       className={`hub-svg-thumb ${
@@ -648,8 +677,8 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     <line
                       x1={thumbX}
                       x2={thumbX}
-                      y1={15}
-                      y2={31}
+                      y1={11}
+                      y2={27}
                       className="hub-svg-thumb-center"
                     />
                   </svg>
@@ -667,6 +696,12 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     }
                   />
                 </div>
+
+                <ol className="hub-slider-ticks tabular-nums" aria-hidden="true">
+                  {sliderTicks.map((tick) => (
+                    <li key={tick}>{tick}{' '}</li>
+                  ))}
+                </ol>
               </div>
             </div>
           </div>
@@ -850,19 +885,19 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             <div className="hub-calc-readout tabular-nums">
               <div className="hub-hero-readout-grid">
                 <div className="hub-hero-kpi is-primary">
-                  <span className="hub-stat-label">{t.simOutPts}</span>
+                  <span className="hub-stat-label">{t.simOutPts}</span>{' '}
                   <span className="hub-stat-value is-hero is-accent">
                     {formatDecimal(liveSimOut.simulated_points, locale, 2)}
-                  </span>
+                  </span>{' '}
                   <span className="hub-stat-sub">
                     {t.simOutAvg}:{' '}
                     {formatDecimal(liveSimOut.raw_average, locale, 2)} · ×
                     {formatDecimal(liveSimOut.multiplier, locale, 2)}
                   </span>
-                </div>
+                </div>{' '}
 
                 <div className="hub-hero-kpi">
-                  <span className="hub-stat-label">{t.simOutDelta}</span>
+                  <span className="hub-stat-label">{t.simOutDelta}</span>{' '}
                   <span
                     className={`hub-stat-value is-hero ${
                       liveSimOut.delta_vs_current !== null &&
@@ -872,7 +907,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     }`}
                   >
                     {formatSignedDecimal(liveSimOut.delta_vs_current, locale, 2)}
-                  </span>
+                  </span>{' '}
                   <span className="hub-stat-sub">
                     {t.simOutMult}: ×{formatDecimal(liveSimOut.multiplier, locale, 2)}
                   </span>
@@ -1232,6 +1267,15 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
           {t.shopBridgeCta}
         </Link>
       </aside>
+
+      <p
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {debouncedCalcStatus}
+      </p>
     </section>
   );
 }

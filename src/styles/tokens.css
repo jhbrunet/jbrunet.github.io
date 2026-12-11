@@ -109,9 +109,10 @@
   --border-danger: 1px solid var(--color-danger-border);
 
   /* Structural Dimensions */
+  --header-height: 60px;
   --rail-width: 228px;
-  --topbar-height: 44px;
-  --topbar-hub-height: 40px;
+  --topbar-height: 60px;
+  --topbar-hub-height: 60px;
   --dock-height: 48px;
 
   /* Live Scroll Telemetry Variable (Updated via JS ref with zero React renders) */
@@ -137,13 +138,13 @@ html[data-theme='snow'] {
   --color-surface-elevated: #e8ecf1;
   --color-surface-active: #dce2ea;
   --color-ink: #0a0a0a;
-  --color-accent: #a63f00;
-  --color-accent-secondary: #8a5600;
+  --color-accent: #8f3400;
+  --color-accent-secondary: #6e4200;
 
-  /* Daylight-Safe Darkened Semantic Signals (>= 5.1:1 on white & surface-deep) */
-  --color-signal-positive: #0f7646;
-  --color-signal-warning: #9a5d00;
-  --color-signal-danger: #c41e1e;
+  /* Daylight-Safe Darkened Semantic Signals (>= 7:1 AAA on white & surface-deep) */
+  --color-signal-positive: #0a5c36;
+  --color-signal-warning: #754600;
+  --color-signal-danger: #9e1515;
 
   /* Distinct Podium Borders in Bright Daylight */
   --color-podium-gold: #b87a00;
@@ -160,9 +161,9 @@ html[data-theme='snow'] {
   --color-gap-s5: #581c4f;
   --color-gap-s6: #27222b;
 
-  --color-ink-muted: color-mix(in srgb, var(--color-ink) 82%, var(--color-bg));
-  --color-ink-faint: color-mix(in srgb, var(--color-ink) 74%, var(--color-bg));
-  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 68%, var(--color-bg));
+  --color-ink-muted: #1f2328;
+  --color-ink-faint: #2d333b;
+  --color-ink-subtle: #3d444d;
   --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
   --color-line: color-mix(in srgb, var(--color-ink) 22%, var(--color-bg));
   --color-line-strong: color-mix(in srgb, var(--color-ink) 42%, var(--color-bg));

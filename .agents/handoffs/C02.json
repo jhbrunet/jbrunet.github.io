@@ -1,0 +1,36 @@
+{
+  "chat_id": "C02",
+  "status": "complete",
+  "branch": "v3-upgrade",
+  "base_commit": "8d17080",
+  "files_changed": [
+    "src/app/(en|fr)/{layout,loading,pages}",
+    "src/components/{RootShellLayout,SiteHeader*,CourseTelemetryDeck,StartGateHero,TheCourse,SplitCurveD3,TelemetryContextBay,PartnersView,LegalDocumentView,NotFoundView}",
+    "src/components/hub/* & src/data/careerData.ts",
+    "src/lib/{keyboardGuards,useDebouncedValue}.ts",
+    "src/styles/{tokens,base,layout,components,hub}.css",
+    "tests/e2e/helpers.mjs"
+  ],
+  "contracts": [
+    "Dual static root layouts (en-CA/fr-CA); no app/layout.tsx",
+    "60px sticky SiteHeader + Suspense usePathname() + <Link> FR/EN + 44px targets",
+    "Removed SiteLoader/TimingRail; CSS hero, lazy GSAP/Lenis/D3, scoped hub.css",
+    "jb_shortcuts_v1 + Cmd+K guards, 84px scroll-margin, Snow AAA >=7.17:1, aria-live"
+  ],
+  "metrics": {
+    "ttfb_ms": 3.2,
+    "home_js_gz": "216.13 (-23.06%)",
+    "hub_js_gz": "226.42 (-15.85%)",
+    "calc_js_gz": "226.84 (-0.91%)",
+    "pdfjs_gz": 0,
+    "lh_a11y": 100,
+    "lh_cls": 0,
+    "lh_lcp_ms": [2065, 932, 927, 1094, 1074],
+    "lh_perf": [89, 91, 88, 95, 92]
+  },
+  "gates_passed": ["verify_gate", "lint", "build_20", "http_14", "cdp_16_aaa", "lh_5", "e2e_204_mut_15"],
+  "prereqs": [
+    "Unset UPSTASH_REDIS_REST_* & TURSO_* env vars for legacy Python tests pre-C06",
+    "C03: scope /api/hub/*; keep .agents/environment.json & AGENTS.md untouched"
+  ]
+}

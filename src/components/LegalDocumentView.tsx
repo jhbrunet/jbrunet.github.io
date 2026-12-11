@@ -23,7 +23,7 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
     <article className="legal-doc-container" aria-labelledby="legal-doc-title">
       <header className="legal-doc-header">
         <div className="legal-doc-meta-row">
-          <span className="hub-page-tag">{doc.pageTag}</span>
+          <p className="hub-page-tag">{doc.pageTag}</p>{' '}
           <div className="legal-doc-actions">
             <Link
               href={doc.switchHref}
@@ -31,7 +31,7 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
               className="fis-calc-locale-link"
             >
               {doc.switchLabel}
-            </Link>
+            </Link>{' '}
             <Link href={doc.siblingHref} className="fis-calc-locale-link">
               {doc.siblingLabel}
             </Link>
@@ -52,28 +52,28 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
           className="legal-officer-card"
           aria-label={PRIVACY_POLICY_COPY[locale].officerHeading}
         >
-          <span className="hub-field-label">
+          <p className="hub-field-label">
             {PRIVACY_POLICY_COPY[locale].officerHeading}
-          </span>
+          </p>{' '}
           <dl className="legal-officer-dl">
             <div className="legal-officer-row">
-              <dt>{locale === 'fr' ? 'NOM' : 'NAME'}</dt>
-              <dd>{PRIVACY_OFFICER.name}</dd>
+              <dt>{locale === 'fr' ? 'NOM' : 'NAME'}</dt>{' '}
+              <dd>{PRIVACY_OFFICER.name}</dd>{' '}
             </div>
             <div className="legal-officer-row">
-              <dt>{locale === 'fr' ? 'TITRE' : 'TITLE'}</dt>
-              <dd>{PRIVACY_OFFICER.title[locale]}</dd>
+              <dt>{locale === 'fr' ? 'TITRE' : 'TITLE'}</dt>{' '}
+              <dd>{PRIVACY_OFFICER.title[locale]}</dd>{' '}
             </div>
             <div className="legal-officer-row">
-              <dt>{locale === 'fr' ? 'STATUT' : 'STATUS'}</dt>
-              <dd>{PRIVACY_OFFICER.status[locale]}</dd>
+              <dt>{locale === 'fr' ? 'STATUT' : 'STATUS'}</dt>{' '}
+              <dd>{PRIVACY_OFFICER.status[locale]}</dd>{' '}
             </div>
             <div className="legal-officer-row">
-              <dt>{locale === 'fr' ? 'LIEU' : 'LOCATION'}</dt>
-              <dd>{PRIVACY_OFFICER.location[locale]}</dd>
+              <dt>{locale === 'fr' ? 'LIEU' : 'LOCATION'}</dt>{' '}
+              <dd>{PRIVACY_OFFICER.location[locale]}</dd>{' '}
             </div>
             <div className="legal-officer-row">
-              <dt>{locale === 'fr' ? 'COURRIEL' : 'EMAIL'}</dt>
+              <dt>{locale === 'fr' ? 'COURRIEL' : 'EMAIL'}</dt>{' '}
               <dd>
                 <a
                   href={`mailto:${PRIVACY_OFFICER.email}`}
@@ -149,7 +149,7 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
       <nav className="legal-doc-back-nav" aria-label={homeLabel}>
         <Link href={locale === 'fr' ? '/fr' : '/'} className="fis-guide-link">
           {homeLabel}
-        </Link>
+        </Link>{' '}
         <Link href={doc.siblingHref} className="fis-guide-link">
           {doc.siblingLabel}
         </Link>

@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRunStore, type Locale } from '@/data/runStore';
-import { AthleteLookup } from './AthleteLookup';
-import { CalcSuite } from './CalcSuite';
+import { isCmdOrCtrlK, isEditableTarget } from '@/lib/keyboardGuards';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
 import {
   useHubStore,
@@ -11,9 +11,18 @@ import {
   type TargetPrefill,
 } from './hubStore';
 import { LiveBoard } from './LiveBoard';
-import { RaceTelemetry } from './RaceTelemetry';
 import { isFisPointsRace } from './raceTelemetryUtils';
 import type { HealthResponse } from './types';
+
+const RaceTelemetry = dynamic(() =>
+  import('./RaceTelemetry').then((m) => m.RaceTelemetry)
+);
+const CalcSuite = dynamic(() =>
+  import('./CalcSuite').then((m) => m.CalcSuite)
+);
+const AthleteLookup = dynamic(() =>
+  import('./AthleteLookup').then((m) => m.AthleteLookup)
+);
 
 export type { RaceSubTab, TargetPrefill };
 
@@ -231,38 +240,51 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
     };
   }, [setHealth]);
 
-  // Global keyboard shortcuts: '/' focuses active panel search (when enabled); 'Escape' closes My FIS popover
+  // Global keyboard shortcuts: Cmd/Ctrl+K always focuses search; '/' focuses search when jb_shortcuts_v1 is ON
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isEditing =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
+    const focusHubSearch = () => {
+      const searchEl = document.querySelector<HTMLInputElement>(
+        '[data-hub-search="true"]'
+      );
+      if (searchEl) {
+        searchEl.focus();
+        searchEl.select();
+        return true;
+      }
+      return false;
+    };
 
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && myFisOpen) {
         e.preventDefault();
         setMyFisOpen(false);
         return;
       }
 
+      if (isCmdOrCtrlK(e)) {
+        e.preventDefault();
+        if (!focusHubSearch()) {
+          setMode('ATHLETES');
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              focusHubSearch();
+            });
+          });
+        }
+        return;
+      }
+
+      const isEditing = isEditableTarget(e.target);
       if (e.key === '/' && !isEditing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (!useRunStore.getState().shortcutsEnabled) return;
-        const searchEl = document.querySelector<HTMLInputElement>(
-          '[data-hub-search="true"]'
-        );
-        if (searchEl) {
+        if (focusHubSearch()) {
           e.preventDefault();
-          searchEl.focus();
-          searchEl.select();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [myFisOpen]);
+  }, [myFisOpen, setMode]);
 
   const isDegraded = Boolean(
     health?.upstream_sources &&
@@ -303,20 +325,25 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
       >
         <div className="hub-header-meta">
           <div className="hub-meta-left">
-            <span className="hub-page-tag">{t.pageTag}</span>
+            <p className="hub-page-tag">{t.pageTag}</p>{' '}
             <button
               type="button"
+              data-shortcuts-toggle="true"
               className={`hub-kbd-hint hub-kbd-toggle ${
                 shortcutsEnabled ? '' : 'is-off'
               }`}
               aria-pressed={shortcutsEnabled}
-              aria-label={t.shortcutsToggleAria}
+              aria-label={`${
+                shortcutsEnabled ? t.kbdHint : t.kbdHintOff
+              } — ${t.shortcutsToggleAria}`}
               onClick={() => toggleShortcuts()}
             >
               {shortcutsEnabled ? t.kbdHint : t.kbdHintOff}
-            </button>
-          </div>
-
+            </button>{' '}
+            <span className="kbd-chip" aria-hidden="true">
+              ⌘K
+            </span>
+          </div>{' '}
           <div className="hub-meta-right">
             <button
               type="button"
@@ -327,10 +354,9 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
               <span className="hub-myfis-label">
                 {myFisCode ? `${t.myFisLabel} ${myFisCode}` : t.myFisSet}
               </span>
-            </button>
-
+            </button>{' '}
             <span className={`hub-health-pill ${healthToneClass}`}>
-              <span className="hub-status-sq" aria-hidden="true" />
+              <span className="hub-status-sq" aria-hidden="true" />{' '}
               <span className="hub-health-text">
                 {health
                   ? `${health.fis_list.list_name}${
@@ -352,7 +378,7 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
           >
             <label htmlFor="hub-myfis-input" className="hub-field-label">
               {t.myFisLabel}
-            </label>
+            </label>{' '}
             <input
               ref={myFisInputRef}
               id="hub-myfis-input"
@@ -362,11 +388,11 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
               placeholder={t.myFisPlaceholder}
               value={myFisDraft}
               onChange={(e) => setMyFisDraft(e.target.value)}
-            />
+            />{' '}
             <div className="hub-myfis-actions">
               <button type="submit" className="hub-btn hub-btn-accent hub-btn-sm">
                 {t.myFisSave}
-              </button>
+              </button>{' '}
               {myFisCode && (
                 <button
                   type="button"
@@ -379,7 +405,7 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
                 >
                   {t.myFisClear}
                 </button>
-              )}
+              )}{' '}
               <button
                 type="button"
                 className="hub-btn hub-btn-secondary hub-btn-sm"
@@ -405,29 +431,30 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
             const showLiveDot = m.id === 'LIVE' && liveNowCount > 0;
             const showRaceLoaded = m.id === 'RACE' && selectedRace !== null;
             return (
-              <button
-                key={m.id}
-                id={`hub-tab-${m.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-controls={`hub-panel-${m.id}`}
-                className={`hub-mode-btn ${isActive ? 'is-active' : ''}`}
-                onClick={() => setMode(m.id)}
-              >
-                {showLiveDot && (
-                  <span className="hub-tab-pulse-sq" aria-hidden="true" />
-                )}
-                {showRaceLoaded && !showLiveDot && (
-                  <span className="hub-tab-loaded-sq" aria-hidden="true" />
-                )}
-                <span>{m.label[locale]}</span>
-                {showLiveDot && (
-                  <span className="hub-tab-count tabular-nums">
-                    {liveNowCount}
-                  </span>
-                )}
-              </button>
+              <span key={m.id} className="hub-mode-tab-wrap">
+                <button
+                  id={`hub-tab-${m.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`hub-panel-${m.id}`}
+                  className={`hub-mode-btn ${isActive ? 'is-active' : ''}`}
+                  onClick={() => setMode(m.id)}
+                >
+                  {showLiveDot && (
+                    <span className="hub-tab-pulse-sq" aria-hidden="true" />
+                  )}{' '}
+                  {showRaceLoaded && !showLiveDot && (
+                    <span className="hub-tab-loaded-sq" aria-hidden="true" />
+                  )}{' '}
+                  <span>{m.label[locale]}</span>{' '}
+                  {showLiveDot && (
+                    <span className="hub-tab-count tabular-nums">
+                      {liveNowCount}
+                    </span>
+                  )}
+                </button>{' '}
+              </span>
             );
           })}
         </div>

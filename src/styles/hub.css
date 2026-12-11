@@ -47,7 +47,7 @@
 
 .hub-title {
   font-family: var(--font-display);
-  font-size: clamp(28px, 7.2vw, 48px);
+  font-size: clamp(32px, 8.2vw, 48px);
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -269,9 +269,10 @@
 .hub-state-box {
   border: var(--border-thin);
   background-color: var(--color-surface);
-  padding: var(--space-4);
+  padding: var(--space-3);
   font-family: var(--font-mono);
-  font-size: var(--text-small);
+  font-size: var(--text-micro);
+  line-height: 1.4;
   color: var(--color-ink-muted);
 }
 
@@ -873,10 +874,19 @@
 }
 
 .hub-kbd-toggle {
-  min-height: 28px;
-  padding: 4px var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-physical),
               color var(--dur-fast) var(--ease-physical),
@@ -891,12 +901,17 @@
 .hub-kbd-toggle.is-off {
   border-style: dashed;
   color: var(--color-ink-faint);
-  opacity: 0.85;
 }
 
 .hub-kbd-toggle:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+@media (min-width: 768px) {
+  .hub-kbd-toggle {
+    min-height: 36px;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -1044,7 +1059,14 @@
   }
 }
 
+.hub-cockpit .hub-underline-switchboard .hub-mode-tab-wrap {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
 .hub-cockpit .hub-underline-switchboard .hub-mode-btn {
+  width: 100%;
   min-height: 48px;
   min-width: 44px;
   padding: var(--space-2) var(--space-1);
@@ -3395,10 +3417,24 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-2);
 }
 
+.hub-slider-head-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+}
+
+.hub-slider-floor-badge {
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-signal-danger);
+}
+
 .hub-svg-slider-shell {
   position: relative;
   width: 100%;
-  min-height: 54px;
+  min-height: 44px;
 }
 
 .hub-precision-slider-svg {
@@ -3444,23 +3480,21 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   stroke-width: 1.5;
 }
 
-.hub-svg-floor-text {
-  fill: var(--color-signal-danger);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
 .hub-svg-tick {
   stroke: var(--color-line-strong);
   stroke-width: 1;
 }
 
-.hub-svg-tick-label {
-  fill: var(--color-ink-faint);
+.hub-slider-ticks {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-micro);
+  color: var(--color-ink-faint);
 }
 
 .hub-svg-thumb {
@@ -4097,12 +4131,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit-header.is-race-compact .hub-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+    font-size: var(--text-lead);
+    line-height: 1.15;
+    margin: 0;
   }
 
   .hub-cockpit-header.is-race-compact .hub-underline-switchboard {
@@ -4643,6 +4674,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-guide-kicker {
+  display: block;
+  margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-micro);
   font-weight: 500;
@@ -4830,6 +4863,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-guide-faq-q {
+  min-height: 44px;
   padding: var(--space-3);
   cursor: pointer;
   list-style: none;
@@ -4947,12 +4981,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-quick-disc-row {
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-1);
 }
 
 .fis-quick-disc-btn {
+  width: 100%;
   min-height: 44px;
   border: var(--border-thin);
   background-color: var(--color-surface-deep);

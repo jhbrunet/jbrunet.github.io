@@ -291,7 +291,7 @@ export function TelemetryContextBay({
                     textAnchor="end"
                     className="bay-axis-label"
                   >
-                    #{tick}
+                    #{tick}{' '}
                   </text>
                 </g>
               );
@@ -311,7 +311,7 @@ export function TelemetryContextBay({
               textAnchor="end"
               className="bay-circuit-label"
             >
-              {copy.g01.circuitLeft}
+              {copy.g01.circuitLeft}{' '}
             </text>
             <text
               x={ladderGeom.splitX + 6}
@@ -319,7 +319,7 @@ export function TelemetryContextBay({
               textAnchor="start"
               className="bay-circuit-label is-accent"
             >
-              {copy.g01.circuitRight}
+              {copy.g01.circuitRight}{' '}
             </text>
 
             {/* Faint all-season DLS trace + dashed COVID gap bridge */}
@@ -341,7 +341,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className={`bay-axis-label ${isSelected ? 'is-active' : ''}`}
                   >
-                    {item.seasonShort}
+                    {item.seasonShort}{' '}
                   </text>
 
                   {item.isCovidGap ? (
@@ -371,7 +371,7 @@ export function TelemetryContextBay({
                       textAnchor="middle"
                       className="bay-node-tag"
                     >
-                      #{item.overallRank}
+                      #{item.overallRank}{' '}
                     </text>
                   )}
 
@@ -409,7 +409,7 @@ export function TelemetryContextBay({
           <div className="bay-inspect-readout tabular-nums" aria-live="polite">
             <span className="bay-inspect-primary">
               {inspectedLadder.seasonShort} · {inspectedLadder.bracket[locale]}
-            </span>
+            </span>{' '}
             <span className="bay-inspect-metrics">
               {inspectedLadder.overallRank !== null
                 ? `#${inspectedLadder.overallRank} ${copy.g01.overallWord} · ${copy.g01.cohortWord} ${inspectedLadder.cohortRank} · ${inspectedLadder.pointsText[locale]}`
@@ -426,14 +426,14 @@ export function TelemetryContextBay({
             <span className="bay-title">{copy.g02.title}</span>
           </div>
           <div className="bay-zero-banner tabular-nums">
-            <span className="bay-zero-num">{copy.g02.zeroBadge}</span>
+            <span className="bay-zero-num">{copy.g02.zeroBadge}</span>{' '}
             <span className="bay-zero-unit">{copy.g02.zeroUnit}</span>
           </div>
           <dl className="bay-kv-list">
             {copy.g02.rows.map((row) => (
               <div key={row.k} className="bay-kv-row">
-                <dt>{row.k}</dt>
-                <dd>{row.v}</dd>
+                <dt>{row.k}</dt>{' '}
+                <dd>{row.v}</dd>{' '}
               </div>
             ))}
           </dl>
@@ -488,8 +488,8 @@ export function TelemetryContextBay({
           <dl className="bay-kv-list">
             {copy.g03.rows.map((row) => (
               <div key={row.k} className="bay-kv-row">
-                <dt>{row.k}</dt>
-                <dd>{row.v}</dd>
+                <dt>{row.k}</dt>{' '}
+                <dd>{row.v}</dd>{' '}
               </div>
             ))}
           </dl>
@@ -530,7 +530,7 @@ export function TelemetryContextBay({
                     textAnchor="end"
                     className="bay-axis-label"
                   >
-                    {tick}
+                    {tick}{' '}
                   </text>
                 </g>
               );
@@ -549,7 +549,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className={`bay-axis-label ${isSelected ? 'is-active' : ''}`}
                   >
-                    {item.season}
+                    {item.season}{' '}
                   </text>
 
                   <rect
@@ -565,7 +565,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className="bay-point-val"
                   >
-                    {item.avgPts.toFixed(1)}
+                    {item.avgPts.toFixed(1)}{' '}
                   </text>
 
                   <rect
@@ -581,7 +581,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className="bay-node-tag"
                   >
-                    {item.bestPts.toFixed(2)}
+                    {item.bestPts.toFixed(2)}{' '}
                   </text>
 
                   <rect
@@ -614,7 +614,7 @@ export function TelemetryContextBay({
           <div className="bay-inspect-readout tabular-nums" aria-live="polite">
             <span className="bay-inspect-primary">
               {inspectedCons.season} · {inspectedCons.finishes}/{inspectedCons.entries} {copy.g04.finWord} · {inspectedCons.top10} T10
-            </span>
+            </span>{' '}
             <span className="bay-inspect-metrics">
               {copy.g04.avgWord} {inspectedCons.avgPts.toFixed(1)} · {copy.g04.bestWord} {inspectedCons.bestPts.toFixed(2)} · {inspectedCons.note[locale]}
             </span>
@@ -632,8 +632,8 @@ export function TelemetryContextBay({
           <dl className="bay-kv-list">
             {copy.g05.rows.map((row) => (
               <div key={row.k} className="bay-kv-row">
-                <dt>{renderWithNoWrap(row.k)}</dt>
-                <dd>{renderWithNoWrap(row.v)}</dd>
+                <dt>{renderWithNoWrap(row.k)}</dt>{' '}
+                <dd>{renderWithNoWrap(row.v)}</dd>{' '}
               </div>
             ))}
           </dl>
@@ -647,14 +647,14 @@ export function TelemetryContextBay({
             <span className="bay-title">{copy.g06.title}</span>
           </div>
           <div className="bay-zero-banner tabular-nums">
-            <span className="bay-gap-metric">{copy.g06.bigMetric}</span>
+            <span className="bay-gap-metric">{copy.g06.bigMetric}</span>{' '}
             <span className="bay-zero-unit">{copy.g06.bigUnit}</span>
           </div>
           <dl className="bay-kv-list">
             {copy.g06.rows.map((row) => (
               <div key={row.k} className="bay-kv-row">
-                <dt>{row.k}</dt>
-                <dd>{row.v}</dd>
+                <dt>{row.k}</dt>{' '}
+                <dd>{row.v}</dd>{' '}
               </div>
             ))}
           </dl>
@@ -665,7 +665,7 @@ export function TelemetryContextBay({
       {gate === '07' && (
         <div className="bay-panel">
           <div className="bay-header-row">
-            <span className="bay-title">{copy.g07.title}</span>
+            <span className="bay-title">{copy.g07.title}</span>{' '}
             <span className="bay-legend-tag">{copy.g07.pbBadge}</span>
           </div>
 
@@ -696,7 +696,7 @@ export function TelemetryContextBay({
                     textAnchor="end"
                     className="bay-axis-label"
                   >
-                    {tick}
+                    {tick}{' '}
                   </text>
                 </g>
               );
@@ -716,7 +716,7 @@ export function TelemetryContextBay({
               textAnchor="start"
               className="bay-threshold-label"
             >
-              {copy.g07.thresholdLabel}
+              {copy.g07.thresholdLabel}{' '}
             </text>
 
             {/* DNF bridges + scored GS trace */}
@@ -734,7 +734,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className={`bay-axis-label ${isSelected ? 'is-active' : ''}`}
                   >
-                    {item.dateLabel[locale]}
+                    {item.dateLabel[locale]}{' '}
                   </text>
 
                   {item.isDnf ? (
@@ -752,7 +752,7 @@ export function TelemetryContextBay({
                         textAnchor="middle"
                         className="bay-point-val"
                       >
-                        DNF2
+                        DNF2{' '}
                       </text>
                     </>
                   ) : (
@@ -772,7 +772,7 @@ export function TelemetryContextBay({
                         textAnchor="middle"
                         className={item.isPb ? 'bay-node-tag' : 'bay-point-val'}
                       >
-                        {item.gsPoints?.toFixed(2)}
+                        {item.gsPoints?.toFixed(2)}{' '}
                       </text>
                     </>
                   )}
@@ -807,7 +807,7 @@ export function TelemetryContextBay({
           <div className="bay-inspect-readout tabular-nums" aria-live="polite">
             <span className="bay-inspect-primary">
               {inspectedComeback.dateLabel[locale]} · {inspectedComeback.venue}
-            </span>
+            </span>{' '}
             <span className="bay-inspect-metrics">
               {inspectedComeback.statusLabel[locale]}
             </span>

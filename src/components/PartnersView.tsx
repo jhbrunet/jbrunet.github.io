@@ -99,10 +99,10 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
       <header className="finish-header">
         <div className="finish-header-row">
           <div className="finish-header-copy">
-            <span className="hub-page-tag">{t.tag}</span>
-            <h1 className="finish-title">{t.title}</h1>
+            <p className="hub-page-tag">{t.tag}</p>{' '}
+            <h1 className="finish-title">{t.title}</h1>{' '}
             <p className="finish-lead">{t.lead}</p>
-          </div>
+          </div>{' '}
           <button
             type="button"
             className="hub-btn hub-btn-secondary finish-print-btn"
@@ -118,7 +118,7 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
           <span className="hub-field-label">{t.focalLeftLabel}</span>{' '}
           <span className="finish-focal-num tabular-nums">{t.focalLeftVal}</span>{' '}
           <span className="finish-focal-sub">{t.focalLeftSub}</span>
-        </div>
+        </div>{' '}
         <div className="finish-focal-anchor is-secondary">
           <span className="hub-field-label">{t.focalRightLabel}</span>{' '}
           <span className="finish-focal-num is-ink tabular-nums">
@@ -134,14 +134,14 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
           <dl className="finish-dl">
             {t.stats.map((row) => (
               <div key={row.label} className="finish-dl-row">
-                <dt className="hub-field-label">{row.label}</dt>
-                <dd className="hub-mono">{row.value}</dd>
+                <dt className="hub-field-label">{row.label}</dt>{' '}
+                <dd className="hub-mono">{row.value}</dd>{' '}
               </div>
             ))}
           </dl>
 
           <div className="finish-channels">
-            <span className="hub-field-label">{t.recordsHeading}</span>
+            <p className="hub-field-label">{t.recordsHeading}</p>{' '}
             <a
               href="https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564"
               target="_blank"
@@ -149,13 +149,13 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
               className="finish-channel-link"
             >
               {t.fisBioLabel}
-            </a>
+            </a>{' '}
             <Link
               href={locale === 'fr' ? '/fr/chrono' : '/hub'}
               className="finish-channel-link"
             >
               {t.hubLabel}
-            </Link>
+            </Link>{' '}
             <Link
               href={
                 locale === 'fr'
@@ -165,7 +165,7 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
               className="finish-channel-link"
             >
               {t.calcLabel}
-            </Link>
+            </Link>{' '}
             <Link
               href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
               className="finish-channel-link"
@@ -180,7 +180,7 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
           <p className="finish-body">{t.contactBody}</p>
 
           <div className="partners-email-plate">
-            <span className="hub-field-label">{t.emailLabel}</span>
+            <span className="hub-field-label">{t.emailLabel}</span>{' '}
             <span className="partners-email-address">{CONTACT_EMAIL}</span>
           </div>
 
@@ -190,7 +190,7 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
               className="hub-btn hub-btn-accent"
             >
               {t.ctaEmail}
-            </a>
+            </a>{' '}
             <button
               type="button"
               className="hub-btn hub-btn-secondary"
@@ -201,17 +201,18 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
           </div>
 
           <div className="finish-channels partners-socials-section">
-            <span className="hub-field-label">{t.socialsHeading}</span>
+            <p className="hub-field-label">{t.socialsHeading}</p>{' '}
             {SOCIAL_CHANNELS.map((s) => (
-              <a
-                key={s.id}
-                href={s.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="finish-channel-link"
-              >
-                {s.platform} · {s.handle} →
-              </a>
+              <span key={s.id}>
+                <a
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="finish-channel-link"
+                >
+                  {s.platform} · {s.handle} →
+                </a>{' '}
+              </span>
             ))}
           </div>
         </aside>

@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
+  BIB_IDENTITY,
   COMEBACK_LOG_2026,
   COURSE_COPY,
   COURSE_GATE_STATUSES,
@@ -33,11 +33,28 @@ import {
   playSplitTick,
   playStartWand,
 } from '@/lib/alpineAudio';
+import { isEditableTarget } from '@/lib/keyboardGuards';
 import { CourseGateConnector } from './CourseGateConnector';
-import { SplitCurveD3 } from './SplitCurveD3';
-import { TelemetryContextBay } from './TelemetryContextBay';
+import { CourseTelemetryDeck } from './CourseTelemetryDeck';
 
-gsap.registerPlugin(ScrollTrigger);
+const SplitCurveD3 = dynamic(() =>
+  import('./SplitCurveD3').then((m) => m.SplitCurveD3)
+);
+const TelemetryContextBay = dynamic(() =>
+  import('./TelemetryContextBay').then((m) => m.TelemetryContextBay)
+);
+
+interface LenisLike {
+  scrollTo: (
+    target: HTMLElement | number,
+    opts?: { offset?: number; immediate?: boolean }
+  ) => void;
+  start: () => void;
+  stop: () => void;
+  raf: (t: number) => void;
+  on: (event: string, cb: () => void) => void;
+  destroy: () => void;
+}
 
 function renderWithNorAmNowrap(text: string) {
   const parts = text.split(/(Nor-Am)/g);
@@ -71,20 +88,49 @@ function GateMediaFigure({
 }: GateMediaFigureProps) {
   const slot = getMediaSlot(slotId);
   const ambientClip = useMotionLoop && !reducedMotion ? MOTION_CLIPS[0] : null;
+  const figRef = useRef<HTMLElement | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const hasVideo = Boolean(ambientClip || (slot.mediaType === 'video' && slot.src));
+
+  useEffect(() => {
+    if (!hasVideo) return;
+    const el = figRef.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVideoReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '240px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasVideo]);
+
+  const imgSizes =
+    ratioClass === 'ratio-1-1'
+      ? '(max-width: 767px) 92vw, 280px'
+      : '(max-width: 767px) 92vw, (max-width: 1200px) 56vw, 720px';
 
   if (slot.available && (slot.webpSrc || slot.src)) {
+    const posterImageSrc =
+      slot.webpSrc ?? ambientClip?.posterSrc ?? slot.posterSrc ?? slot.src ?? '';
     return (
       <figure
+        ref={figRef}
         className={`gate-media-placeholder ${ratioClass} has-media`}
         aria-label={slot.caption[locale]}
         data-parallax-frame
       >
-        {ambientClip ? (
+        {ambientClip && videoReady ? (
           <video
             autoPlay
             muted
             loop
             playsInline
+            preload="none"
             poster={slot.webpSrc ?? ambientClip.posterSrc}
             width={slot.width}
             height={slot.height}
@@ -93,12 +139,13 @@ function GateMediaFigure({
           >
             <source src={ambientClip.src} type="video/mp4" />
           </video>
-        ) : slot.mediaType === 'video' && slot.src ? (
+        ) : slot.mediaType === 'video' && slot.src && videoReady ? (
           <video
             autoPlay={!reducedMotion}
             muted
             loop
             playsInline
+            preload="none"
             poster={slot.posterSrc ?? undefined}
             width={slot.width}
             height={slot.height}
@@ -108,19 +155,16 @@ function GateMediaFigure({
             <source src={slot.src} type="video/mp4" />
           </video>
         ) : (
-          <picture className="media-slot-picture">
-            {slot.avifSrc && <source srcSet={slot.avifSrc} type="image/avif" />}
-            {slot.webpSrc && <source srcSet={slot.webpSrc} type="image/webp" />}
-            <img
-              src={slot.webpSrc ?? slot.src ?? ''}
-              alt={slot.alt[locale]}
-              width={slot.width}
-              height={slot.height}
-              loading="lazy"
-              decoding="async"
-              className={`media-slot-img pos-${slot.objectPosition}`}
-            />
-          </picture>
+          <Image
+            src={posterImageSrc}
+            alt={slot.alt[locale]}
+            width={slot.width}
+            height={slot.height}
+            loading="lazy"
+            quality={85}
+            sizes={imgSizes}
+            className={`media-slot-img pos-${slot.objectPosition}`}
+          />
         )}
         <figcaption className="media-slot-caption">
           {slot.caption[locale]}
@@ -151,11 +195,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
   const visitedGates = useRunStore((s) => s.visitedGates);
   const runFinishSec = useRunStore((s) => s.runFinishSec);
   const hoveredDlsSeason = useRunStore((s) => s.hoveredDlsSeason);
   const setActiveGate = useRunStore((s) => s.setActiveGate);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
+  const toggleShortcuts = useRunStore((s) => s.toggleShortcuts);
   const markGateVisited = useRunStore((s) => s.markGateVisited);
   const recordRunStart = useRunStore((s) => s.recordRunStart);
   const recordRunFinish = useRunStore((s) => s.recordRunFinish);
@@ -163,7 +209,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const setHoveredDlsSeason = useRunStore((s) => s.setHoveredDlsSeason);
 
   const courseRef = useRef<HTMLElement | null>(null);
-  const lenisRef = useRef<Lenis | null>(null);
+  const lenisRef = useRef<LenisLike | null>(null);
   const pbCounterRef = useRef<HTMLDivElement | null>(null);
   const gapCounterRef = useRef<HTMLDivElement | null>(null);
   const pbChimedRef = useRef<boolean>(false);
@@ -260,38 +306,22 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       };
     }
 
-    // Restrict Lenis smooth-scroll RAF loop strictly to fine-pointer desktop (>=960px)
-    // so mobile viewports use native momentum scrolling with zero scroll interception.
+    // Defer GSAP, ScrollTrigger, and desktop Lenis until after initial paint
     const isFinePointer =
       window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 960;
-    let lenis: Lenis | null = null;
-    let onTick: ((time: number) => void) | null = null;
-
-    if (isFinePointer) {
-      lenis = new Lenis({
-        duration: 1.0,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        smoothWheel: true,
-      });
-      lenisRef.current = lenis;
-      lenis.on('scroll', ScrollTrigger.update);
-      onTick = (time: number) => {
-        lenis?.raf(time * 1000);
-      };
-      gsap.ticker.add(onTick);
-      gsap.ticker.lagSmoothing(0);
-    }
+    let cancelled = false;
+    let triggerUpdate: (() => void) | null = null;
+    let cleanupAnimations: (() => void) | null = null;
 
     const scrollToSelector = (href: string, immediate = false) => {
       const targetEl = document.querySelector<HTMLElement>(href);
       if (!targetEl) return;
       document.documentElement.classList.remove('is-drawer-locked');
       document.body.classList.remove('is-drawer-locked');
-      lenis?.start();
-      const isMobile = window.innerWidth < 960;
-      const offset = isMobile ? -52 : -16;
-      if (lenis) {
-        lenis.scrollTo(targetEl, { offset, immediate });
+      lenisRef.current?.start();
+      const offset = -84;
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(targetEl, { offset, immediate });
       } else {
         const top = Math.max(
           0,
@@ -309,201 +339,6 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       scrollToSelector(href, false);
     };
     window.addEventListener('run:scroll-to', handleScrollTo);
-
-    const ctx = gsap.context(() => {
-      // Master descent progress & run clock — zero React state updates!
-      ScrollTrigger.create({
-        trigger: courseRef.current,
-        start: 'top 62%',
-        end: 'bottom 88%',
-        scrub: true,
-        onUpdate: (self) => {
-          publishRunTelemetry(
-            self.progress,
-            self.progress * COURSE_TOTAL_RUN_SECONDS
-          );
-        },
-      });
-
-      const startGateEl = document.getElementById('start-gate');
-      if (startGateEl) {
-        ScrollTrigger.create({
-          trigger: startGateEl,
-          start: 'top bottom',
-          end: 'bottom 52%',
-          onEnter: () => {
-            rerunningRef.current = false;
-            setActiveGate('00');
-          },
-          onEnterBack: () => {
-            rerunningRef.current = false;
-            setActiveGate('00');
-          },
-        });
-      }
-
-      // Active gate tracking + crisp gate photocell beam trigger
-      const gateEls = gsap.utils.toArray<HTMLElement>('[data-gate-id]');
-      gateEls.forEach((el) => {
-        const id = el.dataset.gateId;
-        if (!id) return;
-        ScrollTrigger.create({
-          trigger: el,
-          start: 'top 56%',
-          end: 'bottom 52%',
-          onEnter: () => onGateActivated(id),
-          onEnterBack: () => onGateActivated(id),
-        });
-      });
-
-      // Signature Physics #1: Scroll-scrubbed ski-edge carve connectors, live Bezier edge rider & flexing breakaway gate poles
-      const connectors = gsap.utils.toArray<HTMLElement>('[data-connector]');
-      connectors.forEach((conn) => {
-        const arc = conn.querySelector<SVGPathElement>('[data-scrub-arc]');
-        const puck = conn.querySelector<SVGPolygonElement>('[data-edge-puck]');
-        const markers = conn.querySelectorAll<HTMLElement>('[data-gate-marker]');
-        const isOdd = conn.classList.contains('is-side-right');
-
-        if (arc) {
-          const arcTotalLen = arc.getTotalLength();
-          gsap.fromTo(
-            arc,
-            { strokeDashoffset: 102 },
-            {
-              strokeDashoffset: 0,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: conn,
-                start: 'top 78%',
-                end: 'bottom 42%',
-                scrub: 0.25,
-                onUpdate: (self) => {
-                  if (!puck || arcTotalLen <= 0) return;
-                  const pt = arc.getPointAtLength(self.progress * arcTotalLen);
-                  puck.setAttribute(
-                    'transform',
-                    `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`
-                  );
-                  puck.classList.toggle(
-                    'is-carving',
-                    self.progress > 0.03 && self.progress < 0.97
-                  );
-                },
-              },
-            }
-          );
-        }
-
-        if (markers.length > 0) {
-          ScrollTrigger.create({
-            trigger: conn,
-            start: 'top 62%',
-            onEnter: () => {
-              if (!rerunningRef.current) {
-                playGateSlap(useRunStore.getState().soundEnabled, isOdd);
-              }
-              gsap.fromTo(
-                markers,
-                { rotate: 0, transformOrigin: 'bottom center' },
-                {
-                  keyframes: [
-                    { rotate: isOdd ? 15 : -15, duration: 0.13, ease: 'power2.out' },
-                    { rotate: isOdd ? -5.5 : 5.5, duration: 0.17, ease: 'power2.inOut' },
-                    { rotate: isOdd ? 1.8 : -1.8, duration: 0.14, ease: 'power1.inOut' },
-                    { rotate: 0, duration: 0.16, ease: 'power2.out' },
-                  ],
-                  overwrite: 'auto',
-                }
-              );
-            },
-          });
-        }
-      });
-
-      // Signature Physics #2: Subtle alpine photographic depth parallax (desktop >=960px only to keep 320px boxes flush)
-      if (isFinePointer && window.innerWidth >= 960) {
-        const mediaFrames = gsap.utils.toArray<HTMLElement>(
-          '[data-parallax-frame]'
-        );
-        mediaFrames.forEach((frame) => {
-          const mediaEl = frame.querySelector<HTMLElement>(
-            '.media-slot-img, .media-slot-video'
-          );
-          if (!mediaEl) return;
-          gsap.fromTo(
-            mediaEl,
-            { scale: 1.07, yPercent: -3.5 },
-            {
-              scale: 1.07,
-              yPercent: 3.5,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: frame,
-                start: 'top bottom',
-                end: 'bottom top',
-                scrub: true,
-              },
-            }
-          );
-        });
-      }
-
-      // Signature Physics #3: Mechanical split-board odometer rolls on Gate 06 (9 MO) & Gate 07 (34.95 PB)
-      if (gapCounterRef.current) {
-        const gapObj = { val: 0 };
-        ScrollTrigger.create({
-          trigger: gapCounterRef.current,
-          start: 'top 82%',
-          once: true,
-          onEnter: () => {
-            const unit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
-            gsap.to(gapObj, {
-              val: 9,
-              duration: 0.72,
-              ease: 'power2.out',
-              onUpdate: () => {
-                if (gapCounterRef.current) {
-                  gapCounterRef.current.textContent = `${Math.round(gapObj.val)} ${unit}`;
-                }
-              },
-              onComplete: () => {
-                if (gapCounterRef.current) {
-                  const finalUnit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
-                  gapCounterRef.current.textContent = `9 ${finalUnit}`;
-                }
-              },
-            });
-          },
-        });
-      }
-
-      if (pbCounterRef.current) {
-        const counterObj = { val: 46.35 };
-        ScrollTrigger.create({
-          trigger: pbCounterRef.current,
-          start: 'top 80%',
-          once: true,
-          onEnter: () => {
-            gsap.to(counterObj, {
-              val: 34.95,
-              duration: 0.95,
-              ease: 'power3.out',
-              onUpdate: () => {
-                if (pbCounterRef.current) {
-                  pbCounterRef.current.textContent = counterObj.val.toFixed(2);
-                }
-              },
-              onComplete: () => {
-                if (pbCounterRef.current) {
-                  pbCounterRef.current.textContent = '34.95';
-                  pbCounterRef.current.classList.add('is-pb-locked');
-                }
-              },
-            });
-          },
-        });
-      }
-    }, courseRef);
 
     // Synchronous native scroll telemetry & real-time Edge-Load velocity bridge (zero React renders)
     let lastScrollY = window.scrollY;
@@ -552,7 +387,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         );
       }
       scheduleVelocityDecay();
-      ScrollTrigger.update();
+      triggerUpdate?.();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
     onNativeScroll();
@@ -564,16 +399,288 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       });
     }
 
+    const initScrollPhysics = async () => {
+      const [gsapMod, stMod, lenisMod] = await Promise.all([
+        import('gsap'),
+        import('gsap/ScrollTrigger'),
+        isFinePointer ? import('lenis') : Promise.resolve(null),
+      ]);
+      if (cancelled) return;
+
+      const gsap = gsapMod.default;
+      const ScrollTrigger = stMod.ScrollTrigger;
+      gsap.registerPlugin(ScrollTrigger);
+      triggerUpdate = () => ScrollTrigger.update();
+
+      let lenis: LenisLike | null = null;
+      let onTick: ((time: number) => void) | null = null;
+
+      if (lenisMod) {
+        const LenisCtor = lenisMod.default;
+        const inst = new LenisCtor({
+          duration: 1.0,
+          easing: (t: number) => 1 - Math.pow(1 - t, 3),
+          smoothWheel: true,
+        }) as LenisLike;
+        lenis = inst;
+        lenisRef.current = inst;
+        inst.on('scroll', ScrollTrigger.update);
+        onTick = (time: number) => {
+          inst.raf(time * 1000);
+        };
+        gsap.ticker.add(onTick);
+        gsap.ticker.lagSmoothing(0);
+      }
+
+      const ctx = gsap.context(() => {
+        ScrollTrigger.create({
+          trigger: courseRef.current,
+          start: 'top 62%',
+          end: 'bottom 88%',
+          scrub: true,
+          onUpdate: (self) => {
+            publishRunTelemetry(
+              self.progress,
+              self.progress * COURSE_TOTAL_RUN_SECONDS
+            );
+          },
+        });
+
+        const startGateEl = document.getElementById('start-gate');
+        if (startGateEl) {
+          ScrollTrigger.create({
+            trigger: startGateEl,
+            start: 'top bottom',
+            end: 'bottom 52%',
+            onEnter: () => {
+              rerunningRef.current = false;
+              setActiveGate('00');
+            },
+            onEnterBack: () => {
+              rerunningRef.current = false;
+              setActiveGate('00');
+            },
+          });
+        }
+
+        const gateEls = gsap.utils.toArray<HTMLElement>('[data-gate-id]');
+        gateEls.forEach((el) => {
+          const id = el.dataset.gateId;
+          if (!id) return;
+          ScrollTrigger.create({
+            trigger: el,
+            start: 'top 56%',
+            end: 'bottom 52%',
+            onEnter: () => onGateActivated(id),
+            onEnterBack: () => onGateActivated(id),
+          });
+        });
+
+        const connectors = gsap.utils.toArray<HTMLElement>('[data-connector]');
+        connectors.forEach((conn) => {
+          const arc = conn.querySelector<SVGPathElement>('[data-scrub-arc]');
+          const puck = conn.querySelector<SVGPolygonElement>('[data-edge-puck]');
+          const markers = conn.querySelectorAll<HTMLElement>('[data-gate-marker]');
+          const isOdd = conn.classList.contains('is-side-right');
+
+          if (arc) {
+            const arcTotalLen = arc.getTotalLength();
+            gsap.fromTo(
+              arc,
+              { strokeDashoffset: 102 },
+              {
+                strokeDashoffset: 0,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: conn,
+                  start: 'top 78%',
+                  end: 'bottom 42%',
+                  scrub: 0.25,
+                  onUpdate: (self) => {
+                    if (!puck || arcTotalLen <= 0) return;
+                    const pt = arc.getPointAtLength(self.progress * arcTotalLen);
+                    puck.setAttribute(
+                      'transform',
+                      `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`
+                    );
+                    puck.classList.toggle(
+                      'is-carving',
+                      self.progress > 0.03 && self.progress < 0.97
+                    );
+                  },
+                },
+              }
+            );
+          }
+
+          if (markers.length > 0) {
+            ScrollTrigger.create({
+              trigger: conn,
+              start: 'top 62%',
+              onEnter: () => {
+                if (!rerunningRef.current) {
+                  playGateSlap(useRunStore.getState().soundEnabled, isOdd);
+                }
+                gsap.fromTo(
+                  markers,
+                  { rotate: 0, transformOrigin: 'bottom center' },
+                  {
+                    keyframes: [
+                      { rotate: isOdd ? 15 : -15, duration: 0.13, ease: 'power2.out' },
+                      { rotate: isOdd ? -5.5 : 5.5, duration: 0.17, ease: 'power2.inOut' },
+                      { rotate: isOdd ? 1.8 : -1.8, duration: 0.14, ease: 'power1.inOut' },
+                      { rotate: 0, duration: 0.16, ease: 'power2.out' },
+                    ],
+                    overwrite: 'auto',
+                  }
+                );
+              },
+            });
+          }
+        });
+
+        if (isFinePointer && window.innerWidth >= 960) {
+          const mediaFrames = gsap.utils.toArray<HTMLElement>(
+            '[data-parallax-frame]'
+          );
+          mediaFrames.forEach((frame) => {
+            const mediaEl = frame.querySelector<HTMLElement>(
+              '.media-slot-img, .media-slot-video'
+            );
+            if (!mediaEl) return;
+            gsap.fromTo(
+              mediaEl,
+              { scale: 1.07, yPercent: -3.5 },
+              {
+                scale: 1.07,
+                yPercent: 3.5,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: frame,
+                  start: 'top bottom',
+                  end: 'bottom top',
+                  scrub: true,
+                },
+              }
+            );
+          });
+        }
+
+        if (gapCounterRef.current) {
+          const gapObj = { val: 0 };
+          ScrollTrigger.create({
+            trigger: gapCounterRef.current,
+            start: 'top 82%',
+            once: true,
+            onEnter: () => {
+              const unit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
+              gsap.to(gapObj, {
+                val: 9,
+                duration: 0.72,
+                ease: 'power2.out',
+                onUpdate: () => {
+                  if (gapCounterRef.current) {
+                    gapCounterRef.current.textContent = `${Math.round(gapObj.val)} ${unit}`;
+                  }
+                },
+                onComplete: () => {
+                  if (gapCounterRef.current) {
+                    const finalUnit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
+                    gapCounterRef.current.textContent = `9 ${finalUnit}`;
+                  }
+                },
+              });
+            },
+          });
+        }
+
+        if (pbCounterRef.current) {
+          const counterObj = { val: 46.35 };
+          ScrollTrigger.create({
+            trigger: pbCounterRef.current,
+            start: 'top 80%',
+            once: true,
+            onEnter: () => {
+              gsap.to(counterObj, {
+                val: 34.95,
+                duration: 0.95,
+                ease: 'power3.out',
+                onUpdate: () => {
+                  if (pbCounterRef.current) {
+                    pbCounterRef.current.textContent = counterObj.val.toFixed(2);
+                  }
+                },
+                onComplete: () => {
+                  if (pbCounterRef.current) {
+                    pbCounterRef.current.textContent = '34.95';
+                    pbCounterRef.current.classList.add('is-pb-locked');
+                  }
+                },
+              });
+            },
+          });
+        }
+      }, courseRef);
+
+      cleanupAnimations = () => {
+        ctx.revert();
+        if (onTick) gsap.ticker.remove(onTick);
+        lenis?.destroy();
+        lenisRef.current = null;
+      };
+    };
+
+    let physicsStarted = false;
+    let observer: IntersectionObserver | null = null;
+    const detachTriggers = () => {
+      window.removeEventListener('scroll', startPhysicsOnce);
+      window.removeEventListener('wheel', startPhysicsOnce);
+      window.removeEventListener('touchstart', startPhysicsOnce);
+      window.removeEventListener('keydown', startPhysicsOnce);
+      window.removeEventListener('run:scroll-to', startPhysicsOnce);
+      observer?.disconnect();
+      observer = null;
+    };
+    const startPhysicsOnce = () => {
+      if (physicsStarted || cancelled) return;
+      physicsStarted = true;
+      detachTriggers();
+      void initScrollPhysics();
+    };
+
+    if (
+      window.scrollY > 10 ||
+      (window.location.hash && window.location.hash.startsWith('#'))
+    ) {
+      startPhysicsOnce();
+    } else {
+      window.addEventListener('scroll', startPhysicsOnce, { passive: true, once: true });
+      window.addEventListener('wheel', startPhysicsOnce, { passive: true, once: true });
+      window.addEventListener('touchstart', startPhysicsOnce, { passive: true, once: true });
+      window.addEventListener('keydown', startPhysicsOnce, { passive: true, once: true });
+      window.addEventListener('run:scroll-to', startPhysicsOnce, { once: true });
+      if (courseRef.current && 'IntersectionObserver' in window) {
+        observer = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              startPhysicsOnce();
+            }
+          },
+          { rootMargin: '250px' }
+        );
+        observer.observe(courseRef.current);
+      }
+    }
+
     return () => {
+      cancelled = true;
+      detachTriggers();
       cancelAnimationFrame(mountSyncRaf);
       if (velocityDecayTimer !== null) window.clearTimeout(velocityDecayTimer);
       mediaQuery.removeEventListener('change', onMediaChange);
       window.removeEventListener('run:scroll-to', handleScrollTo);
       window.removeEventListener('scroll', onNativeScroll);
-      ctx.revert();
-      if (onTick) gsap.ticker.remove(onTick);
-      lenis?.destroy();
-      lenisRef.current = null;
+      cleanupAnimations?.();
     };
   }, [setActiveGate, markGateVisited, recordRunStart, recordRunFinish]);
 
@@ -583,16 +690,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!useRunStore.getState().shortcutsEnabled) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (isEditableTarget(e.target)) return;
 
       let nextGate: string | null = null;
       if (e.key >= '0' && e.key <= '8') {
@@ -684,7 +782,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       className="course-section"
       aria-label={copy.boardTitle}
     >
-      {/* Mobile-only Master Split Curve & Gate Scrubber Sheet (Triggered from unified 44px topbar — ZERO duplication!) */}
+      {/* Mobile-only Master Split Curve & Gate Scrubber Sheet */}
       {mobileCurveOpen && (
         <div
           id="mobile-telemetry-drawer"
@@ -694,14 +792,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
           data-lenis-prevent
         >
           <div className="mobile-drawer-curve-head">
-            <span className="mobile-drawer-curve-title">{copy.boardTitle}</span>
+            <span className="mobile-drawer-curve-title">{copy.boardTitle}</span>{' '}
             <div className="split-legend-inline">
               <span className="legend-item legend-gs">
-                <span className="legend-swatch-gs" aria-hidden="true" />
+                <span className="legend-swatch-gs" aria-hidden="true" />{' '}
                 {copy.curveLegendGs}
-              </span>
+              </span>{' '}
               <span className="legend-item legend-sl">
-                <span className="legend-swatch-sl" aria-hidden="true" />
+                <span className="legend-swatch-sl" aria-hidden="true" />{' '}
                 {copy.curveLegendSl}
               </span>
             </div>
@@ -715,9 +813,9 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
           />
 
           <div className="mobile-curve-scrubber">
-            <div className="mobile-drawer-scrubber-label">
+            <p className="mobile-drawer-scrubber-label">
               {heroCopy.scrubberTitle}
-            </div>
+            </p>{' '}
             <div className="mobile-scrubber-grid">
               {COURSE_GATE_STATUSES.slice(1).map((g) => (
                 <button
@@ -728,7 +826,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                   }`}
                   onClick={() => handleQuickJump(g.gate)}
                 >
-                  <span className="scrubber-chip-num">G{g.gate}</span>
+                  <span className="scrubber-chip-num">G{g.gate}</span>{' '}
                   <span className="scrubber-chip-sub">
                     {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
                   </span>
@@ -739,21 +837,68 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         </div>
       )}
 
+      {/* Mobile-only Compact Telemetry Controls Bar (< 960px, non-sticky) */}
+      <div className="course-mobile-bar">
+        <div className="course-mobile-bib">
+          <span>{BIB_IDENTITY.nation}</span>{' '}
+          <span aria-hidden="true">·</span>{' '}
+          <span>FIS {BIB_IDENTITY.fisCode}</span>{' '}
+          <span aria-hidden="true">·</span>{' '}
+          <span className="course-mobile-role">
+            {BIB_IDENTITY.disciplineRole[locale]}
+          </span>
+        </div>{' '}
+        <div className="course-mobile-actions">
+          <button
+            type="button"
+            data-shortcuts-toggle="true"
+            className={`rail-keys-btn ${shortcutsEnabled ? 'is-on' : 'is-off'}`}
+            aria-pressed={shortcutsEnabled}
+            aria-label={`${
+              shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint
+            } — ${runCopy.keysToggleAria}`}
+            onClick={() => toggleShortcuts()}
+          >
+            {shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint}
+          </button>{' '}
+          <button
+            type="button"
+            className={`topbar-curve-btn ${
+              mobileCurveOpen ? 'is-active' : ''
+            }`}
+            aria-pressed={mobileCurveOpen}
+            aria-controls={
+              mobileCurveOpen ? 'mobile-telemetry-drawer' : undefined
+            }
+            onClick={() => setMobileCurveOpen(!mobileCurveOpen)}
+          >
+            {mobileCurveOpen ? heroCopy.curveCloseLabel : heroCopy.curveLabel}
+          </button>
+        </div>
+      </div>
+
       {/* LEFT COLUMN / DESKTOP STICKY SPLIT STATION */}
       <div className="course-layout">
         <aside className="split-board-col" aria-label={copy.boardTitle}>
           <div className="split-board">
+            <CourseTelemetryDeck
+              locale={locale}
+              activeGate={activeGate}
+              visitedGates={visitedGates}
+              onJumpGate={handleQuickJump}
+            />
+
             <div className="split-board-header">
               <div id="course-heading" className="split-board-title">
                 {copy.boardTitle}
-              </div>
+              </div>{' '}
               <div className="split-legend-inline">
                 <span className="legend-item legend-gs">
-                  <span className="legend-swatch-gs" aria-hidden="true" />
+                  <span className="legend-swatch-gs" aria-hidden="true" />{' '}
                   {copy.curveLegendGs}
-                </span>
+                </span>{' '}
                 <span className="legend-item legend-sl">
-                  <span className="legend-swatch-sl" aria-hidden="true" />
+                  <span className="legend-swatch-sl" aria-hidden="true" />{' '}
                   {copy.curveLegendSl}
                 </span>
               </div>
@@ -797,7 +942,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g01.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g01.years}</span>
             </header>
 
@@ -821,14 +966,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 {DLS_SEASONS.map((s) => (
                   <div key={s.season} className="dls-snap-card">
                     <div className="dls-snap-top">
-                      <span className="dls-season-yr">{s.season}</span>
+                      <span className="dls-season-yr">{s.season}</span>{' '}
                       <span className="dls-rank">{s.overallRank}</span>
                     </div>
                     <div className="dls-season-sub">
                       {s.bracket[locale]}
                     </div>
                     <div className="dls-snap-stats">
-                      <span>2004: {s.cohortRank}</span>
+                      <span>2004: {s.cohortRank}</span>{' '}
                       <span>{s.points} PTS</span>
                     </div>
                     <div className="dls-snap-note">{s.meta[locale]}</div>
@@ -903,17 +1048,17 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g02.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g02.years}</span>
             </header>
 
             <div className="gate-02-body">
               <div className="gate-02-numeral-box">
-                <span className="gate-02-big-zero">{copy.gates.g02.bigNum}</span>
+                <span className="gate-02-big-zero">{copy.gates.g02.bigNum}</span>{' '}
                 <span className="gate-02-big-unit">
                   {copy.gates.g02.bigUnit}
                 </span>
-              </div>
+              </div>{' '}
               <div>
                 <h2 className="gate-title">{copy.gates.g02.title}</h2>
                 <p className="gate-copy">{copy.gates.g02.copy}</p>
@@ -940,7 +1085,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g03.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g03.years}</span>
             </header>
 
@@ -952,7 +1097,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 <ul className="gate-stat-ribbon tabular-nums">
                   {copy.gates.g03.highlights.map((chip) => (
                     <li key={chip} className="gate-stat-pill">
-                      {chip}
+                      {chip}{' '}
                     </li>
                   ))}
                 </ul>
@@ -968,13 +1113,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 >
                   <summary className="gate-log-summary">
                     {copy.gates.g03.logToggle}
-                  </summary>
+                  </summary>{' '}
                   <div className="gate-log-body">
                     <dl className="gate-kv-list">
                       {copy.gates.g03.rows.map((item) => (
                         <div key={item.k} className="gate-kv-row">
-                          <dt>{item.k}</dt>
-                          <dd>{item.v}</dd>
+                          <dt>{item.k}</dt>{' '}
+                          <dd>{item.v}</dd>{' '}
                         </div>
                       ))}
                     </dl>
@@ -1011,7 +1156,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g04.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g04.years}</span>
             </header>
 
@@ -1021,7 +1166,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <ul className="gate-stat-ribbon tabular-nums">
               {copy.gates.g04.highlights.map((chip) => (
                 <li key={chip} className="gate-stat-pill">
-                  {chip}
+                  {chip}{' '}
                 </li>
               ))}
             </ul>
@@ -1037,17 +1182,17 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </div>
 
             <details
-                  className="gate-log-disclosure"
-                  onToggle={(e) =>
-                    playLatchClick(
-                      useRunStore.getState().soundEnabled,
-                      e.currentTarget.open
-                    )
-                  }
-                >
+              className="gate-log-disclosure"
+              onToggle={(e) =>
+                playLatchClick(
+                  useRunStore.getState().soundEnabled,
+                  e.currentTarget.open
+                )
+              }
+            >
               <summary className="gate-log-summary">
                 {copy.gates.g04.logToggle}
-              </summary>
+              </summary>{' '}
               <div className="gate-log-body">
                 <div className="gate-04-dual">
                   <div className="gate-04-podiums">
@@ -1055,8 +1200,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                     <ul className="podium-log-list tabular-nums">
                       {copy.gates.g04.leftRows.map((row) => (
                         <li key={row.d + row.r} className="podium-log-item">
-                          <span className="podium-date">{row.d}</span>
-                          <span className="podium-res">{row.r}</span>
+                          <span className="podium-date">{row.d}</span>{' '}
+                          <span className="podium-res">{row.r}</span>{' '}
                         </li>
                       ))}
                     </ul>
@@ -1067,8 +1212,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                     <dl className="gate-kv-list">
                       {copy.gates.g04.rightRows.map((item) => (
                         <div key={item.k} className="gate-kv-row">
-                          <dt>{item.k}</dt>
-                          <dd>{item.v}</dd>
+                          <dt>{item.k}</dt>{' '}
+                          <dd>{item.v}</dd>{' '}
                         </div>
                       ))}
                     </dl>
@@ -1097,7 +1242,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g05.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g05.years}</span>
             </header>
 
@@ -1120,8 +1265,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <dl className="gate-05-micro-strip tabular-nums">
               {copy.gates.g05.blocks.map((b) => (
                 <div key={b.k} className="gate-05-micro-cell">
-                  <dt>{b.k}</dt>
-                  <dd>{renderWithNorAmNowrap(b.v)}</dd>
+                  <dt>{b.k}</dt>{' '}
+                  <dd>{renderWithNorAmNowrap(b.v)}</dd>{' '}
                 </div>
               ))}
             </dl>
@@ -1146,14 +1291,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g06.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g06.years}</span>
             </header>
 
             <div className="gate-06-inner">
               <div ref={gapCounterRef} className="gate-06-metric tabular-nums">
                 {copy.gates.g06.bigValue}
-              </div>
+              </div>{' '}
               <div>
                 <h2 className="gate-title">{copy.gates.g06.title}</h2>
                 <p className="gate-copy">{copy.gates.g06.copy}</p>
@@ -1180,7 +1325,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge is-accent">
                 {copy.gatePrefix} {copy.gates.g07.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g07.years}</span>
             </header>
 
@@ -1191,11 +1336,11 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                   className="gate-07-pb-display tabular-nums"
                 >
                   34.95
-                </div>
+                </div>{' '}
                 <div className="gate-07-pb-sub tabular-nums">
                   {copy.gates.g07.pbSubLine}
                 </div>
-              </div>
+              </div>{' '}
               <div>
                 <h2 className="gate-title">{copy.gates.g07.title}</h2>
                 <p className="gate-copy">{copy.gates.g07.copy}</p>
@@ -1223,17 +1368,17 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </div>
 
             <details
-                  className="gate-log-disclosure"
-                  onToggle={(e) =>
-                    playLatchClick(
-                      useRunStore.getState().soundEnabled,
-                      e.currentTarget.open
-                    )
-                  }
-                >
+              className="gate-log-disclosure"
+              onToggle={(e) =>
+                playLatchClick(
+                  useRunStore.getState().soundEnabled,
+                  e.currentTarget.open
+                )
+              }
+            >
               <summary className="gate-log-summary">
                 {copy.gates.g07.logToggle}
-              </summary>
+              </summary>{' '}
               <div className="gate-log-body">
                 <table className="comeback-table tabular-nums">
                   <thead>
@@ -1279,7 +1424,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <div className="gate-07-totals tabular-nums">
               {copy.gates.g07.totalsCells.map((cell) => (
                 <span key={cell} className="gate-07-total-cell">
-                  {cell}
+                  {cell}{' '}
                 </span>
               ))}
             </div>
@@ -1304,7 +1449,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <header className="gate-header">
               <span className="gate-badge">
                 {copy.gatePrefix} {copy.gates.g08.num}
-              </span>
+              </span>{' '}
               <span className="gate-years">{copy.gates.g08.years}</span>
             </header>
 
@@ -1330,19 +1475,19 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               }`}
             >
               <div className="finish-strip-metrics">
-                <span className="finish-strip-tag">{runCopy.finishBeam}</span>
+                <span className="finish-strip-tag">{runCopy.finishBeam}</span>{' '}
                 <span className="finish-strip-gates">
                   {visitedGates.length}/8 {runCopy.gatesUnit}
-                </span>
+                </span>{' '}
                 {runFinishSec !== null && (
                   <>
                     <span className="finish-strip-time">
                       {formatRunClock(runFinishSec)}
-                    </span>
+                    </span>{' '}
                     <span className="finish-strip-pace">{finishPaceLabel}</span>
                   </>
                 )}
-              </div>
+              </div>{' '}
               <button
                 type="button"
                 className="finish-rerun-btn"
@@ -1358,7 +1503,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="course-handoff-link is-primary"
               >
                 {copy.gates.g08.ctaHub}
-              </Link>
+              </Link>{' '}
               <Link
                 href={
                   locale === 'fr'
@@ -1368,13 +1513,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="course-handoff-link"
               >
                 {copy.gates.g08.ctaCalc}
-              </Link>
+              </Link>{' '}
               <Link
                 href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
                 className="course-handoff-link"
               >
                 {copy.gates.g08.ctaShop}
-              </Link>
+              </Link>{' '}
               <Link
                 href={locale === 'fr' ? '/fr/partenaires' : '/partners'}
                 className="course-handoff-link"
@@ -1389,13 +1534,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             >
               <span className="gate-08-colophon-id">
                 JULIAN BRUNET · JULIAN HYUN BRUNET · JBRUNET.COM · FIS 6100596
-              </span>
+              </span>{' '}
               <a
                 href="mailto:coach@jbrunet.com"
                 className="gate-08-colophon-link is-email"
               >
                 COACH@JBRUNET.COM
-              </a>
+              </a>{' '}
               <a
                 href="https://www.linkedin.com/in/julian-hyun-brunet"
                 target="_blank"
@@ -1403,7 +1548,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="gate-08-colophon-link"
               >
                 LINKEDIN · JULIAN HYUN BRUNET
-              </a>
+              </a>{' '}
               <a
                 href="https://github.com/jhbrunet"
                 target="_blank"
@@ -1411,7 +1556,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="gate-08-colophon-link"
               >
                 GITHUB @JHBRUNET
-              </a>
+              </a>{' '}
               <a
                 href="https://www.instagram.com/julian.hyun.brunet/"
                 target="_blank"
@@ -1419,7 +1564,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="gate-08-colophon-link"
               >
                 IG @JULIAN.HYUN.BRUNET
-              </a>
+              </a>{' '}
               <a
                 href="https://www.instagram.com/kingjulianhq/"
                 target="_blank"
@@ -1427,7 +1572,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="gate-08-colophon-link"
               >
                 IG @KINGJULIANHQ
-              </a>
+              </a>{' '}
               <a
                 href="https://www.tiktok.com/@kingjulianhq"
                 target="_blank"
@@ -1435,13 +1580,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 className="gate-08-colophon-link"
               >
                 TIKTOK @KINGJULIANHQ
-              </a>
+              </a>{' '}
               <Link
                 href="/fis-points-calculator"
                 className="gate-08-colophon-link"
               >
                 FIS POINTS CALCULATOR
-              </Link>
+              </Link>{' '}
               <Link
                 href="/calculateur-points-fis"
                 className="gate-08-colophon-link"

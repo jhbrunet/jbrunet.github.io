@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
+import { isEditableTarget } from '@/lib/keyboardGuards';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore, type RaceSubTab } from './hubStore';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
@@ -789,11 +790,7 @@ export function RaceTelemetry({
     const onKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement as HTMLElement | null;
       const isEditing =
-        activeEl &&
-        (activeEl.tagName === 'INPUT' ||
-          activeEl.tagName === 'TEXTAREA' ||
-          activeEl.tagName === 'SELECT' ||
-          activeEl.isContentEditable);
+        isEditableTarget(e.target) || isEditableTarget(activeEl);
 
       if (e.key === 'Escape') {
         if (reportsOpen) {

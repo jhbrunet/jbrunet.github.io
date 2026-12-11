@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { PartnersView } from '@/components/PartnersView';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { buildPartnersJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
@@ -59,7 +59,7 @@ export default function FrenchPartnersPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(PARTNERS_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
+      <SiteHeader routeLocale="fr" currentPath="/fr/partenaires" />
       <main id="start-gate" className="course-main">
         <PartnersView routeLocale="fr" />
         <SiteLegalFooter routeLocale="fr" />

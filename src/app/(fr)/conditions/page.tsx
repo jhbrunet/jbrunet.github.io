@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalDocumentView } from '@/components/LegalDocumentView';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { buildLegalJsonLd } from '@/data/legalData';
 import { SITE_URL } from '@/data/seoData';
 
@@ -41,8 +41,8 @@ export default function ConditionsPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(TERMS_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
-      <main id="start-gate" lang="fr" className="course-main">
+      <SiteHeader routeLocale="fr" currentPath="/conditions" />
+      <main id="start-gate" className="course-main">
         <LegalDocumentView kind="terms" locale="fr" />
         <SiteLegalFooter routeLocale="fr" />
       </main>

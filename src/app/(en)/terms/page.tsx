@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalDocumentView } from '@/components/LegalDocumentView';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { buildLegalJsonLd } from '@/data/legalData';
 import { SITE_URL } from '@/data/seoData';
 
@@ -41,7 +41,7 @@ export default function TermsPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(TERMS_EN_JSONLD) }}
       />
-      <TimingRail routeLocale="en" />
+      <SiteHeader routeLocale="en" currentPath="/terms" />
       <main id="start-gate" className="course-main">
         <LegalDocumentView kind="terms" locale="en" />
         <SiteLegalFooter routeLocale="en" />

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
 import { TheCourse } from '@/components/TheCourse';
-import { TimingRail } from '@/components/TimingRail';
 import { buildHomeJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
@@ -63,17 +63,11 @@ const HOME_FR_JSONLD = buildHomeJsonLd('fr');
 export default function FrenchHomePage() {
   return (
     <div className="course-shell">
-      <link
-        rel="preload"
-        as="image"
-        href="/media/hero/hero-portrait.avif"
-        type="image/avif"
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
+      <SiteHeader routeLocale="fr" currentPath="/fr" />
       <main className="course-main">
         <StartGateHero routeLocale="fr" />
         <TheCourse routeLocale="fr" />

@@ -53,10 +53,29 @@ html {
   font-family: var(--font-body);
   font-size: var(--text-body);
   line-height: 1.5;
+  scroll-padding-top: 84px;
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+[id],
+section,
+article,
+main,
+h1,
+h2,
+h3,
+h4,
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[tabindex] {
+  scroll-margin-top: 84px;
 }
 
 body {
@@ -125,10 +144,9 @@ summary,
 }
 
 @media print {
-  .timing-topbar,
-  .timing-rail,
-  .mobile-bottom-dock,
-  .site-loader,
+  .site-header,
+  .mobile-gate-drawer,
+  .course-mobile-bar,
   .finish-print-btn,
   .finish-actions {
     display: none;
@@ -147,7 +165,9 @@ summary,
   *,
   *::before,
   *::after {
+    scroll-behavior: auto !important;
     transition-duration: 0.01ms !important; /* Overrides motion per reduced-motion accessibility rule */
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

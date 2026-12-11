@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { CALC_GUIDE_COPY } from '@/data/seoData';
@@ -10,6 +10,7 @@ import {
   formatTimeDisplayLocale,
   parseLocaleNumber,
 } from '@/lib/formatLocale';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
@@ -74,7 +75,22 @@ export function FisCalculatorPageShell({
     });
   }, [quickDisc, quickLeader, quickRacer, quickPenalty]);
 
-  // Align client shell chrome (TimingRail) with the route's canonical SSR language
+  const quickAnnouncement = useMemo(() => {
+    if (!quickOut) return qc.invalidMsg;
+    return `${quickOut.discipline}: ${qc.racePtsLabel} ${formatDecimal(
+      quickOut.racePoints,
+      routeLocale,
+      2
+    )}, ${qc.totalPtsLabel} ${formatDecimal(
+      quickOut.totalFisPoints,
+      routeLocale,
+      2
+    )}`;
+  }, [quickOut, qc.invalidMsg, qc.racePtsLabel, qc.totalPtsLabel, routeLocale]);
+
+  const debouncedQuickAnnouncement = useDebouncedValue(quickAnnouncement, 350);
+
+  // Align client shell chrome with the route's canonical SSR language
   useEffect(() => {
     setLocale(routeLocale);
   }, [routeLocale, setLocale]);
@@ -114,25 +130,35 @@ export function FisCalculatorPageShell({
     ? 'is-positive'
     : '';
 
+  const handleDiscKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      setQuickDisc(QUICK_DISCS[(idx + 1) % QUICK_DISCS.length]);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setQuickDisc(
+        QUICK_DISCS[(idx - 1 + QUICK_DISCS.length) % QUICK_DISCS.length]
+      );
+    }
+  };
+
   return (
     <div className="hub-container hub-cockpit fis-calc-page">
       <header className="hub-header hub-cockpit-header fis-calc-header">
         <div className="hub-header-meta">
           <div className="hub-meta-left">
-            <span className="hub-page-tag">{copy.pageTag}</span>
-          </div>
-
+            <p className="hub-page-tag">{copy.pageTag}</p>
+          </div>{' '}
           <div className="hub-meta-right">
             <Link
               href={copy.switchLocaleHref}
-              hrefLang={routeLocale === 'en' ? 'fr' : 'en'}
+              hrefLang={routeLocale === 'en' ? 'fr-CA' : 'en-CA'}
               className="fis-calc-locale-link"
             >
               {copy.switchLocaleLabel}
-            </Link>
-
+            </Link>{' '}
             <span className={`hub-health-pill ${healthToneClass}`}>
-              <span className="hub-status-sq" aria-hidden="true" />
+              <span className="hub-status-sq" aria-hidden="true" />{' '}
               <span className="hub-health-text">
                 {health
                   ? `${health.fis_list.list_name}${
@@ -148,9 +174,9 @@ export function FisCalculatorPageShell({
 
         <div className="fis-calc-hero-row">
           <div className="fis-calc-hero-copy">
-            <h1 className="hub-title">{copy.h1}</h1>
+            <h1 className="hub-title">{copy.h1}</h1>{' '}
             <p className="fis-calc-subtitle">{copy.subtitle}</p>
-          </div>
+          </div>{' '}
           <Link
             href={routeLocale === 'fr' ? '/fr/chrono' : '/hub'}
             className="hub-btn hub-btn-secondary fis-calc-live-cta"
@@ -161,9 +187,11 @@ export function FisCalculatorPageShell({
 
         <nav className="fis-calc-jump-bar" aria-label={copy.quickNavLabel}>
           {copy.quickLinks.map((item) => (
-            <a key={item.href} href={item.href} className="fis-calc-jump-link">
-              {item.label}
-            </a>
+            <span key={item.href}>
+              <a href={item.href} className="fis-calc-jump-link">
+                {item.label}
+              </a>{' '}
+            </span>
           ))}
         </nav>
       </header>
@@ -171,7 +199,7 @@ export function FisCalculatorPageShell({
       {/* Instant Forward FIS Race Points Calculator (T0 + Tx + Penalty -> Total FIS Score) */}
       <section className="fis-quick-card" aria-label={qc.kicker}>
         <div className="fis-quick-top">
-          <span className="fis-guide-kicker">{qc.kicker}</span>
+          <p className="fis-guide-kicker">{qc.kicker}</p>{' '}
           {quickOut && (
             <span className="fis-quick-f-badge tabular-nums">
               {quickOut.discipline} · F = {quickOut.fValue}
@@ -181,24 +209,33 @@ export function FisCalculatorPageShell({
 
         <div className="fis-quick-grid">
           <div className="fis-quick-field">
-            <span className="hub-field-label">{qc.discLabel}</span>
-            <div className="fis-quick-disc-row" role="group" aria-label={qc.discLabel}>
-              {QUICK_DISCS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={quickDisc === d}
-                  className={`fis-quick-disc-btn ${quickDisc === d ? 'is-active' : ''}`}
-                  onClick={() => setQuickDisc(d)}
-                >
-                  {d}
-                </button>
+            <p id="quick-disc-label" className="hub-field-label">
+              {qc.discLabel}
+            </p>{' '}
+            <div
+              className="fis-quick-disc-row"
+              role="radiogroup"
+              aria-labelledby="quick-disc-label"
+            >
+              {QUICK_DISCS.map((d, idx) => (
+                <Fragment key={d}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={quickDisc === d}
+                    className={`fis-quick-disc-btn ${quickDisc === d ? 'is-active' : ''}`}
+                    onClick={() => setQuickDisc(d)}
+                    onKeyDown={(e) => handleDiscKeyDown(e, idx)}
+                  >
+                    {d}
+                  </button>{' '}
+                </Fragment>
               ))}
             </div>
           </div>
 
           <label className="fis-quick-field">
-            <span className="hub-field-label">{qc.leaderLabel}</span>
+            <span className="hub-field-label">{qc.leaderLabel}</span>{' '}
             <input
               type="text"
               inputMode="decimal"
@@ -209,7 +246,7 @@ export function FisCalculatorPageShell({
           </label>
 
           <label className="fis-quick-field">
-            <span className="hub-field-label">{qc.racerLabel}</span>
+            <span className="hub-field-label">{qc.racerLabel}</span>{' '}
             <input
               type="text"
               inputMode="decimal"
@@ -220,7 +257,7 @@ export function FisCalculatorPageShell({
           </label>
 
           <label className="fis-quick-field">
-            <span className="hub-field-label">{qc.penaltyLabel}</span>
+            <span className="hub-field-label">{qc.penaltyLabel}</span>{' '}
             <input
               type="text"
               inputMode="decimal"
@@ -232,21 +269,21 @@ export function FisCalculatorPageShell({
         </div>
 
         {quickOut ? (
-          <div className="fis-quick-readout tabular-nums" aria-live="polite">
+          <div className="fis-quick-readout tabular-nums">
             <div className="fis-quick-metric">
-              <span className="hub-field-label">{qc.diffLabel}</span>
+              <span className="hub-field-label">{qc.diffLabel}</span>{' '}
               <span className="fis-quick-val">
                 {formatTimeDisplayLocale(quickOut.diffDisplay, routeLocale)}
               </span>
-            </div>
+            </div>{' '}
             <div className="fis-quick-metric">
-              <span className="hub-field-label">{qc.racePtsLabel}</span>
+              <span className="hub-field-label">{qc.racePtsLabel}</span>{' '}
               <span className="fis-quick-val">
                 {formatDecimal(quickOut.racePoints, routeLocale, 2)}
               </span>
-            </div>
+            </div>{' '}
             <div className="fis-quick-metric is-total">
-              <span className="hub-field-label">{qc.totalPtsLabel}</span>
+              <span className="hub-field-label">{qc.totalPtsLabel}</span>{' '}
               <span className="fis-quick-val is-accent">
                 {formatDecimal(quickOut.totalFisPoints, routeLocale, 2)}
               </span>
@@ -255,6 +292,10 @@ export function FisCalculatorPageShell({
         ) : (
           <p className="fis-quick-error">{qc.invalidMsg}</p>
         )}
+
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {debouncedQuickAnnouncement}
+        </p>
       </section>
 
       <div className="hub-workspace">

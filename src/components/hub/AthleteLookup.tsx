@@ -470,7 +470,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                     {ath.active ? t.activeTag : t.inactiveTag}
                   </span>
                 </div>
-                <div className="hub-race-name">{ath.name}</div>
+                <div className="hub-race-name">{ath.name}</div>{' '}
                 <div className="hub-athlete-pts-mini tabular-nums">
                   {DISCIPLINES.map((d) => {
                     const pVal = ath.points?.[d];
@@ -479,7 +479,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                         {d}:{' '}
                         {pVal !== null && pVal !== undefined
                           ? pVal.toFixed(2)
-                          : '—'}
+                          : '—'}{' '}
                       </span>
                     );
                   })}
@@ -568,23 +568,26 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                   return (
                     <div key={d} className="hub-disc-card">
                       <div className="hub-disc-card-top">
-                        <span className="hub-stat-label">{d}</span>
+                        <span className="hub-stat-label">{d}</span>{' '}
                         <span className="hub-stat-sub">
                           {rk ? `#${rk}` : '—'}
                         </span>
-                      </div>
+                      </div>{' '}
                       <span className="hub-stat-value">
                         {pts !== null ? pts.toFixed(2) : '—'}
                       </span>
                       {canSim && (
-                        <button
-                          type="button"
-                          className="hub-disc-sim-btn"
-                          aria-label={`${t.simListAriaPrefix} ${d}`}
-                          onClick={() => handleSimulateDiscipline(d)}
-                        >
-                          {t.simListBtn}
-                        </button>
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="hub-disc-sim-btn"
+                            aria-label={`${t.simListAriaPrefix} ${d}`}
+                            onClick={() => handleSimulateDiscipline(d)}
+                          >
+                            {t.simListBtn}
+                          </button>
+                        </>
                       )}
                     </div>
                   );

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/data/runStore';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import type { HUB_COPY } from './hubCopy';
 import type { RaceSubTab, TimeDisplayMode } from './hubStore';
 import {
@@ -395,56 +396,67 @@ export function RaceTelemetryRibbon({
   fisData,
   statusToneClass,
 }: RaceTelemetryRibbonProps) {
+  const penaltyAnnouncement =
+    displayPenaltyValue !== null
+      ? `${t.cellPenalty} ${displayPenaltyValue.toFixed(2)}, ${t.cellLeader} ${leaderDisplay}`
+      : '';
+  const debouncedPenaltyAnnouncement = useDebouncedValue(
+    penaltyAnnouncement,
+    350
+  );
+
   return (
     <div className="hub-telemetry-strip is-ribbon tabular-nums">
       <div className="hub-stat-cell">
-        <span className="hub-stat-label">{t.cellPenalty}</span>
+        <span className="hub-stat-label">{t.cellPenalty}</span>{' '}
         <span className="hub-stat-value is-accent">
           {displayPenaltyValue !== null ? displayPenaltyValue.toFixed(2) : '—'}
-        </span>
+        </span>{' '}
         <div className="hub-badge-row">
           {penalty && penalty.adder > 0 && (
             <span className="hub-badge hub-badge-warning">{t.adderBadge}</span>
-          )}
+          )}{' '}
           {penalty?.clamped && (
             <span className="hub-badge hub-badge-warning">{t.clampedBadge}</span>
-          )}
+          )}{' '}
           {penalty?.double_max_triggered && (
             <span className="hub-badge hub-badge-danger">
               {t.doubleMaxBadge}
             </span>
           )}
         </div>
-      </div>
-
+      </div>{' '}
       <div className="hub-stat-cell">
-        <span className="hub-stat-label">{t.cellLeader}</span>
+        <span className="hub-stat-label">{t.cellLeader}</span>{' '}
         <span className="hub-stat-value">{leaderDisplay}</span>
-      </div>
-
+      </div>{' '}
       <div className="hub-stat-cell">
-        <span className="hub-stat-label">{t.cellFval}</span>
-        <span className="hub-stat-value">{fValue ?? '—'}</span>
+        <span className="hub-stat-label">{t.cellFval}</span>{' '}
+        <span className="hub-stat-value">{fValue ?? '—'}</span>{' '}
         {maxPoints !== null && (
           <span className="hub-stat-sub">
             {t.maxLabel} {maxPoints.toFixed(0)}
           </span>
         )}
-      </div>
-
+      </div>{' '}
       <div className="hub-stat-cell">
-        <span className="hub-stat-label">{t.cellStatus}</span>
+        <span className="hub-stat-label">{t.cellStatus}</span>{' '}
         <span className="hub-stat-value">
           {penalty
             ? `${penalty.finishers_count}/${penalty.starters_count}`
             : fisData
             ? `${fisData.results_count}`
             : '—'}
-        </span>
+        </span>{' '}
         <span className={`hub-stat-sub ${statusToneClass}`}>
           {penalty?.status ?? (fisData ? t.statusOfficial : '—')}
         </span>
       </div>
+      {debouncedPenaltyAnnouncement && (
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {debouncedPenaltyAnnouncement}
+        </p>
+      )}
     </div>
   );
 }
@@ -472,7 +484,7 @@ export function RaceSubTabs({
         onClick={() => onSubTabChange('SHEET')}
       >
         {t.tabSheet}
-      </button>
+      </button>{' '}
       <button
         type="button"
         role="tab"
@@ -481,7 +493,7 @@ export function RaceSubTabs({
         onClick={() => onSubTabChange('PENALTY')}
       >
         {t.tabPenalty}
-      </button>
+      </button>{' '}
       <button
         type="button"
         role="tab"
@@ -489,7 +501,7 @@ export function RaceSubTabs({
         className={`hub-subtab-btn ${subTab === 'THREATS' ? 'is-active' : ''}`}
         onClick={() => onSubTabChange('THREATS')}
       >
-        {t.tabThreats}
+        <span>{t.tabThreats}</span>{' '}
         {threatsCount > 0 && (
           <span className="hub-tab-count tabular-nums">{threatsCount}</span>
         )}

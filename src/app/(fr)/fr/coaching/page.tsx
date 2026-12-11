@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ShopView } from '@/components/ShopView';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { buildCoachingJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
@@ -58,7 +58,7 @@ export default function FrenchCoachingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(COACHING_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
+      <SiteHeader routeLocale="fr" currentPath="/fr/coaching" />
       <main id="start-gate" className="course-main">
         <ShopView routeLocale="fr" />
         <SiteLegalFooter routeLocale="fr" />

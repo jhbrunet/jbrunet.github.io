@@ -259,7 +259,7 @@ export function SplitCurveD3({
                 textAnchor="end"
                 className="curve-axis-label"
               >
-                {tick}
+                {tick}{' '}
               </text>
             </g>
           );
@@ -310,7 +310,7 @@ export function SplitCurveD3({
                 textAnchor="middle"
                 className={`curve-axis-label ${isSelected ? 'is-active' : ''}`}
               >
-                {item.point.xLabel[locale]}
+                {item.point.xLabel[locale]}{' '}
               </text>
 
               {item.slY !== null && (
@@ -389,7 +389,7 @@ export function SplitCurveD3({
         aria-live="polite"
       >
         <div className="readout-row-top">
-          <span className="readout-period">{activeDatum.periodLabel[locale]}</span>
+          <span className="readout-period">{activeDatum.periodLabel[locale]}</span>{' '}
           <span className="readout-note">{activeDatum.note[locale]}</span>
         </div>
         <div className="readout-row-metrics tabular-nums">
@@ -399,7 +399,7 @@ export function SplitCurveD3({
               ? '12e'
               : activeDatum.gsRank}
             )
-          </span>
+          </span>{' '}
           {activeDatum.slPoints !== null && (
             <span className="readout-sl">
               SL {activeDatum.slPoints.toFixed(2)} ({activeDatum.slRank})

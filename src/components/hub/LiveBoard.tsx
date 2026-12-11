@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Locale } from '@/data/runStore';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { HUB_COPY } from './hubCopy';
 import {
   getTodayIso,
@@ -578,6 +579,11 @@ export function LiveBoard({
   const hasHiddenNonFisRaces = Boolean(
     fisOnly && data && data.races.length > 0 && baseRaces.length === 0
   );
+  const rawBoardStatus =
+    !loading && data
+      ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
+      : '';
+  const debouncedBoardStatus = useDebouncedValue(rawBoardStatus, 350);
 
   return (
     <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
@@ -706,48 +712,51 @@ export function LiveBoard({
               ['ALL', t.filters.ALL],
             ] as Array<[LiveFilter, string]>
           ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
-                key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
-              }`}
-              onClick={() => setFilter(key)}
-              aria-pressed={filter === key}
-            >
-              {label}
-            </button>
+            <Fragment key={key}>
+              <button
+                type="button"
+                className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
+                  key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
+                }`}
+                onClick={() => setFilter(key)}
+                aria-pressed={filter === key}
+              >
+                {label}
+              </button>{' '}
+            </Fragment>
           ))}
         </div>
 
         <div className="hub-subfilter-row">
           <div className="hub-chip-group" role="group" aria-label={t.discFiltersAria}>
             {(['ALL', 'SL', 'GS', 'SG', 'DH'] as LiveDisciplineFilter[]).map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
-                aria-pressed={discFilter === d}
-                onClick={() => setDiscFilter(d)}
-              >
-                {t.disciplines[d]}
-              </button>
+              <Fragment key={d}>
+                <button
+                  type="button"
+                  className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
+                  aria-pressed={discFilter === d}
+                  onClick={() => setDiscFilter(d)}
+                >
+                  {t.disciplines[d]}
+                </button>{' '}
+              </Fragment>
             ))}
-          </div>
+          </div>{' '}
 
           <div className="hub-chip-group" role="group" aria-label={t.genderFiltersAria}>
             {(['ALL', 'M', 'W'] as LiveGenderFilter[]).map((g) => (
-              <button
-                key={g}
-                type="button"
-                className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
-                aria-pressed={genderFilter === g}
-                onClick={() => setGenderFilter(g)}
-              >
-                {t.genders[g]}
-              </button>
+              <Fragment key={g}>
+                <button
+                  type="button"
+                  className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
+                  aria-pressed={genderFilter === g}
+                  onClick={() => setGenderFilter(g)}
+                >
+                  {t.genders[g]}
+                </button>{' '}
+              </Fragment>
             ))}
-          </div>
+          </div>{' '}
 
           <span className="hub-board-tally tabular-nums">
             {!loading && data
@@ -1036,6 +1045,15 @@ export function LiveBoard({
           ))}
         </div>
       )}
+
+      <p
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {debouncedBoardStatus}
+      </p>
     </section>
   );
 }

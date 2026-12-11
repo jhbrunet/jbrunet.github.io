@@ -181,7 +181,7 @@ export async function setLocale(cdp, targetLocale) {
 
   const findVisibleLangBtn = () =>
     cdp.callFn((fr) => {
-      const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
+      const btns = Array.from(document.querySelectorAll('a, button, [role="button"]'));
       const isVisible = (b) => {
         const cs = getComputedStyle(b);
         if (cs.display === 'none' || cs.visibility === 'hidden') return false;

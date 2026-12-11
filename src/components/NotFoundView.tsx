@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { TimingRail } from '@/components/TimingRail';
 import { useRunStore } from '@/data/runStore';
+import Link from 'next/link';
+import { SiteHeader } from '@/components/SiteHeader';
 
 const DNF_COPY = {
   en: {
@@ -24,21 +23,11 @@ const DNF_COPY = {
 
 export function NotFoundView() {
   const locale = useRunStore((s) => s.locale);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   const t = DNF_COPY[locale];
 
   return (
     <div className="course-shell">
-      {mounted ? (
-        <TimingRail />
-      ) : (
-        <div className="timing-rail" aria-hidden="true" />
-      )}
+      <SiteHeader />
       <main id="start-gate" className="course-main">
         <section className="dnf-container" aria-label="404 DNF DSQ">
           <div className="dnf-panel">

@@ -1,13 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
-import { SiteLoader } from '@/components/SiteLoader';
 import type { Locale } from '@/data/runStore';
 import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
 import '@/styles/layout.css';
 import '@/styles/components.css';
-import '@/styles/hub.css';
 import '@/styles/utilities.css';
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -105,6 +103,44 @@ export const ROOT_METADATA: Metadata = {
   },
 };
 
+export const ROOT_METADATA_FR: Metadata = {
+  ...ROOT_METADATA,
+  title: {
+    default: 'Julian Brunet — Entraîneur de ski alpin & Calculateur de points FIS',
+    template: '%s — Julian Brunet',
+  },
+  description:
+    'Julian Brunet (Julian Hyun Brunet / jbrunet) — Entraîneur-chef U18 FIS Hommes au Club de Ski Mont Garceau, ancien #459 mondial en GS (34,95, FIS 6100596). Calculateur de points FIS 2026/27 gratuit et chronométrage alpin en direct.',
+  alternates: {
+    canonical: '/fr',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'fr_CA',
+    alternateLocale: ['en_CA'],
+    url: `${SITE_URL}/fr`,
+    siteName: 'Julian Brunet',
+    title: 'Julian Brunet — Entraîneur de ski alpin & Salle Chrono FIS',
+    description:
+      'Julian Brunet (Julian Hyun Brunet / jbrunet) : ancien #459 mondial en GS (34,95, FIS 6100596) et entraîneur-chef U18 FIS au Mont Garceau. Calculateur de points FIS 2026/27 gratuit et chronométrage en direct.',
+    images: [
+      {
+        url: '/media/og/og-home.png',
+        width: 1200,
+        height: 630,
+        alt: 'Julian Brunet (Julian Hyun Brunet) — Record GS 34,95, #459 mondial, Entraîneur-chef U18 FIS',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Julian Brunet — Entraîneur de ski alpin & Salle Chrono FIS',
+    description:
+      'Julian Brunet (Julian Hyun Brunet / jbrunet) : record GS 34,95, #459 mondial et entraîneur-chef U18 FIS au Mont Garceau.',
+    images: ['/media/og/og-home.png'],
+  },
+};
+
 const STRUCTURED_DATA = buildRootGraphJsonLd();
 
 interface RootShellLayoutProps {
@@ -113,12 +149,13 @@ interface RootShellLayoutProps {
 }
 
 export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
+  const htmlLang = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const skipLabel =
-    lang === 'fr' ? 'Aller au portillon de départ' : 'Skip to Start Gate';
+    lang === 'fr' ? 'Aller au contenu principal' : 'Skip to main content';
 
   return (
     <html
-      lang={lang}
+      lang={htmlLang}
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <head>
@@ -145,7 +182,6 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
         <a href="#start-gate" className="skip-link">
           {skipLabel}
         </a>
-        <SiteLoader />
         {children}
       </body>
     </html>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { LegalDocumentView } from '@/components/LegalDocumentView';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { buildLegalJsonLd } from '@/data/legalData';
 import { SITE_URL } from '@/data/seoData';
 
@@ -41,8 +41,8 @@ export default function ConfidentialitePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(PRIVACY_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
-      <main id="start-gate" lang="fr" className="course-main">
+      <SiteHeader routeLocale="fr" currentPath="/confidentialite" />
+      <main id="start-gate" className="course-main">
         <LegalDocumentView kind="privacy" locale="fr" />
         <SiteLegalFooter routeLocale="fr" />
       </main>

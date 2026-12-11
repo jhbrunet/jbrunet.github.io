@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
+import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { TimingRail } from '@/components/TimingRail';
 import { FisCalculatorGuide } from '@/components/hub/FisCalculatorGuide';
 import { FisCalculatorPageShell } from '@/components/hub/FisCalculatorPageShell';
+import '@/styles/hub.css';
 import { buildCalculatorJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
@@ -72,7 +73,7 @@ export default function FisPointsCalculatorPage() {
           __html: JSON.stringify(CALCULATOR_EN_JSONLD),
         }}
       />
-      <TimingRail routeLocale="en" />
+      <SiteHeader routeLocale="en" currentPath="/fis-points-calculator" />
       <main id="start-gate" className="course-main hub-main">
         <FisCalculatorPageShell routeLocale="en" />
         <FisCalculatorGuide locale="en" />

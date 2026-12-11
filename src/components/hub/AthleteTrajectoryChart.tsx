@@ -240,7 +240,7 @@ export function AthleteTrajectoryChart({
                 textAnchor="end"
                 className="hub-traj-axis"
               >
-                {tick}
+                {tick}{' '}
               </text>
             </g>
           );
@@ -294,14 +294,14 @@ export function AthleteTrajectoryChart({
             }
             className="hub-traj-axis"
           >
-            {shortListLabel(getEntryLabel(chronological[idx]))}
+            {shortListLabel(getEntryLabel(chronological[idx]))}{' '}
           </text>
         ))}
       </svg>
 
       {activeEntry && (
         <div className="hub-traj-readout tabular-nums" aria-live="polite">
-          <span className="hub-traj-list-name">{getEntryLabel(activeEntry)}</span>
+          <span className="hub-traj-list-name">{getEntryLabel(activeEntry)}</span>{' '}
           <div className="hub-traj-vals">
             {visibleDiscs.map((d) => {
               const val = activeEntry.points?.[d];
@@ -310,7 +310,7 @@ export function AthleteTrajectoryChart({
                   key={d}
                   className={`hub-traj-val is-disc-${d.toLowerCase()}`}
                 >
-                  {d} {val !== null && val !== undefined ? val.toFixed(2) : '—'}
+                  {d} {val !== null && val !== undefined ? val.toFixed(2) : '—'}{' '}
                 </span>
               );
             })}
