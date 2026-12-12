@@ -1,0 +1,35 @@
+{
+  "chat_id": "C03",
+  "status": "passed",
+  "git_commit": "d3f6ce4",
+  "files_changed": [
+    "next.config.ts",
+    "vercel.json",
+    "package.json",
+    "package-lock.json",
+    "src/lib/{redis,rateLimit}.ts",
+    "src/app/api/hub/interest/route.ts",
+    "docs/ops/email-dns-casl.md"
+  ],
+  "exports_or_contracts": [
+    "next.config.ts: OWASP (HSTS 86400s, CSP-Report-Only, DENY, nosniff, XSS:0), /api/:path* X-Robots-Tag noindex,nofollow,noarchive",
+    "robots.ts Disallow /api/; vercel.json & next.config.ts rewrites exclude /api/hub/interest",
+    "/api/hub/interest: Zod .strict(), @upstash/ratelimit (20/60s POST, 60/60s GET), 1-RTT Lua jbrunet:interest:counts:v1 + /tmp fallback",
+    "Reusable src/lib/{redis,rateLimit}.ts; docs/ops/email-dns-casl.md"
+  ],
+  "perf_delta": {
+    "ttfb_ms": 7.18,
+    "home_js_gz": 216.13,
+    "hub_js_gz": 226.42,
+    "calc_js_gz": 226.84,
+    "coaching_js_gz": 201.74,
+    "pdfjs_gz": 0,
+    "regression_check": "ZERO_REGRESSIONS"
+  },
+  "gates_passed": ["typecheck", "lint", "build_21", "analyze_0_leaks", "verify_gate", "http_8_owasp_robots", "interest_zod_ratelimit_mock_upstash", "py_74"],
+  "next_chat_prereqs": [
+    "C04: reuse src/lib/{redis,rateLimit}.ts; vercel.json clear for /api/cron/* & /api/internal/*",
+    "Unset UPSTASH_REDIS_REST_* for legacy Python tests pre-C06; keep .agents/environment.json & AGENTS.md untouched",
+    "C11: promote CSP-Report-Only to enforcing CSP"
+  ]
+}

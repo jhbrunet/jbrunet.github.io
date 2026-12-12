@@ -3,7 +3,27 @@ import type { NextConfig } from 'next';
 const SECURITY_HEADERS = [
   {
     key: 'Strict-Transport-Security',
-    value: 'max-age=63072000; includeSubDomains; preload',
+    value: 'max-age=86400; includeSubDomains',
+  },
+  {
+    key: 'Content-Security-Policy-Report-Only',
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self'",
+      "worker-src 'self' blob:",
+      "child-src 'self' blob:",
+      "connect-src 'self' https://va.vercel-scripts.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ') + ';',
+  },
+  {
+    key: 'X-Frame-Options',
+    value: 'DENY',
   },
   {
     key: 'X-Content-Type-Options',
@@ -14,29 +34,19 @@ const SECURITY_HEADERS = [
     value: 'strict-origin-when-cross-origin',
   },
   {
-    key: 'X-Frame-Options',
-    value: 'DENY',
-  },
-  {
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=()',
   },
   {
-    key: 'Content-Security-Policy',
-    value: [
-      "default-src 'self'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'none'",
-      "object-src 'none'",
-      "img-src 'self' data: blob:",
-      "font-src 'self' data:",
-      "media-src 'self'",
-      "style-src 'self' 'unsafe-inline'",
-      "script-src 'self' 'unsafe-inline'",
-      "connect-src 'self'",
-      'upgrade-insecure-requests',
-    ].join('; '),
+    key: 'X-XSS-Protection',
+    value: '0',
+  },
+];
+
+const API_HEADERS = [
+  {
+    key: 'X-Robots-Tag',
+    value: 'noindex, nofollow, noarchive',
   },
 ];
 
@@ -52,6 +62,10 @@ const nextConfig: NextConfig = {
       {
         source: '/(.*)',
         headers: SECURITY_HEADERS,
+      },
+      {
+        source: '/api/:path*',
+        headers: API_HEADERS,
       },
     ];
   },
@@ -69,8 +83,8 @@ const nextConfig: NextConfig = {
       const hubOrigin = process.env.HUB_API_ORIGIN ?? 'http://127.0.0.1:8000';
       return [
         {
-          source: '/api/hub/:path*',
-          destination: `${hubOrigin}/api/hub/:path*`,
+          source: '/api/hub/:head((?!interest(?:/|$))[^/]+)/:rest*',
+          destination: `${hubOrigin}/api/hub/:head/:rest*`,
         },
       ];
     }
