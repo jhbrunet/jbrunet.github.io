@@ -45,6 +45,26 @@ export interface PdfReportRef {
   is_pdf: boolean;
 }
 
+export type TimingFeedProvider =
+  | 'alpinecanadalive'
+  | 'livetiming_com'
+  | 'fis_live'
+  | 'vola_ussa';
+
+export type RaceFreezeState =
+  | 'scheduled'
+  | 'live'
+  | 'provisional_complete'
+  | 'official_frozen';
+
+export interface RaceFeedLinkSummary {
+  provider: TimingFeedProvider;
+  external_race_id: string;
+  external_url: string;
+  match_tier: 1 | 2 | 3;
+  confidence_score: number;
+}
+
 export interface RaceSummary {
   lt_id: number | null;
   source_type: string;
@@ -74,6 +94,11 @@ export interface RaceSummary {
   is_fis_points_race?: boolean;
   db_lifecycle?: string | null;
   db_cached?: boolean;
+  daily_race_id?: string;
+  freeze_state?: RaceFreezeState;
+  fis_results_url?: string;
+  feed_links?: RaceFeedLinkSummary[];
+  awaiting_timing_link?: boolean;
 }
 
 export interface RacesSourcesStatus {
@@ -88,6 +113,14 @@ export interface RacesListResponse {
   count: number;
   sources: RacesSourcesStatus;
   races: RaceSummary[];
+}
+
+export interface InitialDailyBoardSnapshot {
+  date: string;
+  source: 'postgres' | 'fallback';
+  cachedAtIso: string;
+  racesByDate: Record<string, RacesListResponse>;
+  defaultBoard: RacesListResponse;
 }
 
 export interface LiveRaceMetadata {

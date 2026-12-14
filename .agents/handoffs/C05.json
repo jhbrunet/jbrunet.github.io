@@ -1,0 +1,38 @@
+{
+  "chat_id": "C05",
+  "status": "passed",
+  "git_commit": "2b137f2",
+  "files_changed": [
+    "vercel.json",
+    "src/styles/hub.css",
+    "src/app/{(en)/hub,(fr)/fr/chrono}/page.tsx",
+    "src/components/hub/{HubShell,LiveBoard,hubCopy,types}.*",
+    "src/lib/server/{cronLock,dailyRaces,feedUrlValidator,fisCalendarParser,raceFreeze,raceLinker}.ts",
+    "src/app/api/{cron/fis-calendar,internal/race-link,internal/races/[raceId]/frozen}/route.ts"
+  ],
+  "exports_or_contracts": [
+    "0 4 * * * /api/cron/fis-calendar: CRON_SECRET, NX PX 300000, 861 U18+, purge startlists",
+    "dailyRaces.ts ('use cache' minutes, daily-races) -> /hub & /fr/chrono CI fallback",
+    "raceLinker.ts: T1 codex, T2 trgm>=0.72+aliases, T3 4-host SSRF -> race_feed_links",
+    "raceFreeze.ts + /api/internal/races/[raceId]/frozen: 20m->2h official_frozen + Redis",
+    "/api/internal/race-link: 10/10m limit, Zod strict, noindex"
+  ],
+  "perf_delta": {
+    "hub_ttfb_ms": 6.19,
+    "chrono_ttfb_ms": 5.28,
+    "home_js_gz": 216.56,
+    "hub_js_gz": 228.4,
+    "calc_js_gz": 227.62,
+    "coaching_js_gz": 202.18,
+    "pdfjs_gz": 0,
+    "initial_api_races": 0,
+    "lh_desktop": 100,
+    "lh_mobile": [86, 92],
+    "lh_cls": 0,
+    "regression_check": "ZERO_REGRESSIONS"
+  },
+  "gates_passed": ["unit_db", "build_25", "analyze", "http", "cdp_0_fanout", "lh", "e2e_204", "verify_gate"],
+  "next_chat_prereqs": [
+    "C06: migrate /api/hub/* TS, retire api/, tests/backend/, requirements.txt"
+  ]
+}

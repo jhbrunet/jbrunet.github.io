@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { HubShell } from '@/components/hub/HubShell';
+import { getInitialDailyRacesBoard } from '@/lib/server/dailyRaces';
 import '@/styles/hub.css';
 import {
   buildHubJsonLd,
@@ -63,7 +64,9 @@ export const metadata: Metadata = {
 const HUB_FR_JSONLD = buildHubJsonLd('fr');
 const SEO_FOOTER = HUB_SEO_FOOTER_BY_LOCALE.fr;
 
-export default function FrenchHubPage() {
+export default async function FrenchHubPage() {
+  const initialDailyBoard = await getInitialDailyRacesBoard();
+
   return (
     <div className="course-shell">
       <script
@@ -72,7 +75,7 @@ export default function FrenchHubPage() {
       />
       <SiteHeader routeLocale="fr" currentPath="/fr/chrono" />
       <main id="start-gate" className="course-main hub-main">
-        <HubShell routeLocale="fr" />
+        <HubShell routeLocale="fr" initialDailyBoard={initialDailyBoard} />
 
         <section
           className="hub-container hub-seo-footer"

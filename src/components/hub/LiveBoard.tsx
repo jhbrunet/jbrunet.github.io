@@ -18,12 +18,19 @@ import {
   isFisPointsRace,
   normalizeRaceText,
 } from './raceTelemetryUtils';
-import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
+import type {
+  InitialDailyBoardSnapshot,
+  RaceFeedLinkSummary,
+  RaceSelection,
+  RacesListResponse,
+  RaceSummary,
+} from './types';
 
 const NA_COUNTRIES = new Set(['CAN', 'CANADA', 'USA', 'UNITED STATES']);
 
 interface LiveBoardProps {
   locale: Locale;
+  initialDailyBoard?: InitialDailyBoardSnapshot;
   onSelectRace: (selection: RaceSelection) => void;
   onLoadDemoMsa: () => void;
   onOpenCalc?: () => void;
@@ -114,6 +121,7 @@ const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
 
 export function LiveBoard({
   locale,
+  initialDailyBoard,
   onSelectRace,
   onLoadDemoMsa,
   onOpenCalc,
@@ -141,16 +149,42 @@ export function LiveBoard({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [jumpingLatest, setJumpingLatest] = useState<boolean>(false);
+  const [hasHydratedStore, setHasHydratedStore] = useState<boolean>(false);
+  const [liveSyncDates, setLiveSyncDates] = useState<Record<string, boolean>>({});
+  const [linkingRaceId, setLinkingRaceId] = useState<string | null>(null);
+  const [linkUrlDraft, setLinkUrlDraft] = useState<string>('');
+  const [linkSaving, setLinkSaving] = useState<boolean>(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [locallyLinkedMap, setLocallyLinkedMap] = useState<
+    Record<string, RaceFeedLinkSummary>
+  >({});
+
   const abortRef = useRef<AbortController | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const todayIso = getTodayIso();
+  const hasSeededInitialRef = useRef<boolean>(false);
+
+  const todayIso = initialDailyBoard?.date ?? getTodayIso();
+  const useSsrSnapshot =
+    loadedDate === null && data === null && Boolean(initialDailyBoard);
+  const activeDate =
+    useSsrSnapshot && initialDailyBoard ? initialDailyBoard.date : date;
+  const preCachedBoard = !liveSyncDates[activeDate]
+    ? initialDailyBoard?.racesByDate[activeDate]
+    : undefined;
+  const activeData =
+    useSsrSnapshot && initialDailyBoard
+      ? initialDailyBoard.defaultBoard
+      : loadedDate === activeDate && data !== null
+      ? data
+      : preCachedBoard ?? null;
+  const isPreCachedBoardActive = Boolean(preCachedBoard) && !liveSyncDates[activeDate];
 
   const handleJumpToLatest = useCallback(async () => {
     setJumpingLatest(true);
     try {
       const res = await fetch(
-        `/api/hub/races/latest-date?before=${encodeURIComponent(date)}`,
+        `/api/hub/races/latest-date?before=${encodeURIComponent(activeDate)}`,
         { cache: 'no-store' }
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -173,7 +207,7 @@ export function LiveBoard({
     } finally {
       setJumpingLatest(false);
     }
-  }, [date, setDate, setDiscFilter, setFilter, setGenderFilter, setSearch]);
+  }, [activeDate, setDate, setDiscFilter, setFilter, setGenderFilter, setSearch]);
 
   const loadRaces = useCallback(
     async (targetDate: string, opts?: { silent?: boolean }) => {
@@ -214,24 +248,59 @@ export function LiveBoard({
     [setLiveRacesData, t.loadError]
   );
 
+  // Seed Zustand store once from SSR pre-cached daily_races without triggering live fan-out
+  useEffect(() => {
+    if (hasSeededInitialRef.current) return;
+    hasSeededInitialRef.current = true;
+    const st = useHubStore.getState();
+    const urlDate =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('date')?.trim()
+        : null;
+
+    if (
+      initialDailyBoard &&
+      st.liveRacesLoadedDate === null &&
+      st.liveRacesData === null &&
+      (!urlDate || urlDate === initialDailyBoard.date)
+    ) {
+      setDate(initialDailyBoard.date);
+      setLiveRacesData(initialDailyBoard.date, initialDailyBoard.defaultBoard);
+    }
+    setHasHydratedStore(true);
+  }, [initialDailyBoard, setDate, setLiveRacesData]);
+
   const hasLiveOrStartListRaces = useMemo(
     () =>
       Boolean(
-        data?.races.some((r) => {
+        activeData?.races.some((r) => {
           const z = (r.zone_status || '').trim().toUpperCase();
           return z === 'L' || z === 'C';
         })
       ),
-    [data]
+    [activeData]
   );
 
-  const hasBoardData = data !== null;
+  const hasBoardData = activeData !== null;
   const shouldAutoRefreshBoard =
-    isActiveBoardDate(date, todayIso) || hasLiveOrStartListRaces;
+    !isPreCachedBoardActive &&
+    (isActiveBoardDate(activeDate, todayIso) || hasLiveOrStartListRaces);
 
-  // Fetch when date changes or cache is empty; on active race days also silently refresh stale cached board
+  // Fetch when switching outside the pre-cached daily_races window or after manual SYNC LIVE
   useEffect(() => {
-    if (loadedDate === date && hasBoardData) {
+    if (!hasHydratedStore) return;
+
+    const cachedWindowBoard = !liveSyncDates[date]
+      ? initialDailyBoard?.racesByDate[date]
+      : undefined;
+    if (cachedWindowBoard) {
+      if (loadedDate !== date || data === null) {
+        setLiveRacesData(date, cachedWindowBoard);
+      }
+      return;
+    }
+
+    if (loadedDate === date && data !== null) {
       if (shouldAutoRefreshBoard) {
         const loadedAt = useHubStore.getState().liveRacesLoadedAt;
         if (loadedAt === null || Date.now() - loadedAt >= LIVE_BOARD_MIN_REFETCH_MS) {
@@ -241,11 +310,27 @@ export function LiveBoard({
       return;
     }
     void loadRaces(date);
-  }, [date, loadedDate, hasBoardData, shouldAutoRefreshBoard, loadRaces]);
+  }, [
+    hasHydratedStore,
+    date,
+    loadedDate,
+    data,
+    liveSyncDates,
+    initialDailyBoard,
+    shouldAutoRefreshBoard,
+    setLiveRacesData,
+    loadRaces,
+  ]);
 
-  // Background visibility-aware auto-refresh so RUN 1 -> BETWEEN RUNS -> RUN 2 updates without page reload
+  // Background visibility-aware auto-refresh (disabled on pre-cached morning board)
   useEffect(() => {
-    if (!shouldAutoRefreshBoard || loadedDate !== date || !hasBoardData) {
+    if (
+      !hasHydratedStore ||
+      isPreCachedBoardActive ||
+      !shouldAutoRefreshBoard ||
+      loadedDate !== date ||
+      data === null
+    ) {
       if (pollTimerRef.current) {
         window.clearTimeout(pollTimerRef.current);
         pollTimerRef.current = null;
@@ -315,7 +400,15 @@ export function LiveBoard({
       document.removeEventListener('visibilitychange', refreshOnResume);
       window.removeEventListener('online', refreshOnResume);
     };
-  }, [shouldAutoRefreshBoard, date, loadedDate, hasBoardData, loadRaces]);
+  }, [
+    hasHydratedStore,
+    isPreCachedBoardActive,
+    shouldAutoRefreshBoard,
+    date,
+    loadedDate,
+    data,
+    loadRaces,
+  ]);
 
   // Unconditional unmount abort — even on cached early-returns or manual retry clicks
   useEffect(() => {
@@ -344,27 +437,69 @@ export function LiveBoard({
   }, [search, setSearch]);
 
   const baseRaces = useMemo(() => {
-    if (!data) return [];
-    return fisOnly ? data.races.filter(isFisPointsRace) : data.races;
-  }, [data, fisOnly]);
+    if (!activeData) return [];
+    return fisOnly ? activeData.races.filter(isFisPointsRace) : activeData.races;
+  }, [activeData, fisOnly]);
 
   const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
     let live = 0;
     let res = 0;
     let canc = 0;
     for (const r of baseRaces) {
-      const grp = classifyUrgency(r, date, todayIso);
+      const grp = classifyUrgency(r, activeDate, todayIso);
       if (grp === 'LIVE') live += 1;
       else if (grp === 'RESULTS') res += 1;
       else if (grp === 'CANCELLED') canc += 1;
     }
     return { liveCount: live, resultsCount: res, cancelledCount: canc };
-  }, [baseRaces, date, todayIso]);
+  }, [baseRaces, activeDate, todayIso]);
+
+  const handleSubmitCoachLink = async (
+    e: React.FormEvent,
+    dailyRaceId: string
+  ) => {
+    e.preventDefault();
+    const trimmedUrl = linkUrlDraft.trim();
+    if (!trimmedUrl) {
+      setLinkError(t.linkTimingError);
+      return;
+    }
+
+    setLinkSaving(true);
+    setLinkError(null);
+    try {
+      const res = await fetch('/api/internal/race-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ raceId: dailyRaceId, url: trimmedUrl }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        detail?: string;
+        link?: RaceFeedLinkSummary;
+      };
+      if (!res.ok || !json.ok || !json.link) {
+        setLinkError(json.detail || t.linkTimingError);
+        return;
+      }
+      setLocallyLinkedMap((prev) => ({
+        ...prev,
+        [dailyRaceId]: json.link!,
+      }));
+      setLinkingRaceId(null);
+      setLinkUrlDraft('');
+      setLinkError(null);
+    } catch {
+      setLinkError(t.linkTimingError);
+    } finally {
+      setLinkSaving(false);
+    }
+  };
 
   const filteredRaces = useMemo(() => {
     const q = search.trim().toLowerCase();
     return baseRaces.filter((r) => {
-      const grp = classifyUrgency(r, date, todayIso);
+      const grp = classifyUrgency(r, activeDate, todayIso);
       if (filter === 'LIVE' && grp !== 'LIVE') return false;
       if (filter === 'RESULTS' && grp !== 'RESULTS') return false;
       if (filter === 'CANCELLED' && grp !== 'CANCELLED') return false;
@@ -402,7 +537,7 @@ export function LiveBoard({
       }
       return true;
     });
-  }, [baseRaces, date, todayIso, filter, discFilter, genderFilter, search]);
+  }, [baseRaces, activeDate, todayIso, filter, discFilter, genderFilter, search]);
 
   const groupedRaces = useMemo(() => {
     const buckets: Record<UrgencyGroupKey, RaceSummary[]> = {
@@ -413,7 +548,7 @@ export function LiveBoard({
       CANCELLED: [],
     };
     for (const race of filteredRaces) {
-      buckets[classifyUrgency(race, date, todayIso)].push(race);
+      buckets[classifyUrgency(race, activeDate, todayIso)].push(race);
     }
     const order: UrgencyGroupKey[] = [
       'LIVE',
@@ -425,7 +560,7 @@ export function LiveBoard({
     return order
       .map((key) => ({ key, races: buckets[key] }))
       .filter((g) => g.races.length > 0);
-  }, [filteredRaces, date, todayIso]);
+  }, [filteredRaces, activeDate, todayIso]);
 
   const handleOpenRace = (race: RaceSummary) => {
     const zone = (race.zone_status || '').trim().toUpperCase();
@@ -450,7 +585,7 @@ export function LiveBoard({
           kind: 'fis-live',
           codex: race.fis_live_codex,
           fisRaceId: race.fis_race_id,
-          date: race.race_date ?? date,
+          date: race.race_date ?? activeDate,
           label: normalizedLabel,
         });
         return;
@@ -470,7 +605,7 @@ export function LiveBoard({
           fisRaceId: race.fis_race_id,
           fisLiveCodex: race.fis_live_codex ?? null,
           ficrId: race.ficr_id ?? null,
-          date: race.race_date ?? date,
+          date: race.race_date ?? activeDate,
           label: normalizedLabel,
         });
         return;
@@ -497,7 +632,7 @@ export function LiveBoard({
         fisRaceId: race.fis_race_id,
         fisLiveCodex: race.fis_live_codex ?? null,
         ficrId: race.ficr_id ?? null,
-        date: race.race_date ?? date,
+        date: race.race_date ?? activeDate,
         label: normalizedLabel,
       });
       return;
@@ -507,7 +642,7 @@ export function LiveBoard({
         kind: 'fis-live',
         codex: race.fis_live_codex,
         fisRaceId: null,
-        date: race.race_date ?? date,
+        date: race.race_date ?? activeDate,
         label: normalizedLabel,
       });
       return;
@@ -538,6 +673,15 @@ export function LiveBoard({
     if (src === 'ficr' || race.ficr_id || race.source_type === 'FICR') {
       return t.sourceLabels.ficr;
     }
+    if (src === 'alpinecanadalive') {
+      return t.sourceLabels.alpineCanada;
+    }
+    if (src === 'vola_ussa') {
+      return t.sourceLabels.volaUssa;
+    }
+    if (src === 'fis-calendar') {
+      return t.sourceLabels.fisCalendar;
+    }
     if (src === 'fis-live' || (race.fis_live_codex && !race.fis_race_id)) {
       return t.sourceLabels.fisLive;
     }
@@ -555,6 +699,13 @@ export function LiveBoard({
     return '';
   };
 
+  const getFeedProviderLabel = (provider: RaceFeedLinkSummary['provider']): string => {
+    if (provider === 'alpinecanadalive') return t.sourceLabels.alpineCanada;
+    if (provider === 'livetiming_com') return t.sourceLabels.liveTiming;
+    if (provider === 'fis_live') return t.sourceLabels.fisLive;
+    return t.sourceLabels.volaUssa;
+  };
+
   const resetAllFilters = () => {
     setFilter('ALL');
     setDiscFilter('ALL');
@@ -569,18 +720,21 @@ export function LiveBoard({
     search.trim().length > 0;
 
   const showDegradedStrip = Boolean(
-    data &&
-      (!data.sources.live_timing_ok ||
-        !data.sources.fis_calendar_ok ||
-        data.sources.fis_live_ok === false ||
-        data.sources.ficr_ok === false)
+    activeData &&
+      (!activeData.sources.live_timing_ok ||
+        !activeData.sources.fis_calendar_ok ||
+        activeData.sources.fis_live_ok === false ||
+        activeData.sources.ficr_ok === false)
   );
   const hasBoardRaces = baseRaces.length > 0;
   const hasHiddenNonFisRaces = Boolean(
-    fisOnly && data && data.races.length > 0 && baseRaces.length === 0
+    fisOnly &&
+      activeData &&
+      activeData.races.length > 0 &&
+      baseRaces.length === 0
   );
   const rawBoardStatus =
-    !loading && data
+    !loading && activeData
       ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
       : '';
   const debouncedBoardStatus = useDebouncedValue(rawBoardStatus, 350);
@@ -598,7 +752,7 @@ export function LiveBoard({
               type="button"
               className="hub-stepper-btn"
               aria-label={t.datePrevAria}
-              onClick={() => setDate(shiftIsoDate(date, -1))}
+              onClick={() => setDate(shiftIsoDate(activeDate, -1))}
             >
               ←
             </button>
@@ -608,20 +762,20 @@ export function LiveBoard({
                 type="date"
                 className="hub-input hub-date-input"
                 aria-label={t.dateLabel}
-                value={date}
+                value={activeDate}
                 onChange={(e) => {
                   if (e.target.value) setDate(e.target.value);
                 }}
               />
               <span className="hub-date-iso-overlay tabular-nums" aria-hidden="true">
-                {date}
+                {activeDate}
               </span>
             </div>
             <button
               type="button"
               className="hub-stepper-btn"
               aria-label={t.dateNextAria}
-              onClick={() => setDate(shiftIsoDate(date, 1))}
+              onClick={() => setDate(shiftIsoDate(activeDate, 1))}
             >
               →
             </button>
@@ -629,12 +783,26 @@ export function LiveBoard({
           <button
             type="button"
             className={`hub-btn hub-btn-sm ${
-              date === todayIso ? 'hub-btn-secondary is-current-day' : 'hub-btn-secondary'
+              activeDate === todayIso
+                ? 'hub-btn-secondary is-current-day'
+                : 'hub-btn-secondary'
             }`}
             onClick={() => setDate(todayIso)}
           >
             {t.todayBtn}
           </button>
+          {isPreCachedBoardActive && (
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => {
+                setLiveSyncDates((prev) => ({ ...prev, [activeDate]: true }));
+                void loadRaces(activeDate);
+              }}
+            >
+              {t.syncLiveFeedsBtn}
+            </button>
+          )}
         </div>
 
         <div className="hub-live-search-wrap">
@@ -759,25 +927,25 @@ export function LiveBoard({
           </div>{' '}
 
           <span className="hub-board-tally tabular-nums">
-            {!loading && data
+            {!loading && activeData
               ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
               : `— ${t.racesCountUnit}`}
           </span>
         </div>
 
-        {showDegradedStrip && data && (
+        {showDegradedStrip && activeData && (
           <div className="hub-sources-banner" role="status">
             <div className="hub-sources-badges">
-              {!data.sources.live_timing_ok && (
+              {!activeData.sources.live_timing_ok && (
                 <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
               )}
-              {!data.sources.fis_calendar_ok && (
+              {!activeData.sources.fis_calendar_ok && (
                 <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
               )}
-              {data.sources.fis_live_ok === false && (
+              {activeData.sources.fis_live_ok === false && (
                 <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
               )}
-              {data.sources.ficr_ok === false && (
+              {activeData.sources.ficr_ok === false && (
                 <span className="hub-badge hub-badge-warning">{t.sourceFicrDown}</span>
               )}
             </div>
@@ -821,7 +989,7 @@ export function LiveBoard({
             <button
               type="button"
               className="hub-btn hub-btn-secondary"
-              onClick={() => void loadRaces(date)}
+              onClick={() => void loadRaces(activeDate)}
             >
               {t.retryBtn}
             </button>
@@ -926,10 +1094,54 @@ export function LiveBoard({
               </div>
 
               <ul className="hub-race-grid">
-                {group.races.map((race, idx) => {
-                  const key = `${race.lt_id ?? 'x'}-${race.fis_race_id ?? 'x'}-${
-                    race.fis_live_codex ?? 'x'
-                  }-${race.ficr_id ?? idx}`;
+                {group.races.map((rawRace, idx) => {
+                  const localLink = rawRace.daily_race_id
+                    ? locallyLinkedMap[rawRace.daily_race_id]
+                    : undefined;
+                  const mergedLinks = localLink
+                    ? [
+                        localLink,
+                        ...(rawRace.feed_links ?? []).filter(
+                          (l) => l.provider !== localLink.provider
+                        ),
+                      ]
+                    : rawRace.feed_links ?? [];
+                  const race: RaceSummary = localLink
+                    ? {
+                        ...rawRace,
+                        lt_id:
+                          rawRace.lt_id ??
+                          (localLink.provider === 'livetiming_com' &&
+                          /^\d{4,10}$/.test(localLink.external_race_id)
+                            ? Number.parseInt(localLink.external_race_id, 10)
+                            : null),
+                        fis_live_codex:
+                          rawRace.fis_live_codex ??
+                          (localLink.provider === 'fis_live'
+                            ? localLink.external_race_id
+                            : null),
+                        live_source:
+                          localLink.provider === 'livetiming_com'
+                            ? 'live-timing'
+                            : localLink.provider === 'fis_live'
+                            ? 'fis-live'
+                            : localLink.provider,
+                        source_type:
+                          localLink.provider === 'livetiming_com'
+                            ? 'U'
+                            : localLink.provider === 'fis_live'
+                            ? 'FIS_LIVE'
+                            : localLink.provider === 'alpinecanadalive'
+                            ? 'ACA_LIVE'
+                            : 'VOLA_USSA',
+                        feed_links: mergedLinks,
+                        awaiting_timing_link: false,
+                      }
+                    : rawRace;
+
+                  const key = `${race.daily_race_id ?? 'x'}-${race.lt_id ?? 'x'}-${
+                    race.fis_race_id ?? 'x'
+                  }-${race.fis_live_codex ?? 'x'}-${race.ficr_id ?? idx}`;
                   const openable = isRaceOpenable(race);
                   const zoneMeta = getZoneMeta(race);
                   const phaseBadge =
@@ -961,10 +1173,26 @@ export function LiveBoard({
                     .join(' · ');
 
                   const dateTimeDisplay =
-                    formatDateTimeIso(race.race_date ?? date, race.start_time) ||
-                    date;
+                    formatDateTimeIso(race.race_date ?? activeDate, race.start_time) ||
+                    activeDate;
 
                   const pdfCount = race.pdf_reports?.length ?? 0;
+                  const showAwaitingBadge = Boolean(
+                    race.awaiting_timing_link &&
+                      !isCancelledRace(race) &&
+                      mergedLinks.length === 0
+                  );
+                  const canShowLinkControl = Boolean(
+                    race.daily_race_id && !isCancelledRace(race)
+                  );
+                  const showActionsStrip = Boolean(
+                    race.fis_results_url ||
+                      mergedLinks.length > 0 ||
+                      canShowLinkControl
+                  );
+                  const isLinkingThisRace =
+                    Boolean(race.daily_race_id) &&
+                    linkingRaceId === race.daily_race_id;
 
                   const content = (
                     <>
@@ -979,6 +1207,30 @@ export function LiveBoard({
                               data-run-phase={race.run_phase ?? undefined}
                             >
                               {phaseBadge.label}
+                            </span>
+                          )}
+                          {race.freeze_state === 'official_frozen' && (
+                            <span
+                              className="hub-badge hub-badge-frozen"
+                              data-freeze-state="official_frozen"
+                            >
+                              {t.freezeOfficial}
+                            </span>
+                          )}
+                          {race.freeze_state === 'provisional_complete' && (
+                            <span
+                              className="hub-badge hub-badge-provisional"
+                              data-freeze-state="provisional_complete"
+                            >
+                              {t.freezeProvisional}
+                            </span>
+                          )}
+                          {showAwaitingBadge && (
+                            <span
+                              className="hub-badge hub-badge-awaiting"
+                              data-awaiting-timing-link="true"
+                            >
+                              {t.awaitingTimingLink}
                             </span>
                           )}
                         </div>
@@ -1036,6 +1288,94 @@ export function LiveBoard({
                         <div className={`hub-race-card hub-race-info ${zoneMeta.tone}`}>
                           {content}
                         </div>
+                      )}
+
+                      {showActionsStrip && (
+                        <div className="hub-race-actions-strip">
+                          <div className="hub-race-ext-links">
+                            {race.fis_results_url && (
+                              <a
+                                href={race.fis_results_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hub-fis-ext-link"
+                              >
+                                {t.fisAttributionLink} ↗
+                              </a>
+                            )}
+                            {mergedLinks.map((lnk) => (
+                              <a
+                                key={`${lnk.provider}-${lnk.external_race_id}`}
+                                href={lnk.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hub-fis-ext-link"
+                              >
+                                {getFeedProviderLabel(lnk.provider)} ↗
+                              </a>
+                            ))}
+                          </div>
+
+                          {canShowLinkControl && race.daily_race_id && (
+                            <button
+                              type="button"
+                              className="hub-link-timing-btn"
+                              aria-expanded={isLinkingThisRace}
+                              onClick={() => {
+                                if (isLinkingThisRace) {
+                                  setLinkingRaceId(null);
+                                  setLinkUrlDraft('');
+                                  setLinkError(null);
+                                } else {
+                                  setLinkingRaceId(race.daily_race_id!);
+                                  setLinkUrlDraft('');
+                                  setLinkError(null);
+                                }
+                              }}
+                            >
+                              {isLinkingThisRace
+                                ? t.linkTimingCancel
+                                : t.linkTimingBtn}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {isLinkingThisRace && race.daily_race_id && (
+                        <form
+                          className="hub-link-form"
+                          onSubmit={(e) =>
+                            void handleSubmitCoachLink(e, race.daily_race_id!)
+                          }
+                        >
+                          <label
+                            htmlFor={`hub-link-input-${race.daily_race_id}`}
+                            className="sr-only"
+                          >
+                            {t.linkTimingBtn}
+                          </label>
+                          <input
+                            id={`hub-link-input-${race.daily_race_id}`}
+                            type="url"
+                            className="hub-input hub-link-input"
+                            placeholder={t.linkTimingPlaceholder}
+                            value={linkUrlDraft}
+                            onChange={(e) => setLinkUrlDraft(e.target.value)}
+                            disabled={linkSaving}
+                          />
+                          <button
+                            type="submit"
+                            className="hub-btn hub-btn-accent hub-btn-sm"
+                            disabled={linkSaving}
+                          >
+                            {linkSaving ? t.linkTimingSaving : t.linkTimingSubmit}
+                          </button>
+                          {linkError && (
+                            <p className="hub-link-error" role="alert">
+                              {linkError}
+                            </p>
+                          )}
+                        </form>
                       )}
                     </li>
                   );

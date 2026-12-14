@@ -21,7 +21,7 @@ const memoryLocks = new Map<string, { token: string; expiresAt: number }>();
 function acquireMemoryLock(
   key: string,
   token: string,
-  ttlSeconds: number
+  ttlMs: number
 ): CronLockHandle | null {
   const now = Date.now();
   const existing = memoryLocks.get(key);
@@ -31,7 +31,7 @@ function acquireMemoryLock(
 
   memoryLocks.set(key, {
     token,
-    expiresAt: now + ttlSeconds * 1000,
+    expiresAt: now + ttlMs,
   });
 
   return {
@@ -53,12 +53,12 @@ export async function acquireCronLock(
 ): Promise<CronLockHandle | null> {
   const key = `lock:cron:${jobName}`;
   const token = randomUUID();
-  const safeTtl = Math.max(10, Math.trunc(ttlSeconds));
+  const safeTtlMs = Math.max(10_000, Math.trunc(ttlSeconds) * 1000);
 
   const redis = getRedisClient();
   if (redis) {
     try {
-      const acquired = await redis.set(key, token, { nx: true, ex: safeTtl });
+      const acquired = await redis.set(key, token, { nx: true, px: safeTtlMs });
       if (acquired !== 'OK') {
         return null;
       }
@@ -79,5 +79,5 @@ export async function acquireCronLock(
     }
   }
 
-  return acquireMemoryLock(key, token, safeTtl);
+  return acquireMemoryLock(key, token, safeTtlMs);
 }

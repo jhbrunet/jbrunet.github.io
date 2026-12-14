@@ -17,6 +17,10 @@
     {
       "path": "/api/cron/fis-points",
       "schedule": "0 6 * * 3"
+    },
+    {
+      "path": "/api/cron/fis-calendar",
+      "schedule": "0 4 * * *"
     }
   ],
   "functions": {

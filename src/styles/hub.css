@@ -1577,6 +1577,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-race-item {
   display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
@@ -1688,6 +1689,103 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   padding: 2px 5px;
   border: var(--border-subtle);
   background-color: var(--color-surface-deep);
+}
+
+.hub-cockpit .hub-badge-awaiting {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-subtle);
+  color: var(--color-signal-warning);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+}
+
+.hub-cockpit .hub-badge-frozen {
+  border-color: var(--color-positive-border);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+}
+
+.hub-cockpit .hub-badge-provisional {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+}
+
+.hub-race-actions-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border-thin);
+  border-top: none;
+  background-color: var(--color-surface-deep);
+}
+
+.hub-race-ext-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hub-fis-ext-link,
+.hub-link-timing-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: 0.05em;
+  color: var(--color-ink-muted);
+  border: var(--border-subtle);
+  background-color: var(--color-surface);
+  text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              color var(--dur-fast) var(--ease-physical);
+}
+
+.hub-fis-ext-link:hover,
+.hub-link-timing-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.hub-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-thin);
+  border-top: none;
+  background-color: var(--color-surface);
+}
+
+.hub-link-input {
+  flex: 1 1 200px;
+  min-height: 44px;
+  font-size: var(--text-small);
+}
+
+.hub-link-error {
+  width: 100%;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  color: var(--color-signal-danger);
 }
 
 .hub-race-skeleton {

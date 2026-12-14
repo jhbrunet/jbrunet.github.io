@@ -12,7 +12,7 @@ import {
 } from './hubStore';
 import { LiveBoard } from './LiveBoard';
 import { isFisPointsRace } from './raceTelemetryUtils';
-import type { HealthResponse } from './types';
+import type { HealthResponse, InitialDailyBoardSnapshot } from './types';
 
 const RaceTelemetry = dynamic(() =>
   import('./RaceTelemetry').then((m) => m.RaceTelemetry)
@@ -28,9 +28,13 @@ export type { RaceSubTab, TargetPrefill };
 
 interface HubShellProps {
   routeLocale?: Locale;
+  initialDailyBoard?: InitialDailyBoardSnapshot;
 }
 
-export function HubShell({ routeLocale }: HubShellProps = {}) {
+export function HubShell({
+  routeLocale,
+  initialDailyBoard,
+}: HubShellProps = {}) {
   const storeLocale = useRunStore((s) => s.locale);
   const setLocale = useRunStore((s) => s.setLocale);
   const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
@@ -469,6 +473,7 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
         {mode === 'LIVE' && (
           <LiveBoard
             locale={locale}
+            initialDailyBoard={initialDailyBoard}
             onSelectRace={(sel) => selectRace(sel)}
             onLoadDemoMsa={openDemoMsa}
             onOpenCalc={() => setMode('CALC')}
