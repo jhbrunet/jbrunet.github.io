@@ -38,6 +38,10 @@ interface JoinedDailyRaceDbRow {
   link_external_url: string | null;
   link_match_tier: number | null;
   link_confidence_score: string | number | null;
+  startlist_starter_count: number | null;
+  startlist_verified_fis_pct: string | number | null;
+  startlist_source_kind: string | null;
+  startlist_codex: string | null;
 }
 
 const DISC_LABELS: Record<string, string> = {
@@ -105,9 +109,15 @@ export async function GET(request: Request) {
                rfl.external_race_id AS link_external_race_id,
                rfl.external_url AS link_external_url,
                rfl.match_tier AS link_match_tier,
-               rfl.confidence_score AS link_confidence_score
+               rfl.confidence_score AS link_confidence_score,
+               rs.starter_count AS startlist_starter_count,
+               rs.verified_fis_pct AS startlist_verified_fis_pct,
+               rs.source_kind AS startlist_source_kind,
+               rs.codex AS startlist_codex
              FROM daily_races dr
              LEFT JOIN race_feed_links rfl ON rfl.race_id = dr.race_id
+             LEFT JOIN race_startlists rs
+               ON rs.race_id = dr.race_id AND rs.expires_at > NOW()
              WHERE dr.race_date = $1::date
              ORDER BY dr.is_cancelled ASC, dr.nation ASC, dr.place ASC,
                       dr.discipline ASC, dr.gender ASC, rfl.match_tier ASC NULLS LAST
@@ -187,9 +197,29 @@ export async function GET(request: Request) {
               existing.fis_results_url = first.fis_results_url;
               existing.freeze_state = first.freeze_state;
               existing.feed_links = links;
+              existing.community_startlist = undefined;
             }
             continue;
           }
+
+          const hasLiveTiming =
+            links.length > 0 ||
+            ltId !== null ||
+            Boolean(fisLiveCodex) ||
+            first.freeze_state !== 'scheduled';
+
+          const communityStartList =
+            !hasLiveTiming &&
+            !first.is_cancelled &&
+            first.startlist_starter_count !== null &&
+            Number(first.startlist_starter_count) > 0
+              ? {
+                  starter_count: Number(first.startlist_starter_count),
+                  verified_fis_pct: Number(first.startlist_verified_fis_pct ?? 100),
+                  source_kind: (first.startlist_source_kind === 'csv' ? 'csv' : 'pdf') as 'pdf' | 'csv',
+                  codex: first.startlist_codex ?? first.codex,
+                }
+              : undefined;
 
           const parsedFisRaceId = parseFisRaceIdFromUrl(first.fis_results_url, first.codex);
           const canOpenFis =
@@ -202,6 +232,8 @@ export async function GET(request: Request) {
             ? 'R'
             : first.freeze_state === 'live'
             ? 'L'
+            : communityStartList
+            ? 'C'
             : 'S';
           const runPhase = first.is_cancelled
             ? 'CANCELLED'
@@ -209,6 +241,8 @@ export async function GET(request: Request) {
             ? 'OFFICIAL'
             : first.freeze_state === 'live'
             ? 'RUN_1'
+            : communityStartList
+            ? 'START_LIST'
             : 'SCHEDULED';
 
           const discLabel = DISC_LABELS[first.discipline] ?? first.discipline;
@@ -267,6 +301,7 @@ export async function GET(request: Request) {
               !first.is_cancelled &&
               first.freeze_state !== 'official_frozen' &&
               links.length === 0,
+            community_startlist: communityStartList,
             attribution_url:
               links[0]?.external_url ??
               (primaryProvider

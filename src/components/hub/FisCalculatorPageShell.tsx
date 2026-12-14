@@ -161,7 +161,7 @@ export function FisCalculatorPageShell({
               <span className="hub-status-sq" aria-hidden="true" />{' '}
               <span className="hub-health-text">
                 {health
-                  ? `${health.fis_list.list_name}${
+                  ? `${health.fis_list?.list_name || 'FIS 2026/27'}${
                       isDegraded ? ` · ${hubCopy.degradedTag}` : ''
                     }`
                   : healthErr

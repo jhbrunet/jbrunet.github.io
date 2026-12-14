@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import type {
+  CommunityStartListSummary,
   InitialDailyBoardSnapshot,
   RaceFeedLinkSummary,
   RaceFreezeState,
@@ -28,6 +29,10 @@ interface JoinedDailyRaceRow {
   link_external_url: string | null;
   link_match_tier: number | null;
   link_confidence_score: string | number | null;
+  startlist_starter_count: number | null;
+  startlist_verified_fis_pct: string | number | null;
+  startlist_source_kind: string | null;
+  startlist_codex: string | null;
 }
 
 const DISC_LABELS: Record<string, string> = {
@@ -121,6 +126,25 @@ function mapGroupToRaceSummary(rows: JoinedDailyRaceRow[]): RaceSummary {
     first.freeze_state === 'official_frozen';
   const fisRaceId = canOpenFisResults ? parsedFisRaceId : null;
 
+  const hasLiveTiming =
+    links.length > 0 ||
+    ltId !== null ||
+    Boolean(fisLiveCodex) ||
+    first.freeze_state !== 'scheduled';
+
+  const communityStartList: CommunityStartListSummary | undefined =
+    !hasLiveTiming &&
+    !first.is_cancelled &&
+    first.startlist_starter_count !== null &&
+    Number(first.startlist_starter_count) > 0
+      ? {
+          starter_count: Number(first.startlist_starter_count),
+          verified_fis_pct: Number(first.startlist_verified_fis_pct ?? 100),
+          source_kind: first.startlist_source_kind === 'csv' ? 'csv' : 'pdf',
+          codex: first.startlist_codex ?? first.codex,
+        }
+      : undefined;
+
   const isFourDigitCodex = /^\d{4}$/.test(first.codex);
   const discLabel = DISC_LABELS[first.discipline] ?? first.discipline;
   const genderClean = first.gender.trim().toUpperCase();
@@ -140,6 +164,9 @@ function mapGroupToRaceSummary(rows: JoinedDailyRaceRow[]): RaceSummary {
   } else if (first.freeze_state === 'live') {
     zoneStatus = 'L';
     runPhase = 'RUN_1';
+  } else if (communityStartList) {
+    zoneStatus = 'C';
+    runPhase = 'START_LIST';
   }
 
   const primaryProvider = links[0]?.provider ?? null;
@@ -196,6 +223,7 @@ function mapGroupToRaceSummary(rows: JoinedDailyRaceRow[]): RaceSummary {
       !first.is_cancelled &&
       first.freeze_state !== 'official_frozen' &&
       links.length === 0,
+    community_startlist: communityStartList,
   };
 }
 
@@ -252,9 +280,15 @@ export async function getInitialDailyRacesBoard(): Promise<InitialDailyBoardSnap
         rfl.external_race_id AS link_external_race_id,
         rfl.external_url AS link_external_url,
         rfl.match_tier AS link_match_tier,
-        rfl.confidence_score AS link_confidence_score
+        rfl.confidence_score AS link_confidence_score,
+        rs.starter_count AS startlist_starter_count,
+        rs.verified_fis_pct AS startlist_verified_fis_pct,
+        rs.source_kind AS startlist_source_kind,
+        rs.codex AS startlist_codex
       FROM daily_races dr
       LEFT JOIN race_feed_links rfl ON rfl.race_id = dr.race_id
+      LEFT JOIN race_startlists rs
+        ON rs.race_id = dr.race_id AND rs.expires_at > NOW()
       WHERE dr.race_date BETWEEN $1::date AND $2::date
       ORDER BY
         dr.race_date ASC,

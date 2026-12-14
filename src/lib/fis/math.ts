@@ -1277,3 +1277,170 @@ export function simulateNextList(input: ListSimInput): ListSimResult {
     delta_vs_current: curCents !== null ? centsToNum(simCents - curCents) : null,
   };
 }
+
+export interface StartListFloorStarterInput {
+  bib: number;
+  fis_code?: string | null;
+  name?: string | null;
+  nation?: string | null;
+  list_points?: number | null;
+  fis_points?: number | null;
+}
+
+export interface StartListFloorPoolEntry {
+  bib: number | null;
+  name: string;
+  nation?: string;
+  fis_code?: string | null;
+  list_points_raw: number | null;
+  list_points_capped: number;
+  fis_points: number;
+  is_padding?: boolean;
+}
+
+export interface StartListPenaltyFloorResult {
+  discipline: DisciplineCode;
+  category: string;
+  season: number;
+  f_value: number;
+  max_points: number;
+  double_max: number;
+  sum_b: number;
+  raw_floor: number;
+  adder: number;
+  z_value: number;
+  penalty_floor: number;
+  category_min: number;
+  category_max: number;
+  clamped: boolean;
+  double_max_triggered: boolean;
+  starters_count: number;
+  fis_starters_count: number;
+  b_pool: StartListFloorPoolEntry[];
+}
+
+export function calculateStartListPenaltyFloor(input: {
+  discipline: string;
+  category?: string | null;
+  season?: number;
+  starters: StartListFloorStarterInput[];
+}): StartListPenaltyFloorResult {
+  const discMeta = getDisciplineParams(input.discipline);
+  const season = Number.isFinite(Number(input.season))
+    ? Number(input.season)
+    : DEFAULT_HEADER.season;
+  const catMeta = getCategoryParams(input.category, season);
+  const adderCents = toCents(catMeta.adder);
+  const maxCents = toCents(discMeta.max_points);
+  const doubleMaxCents = toCents(discMeta.double_max);
+  const minCents = toCents(catMeta.min_penalty);
+  const maxCatCents = toCents(catMeta.max_penalty);
+
+  const starters = Array.isArray(input.starters) ? input.starters : [];
+  const parsedStarters = starters.map((s, idx) => {
+    const rawPts = s.list_points ?? s.fis_points ?? null;
+    const numericPts =
+      rawPts !== null && rawPts !== undefined && Number.isFinite(Number(rawPts))
+        ? Number(rawPts)
+        : null;
+    const lpCents =
+      numericPts !== null && numericPts >= 0 && numericPts < 999
+        ? toCents(numericPts)
+        : null;
+    const hasFisPts = lpCents !== null && lpCents >= B0 && lpCents < B99900;
+    const effCents = lpCents !== null && lpCents < maxCents ? lpCents : maxCents;
+    return {
+      idx,
+      bib: s.bib ?? idx + 1,
+      fis_code: s.fis_code ?? null,
+      name: s.name || `Bib ${s.bib ?? idx + 1}`,
+      nation: s.nation ?? undefined,
+      rawCents: lpCents,
+      effCents,
+      hasFisPts,
+      is_padding: false,
+    };
+  });
+
+  const fisStartersCount = parsedStarters.filter((s) => s.hasFisPts).length;
+  const doubleMaxTriggered = fisStartersCount < 3;
+
+  const paddedStarters = [...parsedStarters];
+  while (paddedStarters.length < 5) {
+    paddedStarters.push({
+      idx: 999 + paddedStarters.length,
+      bib: 0,
+      fis_code: null,
+      name: 'Virtual Max Points',
+      nation: undefined,
+      rawCents: maxCents,
+      effCents: maxCents,
+      hasFisPts: false,
+      is_padding: true,
+    });
+  }
+
+  paddedStarters.sort((a, b) => {
+    if (a.effCents !== b.effCents) return a.effCents < b.effCents ? -1 : 1;
+    return a.idx - b.idx;
+  });
+
+  const selectedB = paddedStarters.slice(0, 5);
+  const sumBCents = selectedB.reduce((acc, row) => acc + row.effCents, B0);
+  const bPool: StartListFloorPoolEntry[] = selectedB.map((row) => {
+    const cappedNum = centsToNum(row.effCents);
+    return {
+      bib: row.is_padding ? null : row.bib,
+      name: row.name,
+      nation: row.nation,
+      fis_code: row.fis_code,
+      list_points_raw: row.rawCents !== null ? centsToNum(row.rawCents) : null,
+      list_points_capped: cappedNum,
+      fis_points: cappedNum,
+      is_padding: row.is_padding || undefined,
+    };
+  });
+
+  // Theoretical minimum penalty floor: A = B and C = 0 => (2 * Sum B) / 10 + Z + Adder
+  const rawFloorCents = divHalfUp(sumBCents * B2, B10);
+
+  let penaltyFloorCents: bigint;
+  let clamped = false;
+
+  if (doubleMaxTriggered) {
+    penaltyFloorCents = doubleMaxCents;
+  } else if (catMeta.max_penalty === 0) {
+    penaltyFloorCents = B0;
+  } else {
+    penaltyFloorCents = rawFloorCents + adderCents;
+    if (penaltyFloorCents < minCents) {
+      penaltyFloorCents = minCents;
+      clamped = true;
+    } else if (penaltyFloorCents > maxCatCents) {
+      penaltyFloorCents = maxCatCents;
+      clamped = true;
+    }
+  }
+
+  return {
+    discipline: discMeta.code,
+    category: catMeta.code,
+    season,
+    f_value: discMeta.f_value,
+    max_points: discMeta.max_points,
+    double_max: discMeta.double_max,
+    sum_b: centsToNum(sumBCents),
+    raw_floor: centsToNum(rawFloorCents),
+    adder: centsToNum(adderCents),
+    z_value: 0.0,
+    penalty_floor: centsToNum(penaltyFloorCents),
+    category_min: catMeta.min_penalty,
+    category_max: catMeta.max_penalty,
+    clamped,
+    double_max_triggered: doubleMaxTriggered,
+    starters_count: starters.length,
+    fis_starters_count: fisStartersCount,
+    b_pool: bPool,
+  };
+}
+

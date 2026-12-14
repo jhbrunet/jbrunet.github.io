@@ -27,8 +27,8 @@ export interface TimingDbHealthInfo {
 
 export interface HealthResponse {
   ok: boolean;
-  fis_list: HealthFisListInfo;
-  cache_mode: string;
+  fis_list?: HealthFisListInfo;
+  cache_mode?: string;
   upstream_sources?: {
     live_timing: string;
     fis_ski: string;
@@ -66,6 +66,20 @@ export interface RaceFeedLinkSummary {
   confidence_score: number;
 }
 
+export interface CommunityStartListSummary {
+  starter_count: number;
+  verified_fis_pct: number;
+  source_kind: 'pdf' | 'csv';
+  codex: string;
+}
+
+export interface LocalStartListPreview {
+  sourceKind: 'pdf' | 'csv';
+  codex: string | null;
+  entries: Array<{ b: number; f: string }>;
+  localPointsByBib: Record<number, number>;
+}
+
 export interface RaceSummary {
   lt_id: number | null;
   source_type: string;
@@ -99,6 +113,7 @@ export interface RaceSummary {
   fis_results_url?: string;
   feed_links?: RaceFeedLinkSummary[];
   awaiting_timing_link?: boolean;
+  community_startlist?: CommunityStartListSummary;
 }
 
 export interface RacesSourcesStatus {
@@ -496,4 +511,18 @@ export type RaceSelection =
       fisRaceId?: number | null;
       date?: string | null;
       label: string;
+    }
+  | {
+      kind: 'startlist';
+      dailyRaceId: string;
+      codex: string | null;
+      discipline: string;
+      category: string;
+      gender: string;
+      resort: string;
+      date?: string | null;
+      fisResultsUrl?: string;
+      label: string;
+      localPreview?: LocalStartListPreview;
     };
+

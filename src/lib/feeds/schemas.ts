@@ -241,6 +241,14 @@ export const DailyRaceItemSchema = z.object({
     )
     .optional(),
   awaiting_timing_link: z.boolean().optional(),
+  community_startlist: z
+    .object({
+      starter_count: z.number().int().min(1).max(300),
+      verified_fis_pct: z.number().min(80).max(100),
+      source_kind: z.enum(['pdf', 'csv']),
+      codex: z.string(),
+    })
+    .optional(),
   attribution_url: z.string().url().optional(),
 });
 

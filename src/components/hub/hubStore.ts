@@ -448,6 +448,36 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       return;
     }
 
+    const startlistParam = params.get('startlist');
+    if (startlistParam && startlistParam.trim() && startlistParam.trim() !== 'local') {
+      const slId = startlistParam.trim();
+      const isSame =
+        cur.selectedRace?.kind === 'startlist' &&
+        cur.selectedRace.dailyRaceId === slId;
+      set({
+        selectedRace: isSame
+          ? cur.selectedRace
+          : {
+              kind: 'startlist',
+              dailyRaceId: slId,
+              codex: null,
+              discipline: 'GS',
+              category: 'FIS',
+              gender: 'M',
+              resort: '',
+              label: `Start List · ${slId}`,
+            },
+        raceSeasonOverride: null,
+        raceCategoryOverride: null,
+        selectedRacerKey: isSame ? cur.selectedRacerKey : null,
+        raceSearch: isSame ? cur.raceSearch : '',
+        raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
+        mode: parsedMode ?? 'RACE',
+      });
+      return;
+    }
+
     set({
       mode: parsedMode ?? 'LIVE',
     });
@@ -499,6 +529,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         ? prev.kind === 'fis' && prev.fisRaceId === sel.fisRaceId
         : sel.kind === 'fis-live'
         ? prev.kind === 'fis-live' && prev.codex === sel.codex
+        : sel.kind === 'startlist'
+        ? prev.kind === 'startlist' && prev.dailyRaceId === sel.dailyRaceId
         : prev.kind === 'feed' &&
           prev.provider === sel.provider &&
           prev.raceId === sel.raceId);

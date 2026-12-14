@@ -126,6 +126,10 @@ export const HUB_COPY = {
       linkTimingError: 'Invalid or unsupported timing URL.',
       syncLiveFeedsBtn: 'SYNC LIVE',
       dailyCacheTag: 'PRE-CACHED CALENDAR',
+      importStartListBtn: 'IMPORT START LIST',
+      communityStartListBadge: 'COMMUNITY START LIST · UNVERIFIED',
+      startListOpenBtn: 'OPEN START LIST',
+      startListStartersUnit: 'STARTERS',
     },
     race: {
       telemetryAria: 'Race telemetry',
@@ -445,6 +449,80 @@ export const HUB_COPY = {
         'Would you be interested in 2026/27 FIS points strategy or private coaching? Cast an anonymous interest vote.',
       shopBridgeCta: 'SIGNAL INTEREST →',
     },
+    startlist: {
+      dialogTitle: 'IMPORT FIS U18+ START LIST (PDF / CSV)',
+      dialogAria: 'On-device FIS start-list PDF and CSV importer',
+      closeAria: 'Close start-list importer',
+      privacyBadge: '100% ON-DEVICE PARSER · ZERO FILE UPLOAD',
+      privacyNotice:
+        'Raw PDF/CSV files, athlete names, dates of birth, and clubs are parsed locally in a sandboxed browser Web Worker and discarded immediately. U14, U16, and non-FIS start lists are rejected locally.',
+      targetRaceLabel: 'TARGET SCHEDULED RACE',
+      targetRaceLocalOnly: 'Local offline preview (no race room selected)',
+      dropPrompt: 'Select or drop a FIS U18+ start-list PDF or CSV file',
+      dropHint: 'Extracts only Bib (1–300) + 5–8 digit FIS Code via local Web Worker.',
+      chooseFileBtn: 'CHOOSE PDF / CSV FILE',
+      parsingLabel: 'PARSING LOCALLY IN WEB WORKER...',
+      parsedSummaryTitle: 'ON-DEVICE EXTRACTION READY',
+      parsedStartersLabel: 'STARTERS',
+      parsedCodexLabel: 'CODEX',
+      parsedFiveDigitLabel: '5-DIGIT LEGACY',
+      parsedPayloadLabel: 'SHARE PAYLOAD',
+      parsedPiiStatus: '0 NAMES · 0 DOB · 0 CLUBS RETAINED',
+      optInLabel: "Share bib order with today's race room",
+      optInHintPrefix: 'Opt-in only: posts bare [{ b, f }] JSON (',
+      optInHintSuffix: ' / 8,192 B max) after ≥ 80% FIS U18+ verification.',
+      openLocalBtn: 'OPEN LOCAL START LIST',
+      shareAndOpenBtn: 'SHARE & OPEN RACE ROOM',
+      sharingBusy: 'VERIFYING & SHARING...',
+      openExistingBtn: 'OPEN EXISTING COMMUNITY LIST →',
+      switchLiveBtn: 'SWITCH TO LIVE TIMING →',
+      badgeCommunity: 'COMMUNITY START LIST · UNVERIFIED',
+      badgeLocal: 'LOCAL START LIST · UNVERIFIED',
+      loadingList: 'LOADING COMMUNITY START LIST...',
+      autoOverrideBanner:
+        'Live timing feed is now active for this race — switching automatically to live telemetry.',
+      unverifiedNotice:
+        'UNVERIFIED COMMUNITY START LIST — Contributed on-device from bare Bib + FIS Code pairs. Verify official start orders and results on fis-ski.com.',
+      localNotice:
+        'LOCAL ON-DEVICE PREVIEW — Never uploaded or shared. Sum B penalty floor uses points parsed from your local file.',
+      floorTitle: 'THEORETICAL SUM B PENALTY FLOOR',
+      floorSubtitle:
+        'Best-case minimum penalty assuming A = B and C = 0: (2 × Sum B) ÷ 10 + Z (0.00) + Category Adder.',
+      floorSumBLabel: 'SUM B (TOP 5)',
+      floorRawLabel: 'RAW FLOOR',
+      floorValLabel: 'PENALTY FLOOR',
+      floorVerifiedLabel: 'FIS U18+ MATCH',
+      floorPoolBTitle: 'B POOL — TOP 5 SEEDED STARTERS',
+      floorStarterListTitle: 'VALIDATED START ORDER',
+      colVerified: 'U18+ DB',
+      verifiedTag: 'VERIFIED',
+      unmatchedTag: 'UNLISTED',
+      noEntriesError: 'No start-list entries available.',
+      errors: {
+        empty_file: 'Selected file is empty.',
+        file_too_large: 'File exceeds the 10 MB on-device safety limit.',
+        unsupported_format: 'Unsupported file format. Choose a .pdf or .csv/.tsv start list.',
+        rejected_u14_u16_youth:
+          'Rejected locally: U14/U16 or youth start lists are outside FIS U18+ scope.',
+        rejected_non_fis_category:
+          'Rejected locally: non-FIS categories (Masters, Club, NASTAR, Para) are blocked.',
+        no_fis_codes_found:
+          'Fewer than 3 valid (Bib 1–300, 5–8 digit FIS Code) rows were detected.',
+        pdf_parse_failed:
+          'Unable to read text rows from this PDF locally. Try a text-based PDF or CSV.',
+        codex_mismatch:
+          'Parsed 4-digit FIS codex does not match the selected scheduled race.',
+        insufficient_fis_u18_match:
+          'Fewer than 80% of parsed FIS codes matched the official FIS U18+ directory.',
+        startlist_already_exists:
+          'A community start list was already shared for this race and is preserved (no overwrite).',
+        live_timing_active:
+          'Live timing is already attached to this race and overrides community start lists.',
+        rate_limited:
+          'Upload limit reached (5 shares / 10 min). Please wait briefly or open locally.',
+        generic: 'Unable to process this start list right now.',
+      },
+    },
   },
   fr: {
     pageTag: 'SALLE DE CHRONO / HUB FIS',
@@ -563,6 +641,10 @@ export const HUB_COPY = {
       linkTimingError: 'URL de chronométrage invalide ou non prise en charge.',
       syncLiveFeedsBtn: 'SYNCHRO DIRECT',
       dailyCacheTag: 'CALENDRIER PRÉ-CHARGÉ',
+      importStartListBtn: 'IMPORTER DÉPARTS',
+      communityStartListBadge: 'LISTE COMMUNAUTAIRE · NON VÉRIFIÉE',
+      startListOpenBtn: 'OUVRIR DÉPARTS',
+      startListStartersUnit: 'PARTANTS',
     },
     race: {
       telemetryAria: 'Télémétrie de course',
@@ -882,6 +964,80 @@ export const HUB_COPY = {
       shopBridgeLead:
         'Intéressé par un accompagnement sur les points FIS 2026/27 ou du coaching privé ? Indiquez votre intérêt anonymement.',
       shopBridgeCta: 'SIGNALER MON INTÉRÊT →',
+    },
+    startlist: {
+      dialogTitle: 'IMPORTER LISTE DE DÉPART FIS U18+ (PDF / CSV)',
+      dialogAria: 'Importateur local de listes de départ FIS PDF et CSV',
+      closeAria: 'Fermer l’importateur de liste de départ',
+      privacyBadge: 'ANALYSE 100 % SUR L’APPAREIL · ZÉRO TÉLÉVERSEMENT',
+      privacyNotice:
+        'Les fichiers PDF/CSV bruts, noms d’athlètes, dates de naissance et clubs sont analysés localement dans un Web Worker isolé et supprimés immédiatement. Les listes U14, U16 et hors FIS sont rejetées localement.',
+      targetRaceLabel: 'COURSE PRÉVUE CIBLE',
+      targetRaceLocalOnly: 'Aperçu local hors ligne (aucune salle sélectionnée)',
+      dropPrompt: 'Sélectionnez ou déposez un fichier PDF ou CSV de départs FIS U18+',
+      dropHint: 'Extrait uniquement le dossard (1–300) + le code FIS (5–8 chiffres) par Web Worker.',
+      chooseFileBtn: 'CHOISIR UN FICHIER PDF / CSV',
+      parsingLabel: 'ANALYSE LOCALE DANS LE WEB WORKER...',
+      parsedSummaryTitle: 'EXTRACTION LOCALE PRÊTE',
+      parsedStartersLabel: 'PARTANTS',
+      parsedCodexLabel: 'CODEX',
+      parsedFiveDigitLabel: '5 CHIFFRES',
+      parsedPayloadLabel: 'CHARGE PARTAGE',
+      parsedPiiStatus: '0 NOM · 0 DDN · 0 CLUB CONSERVÉS',
+      optInLabel: 'Partager l’ordre des dossards avec la salle de course du jour',
+      optInHintPrefix: 'Optionnel\u00a0: envoie uniquement [{ b, f }] JSON (',
+      optInHintSuffix: ' / 8 192 o max) après validation ≥ 80\u00a0% FIS U18+.',
+      openLocalBtn: 'OUVRIR LA LISTE LOCALE',
+      shareAndOpenBtn: 'PARTAGER ET OUVRIR LA SALLE',
+      sharingBusy: 'VALIDATION ET PARTAGE...',
+      openExistingBtn: 'OUVRIR LA LISTE EXISTANTE →',
+      switchLiveBtn: 'PASSER AU CHRONO DIRECT →',
+      badgeCommunity: 'LISTE COMMUNAUTAIRE · NON VÉRIFIÉE',
+      badgeLocal: 'LISTE LOCALE · NON VÉRIFIÉE',
+      loadingList: 'CHARGEMENT DE LA LISTE COMMUNAUTAIRE...',
+      autoOverrideBanner:
+        'Le chronométrage en direct est maintenant actif — bascule automatique vers la télémétrie en direct.',
+      unverifiedNotice:
+        'LISTE DE DÉPART COMMUNAUTAIRE NON VÉRIFIÉE — Transmise sur l’appareil à partir de paires dossard + code FIS brutes. Vérifiez les ordres officiels sur fis-ski.com.',
+      localNotice:
+        'APERÇU LOCAL SUR L’APPAREIL — Jamais téléversé ni partagé. Le plancher Somme B utilise les points lus localement.',
+      floorTitle: 'PLANCHER THÉORIQUE DE PÉNALITÉ (SOMME B)',
+      floorSubtitle:
+        'Pénalité minimale théorique si A = B et C = 0\u00a0: (2 × Somme B) ÷ 10 + Z (0,00) + Ajout de catégorie.',
+      floorSumBLabel: 'SOMME B (TOP 5)',
+      floorRawLabel: 'PLANCHER BRUT',
+      floorValLabel: 'PLANCHER PÉNALITÉ',
+      floorVerifiedLabel: 'CONCORDANCE U18+',
+      floorPoolBTitle: 'BASSIN B — 5 MEILLEURS AU DÉPART',
+      floorStarterListTitle: 'ORDRE DE DÉPART VALIDÉ',
+      colVerified: 'BD U18+',
+      verifiedTag: 'VÉRIFIÉ',
+      unmatchedTag: 'HORS LISTE',
+      noEntriesError: 'Aucune entrée de liste de départ disponible.',
+      errors: {
+        empty_file: 'Le fichier sélectionné est vide.',
+        file_too_large: 'Le fichier dépasse la limite locale de sécurité de 10 Mo.',
+        unsupported_format: 'Format non pris en charge. Choisissez un fichier .pdf ou .csv/.tsv.',
+        rejected_u14_u16_youth:
+          'Rejet local\u00a0: les listes U14/U16 ou jeunesse sont hors portée FIS U18+.',
+        rejected_non_fis_category:
+          'Rejet local\u00a0: les catégories hors FIS (Maîtres, Club, NASTAR, Para) sont bloquées.',
+        no_fis_codes_found:
+          'Moins de 3 lignes valides (dossard 1–300, code FIS 5–8 chiffres) détectées.',
+        pdf_parse_failed:
+          'Impossible d’extraire le texte de ce PDF localement. Essayez un PDF texte ou CSV.',
+        codex_mismatch:
+          'Le codex FIS à 4 chiffres extrait ne correspond pas à la course prévue sélectionnée.',
+        insufficient_fis_u18_match:
+          'Moins de 80\u00a0% des codes FIS correspondent au répertoire officiel FIS U18+.',
+        startlist_already_exists:
+          'Une liste communautaire existe déjà pour cette course et est préservée (aucun écrasement).',
+        live_timing_active:
+          'Le chronométrage en direct est déjà actif pour cette course et remplace la liste communautaire.',
+        rate_limited:
+          'Limite atteinte (5 partages / 10 min). Patientez un instant ou ouvrez localement.',
+        generic: 'Impossible de traiter cette liste de départ pour le moment.',
+      },
     },
   },
 } as const;

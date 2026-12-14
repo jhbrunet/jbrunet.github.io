@@ -1,0 +1,40 @@
+{
+  "chat_id": "C07",
+  "status": "passed",
+  "git_commit": "5e79ce7",
+  "files_changed": [
+    "package.json",
+    "package-lock.json",
+    "public/workers/pdf.worker.min.mjs",
+    "src/lib/startlist/*",
+    "src/lib/{fis/math,server/startlist,server/dailyRaces,feeds/schemas}.ts",
+    "src/app/api/internal/startlist/route.ts",
+    "src/app/api/hub/{races,health}/route.ts",
+    "src/components/hub/{StartList*,LiveBoard,HubShell,RaceTelemetry,FisCalculatorPageShell,hubCopy,hubStore,types}*",
+    "src/styles/hub.css",
+    "tests/{startlist.test.ts,helpers/minimalPdf.ts}"
+  ],
+  "exports_or_contracts": [
+    "Worker: pdfjs-dist/legacy + /workers/pdf.worker.min.mjs, isEvalSupported:false, enableScripting:false",
+    "Parser: /\\b\\d{5,8}\\b/, U14/U16 local reject, PII stripped",
+    "/api/internal/startlist: 5r/10m RL, <=8KB, codex+80% U18+, ON CONFLICT DO NOTHING, live override",
+    "calculateStartListPenaltyFloor + /api/hub/health fis_list"
+  ],
+  "perf_delta": {
+    "hub_ttfb_ms": 5.89,
+    "chrono_ttfb_ms": 4.12,
+    "api_races_ms": 4.82,
+    "home_js_gz": 219.05,
+    "hub_js_gz": 231.88,
+    "calc_js_gz": 229.5,
+    "coaching_js_gz": 200.6,
+    "pdfjs_gz": 0,
+    "lh_desktop": [100, 100],
+    "lh_mobile": [79, 91],
+    "lh_cls": 0
+  },
+  "gates_passed": ["tsc", "lint", "vitest_40", "build_34", "analyze", "verify_gate", "http_2", "cdp_worker", "lh", "e2e_204"],
+  "next_chat_prereqs": [
+    "C08: Client PDF/CSV worker & /api/internal/startlist ready"
+  ]
+}

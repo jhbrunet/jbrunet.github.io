@@ -1,7 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
+
+const StartListCockpit = dynamic(
+  () => import('./StartListCockpit').then((m) => m.StartListCockpit),
+  { ssr: false }
+);
 import type { Locale } from '@/data/runStore';
 import { isEditableTarget } from '@/lib/keyboardGuards';
 import { HUB_COPY } from './hubCopy';
@@ -173,6 +179,8 @@ export function RaceTelemetry({
       ? `fislive-${selection.codex}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
       : selection.kind === 'feed'
       ? `feed-${selection.provider}-${selection.raceId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
+      : selection.kind === 'startlist'
+      ? `startlist-${selection.dailyRaceId}`
       : `fis-${selection.fisRaceId}`
     : null;
 
@@ -234,6 +242,9 @@ export function RaceTelemetry({
       }
 
       try {
+        if (sel.kind === 'startlist') {
+          return null;
+        }
         if (sel.kind === 'live') {
           const prevSnap =
             liveSnapshotRef.current?.key === reqKey
@@ -434,7 +445,7 @@ export function RaceTelemetry({
 
   // Initial load on race/override change: instant IndexedDB paint + lightweight DB conditional sync
   useEffect(() => {
-    if (!selection || !currentRaceKey) return;
+    if (!selection || !currentRaceKey || selection.kind === 'startlist') return;
     const { cachedLiveData, cachedFisData } = useHubStore.getState();
     if (loadedRaceKey === currentRaceKey && (cachedLiveData || cachedFisData)) {
       stampRef.current = cachedLiveData?.server_stamp ?? 0;
@@ -880,6 +891,8 @@ export function RaceTelemetry({
       ? `fislive-${selection.codex}`
       : selection.kind === 'feed'
       ? `feed-${selection.provider}-${selection.raceId}`
+      : selection.kind === 'startlist'
+      ? `startlist-${selection.dailyRaceId}`
       : `fis-${selection.fisRaceId}`
     : null;
 
@@ -930,6 +943,19 @@ export function RaceTelemetry({
           </div>
         </div>
       </section>
+    );
+  }
+
+  if (selection.kind === 'startlist') {
+    return (
+      <StartListCockpit
+        locale={locale}
+        selection={selection}
+        onSelectRace={onSelectRace}
+        onBackToLive={onBackToLive}
+        onLookupAthlete={onLookupAthlete}
+        onSendToSandbox={sendFieldToPenaltySandbox}
+      />
     );
   }
 

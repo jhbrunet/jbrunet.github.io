@@ -1,8 +1,10 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import type { Locale } from '@/data/runStore';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import type { CommunityStartListPayload } from '@/lib/startlist/types';
 import { HUB_COPY } from './hubCopy';
 import {
   getTodayIso,
@@ -19,12 +21,18 @@ import {
   normalizeRaceText,
 } from './raceTelemetryUtils';
 import type {
+  CommunityStartListSummary,
   InitialDailyBoardSnapshot,
   RaceFeedLinkSummary,
   RaceSelection,
   RacesListResponse,
   RaceSummary,
 } from './types';
+
+const StartListImporter = dynamic(
+  () => import('./StartListImporter').then((m) => m.StartListImporter),
+  { ssr: false }
+);
 
 const NA_COUNTRIES = new Set(['CAN', 'CANADA', 'USA', 'UNITED STATES']);
 
@@ -77,7 +85,8 @@ function isRaceOpenable(race: RaceSummary): boolean {
     race.lt_id !== null ||
       race.fis_race_id !== null ||
       race.fis_live_codex ||
-      hasNaLink
+      hasNaLink ||
+      race.community_startlist
   );
 }
 
@@ -162,6 +171,11 @@ export function LiveBoard({
   const [linkError, setLinkError] = useState<string | null>(null);
   const [locallyLinkedMap, setLocallyLinkedMap] = useState<
     Record<string, RaceFeedLinkSummary>
+  >({});
+  const [importerOpen, setImporterOpen] = useState<boolean>(false);
+  const [importerRaceId, setImporterRaceId] = useState<string | null>(null);
+  const [localStartListMap, setLocalStartListMap] = useState<
+    Record<string, CommunityStartListSummary>
   >({});
 
   const abortRef = useRef<AbortController | null>(null);
@@ -443,8 +457,68 @@ export function LiveBoard({
 
   const baseRaces = useMemo(() => {
     if (!activeData) return [];
-    return fisOnly ? activeData.races.filter(isFisPointsRace) : activeData.races;
-  }, [activeData, fisOnly]);
+    const merged = activeData.races.map((rawRace) => {
+      const id = rawRace.daily_race_id;
+      const localLink = id ? locallyLinkedMap[id] : undefined;
+      if (localLink) {
+        const mergedLinks = [
+          localLink,
+          ...(rawRace.feed_links ?? []).filter(
+            (l) => l.provider !== localLink.provider
+          ),
+        ];
+        return {
+          ...rawRace,
+          lt_id:
+            rawRace.lt_id ??
+            (localLink.provider === 'livetiming_com' &&
+            /^\d{4,10}$/.test(localLink.external_race_id)
+              ? Number.parseInt(localLink.external_race_id, 10)
+              : null),
+          fis_live_codex:
+            rawRace.fis_live_codex ??
+            (localLink.provider === 'fis_live'
+              ? localLink.external_race_id
+              : null),
+          live_source:
+            localLink.provider === 'livetiming_com'
+              ? 'live-timing'
+              : localLink.provider === 'fis_live'
+              ? 'fis-live'
+              : localLink.provider,
+          source_type:
+            localLink.provider === 'livetiming_com'
+              ? 'U'
+              : localLink.provider === 'fis_live'
+              ? 'FIS_LIVE'
+              : localLink.provider === 'alpinecanadalive'
+              ? 'ACA_LIVE'
+              : 'VOLA_USSA',
+          feed_links: mergedLinks,
+          awaiting_timing_link: false,
+          community_startlist: undefined,
+        };
+      }
+
+      const localSl = id ? localStartListMap[id] : undefined;
+      const hasLiveTiming =
+        (rawRace.feed_links && rawRace.feed_links.length > 0) ||
+        rawRace.lt_id !== null ||
+        Boolean(rawRace.fis_live_codex) ||
+        (rawRace.freeze_state && rawRace.freeze_state !== 'scheduled');
+
+      if (localSl && !hasLiveTiming && !isCancelledRace(rawRace)) {
+        return {
+          ...rawRace,
+          zone_status: 'C',
+          run_phase: 'START_LIST',
+          community_startlist: localSl,
+        };
+      }
+      return rawRace;
+    });
+    return fisOnly ? merged.filter(isFisPointsRace) : merged;
+  }, [activeData, fisOnly, locallyLinkedMap, localStartListMap]);
 
   const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
     let live = 0;
@@ -500,6 +574,21 @@ export function LiveBoard({
       setLinkSaving(false);
     }
   };
+
+  const handleSharedStartList = useCallback(
+    (raceId: string, payload: CommunityStartListPayload) => {
+      setLocalStartListMap((prev) => ({
+        ...prev,
+        [raceId]: {
+          starter_count: payload.starter_count,
+          verified_fis_pct: payload.verified_fis_pct,
+          source_kind: payload.source_kind,
+          codex: payload.codex,
+        },
+      }));
+    },
+    []
+  );
 
   const filteredRaces = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -618,6 +707,20 @@ export function LiveBoard({
         });
         return;
       }
+      if (race.community_startlist && race.daily_race_id) {
+        onSelectRace({
+          kind: 'startlist',
+          dailyRaceId: race.daily_race_id,
+          codex: race.community_startlist.codex,
+          discipline: normalizeRaceDisc(race),
+          category: race.fis_category || 'FIS',
+          gender: normalizeRaceGender(race) || 'M',
+          resort: normalizeRaceText(race.resort || race.name),
+          date: race.race_date ?? activeDate,
+          fisResultsUrl: race.fis_results_url,
+          label: normalizedLabel,
+        });
+      }
       return;
     }
 
@@ -660,6 +763,21 @@ export function LiveBoard({
         raceId: naFeedLink.external_race_id,
         fisRaceId: null,
         date: race.race_date ?? activeDate,
+        label: normalizedLabel,
+      });
+      return;
+    }
+    if (race.community_startlist && race.daily_race_id) {
+      onSelectRace({
+        kind: 'startlist',
+        dailyRaceId: race.daily_race_id,
+        codex: race.community_startlist.codex,
+        discipline: normalizeRaceDisc(race),
+        category: race.fis_category || 'FIS',
+        gender: normalizeRaceGender(race) || 'M',
+        resort: normalizeRaceText(race.resort || race.name),
+        date: race.race_date ?? activeDate,
+        fisResultsUrl: race.fis_results_url,
         label: normalizedLabel,
       });
     }
@@ -835,6 +953,18 @@ export function LiveBoard({
             </button>
           )}
         </div>
+
+        <button
+          type="button"
+          data-startlist-import-trigger="true"
+          className="hub-btn hub-btn-sm hub-btn-secondary"
+          onClick={() => {
+            setImporterRaceId(null);
+            setImporterOpen(true);
+          }}
+        >
+          {t.importStartListBtn}
+        </button>
 
         <button
           type="button"
@@ -1099,51 +1229,8 @@ export function LiveBoard({
               </div>
 
               <ul className="hub-race-grid">
-                {group.races.map((rawRace, idx) => {
-                  const localLink = rawRace.daily_race_id
-                    ? locallyLinkedMap[rawRace.daily_race_id]
-                    : undefined;
-                  const mergedLinks = localLink
-                    ? [
-                        localLink,
-                        ...(rawRace.feed_links ?? []).filter(
-                          (l) => l.provider !== localLink.provider
-                        ),
-                      ]
-                    : rawRace.feed_links ?? [];
-                  const race: RaceSummary = localLink
-                    ? {
-                        ...rawRace,
-                        lt_id:
-                          rawRace.lt_id ??
-                          (localLink.provider === 'livetiming_com' &&
-                          /^\d{4,10}$/.test(localLink.external_race_id)
-                            ? Number.parseInt(localLink.external_race_id, 10)
-                            : null),
-                        fis_live_codex:
-                          rawRace.fis_live_codex ??
-                          (localLink.provider === 'fis_live'
-                            ? localLink.external_race_id
-                            : null),
-                        live_source:
-                          localLink.provider === 'livetiming_com'
-                            ? 'live-timing'
-                            : localLink.provider === 'fis_live'
-                            ? 'fis-live'
-                            : localLink.provider,
-                        source_type:
-                          localLink.provider === 'livetiming_com'
-                            ? 'U'
-                            : localLink.provider === 'fis_live'
-                            ? 'FIS_LIVE'
-                            : localLink.provider === 'alpinecanadalive'
-                            ? 'ACA_LIVE'
-                            : 'VOLA_USSA',
-                        feed_links: mergedLinks,
-                        awaiting_timing_link: false,
-                      }
-                    : rawRace;
-
+                {group.races.map((race, idx) => {
+                  const mergedLinks = race.feed_links ?? [];
                   const key = `${race.daily_race_id ?? 'x'}-${race.lt_id ?? 'x'}-${
                     race.fis_race_id ?? 'x'
                   }-${race.fis_live_codex ?? 'x'}-${idx}`;
@@ -1182,13 +1269,25 @@ export function LiveBoard({
                     activeDate;
 
                   const pdfCount = race.pdf_reports?.length ?? 0;
+                  const hasLiveLink =
+                    mergedLinks.length > 0 ||
+                    race.lt_id !== null ||
+                    Boolean(race.fis_live_codex) ||
+                    (Boolean(race.freeze_state) && race.freeze_state !== 'scheduled');
+                  const showCommunityStartList = Boolean(
+                    race.community_startlist && !hasLiveLink && !isCancelledRace(race)
+                  );
                   const showAwaitingBadge = Boolean(
                     race.awaiting_timing_link &&
                       !isCancelledRace(race) &&
+                      !showCommunityStartList &&
                       mergedLinks.length === 0
                   );
                   const canShowLinkControl = Boolean(
                     race.daily_race_id && !isCancelledRace(race)
+                  );
+                  const canImportStartList = Boolean(
+                    race.daily_race_id && !isCancelledRace(race) && !hasLiveLink
                   );
                   const showActionsStrip = Boolean(
                     race.fis_results_url ||
@@ -1230,6 +1329,14 @@ export function LiveBoard({
                               {t.freezeProvisional}
                             </span>
                           )}
+                          {showCommunityStartList && (
+                            <span
+                              className="hub-badge hub-badge-community"
+                              data-community-startlist="true"
+                            >
+                              {t.communityStartListBadge}
+                            </span>
+                          )}
                           {showAwaitingBadge && (
                             <span
                               className="hub-badge hub-badge-awaiting"
@@ -1259,6 +1366,12 @@ export function LiveBoard({
                       <div className="hub-race-bottom">
                         <span className="hub-race-resort">{resortLine || '—'}</span>
                         <span className="hub-race-bottom-right">
+                          {showCommunityStartList && race.community_startlist && (
+                            <span className="hub-race-pdf-tag tabular-nums">
+                              {race.community_startlist.starter_count}{' '}
+                              {t.startListStartersUnit}
+                            </span>
+                          )}
                           {sourceLabel && (
                             <span className="hub-race-source-tag">
                               {sourceLabel}
@@ -1271,7 +1384,10 @@ export function LiveBoard({
                           )}
                           {openable && (
                             <span className="hub-race-cta" aria-hidden="true">
-                              {t.openRaceCta} →
+                              {showCommunityStartList
+                                ? t.startListOpenBtn
+                                : t.openRaceCta}{' '}
+                              →
                             </span>
                           )}
                         </span>
@@ -1321,28 +1437,42 @@ export function LiveBoard({
                             ))}
                           </div>
 
-                          {canShowLinkControl && race.daily_race_id && (
-                            <button
-                              type="button"
-                              className="hub-link-timing-btn"
-                              aria-expanded={isLinkingThisRace}
-                              onClick={() => {
-                                if (isLinkingThisRace) {
-                                  setLinkingRaceId(null);
-                                  setLinkUrlDraft('');
-                                  setLinkError(null);
-                                } else {
-                                  setLinkingRaceId(race.daily_race_id!);
-                                  setLinkUrlDraft('');
-                                  setLinkError(null);
-                                }
-                              }}
-                            >
-                              {isLinkingThisRace
-                                ? t.linkTimingCancel
-                                : t.linkTimingBtn}
-                            </button>
-                          )}
+                          <div className="hub-race-card-btns">
+                            {canImportStartList && race.daily_race_id && (
+                              <button
+                                type="button"
+                                className="hub-link-timing-btn"
+                                onClick={() => {
+                                  setImporterRaceId(race.daily_race_id!);
+                                  setImporterOpen(true);
+                                }}
+                              >
+                                {t.importStartListBtn}
+                              </button>
+                            )}
+                            {canShowLinkControl && race.daily_race_id && (
+                              <button
+                                type="button"
+                                className="hub-link-timing-btn"
+                                aria-expanded={isLinkingThisRace}
+                                onClick={() => {
+                                  if (isLinkingThisRace) {
+                                    setLinkingRaceId(null);
+                                    setLinkUrlDraft('');
+                                    setLinkError(null);
+                                  } else {
+                                    setLinkingRaceId(race.daily_race_id!);
+                                    setLinkUrlDraft('');
+                                    setLinkError(null);
+                                  }
+                                }}
+                              >
+                                {isLinkingThisRace
+                                  ? t.linkTimingCancel
+                                  : t.linkTimingBtn}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
 
@@ -1389,6 +1519,17 @@ export function LiveBoard({
             </div>
           ))}
         </div>
+      )}
+
+      {importerOpen && (
+        <StartListImporter
+          locale={locale}
+          races={baseRaces}
+          initialRaceId={importerRaceId}
+          onClose={() => setImporterOpen(false)}
+          onSharedStartList={handleSharedStartList}
+          onSelectRace={onSelectRace}
+        />
       )}
 
       <p

@@ -108,6 +108,7 @@ export function HubShell({
     if (sel.kind === 'live') return `lt:${sel.ltId}`;
     if (sel.kind === 'fis-live') return `fislive:${sel.codex}`;
     if (sel.kind === 'feed') return `feed:${sel.provider}:${sel.raceId}`;
+    if (sel.kind === 'startlist') return `startlist:${sel.dailyRaceId}`;
     return `fis:${sel.fisRaceId}`;
   };
 
@@ -191,6 +192,10 @@ export function HubShell({
       } else if (selectedRace.kind === 'feed') {
         qs.set('provider', selectedRace.provider);
         qs.set('race', selectedRace.raceId);
+      } else if (selectedRace.kind === 'startlist') {
+        if (selectedRace.dailyRaceId !== 'local') {
+          qs.set('startlist', selectedRace.dailyRaceId);
+        }
       } else {
         qs.set('fis', String(selectedRace.fisRaceId));
       }
@@ -364,7 +369,7 @@ export function HubShell({
               <span className="hub-status-sq" aria-hidden="true" />{' '}
               <span className="hub-health-text">
                 {health
-                  ? `${health.fis_list.list_name}${
+                  ? `${health.fis_list?.list_name || 'FIS 2026/27'}${
                       isDegraded ? ` · ${t.degradedTag}` : ''
                     }`
                   : healthErr
