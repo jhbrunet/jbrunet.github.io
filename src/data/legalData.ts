@@ -251,7 +251,7 @@ export const TERMS_COPY: Record<
         id: 'fis-non-affiliation',
         heading: '1. Independent Project — No FIS or Timing-Provider Affiliation',
         paragraphs: [
-          'jbrunet.com is an independent coaching, portfolio, and alpine ski-racing utility website created and operated by Julian Brunet in Québec, Canada. It is NOT affiliated with, endorsed by, sponsored by, or officially connected to the International Ski and Snowboard Federation (FIS), Alpine Canada Alpin, Ski Québec Alpin, Live-Timing.com, or the Federazione Italiana Cronometristi (FICR).',
+          'jbrunet.com is an independent coaching, portfolio, and alpine ski-racing utility website created and operated by Julian Brunet in Québec, Canada. It is NOT affiliated with, endorsed by, sponsored by, or officially connected to the International Ski and Snowboard Federation (FIS), Alpine Canada Alpin, Ski Québec Alpin, U.S. Ski & Snowboard (VOLA), or Live-Timing.com.',
           'All trademarks, service marks, race names, and official federation acronyms (including "FIS") belong to their respective owners and are referenced strictly for descriptive, educational, and informational alpine-racing context.',
         ],
       },
@@ -301,7 +301,7 @@ export const TERMS_COPY: Record<
         id: 'non-affiliation-fis',
         heading: '1. Projet indépendant — Aucune affiliation à la FIS ni aux chronométreurs',
         paragraphs: [
-          'jbrunet.com est un site Web indépendant de portfolio, de coaching et d’outils de ski alpin conçu et exploité par Julian Brunet au Québec, Canada. Ce site n’est PAS affilié à la Fédération internationale de ski et de snowboard (FIS), à Canada Alpin, à Ski Québec Alpin, à Live-Timing.com ni à la Federazione Italiana Cronometristi (FICR), et n’est ni commandité ni approuvé par ces organismes.',
+          'jbrunet.com est un site Web indépendant de portfolio, de coaching et d’outils de ski alpin conçu et exploité par Julian Brunet au Québec, Canada. Ce site n’est PAS affilié à la Fédération internationale de ski et de snowboard (FIS), à Canada Alpin, à Ski Québec Alpin, à U.S. Ski & Snowboard (VOLA) ni à Live-Timing.com, et n’est ni commandité ni approuvé par ces organismes.',
           'Toutes les marques de commerce, appellations de courses et acronymes officiels (incluant « FIS ») appartiennent à leurs propriétaires respectifs et ne sont mentionnés qu’à des fins descriptives, éducatives et informatives.',
         ],
       },
@@ -345,7 +345,7 @@ export const LEGAL_FOOTER_COPY = {
     ariaLabel: 'Legal disclaimers and privacy links',
     disclaimerBadge: 'UNOFFICIAL TOOL · NOT AFFILIATED WITH FIS',
     disclaimerText:
-      'Independent site by Julian Brunet (Québec, Canada). Not affiliated with or endorsed by FIS, Live-Timing.com, or FICR. All points, penalties, and live timing readouts are provisional estimates — always verify official results on fis-ski.com.',
+      'Independent site by Julian Brunet (Québec, Canada). Not affiliated with or endorsed by FIS, Alpine Canada Alpin, Live-Timing.com, or U.S. Ski & Snowboard (VOLA). All points, penalties, and live timing readouts are provisional estimates — always verify official results on fis-ski.com.',
     privacyLabel: 'Privacy Policy (Law 25)',
     privacyHref: '/privacy',
     termsLabel: 'Terms of Use',
@@ -358,7 +358,7 @@ export const LEGAL_FOOTER_COPY = {
     ariaLabel: 'Avis juridiques et confidentialité',
     disclaimerBadge: 'OUTIL NON OFFICIEL · NON AFFILIÉ À LA FIS',
     disclaimerText:
-      'Site indépendant exploité par Julian Brunet (Québec, Canada). Non affilié à la FIS, Live-Timing.com ou FICR. Tous les points, pénalités et chronos en direct sont des estimations provisoires — vérifiez toujours les résultats officiels sur fis-ski.com.',
+      'Site indépendant exploité par Julian Brunet (Québec, Canada). Non affilié à la FIS, Canada Alpin, Live-Timing.com ni U.S. Ski & Snowboard (VOLA). Tous les points, pénalités et chronos en direct sont des estimations provisoires — vérifiez toujours les résultats officiels sur fis-ski.com.',
     privacyLabel: 'Politique de confidentialité (Loi 25)',
     privacyHref: '/confidentialite',
     termsLabel: 'Conditions d’utilisation',

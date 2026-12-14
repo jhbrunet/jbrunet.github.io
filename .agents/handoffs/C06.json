@@ -1,0 +1,39 @@
+{
+  "chat_id": "C06",
+  "status": "passed",
+  "git_commit": "870472d",
+  "files_changed": [
+    "src/lib/feeds/{singleFlightLive,killSwitches,schemas,enrichment,pasteUrl,index}.ts",
+    "src/lib/feeds/adapters/{alpineCanadaLive,fisLive,liveTimingCom,volaUssa}.ts",
+    "src/lib/{fis/math,server/feedUrlValidator}.ts",
+    "src/app/api/hub/**/route.ts",
+    "src/components/hub/*, src/data/*, public/llms.txt",
+    "vercel.json, next.config.ts, scripts/verify-gate.mjs, vitest.config.ts",
+    "tests/{singleflight-live,fis-math,feeds-and-ssrf,api-routes}.test.ts",
+    "retired: api/, tests/backend/, requirements.txt"
+  ],
+  "exports_or_contracts": [
+    "singleFlightLive: Map+L1, NX PX 15000+Lua, 25s+jit, 300s, frozen",
+    "4 Zod NA feeds behind kill switches (VOLA=false default)",
+    "SSRF: 4 hosts, manual redirect, 5s, 2MB, CIDR block",
+    "Zero FICR; .agents/environment.json kept"
+  ],
+  "perf_delta": {
+    "hub_ttfb_ms": 8.2,
+    "chrono_ttfb_ms": 7.71,
+    "api_races_ms": "564.52->9.16",
+    "api_latest_ms": "169.23->8.12",
+    "home_js_gz": 216.59,
+    "hub_js_gz": 228.37,
+    "calc_js_gz": 227.58,
+    "coaching_js_gz": 202.2,
+    "pdfjs_gz": 0,
+    "lh_desktop": [99, 100],
+    "lh_mobile": [73, 83, 87],
+    "lh_cls": 0
+  },
+  "gates_passed": ["tsc", "lint", "vitest_33", "build_33", "analyze", "http_14", "api_12", "lh", "e2e", "verify_gate"],
+  "next_chat_prereqs": [
+    "C07: Web Worker PDF/CSV start-list parser + StartList privacy notice"
+  ]
+}

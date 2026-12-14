@@ -27,7 +27,7 @@ function scanDirectory(dir, regex, hits = []) {
     const st = statSync(full);
     if (st.isDirectory()) {
       scanDirectory(full, regex, hits);
-    } else if (/\.(ts|tsx|js|jsx|mjs|mdx|json|py)$/.test(entry)) {
+    } else if (/\.(ts|tsx|js|jsx|mjs|mdx|json|txt|py)$/.test(entry)) {
       const lines = readFileSync(full, "utf8").split("\n");
       lines.forEach((line, idx) => {
         if (regex.test(line)) hits.push(`${full}:${idx + 1}: ${line.trim()}`);
@@ -46,12 +46,14 @@ check("ESLint clean", () => {
   execSync("npm run lint", { stdio: "pipe" });
 });
 
-check("Zero FICR Italy references in src/ (and legacy api/ if present)", () => {
+check("Zero FICR Italy references in src/, public/, tests/ (and legacy api/ if present)", () => {
   const hits = [
     ...scanDirectory("src", /\bficr\b/i),
+    ...scanDirectory("public", /\bficr\b/i),
+    ...scanDirectory("tests", /\bficr\b/i),
     ...scanDirectory("api", /\bficr\b/i)
   ];
-  if (hits.length > 0 && STRICT) {
+  if (hits.length > 0) {
     throw new Error(`FICR references found:\n${hits.join("\n")}`);
   }
 });
@@ -86,20 +88,10 @@ check("Zero DOB/club columns in private FIS schema", () => {
   }
 });
 
-check("Legacy Python Backend Tests (while tests/backend exists prior to C06 retirement)", () => {
-  if (existsSync("tests/backend")) {
-    const cleanEnv = Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([k]) =>
-          !k.startsWith("UPSTASH_REDIS_REST_") &&
-          !k.startsWith("KV_REST_API_") &&
-          !k.startsWith("TURSO_")
-      )
-    );
-    execSync("python3 -m unittest discover -s tests/backend -v", {
-      stdio: "pipe",
-      env: cleanEnv,
-    });
+check("Legacy Python Backend Retired (api/, tests/backend/, requirements.txt)", () => {
+  const leftover = ["api", "tests/backend", "requirements.txt"].filter((p) => existsSync(p));
+  if (leftover.length > 0) {
+    throw new Error(`Legacy Python artifacts still present: ${leftover.join(", ")}`);
   }
 });
 

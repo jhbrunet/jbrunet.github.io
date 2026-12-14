@@ -36,12 +36,25 @@ const HOST_TO_PROVIDER: Record<string, TimingFeedProvider> = {
 const MAX_URL_LENGTH = 512;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
-const USER_AGENT = 'JulianBrunetTimingHub/1.0 (+https://jbrunet.com)';
+export const TRANSPARENT_USER_AGENT = 'JulianBrunetTimingHub/1.0 (+https://jbrunet.com)';
+const USER_AGENT = TRANSPARENT_USER_AGENT;
 
 export const ALLOWED_TIMING_HOSTS = Object.freeze(Object.keys(HOST_TO_PROVIDER));
 
+function decodeHexMappedIpv4(mapped: string): string | null {
+  const parts = mapped.split(':');
+  if (parts.length !== 2) return null;
+  if (!/^[0-9a-f]{1,4}$/i.test(parts[0]) || !/^[0-9a-f]{1,4}$/i.test(parts[1])) {
+    return null;
+  }
+  const hi = Number.parseInt(parts[0], 16);
+  const lo = Number.parseInt(parts[1], 16);
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
 export function isPrivateOrReservedIp(rawIp: string): boolean {
-  const cleaned = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const withoutZone = rawIp.split('%')[0] ?? rawIp;
+  const cleaned = withoutZone.trim().toLowerCase().replace(/^\[|\]$/g, '');
   const ipVer = isIP(cleaned);
   if (ipVer === 0) {
     return false;
@@ -52,28 +65,53 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
     if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
       return true;
     }
-    const [a, b] = parts;
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a >= 224) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 169 && b === 254) return true; // Link-local / cloud metadata 169.254.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 IETF protocol assignments
+    if (a === 192 && b === 0 && c === 2) return true; // 192.0.2.0/24 TEST-NET-1
+    if (a === 192 && b === 88 && c === 99) return true; // 192.88.99.0/24 6to4 relay
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
+    if (a === 198 && b === 51 && c === 100) return true; // 198.51.100.0/24 TEST-NET-2
+    if (a === 203 && b === 0 && c === 113) return true; // 203.0.113.0/24 TEST-NET-3
+    if (a >= 224) return true; // Multicast & reserved 224.0.0.0/4+
     return false;
   }
 
-  // IPv6 loopback, unspecified, ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:a.b.c.d)
+  // IPv6 loopback, unspecified, discard (100::/64), ULA (fc00::/7), link-local (fe80::/10),
+  // multicast (ff00::/8), documentation (2001:db8::/32), NAT64 (64:ff9b::/96, 64:ff9b:1::/48)
   if (cleaned === '::' || cleaned === '::1') return true;
   if (cleaned.startsWith('fc') || cleaned.startsWith('fd')) return true;
   if (/^fe[89ab][0-9a-f]:/i.test(cleaned) || cleaned.startsWith('fe80:')) return true;
+  if (cleaned.startsWith('ff')) return true;
+  if (cleaned.startsWith('2001:db8:') || cleaned === '2001:db8::') return true;
+  if (cleaned.startsWith('64:ff9b:') || cleaned.startsWith('0064:ff9b:')) return true;
+  if (cleaned.startsWith('100::') || cleaned.startsWith('0100:0000:')) return true;
+
   if (cleaned.startsWith('::ffff:')) {
-    const mappedV4 = cleaned.slice('::ffff:'.length);
-    return isPrivateOrReservedIp(mappedV4);
+    const mapped = cleaned.slice('::ffff:'.length);
+    if (isIP(mapped) === 4) {
+      return isPrivateOrReservedIp(mapped);
+    }
+    const decoded = decodeHexMappedIpv4(mapped);
+    return decoded ? isPrivateOrReservedIp(decoded) : true;
+  }
+  const fullMappedMatch = cleaned.match(/^(?:0{1,4}:){5}ffff:(.+)$/);
+  if (fullMappedMatch) {
+    const mapped = fullMappedMatch[1];
+    if (isIP(mapped) === 4) {
+      return isPrivateOrReservedIp(mapped);
+    }
+    const decoded = decodeHexMappedIpv4(mapped);
+    return decoded ? isPrivateOrReservedIp(decoded) : true;
   }
   return false;
 }
 
-function extractExternalRaceId(
+export function extractExternalRaceId(
   provider: TimingFeedProvider,
   parsed: URL
 ): string | null {
@@ -85,19 +123,36 @@ function extractExternalRaceId(
     if (/^\d{4,10}$/.test(r)) {
       return r;
     }
-    const repMatch = /\/report\/(\d{4,10})\b/i.exec(path);
+    const ajMatch = /\/aj_(\d{4,10})(?:\.[a-z]+)?\b/i.exec(path);
+    if (ajMatch) {
+      return ajMatch[1];
+    }
+    const repMatch = /\/(?:report|races?)\/(\d{4,10})\b/i.exec(path);
     if (repMatch) {
       return repMatch[1];
+    }
+    const numSegMatch = /(?:^|\/)(\d{5,10})(?:\/|$)/.exec(path);
+    if (numSegMatch) {
+      return numSegMatch[1];
     }
     return null;
   }
 
   if (provider === 'fis_live') {
-    const htmlMatch = /\/lv-al(\d{3,6})\.htm/i.exec(path);
+    const htmlMatch = /\/lv-(?:al)?(\d{3,6})\.htm/i.exec(path);
     if (htmlMatch) {
       return htmlMatch[1].length <= 4 ? htmlMatch[1].padStart(4, '0') : htmlMatch[1];
     }
-    const codex = (search.get('codex') || search.get('raceid') || '').trim();
+    const livePathMatch = /\/live(\d{3,6})\b/i.exec(path);
+    if (livePathMatch) {
+      return livePathMatch[1].length <= 4 ? livePathMatch[1].padStart(4, '0') : livePathMatch[1];
+    }
+    const codex = (
+      search.get('codex') ||
+      search.get('raceid') ||
+      search.get('mi') ||
+      ''
+    ).trim();
     if (/^\d{3,8}$/.test(codex)) {
       return codex.length <= 4 ? codex.padStart(4, '0') : codex;
     }
@@ -120,7 +175,7 @@ function extractExternalRaceId(
     }
     const segments = path.split('/').filter(Boolean);
     const last = segments[segments.length - 1] ?? '';
-    const stripped = last.replace(/\.(?:html?|php|json)$/i, '');
+    const stripped = last.replace(/\.(?:html?|php|json|txt)$/i, '');
     if (/^[A-Za-z0-9._-]{2,48}$/.test(stripped)) {
       return stripped;
     }
@@ -128,7 +183,13 @@ function extractExternalRaceId(
   }
 
   // vola_ussa
-  const qRace = (search.get('race') || search.get('id') || search.get('r') || '').trim();
+  const qRace = (
+    search.get('race') ||
+    search.get('id') ||
+    search.get('r') ||
+    search.get('codex') ||
+    ''
+  ).trim();
   if (/^[A-Za-z0-9._-]{2,64}$/.test(qRace)) {
     return qRace;
   }
@@ -202,17 +263,30 @@ export function validateFeedUrl(rawUrl: string): FeedUrlValidationResult {
   };
 }
 
+export interface SafeFetchOptions {
+  maxBytes?: number;
+  timeoutMs?: number;
+  accept?: string;
+  dnsLookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  fetchFn?: typeof fetch;
+}
+
 export async function safeFetchAllowlistedFeed(
   rawUrl: string,
-  opts?: { maxBytes?: number; timeoutMs?: number; accept?: string }
-): Promise<{ ok: true; validated: ValidatedFeedUrl; bytes: Buffer; contentType: string } | { ok: false; status: number; error: string }> {
+  opts?: SafeFetchOptions
+): Promise<
+  | { ok: true; validated: ValidatedFeedUrl; bytes: Buffer; contentType: string }
+  | { ok: false; status: number; error: string }
+> {
   const validated = validateFeedUrl(rawUrl);
   if (!validated.ok) {
     return { ok: false, status: 400, error: validated.error };
   }
 
   try {
-    const records = await lookup(validated.host, { all: true });
+    const records = opts?.dnsLookupFn
+      ? await opts.dnsLookupFn(validated.host)
+      : await lookup(validated.host, { all: true });
     if (records.length === 0 || records.some((r) => isPrivateOrReservedIp(r.address))) {
       return {
         ok: false,
@@ -230,16 +304,34 @@ export async function safeFetchAllowlistedFeed(
 
   const maxBytes = opts?.maxBytes ?? DEFAULT_MAX_BYTES;
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const doFetch = opts?.fetchFn ?? fetch;
 
-  const res = await fetch(validated.externalUrl, {
-    headers: {
-      'User-Agent': USER_AGENT,
-      Accept: opts?.accept ?? 'text/html,application/json,text/plain,*/*',
-    },
-    redirect: 'manual',
-    signal: AbortSignal.timeout(timeoutMs),
-    cache: 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await doFetch(validated.externalUrl, {
+      headers: {
+        'User-Agent': USER_AGENT,
+        Accept: opts?.accept ?? 'text/html,application/json,text/plain,*/*',
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: 'no-store',
+    });
+  } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === 'TimeoutError' ||
+        err.name === 'AbortError' ||
+        err.message.toLowerCase().includes('timed out') ||
+        err.message.toLowerCase().includes('aborted'));
+    return {
+      ok: false,
+      status: isTimeout ? 504 : 502,
+      error: isTimeout
+        ? `Upstream feed timed out after ${timeoutMs}ms.`
+        : `Upstream feed request failed for ${validated.host}.`,
+    };
+  }
 
   if (res.status >= 300 && res.status < 400) {
     return {
@@ -266,34 +358,95 @@ export async function safeFetchAllowlistedFeed(
     };
   }
 
+  const contentType = res.headers.get('content-type') || 'application/octet-stream';
   const reader = res.body?.getReader();
   if (!reader) {
-    return { ok: false, status: 502, error: 'Empty upstream body.' };
+    try {
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength > maxBytes) {
+        return {
+          ok: false,
+          status: 502,
+          error: 'Upstream response exceeds 2 MB cap.',
+        };
+      }
+      if (ab.byteLength === 0) {
+        return { ok: false, status: 502, error: 'Empty upstream body.' };
+      }
+      return {
+        ok: true,
+        validated,
+        bytes: Buffer.from(ab),
+        contentType,
+      };
+    } catch {
+      return { ok: false, status: 502, error: 'Failed reading upstream body.' };
+    }
   }
 
   const chunks: Buffer[] = [];
   let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return {
-          ok: false,
-          status: 502,
-          error: 'Upstream response stream exceeded 2 MB cap.',
-        };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return {
+            ok: false,
+            status: 502,
+            error: 'Upstream response stream exceeded 2 MB cap.',
+          };
+        }
+        chunks.push(Buffer.from(value));
       }
-      chunks.push(Buffer.from(value));
     }
+  } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {
+      ok: false,
+      status: isTimeout ? 504 : 502,
+      error: isTimeout
+        ? `Upstream feed stream timed out after ${timeoutMs}ms.`
+        : 'Upstream response stream interrupted.',
+    };
   }
 
   return {
     ok: true,
     validated,
     bytes: Buffer.concat(chunks, total),
-    contentType: res.headers.get('content-type') || 'application/octet-stream',
+    contentType,
   };
+}
+
+export function buildAttributionUrl(
+  provider: TimingFeedProvider,
+  raceId?: string | null
+): string {
+  const cleanId = (raceId ?? '').trim();
+  if (provider === 'alpinecanadalive') {
+    if (!cleanId) return 'https://alpinecanadalive.org/';
+    if (/^\d+$/.test(cleanId)) {
+      return `https://www.live-timing.ca/race2.php?r=${encodeURIComponent(cleanId)}`;
+    }
+    return `https://alpinecanadalive.org/?race=${encodeURIComponent(cleanId)}`;
+  }
+  if (provider === 'livetiming_com') {
+    return cleanId
+      ? `https://www.live-timing.com/race2.php?r=${encodeURIComponent(cleanId)}`
+      : 'https://www.live-timing.com/';
+  }
+  if (provider === 'fis_live') {
+    if (!cleanId) return 'https://live.fis-ski.com/';
+    const normalized = /^\d{1,4}$/.test(cleanId) ? cleanId.padStart(4, '0') : cleanId;
+    return `https://live.fis-ski.com/lv-al${encodeURIComponent(normalized)}.htm`;
+  }
+  return cleanId
+    ? `https://vola.ussalivetiming.com/race/${encodeURIComponent(cleanId)}`
+    : 'https://vola.ussalivetiming.com/';
 }

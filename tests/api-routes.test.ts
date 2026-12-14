@@ -1,0 +1,229 @@
+import { NextRequest } from 'next/server';
+import { describe, expect, it } from 'vitest';
+import { GET as getHealth } from '@/app/api/hub/health/route';
+import { GET as getLatestDate } from '@/app/api/hub/races/latest-date/route';
+import { GET as getFeedRoute } from '@/app/api/hub/feeds/[provider]/[...raceId]/route';
+import { GET as getFisRaceRoute } from '@/app/api/hub/fis/race/[raceId]/route';
+import { GET as getAthletesSearch } from '@/app/api/hub/athletes/search/route';
+import { GET as getInterest, POST as postInterest } from '@/app/api/hub/interest/route';
+import { POST as postCalcPenalty } from '@/app/api/hub/calc/penalty/route';
+import { POST as postCalcTarget } from '@/app/api/hub/calc/target/route';
+import { POST as postCalcListSim } from '@/app/api/hub/calc/list-sim/route';
+import { handlePasteUrlPost } from '@/lib/feeds/pasteUrl';
+
+describe('Migrated Next.js TypeScript /api/hub/* Route Handlers', () => {
+  it('returns health telemetry for 4 NA feeds only with noindex header', async () => {
+    const res = await getHealth();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toContain('noindex');
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.legacy_python_retired).toBe(true);
+    expect(body.allowed_providers).toEqual([
+      'alpinecanadalive',
+      'livetiming_com',
+      'fis_live',
+      'vola_ussa',
+    ]);
+  });
+
+  it('returns YYYY-MM-DD latest-date payload', async () => {
+    const res = await getLatestDate();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('computes penalty, target time, and list-sim accurately and validates errors', async () => {
+    const penRes = await postCalcPenalty(
+      new Request('http://localhost/api/hub/calc/penalty', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          discipline: 'GS',
+          category: 'FIS',
+          season: 2027,
+          sum_a: 143.1,
+          sum_b: 121.95,
+          sum_c: 22.6,
+        }),
+      })
+    );
+    expect(penRes.status).toBe(200);
+    const penJson = await penRes.json();
+    expect(penJson.raw).toBe(24.25);
+    expect(penJson.applied).toBe(32.25);
+
+    const targetRes = await postCalcTarget(
+      new Request('http://localhost/api/hub/calc/target', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          discipline: 'GS',
+          leader_time_ms: 109470,
+          penalty: 24.25,
+          target_fis_points: 34.95,
+          run1_ms: 56960,
+        }),
+      })
+    );
+    expect(targetRes.status).toBe(200);
+    const targetJson = await targetRes.json();
+    expect(targetJson.target_time_display).toBe('1:50.63');
+    expect(targetJson.run2_needed_ms).toBe(53670);
+
+    const simRes = await postCalcListSim(
+      new Request('http://localhost/api/hub/calc/list-sim', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          discipline: 'GS',
+          season: 2027,
+          results: [42.95, 54.35],
+        }),
+      })
+    );
+    expect(simRes.status).toBe(200);
+    const simJson = await simRes.json();
+    expect(simJson.simulated_points).toBe(58.38);
+    expect(simJson.penalty_flag).toBe('^');
+
+    const badDisc = await postCalcPenalty(
+      new Request('http://localhost/api/hub/calc/penalty', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ discipline: 'INVALID', sum_a: 10, sum_b: 10, sum_c: 0 }),
+      })
+    );
+    expect(badDisc.status).toBe(422);
+  });
+
+  it('rejects unsupported feed providers (404) and returns 503 attribution when VOLA is paused', async () => {
+    const unknownRes = await getFeedRoute(
+      new Request('http://localhost/api/hub/feeds/unsupported_provider/123'),
+      { params: Promise.resolve({ provider: 'unsupported_provider', raceId: ['123'] }) }
+    );
+    expect(unknownRes.status).toBe(404);
+
+    // Explicitly verify default-OFF paused behavior through handlePasteUrlPost with empty env
+    const pastedPaused = await handlePasteUrlPost(
+      new Request('http://localhost/api/hub/paste-url', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.51.100.11',
+        },
+        body: JSON.stringify({ url: 'https://vola.ussalivetiming.com/race/ussa-101' }),
+      }),
+      {
+        dnsLookupFn: async () => [{ address: '93.184.216.34' }],
+        killSwitchEnv: {},
+      }
+    );
+    expect(pastedPaused.status).toBe(503);
+    const pausedJson = await pastedPaused.json();
+    expect(pausedJson.paused).toBe(true);
+    expect(pausedJson.attribution.url).toContain('vola.ussalivetiming.com');
+  });
+
+  it('enforces SSRF guards and loads valid pasted URLs in handlePasteUrlPost', async () => {
+    const badHost = await handlePasteUrlPost(
+      new Request('http://localhost/api/hub/paste-url', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.12' },
+        body: JSON.stringify({ url: 'https://evil-host.example/race?r=123' }),
+      })
+    );
+    expect(badHost.status).toBe(400);
+
+    const privateDns = await handlePasteUrlPost(
+      new Request('http://localhost/api/hub/paste-url', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.13' },
+        body: JSON.stringify({ url: 'https://www.live-timing.com/race2.php?r=309223' }),
+      }),
+      {
+        dnsLookupFn: async () => [{ address: '127.0.0.1' }],
+      }
+    );
+    expect(privateDns.status).toBe(403);
+
+    const validNoFetch = await handlePasteUrlPost(
+      new Request('http://localhost/api/hub/paste-url', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.14' },
+        body: JSON.stringify({
+          url: 'https://www.live-timing.com/race2.php?r=309223',
+          resolve_live: false,
+        }),
+      }),
+      {
+        dnsLookupFn: async () => [{ address: '93.184.216.34' }],
+        killSwitchEnv: { FEED_ENABLED_LIVETIMING: 'true' },
+      }
+    );
+    expect(validNoFetch.status).toBe(200);
+    const validJson = await validNoFetch.json();
+    expect(validJson.ok).toBe(true);
+    expect(validJson.provider).toBe('livetiming_com');
+    expect(validJson.race_id).toBe('309223');
+    expect(validJson.attribution.url).toContain('live-timing.com');
+  });
+
+  it('serves zero-scrape 404 attribution on unarchived FIS races & strips PII in athlete search', async () => {
+    const fisRes = await getFisRaceRoute(
+      new Request('http://localhost/api/hub/fis/race/130671'),
+      { params: Promise.resolve({ raceId: '130671' }) }
+    );
+    if (fisRes.status === 404) {
+      const body = await fisRes.json();
+      expect(body.scraping_disabled).toBe(true);
+      expect(body.fis_results_url).toContain('fis-ski.com');
+    } else {
+      expect(fisRes.status).toBe(200);
+    }
+
+    const searchRes = await getAthletesSearch(
+      new Request('http://localhost/api/hub/athletes/search?q=a', {
+        headers: { 'x-forwarded-for': '198.51.100.15' },
+      })
+    );
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.headers.get('x-robots-tag')).toContain('noindex');
+    const searchJson = await searchRes.json();
+    expect(searchJson.athletes).toEqual([]);
+  });
+
+  it('handles zero-PII interest vote/unvote and rejects PII payloads (migrated from test_interest.py)', async () => {
+    const getRes = await getInterest(
+      new NextRequest('http://localhost/api/hub/interest')
+    );
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get('cache-control')).toContain('no-store');
+    const getBody = await getRes.json();
+    expect(getBody.ok).toBe(true);
+
+    const piiRes = await postInterest(
+      new NextRequest('http://localhost/api/hub/interest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.16' },
+        body: JSON.stringify({
+          topic_id: 'private-on-snow',
+          action: 'vote',
+          email: 'user@example.com',
+        }),
+      })
+    );
+    expect(piiRes.status).toBe(422);
+
+    const badTopic = await postInterest(
+      new NextRequest('http://localhost/api/hub/interest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.17' },
+        body: JSON.stringify({ topic_id: 'fake-product', action: 'vote' }),
+      })
+    );
+    expect(badTopic.status).toBe(422);
+  });
+});

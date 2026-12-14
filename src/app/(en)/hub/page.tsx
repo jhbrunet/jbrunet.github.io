@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     absolute: 'FIS Live Timing & Live Points Calculator | Julian Brunet',
   },
   description:
-    'Live FIS alpine ski racing timing & real-time points calculator by Julian Brunet: track Live-Timing, FIS Live & FICR races, estimate live 2026/27 FIS penalties, Run 2 target times, and athlete lookup.',
+    'Live FIS alpine ski racing timing & real-time points calculator by Julian Brunet: track Alpine Canada Live, Live-Timing, FIS Live & VOLA USSA races, estimate live 2026/27 FIS penalties, Run 2 target times, and athlete lookup.',
   keywords: [
     'FIS live timing',
     'FIS live points calculator',

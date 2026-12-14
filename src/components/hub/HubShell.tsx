@@ -107,7 +107,7 @@ export function HubShell({
     if (!sel) return '';
     if (sel.kind === 'live') return `lt:${sel.ltId}`;
     if (sel.kind === 'fis-live') return `fislive:${sel.codex}`;
-    if (sel.kind === 'ficr') return `ficr:${sel.ficrId}`;
+    if (sel.kind === 'feed') return `feed:${sel.provider}:${sel.raceId}`;
     return `fis:${sel.fisRaceId}`;
   };
 
@@ -188,8 +188,9 @@ export function HubShell({
         if (raceCategoryOverride !== null) {
           qs.set('cat', raceCategoryOverride);
         }
-      } else if (selectedRace.kind === 'ficr') {
-        qs.set('ficr', selectedRace.ficrId);
+      } else if (selectedRace.kind === 'feed') {
+        qs.set('provider', selectedRace.provider);
+        qs.set('race', selectedRace.raceId);
       } else {
         qs.set('fis', String(selectedRace.fisRaceId));
       }

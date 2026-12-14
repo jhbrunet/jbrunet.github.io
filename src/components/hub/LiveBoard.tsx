@@ -68,11 +68,16 @@ function normalizeRaceGender(race: RaceSummary): 'M' | 'W' | '' {
 }
 
 function isRaceOpenable(race: RaceSummary): boolean {
+  const hasNaLink = Boolean(
+    race.feed_links?.some(
+      (l) => l.provider === 'alpinecanadalive' || l.provider === 'vola_ussa'
+    )
+  );
   return Boolean(
     race.lt_id !== null ||
       race.fis_race_id !== null ||
       race.fis_live_codex ||
-      race.ficr_id
+      hasNaLink
   );
 }
 
@@ -524,7 +529,6 @@ export function LiveBoard({
           r.fis_codex,
           r.fis_live_codex,
           r.national_codex,
-          r.ficr_id,
           r.discipline,
           r.discipline_code,
           r.fis_category,
@@ -567,6 +571,10 @@ export function LiveBoard({
     const isActiveOrStartList = zone === 'L' || zone === 'C';
     const normalizedLabel = normalizeRaceText(race.name);
 
+    const naFeedLink = race.feed_links?.find(
+      (l) => l.provider === 'alpinecanadalive' || l.provider === 'vola_ussa'
+    );
+
     if (isActiveOrStartList) {
       if (race.lt_id !== null) {
         onSelectRace({
@@ -575,7 +583,6 @@ export function LiveBoard({
           sourceType: race.source_type,
           fisRaceId: race.fis_race_id,
           fisLiveCodex: race.fis_live_codex ?? null,
-          ficrId: race.ficr_id ?? null,
           label: normalizedLabel,
         });
         return;
@@ -590,11 +597,13 @@ export function LiveBoard({
         });
         return;
       }
-      if (race.ficr_id) {
+      if (naFeedLink) {
         onSelectRace({
-          kind: 'ficr',
-          ficrId: race.ficr_id,
+          kind: 'feed',
+          provider: naFeedLink.provider,
+          raceId: naFeedLink.external_race_id,
           fisRaceId: race.fis_race_id,
+          date: race.race_date ?? activeDate,
           label: normalizedLabel,
         });
         return;
@@ -604,7 +613,6 @@ export function LiveBoard({
           kind: 'fis',
           fisRaceId: race.fis_race_id,
           fisLiveCodex: race.fis_live_codex ?? null,
-          ficrId: race.ficr_id ?? null,
           date: race.race_date ?? activeDate,
           label: normalizedLabel,
         });
@@ -621,7 +629,6 @@ export function LiveBoard({
         sourceType: race.source_type,
         fisRaceId: race.fis_race_id,
         fisLiveCodex: race.fis_live_codex ?? null,
-        ficrId: race.ficr_id ?? null,
         label: normalizedLabel,
       });
       return;
@@ -631,7 +638,6 @@ export function LiveBoard({
         kind: 'fis',
         fisRaceId: race.fis_race_id,
         fisLiveCodex: race.fis_live_codex ?? null,
-        ficrId: race.ficr_id ?? null,
         date: race.race_date ?? activeDate,
         label: normalizedLabel,
       });
@@ -647,11 +653,13 @@ export function LiveBoard({
       });
       return;
     }
-    if (race.ficr_id) {
+    if (naFeedLink) {
       onSelectRace({
-        kind: 'ficr',
-        ficrId: race.ficr_id,
+        kind: 'feed',
+        provider: naFeedLink.provider,
+        raceId: naFeedLink.external_race_id,
         fisRaceId: null,
+        date: race.race_date ?? activeDate,
         label: normalizedLabel,
       });
     }
@@ -670,9 +678,6 @@ export function LiveBoard({
 
   const getSourceLabel = (race: RaceSummary): string => {
     const src = (race.live_source || '').toLowerCase();
-    if (src === 'ficr' || race.ficr_id || race.source_type === 'FICR') {
-      return t.sourceLabels.ficr;
-    }
     if (src === 'alpinecanadalive') {
       return t.sourceLabels.alpineCanada;
     }
@@ -724,7 +729,7 @@ export function LiveBoard({
       (!activeData.sources.live_timing_ok ||
         !activeData.sources.fis_calendar_ok ||
         activeData.sources.fis_live_ok === false ||
-        activeData.sources.ficr_ok === false)
+        activeData.sources.aca_live_ok === false)
   );
   const hasBoardRaces = baseRaces.length > 0;
   const hasHiddenNonFisRaces = Boolean(
@@ -945,8 +950,8 @@ export function LiveBoard({
               {activeData.sources.fis_live_ok === false && (
                 <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
               )}
-              {activeData.sources.ficr_ok === false && (
-                <span className="hub-badge hub-badge-warning">{t.sourceFicrDown}</span>
+              {activeData.sources.aca_live_ok === false && (
+                <span className="hub-badge hub-badge-warning">{t.sourceAcaLiveDown}</span>
               )}
             </div>
             <p className="hub-sources-hint">{t.degradedRecoveryHint}</p>
@@ -1141,7 +1146,7 @@ export function LiveBoard({
 
                   const key = `${race.daily_race_id ?? 'x'}-${race.lt_id ?? 'x'}-${
                     race.fis_race_id ?? 'x'
-                  }-${race.fis_live_codex ?? 'x'}-${race.ficr_id ?? idx}`;
+                  }-${race.fis_live_codex ?? 'x'}-${idx}`;
                   const openable = isRaceOpenable(race);
                   const zoneMeta = getZoneMeta(race);
                   const phaseBadge =

@@ -7,12 +7,6 @@
       "statusCode": 301
     }
   ],
-  "rewrites": [
-    {
-      "source": "/api/hub/((?!interest(?:/|$)).*)",
-      "destination": "/api/index.py"
-    }
-  ],
   "crons": [
     {
       "path": "/api/cron/fis-points",
@@ -22,11 +16,5 @@
       "path": "/api/cron/fis-calendar",
       "schedule": "0 4 * * *"
     }
-  ],
-  "functions": {
-    "api/**/*.py": {
-      "maxDuration": 30,
-      "excludeFiles": "{.next/**,node_modules/**,public/**,src/**,tests/**}"
-    }
-  }
+  ]
 }

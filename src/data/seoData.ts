@@ -203,7 +203,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'Can I calculate live FIS points during an active ski race?',
-        a: 'Yes. Open the Live Timing Room (/hub) to connect to live-timing.com, FIS Live, and FICR Italy feeds. It computes real-time provisional FIS penalties, expected FIS points for every finisher, and one-tap Run 2 target times as racers cross the finish line.',
+        a: 'Yes. Open the Live Timing Room (/hub) to connect to Alpine Canada Live, Live-Timing.com, FIS Live, and VOLA USSA feeds. It computes real-time provisional FIS penalties, expected FIS points for every finisher, and one-tap Run 2 target times as racers cross the finish line.',
       },
       {
         q: 'What is a good FIS points score in alpine skiing?',
@@ -295,7 +295,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'Peut-on estimer les points FIS en direct pendant une course ?',
-        a: 'Oui. La Salle de Chrono (/fr/chrono) se connecte aux flux Live-Timing, FIS Live et FICR Italie pour estimer en temps réel la pénalité de course, les points FIS attendus de chaque coureur et les temps cibles de 2e manche dès le passage à l’arrivée.',
+        a: 'Oui. La Salle de Chrono (/fr/chrono) se connecte aux flux Alpine Canada Live, Live-Timing, FIS Live et VOLA USSA pour estimer en temps réel la pénalité de course, les points FIS attendus de chaque coureur et les temps cibles de 2e manche dès le passage à l’arrivée.',
       },
       {
         q: 'Quel est un bon niveau de points FIS en ski alpin ?',
@@ -324,7 +324,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     kicker: 'LIVE FIS ALPINE TIMING & POINTS ENGINE · JBRUNET.COM',
     title: 'Real-Time FIS Ski Points, Penalty Estimates & Athlete Scouting',
     summary:
-      'Built by Julian Brunet (Julian Hyun Brunet, FIS 6100596 — Head Coach, U18 FIS Men at Club de Ski Mont Garceau), the Timing Room connects Live-Timing.com, FIS Live, and FICR Italy feeds directly to an exact 2026/27 FIS points engine. Track provisional race penalties (+8.00 adder & category floors), expected FIS points per racer, Run 2 target times, and full athlete career trajectories.',
+      'Built by Julian Brunet (Julian Hyun Brunet, FIS 6100596 — Head Coach, U18 FIS Men at Club de Ski Mont Garceau), the Timing Room connects Alpine Canada Live, Live-Timing.com, FIS Live, and VOLA USSA feeds directly to an exact 2026/27 FIS points engine. Track provisional race penalties (+8.00 adder & category floors), expected FIS points per racer, Run 2 target times, and full athlete career trajectories.',
     navAria: 'FIS tools and profile links',
     links: [
       { href: '/fis-points-calculator', label: 'FIS Points Calculator (2026/27 EN) →' },
@@ -337,7 +337,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     faqs: [
       {
         q: 'Which live alpine ski timing feeds does the jbrunet.com Hub support?',
-        a: 'The Timing Room aggregates live FIS alpine races from Live-Timing.com, FIS Live (live.fis-ski.com), FICR Italy, and official FIS calendar results, calculating provisional 2026/27 FIS penalties and expected race points in real time.',
+        a: 'The Timing Room aggregates live FIS alpine races from Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA, and official FIS calendar results, calculating provisional 2026/27 FIS penalties and expected race points in real time.',
       },
       {
         q: 'Can I look up any alpine ski racer’s FIS points history?',
@@ -349,7 +349,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     kicker: 'CHRONOMÉTRAGE FIS EN DIRECT & MOTEUR DE POINTS · JBRUNET.COM',
     title: 'Points FIS en temps réel, pénalités provisoires et profils d’athlètes',
     summary:
-      'Conçue par Julian Brunet (Julian Hyun Brunet, FIS 6100596 — entraîneur-chef U18 FIS masculin au Club de Ski Mont Garceau), la Salle de Chrono relie Live-Timing.com, FIS Live et FICR Italie à un moteur exact de points FIS 2026/27. Suivez les pénalités provisoires (additionneur +8,00 et planchers), les points prévus par coureur, les temps cibles en 2e manche et les progressions de carrière.',
+      'Conçue par Julian Brunet (Julian Hyun Brunet, FIS 6100596 — entraîneur-chef U18 FIS masculin au Club de Ski Mont Garceau), la Salle de Chrono relie Alpine Canada Live, Live-Timing.com, FIS Live et VOLA USSA à un moteur exact de points FIS 2026/27. Suivez les pénalités provisoires (additionneur +8,00 et planchers), les points prévus par coureur, les temps cibles en 2e manche et les progressions de carrière.',
     navAria: 'Outils FIS et liens du profil',
     links: [
       { href: '/calculateur-points-fis', label: 'Calculateur de points FIS (2026/27 FR) →' },
@@ -362,7 +362,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     faqs: [
       {
         q: 'Quels flux de chronométrage alpin en direct sont pris en charge ?',
-        a: 'La Salle de Chrono agrège les courses alpines FIS depuis Live-Timing.com, FIS Live (live.fis-ski.com), FICR Italie et le calendrier officiel FIS pour estimer en direct la pénalité 2026/27 et les points attendus.',
+        a: 'La Salle de Chrono agrège les courses alpines FIS depuis Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA et le calendrier officiel FIS pour estimer en direct la pénalité 2026/27 et les points attendus.',
       },
       {
         q: 'Puis-je consulter l’historique de points FIS de n’importe quel skieur alpin ?',

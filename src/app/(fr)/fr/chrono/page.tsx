@@ -17,7 +17,7 @@ export const metadata: Metadata = {
       'Chronométrage FIS en direct & Calculateur de points | Julian Brunet',
   },
   description:
-    'Salle de chronométrage ski alpin FIS en direct et calculateur de points temps réel par Julian Brunet : courses Live-Timing, FIS Live et FICR, estimation de pénalité 2026/27, temps cible 2e manche et recherche d’athlètes.',
+    'Salle de chronométrage ski alpin FIS en direct et calculateur de points temps réel par Julian Brunet : courses Alpine Canada Live, Live-Timing, FIS Live et VOLA USSA, estimation de pénalité 2026/27, temps cible 2e manche et recherche d’athlètes.',
   keywords: [
     'chronométrage FIS en direct',
     'points FIS en direct',

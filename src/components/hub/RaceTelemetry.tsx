@@ -171,8 +171,8 @@ export function RaceTelemetry({
       ? `live-${selection.ltId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
       : selection.kind === 'fis-live'
       ? `fislive-${selection.codex}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
-      : selection.kind === 'ficr'
-      ? `ficr-${selection.ficrId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
+      : selection.kind === 'feed'
+      ? `feed-${selection.provider}-${selection.raceId}-${seasonOverride ?? 'auto'}-${categoryOverride ?? 'auto'}`
       : `fis-${selection.fisRaceId}`
     : null;
 
@@ -331,27 +331,22 @@ export function RaceTelemetry({
           return json;
         }
 
-        if (sel.kind === 'ficr') {
-          const parts = sel.ficrId.split('/');
-          if (parts.length !== 4) {
-            throw new Error(`Invalid FICr identifier: ${sel.ficrId}`);
-          }
-          const [yr, eq, gara, cat] = parts;
+        if (sel.kind === 'feed') {
           const qs = new URLSearchParams();
           if (seasonOverride !== null) qs.set('season', String(seasonOverride));
           if (categoryOverride !== null) {
-            qs.set('fis_category', categoryOverride);
+            qs.set('category', categoryOverride);
           }
           const querySuffix = qs.toString() ? `?${qs.toString()}` : '';
           const res = await fetch(
-            `/api/hub/ficr/${encodeURIComponent(yr)}/${encodeURIComponent(
-              eq
-            )}/${encodeURIComponent(gara)}/${encodeURIComponent(cat)}${querySuffix}`,
+            `/api/hub/feeds/${encodeURIComponent(sel.provider)}/${encodeURIComponent(
+              sel.raceId
+            )}${querySuffix}`,
             { cache: 'no-store', signal: controller.signal }
           );
           if (!res.ok) {
             const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `HTTP ${res.status}`);
+            throw new Error(errBody.reason || errBody.detail || `HTTP ${res.status}`);
           }
           const rawJson = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
@@ -394,7 +389,7 @@ export function RaceTelemetry({
           if (
             (sel.kind === 'live' ||
               sel.kind === 'fis-live' ||
-              sel.kind === 'ficr') &&
+              sel.kind === 'feed') &&
             sel.fisRaceId
           ) {
             onSelectRace({
@@ -459,7 +454,7 @@ export function RaceTelemetry({
       if (
         selection.kind === 'live' ||
         selection.kind === 'fis-live' ||
-        selection.kind === 'ficr'
+        selection.kind === 'feed'
       ) {
         const cached = await readCachedLiveRace(currentRaceKey);
         if (cancelled) return;
@@ -532,7 +527,7 @@ export function RaceTelemetry({
     selection &&
       (selection.kind === 'live' ||
         selection.kind === 'fis-live' ||
-        selection.kind === 'ficr')
+        selection.kind === 'feed')
   );
   const shouldAutoPoll = Boolean(
     selection &&
@@ -883,8 +878,8 @@ export function RaceTelemetry({
       ? `live-${selection.ltId}`
       : selection.kind === 'fis-live'
       ? `fislive-${selection.codex}`
-      : selection.kind === 'ficr'
-      ? `ficr-${selection.ficrId}`
+      : selection.kind === 'feed'
+      ? `feed-${selection.provider}-${selection.raceId}`
       : `fis-${selection.fisRaceId}`
     : null;
 
@@ -1036,8 +1031,14 @@ export function RaceTelemetry({
       ? t.sourceOfficialFis
       : selection.kind === 'fis-live'
       ? t.sourceFisLive
-      : selection.kind === 'ficr'
-      ? t.sourceFicr
+      : selection.kind === 'feed'
+      ? selection.provider === 'alpinecanadalive'
+        ? t.sourceAcaLive
+        : selection.provider === 'vola_ussa'
+        ? t.sourceVolaUssa
+        : selection.provider === 'fis_live'
+        ? t.sourceFisLive
+        : t.sourceLiveTiming
       : t.sourceLiveTiming;
 
   const linkedFisRaceId =
@@ -1057,7 +1058,6 @@ export function RaceTelemetry({
             sourceType: selection.ltSourceType || 'U',
             fisRaceId: selection.fisRaceId,
             fisLiveCodex: selection.fisLiveCodex ?? null,
-            ficrId: selection.ficrId ?? null,
             label: raceTitle,
           }),
       };
@@ -1070,17 +1070,6 @@ export function RaceTelemetry({
             codex: selection.fisLiveCodex!,
             fisRaceId: selection.fisRaceId,
             date: selection.date ?? (fisDateIso || null),
-            label: raceTitle,
-          }),
-      };
-    } else if (selection.ficrId) {
-      altSourceAction = {
-        label: t.sourceFicr,
-        onClick: () =>
-          onSelectRace({
-            kind: 'ficr',
-            ficrId: selection.ficrId!,
-            fisRaceId: selection.fisRaceId,
             label: raceTitle,
           }),
       };
@@ -1100,12 +1089,6 @@ export function RaceTelemetry({
               : selection.kind === 'live'
               ? selection.fisLiveCodex ?? liveData?.race.fis_live_codex ?? null
               : liveData?.race.fis_live_codex ?? null,
-          ficrId:
-            selection.kind === 'ficr'
-              ? selection.ficrId
-              : selection.kind === 'live'
-              ? selection.ficrId ?? liveData?.race.ficr_id ?? null
-              : liveData?.race.ficr_id ?? null,
           date:
             formatDateIso(liveData?.race.race_date ?? liveData?.race.start_time) ||
             null,

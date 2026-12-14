@@ -110,7 +110,7 @@ export function RaceHeaderBar({
   const isLiveSourceKind =
     selection.kind === 'live' ||
     selection.kind === 'fis-live' ||
-    selection.kind === 'ficr';
+    selection.kind === 'feed';
 
   const actionStripRef = useRef<HTMLDivElement | null>(null);
   const [canScrollRight, setCanScrollRight] = useState(false);

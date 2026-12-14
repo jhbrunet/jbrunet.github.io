@@ -330,7 +330,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
     const ltParam = params.get('lt') || params.get('race');
     const fisParam = params.get('fis');
     const fisLiveParam = params.get('fislive');
-    const ficrParam = params.get('ficr');
+
     const dateParam = params.get('date');
     const seasonParam = params.get('season');
     const catParam = params.get('cat');
@@ -402,31 +402,6 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: nextSeason,
         raceCategoryOverride: nextCat,
-        selectedRacerKey: isSame ? cur.selectedRacerKey : null,
-        raceSearch: isSame ? cur.raceSearch : '',
-        raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
-        raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
-        mode: parsedMode ?? 'RACE',
-      });
-      return;
-    }
-
-    if (ficrParam && /^\d{4}\/\d+\/\d+\/[A-Za-z0-9_-]+$/.test(ficrParam.trim())) {
-      const ficrId = ficrParam.trim();
-      const isSame =
-        cur.selectedRace?.kind === 'ficr' && cur.selectedRace.ficrId === ficrId;
-      set({
-        selectedRace: isSame
-          ? cur.selectedRace
-          : {
-              kind: 'ficr',
-              ficrId,
-              fisRaceId:
-                fisParam && /^\d+$/.test(fisParam) ? Number(fisParam) : null,
-              label: `FICr ${ficrId}`,
-            },
-        raceSeasonOverride: null,
-        raceCategoryOverride: null,
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -524,7 +499,9 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         ? prev.kind === 'fis' && prev.fisRaceId === sel.fisRaceId
         : sel.kind === 'fis-live'
         ? prev.kind === 'fis-live' && prev.codex === sel.codex
-        : prev.kind === 'ficr' && prev.ficrId === sel.ficrId);
+        : prev.kind === 'feed' &&
+          prev.provider === sel.provider &&
+          prev.raceId === sel.raceId);
 
     set({
       selectedRace: sel,
@@ -569,17 +546,14 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
               : 'L';
           const isLt =
             cachedLiveData.source_type !== 'FIS_LIVE' &&
-            cachedLiveData.source_type !== 'FICR' &&
             cachedLiveData.lt_id > 0;
           const flCodex = cachedLiveData.race.fis_live_codex || null;
-          const ficrId = cachedLiveData.race.ficr_id || null;
 
           let changed = false;
           const patchedRaces = state.liveRacesData.races.map((r) => {
             const matched =
               (isLt && r.lt_id !== null && r.lt_id === cachedLiveData.lt_id) ||
-              (Boolean(flCodex) && r.fis_live_codex === flCodex) ||
-              (Boolean(ficrId) && r.ficr_id === ficrId);
+              (Boolean(flCodex) && r.fis_live_codex === flCodex);
             if (!matched) return r;
             if (r.run_phase === effPhase && r.zone_status === nextZone) {
               return r;

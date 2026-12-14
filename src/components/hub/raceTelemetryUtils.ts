@@ -79,7 +79,7 @@ export function isFisPointsRace(race: RaceSummary): boolean {
     return hasFisId || race.event_id !== null;
   }
 
-  if (sourceType === 'FICR') {
+  if (sourceType === 'ACA_LIVE' || sourceType === 'VOLA_USSA') {
     if (rawCat) return FIS_POINTS_CATEGORIES.has(rawCat);
     return hasFisId;
   }

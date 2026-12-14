@@ -33,7 +33,8 @@ export interface HealthResponse {
     live_timing: string;
     fis_ski: string;
     fis_live?: string;
-    ficr?: string;
+    alpinecanadalive?: string;
+    vola_ussa?: string;
   };
   timing_db?: TimingDbHealthInfo;
 }
@@ -83,7 +84,6 @@ export interface RaceSummary {
   national_codex: string | null;
   fis_race_id: number | null;
   fis_live_codex?: string | null;
-  ficr_id?: string | null;
   live_source?: string | null;
   fis_category: string | null;
   event_id: number | null;
@@ -105,7 +105,8 @@ export interface RacesSourcesStatus {
   live_timing_ok: boolean;
   fis_calendar_ok: boolean;
   fis_live_ok?: boolean;
-  ficr_ok?: boolean;
+  aca_live_ok?: boolean;
+  vola_ussa_ok?: boolean;
 }
 
 export interface RacesListResponse {
@@ -137,7 +138,6 @@ export interface LiveRaceMetadata {
   national_codex: string | null;
   fis_race_id: number | null;
   fis_live_codex?: string | null;
-  ficr_id?: string | null;
   live_source?: string | null;
   category: string;
   season: number;
@@ -471,7 +471,6 @@ export type RaceSelection =
       sourceType: string;
       fisRaceId: number | null;
       fisLiveCodex?: string | null;
-      ficrId?: string | null;
       label: string;
     }
   | {
@@ -480,7 +479,6 @@ export type RaceSelection =
       fisLiveCodex?: string | null;
       ltId?: number | null;
       ltSourceType?: string | null;
-      ficrId?: string | null;
       date?: string | null;
       label: string;
     }
@@ -492,8 +490,10 @@ export type RaceSelection =
       label: string;
     }
   | {
-      kind: 'ficr';
-      ficrId: string;
+      kind: 'feed';
+      provider: TimingFeedProvider;
+      raceId: string;
       fisRaceId?: number | null;
+      date?: string | null;
       label: string;
     };
