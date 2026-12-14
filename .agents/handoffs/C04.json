@@ -1,0 +1,37 @@
+{
+  "chat_id": "C04",
+  "status": "passed",
+  "git_commit": "1ffe818",
+  "files_changed": [
+    "package.json",
+    "package-lock.json",
+    "vercel.json",
+    "scripts/{db-migrate,verify-gate}.mjs",
+    "sql/001_private_fis_core.sql",
+    "src/lib/server/{db,cronLock,fisPointsParser,athleteLookupCache}.ts",
+    "src/app/api/{cron/fis-points,internal/athletes}/route.ts"
+  ],
+  "exports_or_contracts": [
+    "001_private_fis_core.sql: pg_trgm, unaccent, immutable_unaccent, fis_lists, fis_athletes (0 DOB/club), daily_races, race_feed_links, race_startlists",
+    "db.ts: pg Pool + attachDatabasePool + null fallback",
+    "/api/cron/fis-points (0 6 * * 3): CRON_SECRET, lock:cron:fis-points NX EX 300, ALFP2027F.zip (11,415 U18+)",
+    "/api/internal/athletes: 30/60s ratelimit, q>=3, max 8, noindex, fis:athletes:ver + PG"
+  ],
+  "perf_delta": {
+    "ttfb_ms": 6.25,
+    "home_js_gz": 216.56,
+    "hub_js_gz": 226.85,
+    "calc_js_gz": 227.28,
+    "coaching_js_gz": 202.18,
+    "athletes_p95_ms": 51.24,
+    "athletes_handler_ms": 7.93,
+    "upstash_rtt_ms": 43.31,
+    "pdfjs_gz": 0,
+    "regression_check": "ZERO_REGRESSIONS"
+  },
+  "gates_passed": ["db_migrate_2x", "parser_11415", "build_23", "analyze_0_leaks", "cron_401_409_200_2x", "athletes_429_p95", "verify_gate_py_74", "http_8_routes"],
+  "next_chat_prereqs": [
+    "C05: reuse db.ts + cronLock.ts for /api/cron/fis-calendar (0 4 * * *) -> daily_races + purge startlists",
+    "Prod requires DATABASE_URL & CRON_SECRET"
+  ]
+}

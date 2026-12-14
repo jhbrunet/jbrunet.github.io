@@ -88,7 +88,18 @@ check("Zero DOB/club columns in private FIS schema", () => {
 
 check("Legacy Python Backend Tests (while tests/backend exists prior to C06 retirement)", () => {
   if (existsSync("tests/backend")) {
-    execSync("python3 -m unittest discover -s tests/backend -v", { stdio: "pipe" });
+    const cleanEnv = Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([k]) =>
+          !k.startsWith("UPSTASH_REDIS_REST_") &&
+          !k.startsWith("KV_REST_API_") &&
+          !k.startsWith("TURSO_")
+      )
+    );
+    execSync("python3 -m unittest discover -s tests/backend -v", {
+      stdio: "pipe",
+      env: cleanEnv,
+    });
   }
 });
 
