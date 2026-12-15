@@ -390,6 +390,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  contain: layout style;
 }
 
 .hub-race-header-top,
@@ -442,6 +443,7 @@
   gap: 0;
   border: var(--border-strong);
   background-color: var(--color-surface-deep);
+  contain: layout style;
 }
 
 .hub-stat-cell {
@@ -511,6 +513,7 @@
 /* Timing Sheet Base Cells & Drawer Grids */
 .hub-racer-row-wrap {
   border-bottom: var(--border-thin);
+  contain: layout style;
 }
 
 .hub-racer-name-col {
@@ -544,6 +547,7 @@
 .hub-racer-drawer {
   display: flex;
   flex-direction: column;
+  contain: layout style;
 }
 
 .hub-drawer-grid {
@@ -1083,9 +1087,6 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: color var(--dur-fast) var(--ease-physical),
-              border-color var(--dur-fast) var(--ease-physical),
-              background-color var(--dur-fast) var(--ease-physical);
 }
 
 @media (min-width: 768px) {
@@ -1524,6 +1525,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 
 .hub-group-head {
@@ -1593,6 +1597,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   justify-content: space-between;
   gap: var(--space-2);
   text-align: left;
+  contain: layout style;
   transition: background-color var(--dur-fast) var(--ease-physical),
               border-color var(--dur-fast) var(--ease-physical);
 }
@@ -2237,14 +2242,14 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-sheet-controls {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
 .hub-sheet-controls .hub-sheet-search-wrap {
-  flex: 1 1 80px;
+  flex: 1 1 110px;
   min-width: 0;
 }
 
@@ -2357,11 +2362,12 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-drawer-rules-grid .hub-select.is-compact {
   flex: 1 1 auto;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .hub-drawer-reset-btn {
-  min-height: 28px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0 var(--space-2);
   border: var(--border-accent);
   background-color: var(--color-accent-subtle);
@@ -2390,7 +2396,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-mobile-rules-toggle {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 var(--space-2);
   width: 100%;
   display: flex;
@@ -2595,8 +2601,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   min-height: 52px;
   border-left: 3px solid transparent;
   background-color: var(--color-bg);
-  transition: background-color 140ms var(--ease-physical),
-              border-color 140ms var(--ease-physical);
 }
 
 .hub-head-pts,
@@ -4241,10 +4245,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     margin-bottom: 2px;
   }
 
-  .hub-cockpit-header.is-race-compact .hub-header-meta {
-    display: none;
-  }
-
   .hub-cockpit-header.is-race-compact .hub-title {
     font-size: var(--text-lead);
     line-height: 1.15;
@@ -4256,7 +4256,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit-header.is-race-compact .hub-underline-switchboard .hub-mode-btn {
-    min-height: 36px;
+    min-height: 48px;
     padding: 2px;
   }
 }
@@ -4309,8 +4309,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-race-header.is-compact .hub-btn-compact {
-    min-height: 32px;
-    padding: 0 8px;
+    min-height: 44px;
+    padding: 0 10px;
     font-size: 10.5px;
   }
 
@@ -4383,7 +4383,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit .hub-race-panel .hub-subtab-btn {
-    min-height: 34px;
+    min-height: 44px;
     padding: 2px 4px;
     font-size: 10px;
     line-height: 1.15;
@@ -4394,20 +4394,20 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-race-panel .hub-sheet-controls .hub-sheet-search {
-    min-height: 36px;
+    min-height: 44px;
     font-size: 16px;
     padding-left: 8px;
-    padding-right: 32px;
+    padding-right: 44px;
   }
 
   .hub-race-panel .hub-sheet-controls .hub-search-clear-btn {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .hub-race-panel .hub-sheet-controls .hub-timemode-group .hub-micro-chip,
   .hub-race-panel .hub-sheet-controls .hub-mobile-filter-toggle {
-    min-height: 36px;
+    min-height: 44px;
   }
 
   .hub-watchlist-strip {
@@ -4435,7 +4435,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit .hub-racer-row {
-    min-height: 46px;
+    min-height: 48px;
     padding: 3px 4px 3px 3px;
   }
 
@@ -4680,6 +4680,29 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .fis-calc-header {
   gap: var(--space-3);
+}
+
+@media (max-width: 639px) {
+  .fis-calc-header .hub-header-meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .fis-calc-header .hub-meta-right {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .fis-calc-header .hub-health-pill {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .hub-cockpit-header:not(.fis-calc-header) .hub-health-pill {
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
 }
 
 .fis-calc-locale-link {
@@ -5377,4 +5400,543 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   C08 — MOBILE THUMB-ZONE DOCK (>=48px), VIRTUALIZATION, TEAM ROSTERS,
+   RUN 1 DOUBLED ESTIMATE, CACHE STALENESS BADGES & NON-COLOR DELTAS
+   ========================================================================== */
+
+/* Bottom Thumb-Zone Dock (< 768px fixed bottom >= 48px targets; >= 768px flow bar) */
+.hub-thumb-dock {
+  width: 100%;
+}
+
+.hub-thumb-theme-btn {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .hub-main .hub-container {
+    padding-bottom: calc(var(--dock-height) + var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .hub-thumb-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 52px;
+    align-items: stretch;
+    border-top: var(--border-strong);
+    background-color: var(--color-surface-deep);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .hub-cockpit .hub-thumb-dock .hub-underline-switchboard {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    margin-top: 0;
+    border-bottom: none;
+  }
+
+  .hub-cockpit .hub-thumb-dock .hub-underline-switchboard .hub-mode-btn {
+    min-height: 52px;
+    min-width: 0;
+    width: 100%;
+    padding: 0 2px;
+    border-bottom: none;
+    border-top: 2px solid transparent;
+    border-right: var(--border-subtle);
+    margin-bottom: 0;
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+    gap: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hub-cockpit .hub-thumb-dock .hub-underline-switchboard .hub-mode-btn.is-active {
+    border-top-color: var(--color-accent);
+    border-bottom-color: transparent;
+    background-color: var(--color-surface);
+  }
+
+  .hub-thumb-dock.is-calc-dock .hub-subtabs {
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    border-bottom: none;
+  }
+
+  .hub-thumb-dock.is-calc-dock .hub-subtab-btn {
+    min-height: 52px;
+    min-width: 0;
+    width: 100%;
+    padding: 0 4px;
+    border-bottom: none;
+    border-top: 2px solid transparent;
+    border-right: var(--border-subtle);
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hub-thumb-dock.is-calc-dock .hub-subtab-btn.is-active {
+    border-top-color: var(--color-accent);
+    background-color: var(--color-surface);
+  }
+
+  .hub-thumb-theme-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    width: 52px;
+    min-width: 52px;
+    max-width: 52px;
+    padding: 0 2px;
+    overflow: hidden;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    gap: 2px;
+  }
+
+  .hub-thumb-theme-btn.is-snow {
+    background-color: var(--color-ink);
+    color: var(--color-bg);
+  }
+}
+
+@media (max-width: 379px) {
+  .hub-cockpit .hub-thumb-dock .hub-underline-switchboard .hub-mode-btn {
+    font-size: 9px;
+    letter-spacing: 0.01em;
+    gap: 2px;
+    padding: 0 2px;
+  }
+
+  .hub-thumb-theme-btn {
+    font-size: 8.5px;
+    letter-spacing: 0.02em;
+    width: 52px;
+    min-width: 52px;
+    overflow: hidden;
+  }
+}
+
+/* Virtualized List Containers (DOM-ref height & translate3d — zero JSX inline style) */
+.hub-virtual-body {
+  position: relative;
+  width: 100%;
+  overflow-anchor: none;
+}
+
+.hub-virtual-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  will-change: transform;
+  contain: layout style;
+}
+
+.hub-table-spacer-row {
+  border: none;
+  background-color: transparent;
+}
+
+.hub-table-spacer-cell {
+  padding: 0;
+  border: none;
+  line-height: 0;
+}
+
+/* Non-Color Delta Arrows (▼ / ▲) & Points Delta Badges */
+.hub-rk-delta-glyph {
+  font-size: 9px;
+  line-height: 1;
+  display: inline-block;
+}
+
+.hub-pts-delta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-pts-delta.is-worse,
+.hub-inline-delta.is-worse {
+  color: var(--color-signal-danger);
+  font-weight: 600;
+}
+
+.hub-pts-delta.is-neutral,
+.hub-inline-delta.is-neutral {
+  color: var(--color-ink-faint);
+}
+
+/* Cache Staleness Badges */
+.hub-staleness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+.hub-staleness-glyph {
+  font-size: 8px;
+  line-height: 1;
+}
+
+.hub-staleness-badge.is-fresh {
+  border-color: var(--color-positive-border);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+}
+
+.hub-staleness-badge.is-cached {
+  border-color: var(--color-line-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink-muted);
+}
+
+.hub-staleness-badge.is-stale {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-subtle);
+  color: var(--color-signal-warning);
+}
+
+.hub-staleness-badge.is-frozen {
+  border-color: var(--color-line);
+  background-color: var(--color-surface-deep);
+  color: var(--color-ink-faint);
+}
+
+/* Recently Viewed Races Strip (Hybrid IndexedDB) */
+.hub-recent-races-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  contain: layout style;
+}
+
+.hub-recent-races-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hub-recent-races-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hub-recent-races-list::-webkit-scrollbar {
+  display: none;
+}
+
+.hub-recent-race-card {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 196px;
+  max-width: 280px;
+  padding: 6px var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-physical),
+              background-color var(--dur-fast) var(--ease-physical);
+}
+
+.hub-recent-race-card:hover {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface-elevated);
+}
+
+.hub-recent-race-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.hub-recent-race-title {
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.hub-recent-race-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Team Roster Pinning Bar & Sheet Controls */
+.hub-roster-trigger {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hub-roster-trigger.is-active {
+  border-color: var(--color-signal-positive);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+}
+
+.hub-roster-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-strong);
+  background-color: var(--color-surface-deep);
+  margin-top: var(--space-2);
+}
+
+.hub-roster-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hub-roster-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.hub-roster-chip-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+}
+
+.hub-roster-chip-wrap.is-active {
+  border-color: var(--color-signal-positive);
+  background-color: var(--color-positive-subtle);
+}
+
+.hub-roster-chip-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  color: var(--color-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub-roster-remove-btn {
+  min-height: 44px;
+  min-width: 44px;
+  border-left: var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-ink-faint);
+}
+
+.hub-roster-remove-btn:hover {
+  color: var(--color-signal-danger);
+  background-color: var(--color-danger-subtle);
+}
+
+.hub-roster-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.hub-roster-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.hub-team-chip {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  padding: 1px 4px;
+  border: var(--border-positive);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+  flex-shrink: 0;
+}
+
+/* RUN 1 ESTIMATE · DOUBLED Toggle & Banner */
+.hub-run1-doubled-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hub-run1-doubled-btn.is-active {
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-subtle);
+  color: var(--color-signal-warning);
+}
+
+.hub-run1-doubled-banner {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-warning);
+  background-color: var(--color-warning-subtle);
+  color: var(--color-signal-warning);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hub-doubled-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--color-signal-warning);
+  margin-left: 3px;
+}
+
+.hub-pinned-filter-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hub-pinned-filter-btn.is-active {
+  border-color: var(--color-signal-positive);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+}
+
+/* Deep-Link Banner & 1-Tap Calculator Links */
+.hub-deeplink-banner {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-positive);
+  background-color: var(--color-positive-subtle);
+  color: var(--color-signal-positive);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hub-deeplink-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.hub-board-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hub-workspace.is-tab-hidden {
+  content-visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
 

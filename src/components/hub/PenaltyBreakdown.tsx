@@ -1,15 +1,136 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import type { Locale } from '@/data/runStore';
 import { formatMsClient } from '@/lib/fisMathClient';
 import { formatDecimal, formatTimeDisplayLocale } from '@/lib/formatLocale';
+import { VIRTUALIZE_ROW_THRESHOLD } from '@/lib/timing/timingEngine';
 import { HUB_COPY } from './hubCopy';
 import type {
   LiveRacerRow,
   PenaltyBreakdownData,
   PenaltyPoolEntry,
 } from './types';
+
+interface Flip30Entry {
+  racer: LiveRacerRow;
+  r1Rank: number;
+  r1GapMs: number;
+  r2StartPos: number;
+  isFirstAfter30: boolean;
+}
+
+function VirtualizedFlip30Tbody({
+  rows,
+  locale,
+  t,
+}: {
+  rows: Flip30Entry[];
+  locale: Locale;
+  t: (typeof HUB_COPY)[Locale]['race'];
+}) {
+  const tbodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const topSpacerRef = useRef<HTMLTableCellElement | null>(null);
+  const botSpacerRef = useRef<HTMLTableCellElement | null>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!tbodyRef.current) return;
+      const top = Math.round(
+        tbodyRef.current.getBoundingClientRect().top + window.scrollY
+      );
+      setScrollMargin((prev) => (Math.abs(prev - top) >= 1 ? top : prev));
+    };
+    measure();
+    window.addEventListener('resize', measure, { passive: true });
+    return () => window.removeEventListener('resize', measure);
+  }, [rows.length]);
+
+  const virtualizer = useWindowVirtualizer({
+    count: rows.length,
+    estimateSize: () => 52,
+    overscan: 8,
+    scrollMargin,
+    initialRect: { width: 390, height: 844 },
+    getItemKey: (idx) => `${rows[idx].racer.bib}-${rows[idx].r1Rank}`,
+  });
+
+  const vItems = virtualizer.getVirtualItems();
+  const totalSize = virtualizer.getTotalSize();
+  const paddingTop =
+    vItems.length > 0
+      ? Math.max(0, Math.round(vItems[0].start - virtualizer.options.scrollMargin))
+      : 0;
+  const paddingBottom =
+    vItems.length > 0
+      ? Math.max(
+          0,
+          Math.round(
+            totalSize -
+              (vItems[vItems.length - 1].end - virtualizer.options.scrollMargin)
+          )
+        )
+      : 0;
+
+  useLayoutEffect(() => {
+    if (topSpacerRef.current) {
+      topSpacerRef.current.style.height = `${paddingTop}px`;
+    }
+    if (botSpacerRef.current) {
+      botSpacerRef.current.style.height = `${paddingBottom}px`;
+    }
+  }, [paddingTop, paddingBottom]);
+
+  return (
+    <tbody ref={tbodyRef} data-virtualized="true">
+      {paddingTop > 0 && (
+        <tr className="hub-table-spacer-row" aria-hidden="true">
+          <td ref={topSpacerRef} colSpan={5} className="hub-table-spacer-cell" />
+        </tr>
+      )}
+      {vItems.map((vRow) => {
+        const entry = rows[vRow.index];
+        if (!entry) return null;
+        const { racer, r1Rank, r1GapMs, r2StartPos, isFirstAfter30 } = entry;
+        return (
+          <tr
+            key={`${racer.bib}-${r1Rank}`}
+            data-index={vRow.index}
+            ref={virtualizer.measureElement}
+            className={isFirstAfter30 ? 'hub-flip30-rest-row' : ''}
+          >
+            <td className="hub-mono">
+              <span className="hub-flip-pos">#{r2StartPos}</span>
+            </td>
+            <td className="hub-mono">{racer.bib}</td>
+            <td className="hub-cell-name">
+              <span className="hub-cell-primary">{racer.name}</span>
+              <span className="hub-cell-sub">
+                {racer.nation} · {t.colRank} {r1Rank}
+                {isFirstAfter30 ? ` · ${t.flip30RestDivider}` : ''}
+              </span>
+            </td>
+            <td className="hub-mono hub-col-num">
+              {formatTimeDisplayLocale(racer.r1_display, locale)}
+            </td>
+            <td className="hub-mono hub-col-num">
+              {r1GapMs === 0
+                ? formatDecimal(0, locale, 2)
+                : formatTimeDisplayLocale(formatMsClient(r1GapMs, true), locale)}
+            </td>
+          </tr>
+        );
+      })}
+      {paddingBottom > 0 && (
+        <tr className="hub-table-spacer-row" aria-hidden="true">
+          <td ref={botSpacerRef} colSpan={5} className="hub-table-spacer-cell" />
+        </tr>
+      )}
+    </tbody>
+  );
+}
 
 interface PenaltyBreakdownProps {
   locale: Locale;
@@ -221,39 +342,47 @@ export function PenaltyBreakdown({
                     <th className="hub-col-num">{t.colDiff}</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {flip30Order.map(
-                    ({ racer, r1Rank, r1GapMs, r2StartPos, isFirstAfter30 }) => (
-                      <tr
-                        key={`${racer.bib}-${r1Rank}`}
-                        className={isFirstAfter30 ? 'hub-flip30-rest-row' : ''}
-                      >
-                        <td className="hub-mono">
-                          <span className="hub-flip-pos">#{r2StartPos}</span>
-                        </td>
-                        <td className="hub-mono">{racer.bib}</td>
-                        <td className="hub-cell-name">
-                          <span className="hub-cell-primary">{racer.name}</span>
-                          <span className="hub-cell-sub">
-                            {racer.nation} · {t.colRank} {r1Rank}
-                            {isFirstAfter30 ? ` · ${t.flip30RestDivider}` : ''}
-                          </span>
-                        </td>
-                        <td className="hub-mono hub-col-num">
-                          {formatTimeDisplayLocale(racer.r1_display, locale)}
-                        </td>
-                        <td className="hub-mono hub-col-num">
-                          {r1GapMs === 0
-                            ? formatDecimal(0, locale, 2)
-                            : formatTimeDisplayLocale(
-                                formatMsClient(r1GapMs, true),
-                                locale
-                              )}
-                        </td>
-                      </tr>
-                    )
-                  )}
-                </tbody>
+                {flip30Order.length > VIRTUALIZE_ROW_THRESHOLD ? (
+                  <VirtualizedFlip30Tbody
+                    rows={flip30Order}
+                    locale={locale}
+                    t={t}
+                  />
+                ) : (
+                  <tbody>
+                    {flip30Order.map(
+                      ({ racer, r1Rank, r1GapMs, r2StartPos, isFirstAfter30 }) => (
+                        <tr
+                          key={`${racer.bib}-${r1Rank}`}
+                          className={isFirstAfter30 ? 'hub-flip30-rest-row' : ''}
+                        >
+                          <td className="hub-mono">
+                            <span className="hub-flip-pos">#{r2StartPos}</span>
+                          </td>
+                          <td className="hub-mono">{racer.bib}</td>
+                          <td className="hub-cell-name">
+                            <span className="hub-cell-primary">{racer.name}</span>
+                            <span className="hub-cell-sub">
+                              {racer.nation} · {t.colRank} {r1Rank}
+                              {isFirstAfter30 ? ` · ${t.flip30RestDivider}` : ''}
+                            </span>
+                          </td>
+                          <td className="hub-mono hub-col-num">
+                            {formatTimeDisplayLocale(racer.r1_display, locale)}
+                          </td>
+                          <td className="hub-mono hub-col-num">
+                            {r1GapMs === 0
+                              ? formatDecimal(0, locale, 2)
+                              : formatTimeDisplayLocale(
+                                  formatMsClient(r1GapMs, true),
+                                  locale
+                                )}
+                          </td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                )}
               </table>
             </div>
           )}

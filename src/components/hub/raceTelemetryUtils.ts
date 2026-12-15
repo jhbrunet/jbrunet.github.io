@@ -721,7 +721,29 @@ export function sanitizePdfReports(
   return out;
 }
 
+let lastNormCache: {
+  live: LiveRaceResponse | null;
+  fis: FisRaceResponse | null;
+  out: NormalizedRacer[];
+} | null = null;
+
 export function normalizeRacers(
+  liveData: LiveRaceResponse | null,
+  fisData: FisRaceResponse | null
+): NormalizedRacer[] {
+  if (
+    lastNormCache &&
+    lastNormCache.live === liveData &&
+    lastNormCache.fis === fisData
+  ) {
+    return lastNormCache.out;
+  }
+  const out = computeNormalizedRacers(liveData, fisData);
+  lastNormCache = { live: liveData, fis: fisData, out };
+  return out;
+}
+
+function computeNormalizedRacers(
   liveData: LiveRaceResponse | null,
   fisData: FisRaceResponse | null
 ): NormalizedRacer[] {

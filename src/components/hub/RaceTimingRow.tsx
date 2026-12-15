@@ -2,8 +2,11 @@
 
 import { memo } from 'react';
 import type { Locale } from '@/data/runStore';
-import type { HUB_COPY } from './hubCopy';
+import { formatDecimal, formatTimeDisplayLocale } from '@/lib/formatLocale';
+import type { Run1DoubledEstimate } from '@/lib/timing/timingEngine';
+import { getHubCopy, type HUB_COPY } from './hubCopy';
 import type { TimeDisplayMode } from './hubStore';
+import { PointsDeltaBadge } from './PointsDeltaBadge';
 import {
   formatRacerStatus,
   getTimeGapLevel,
@@ -12,6 +15,7 @@ import {
 import { RankDeltaBadge } from './RankDeltaBadge';
 
 export interface TimingRowProps {
+  locale: Locale;
   racer: NormalizedRacer;
   isSelected: boolean;
   isPinned: boolean;
@@ -21,6 +25,8 @@ export interface TimingRowProps {
   showInlineDrawer: boolean;
   showFlip30After: boolean;
   showDesktopPin: boolean;
+  doubledEstimate?: Run1DoubledEstimate | null;
+  matchedRosterNames?: string[];
   onSelect: (key: string) => void;
   onTogglePin: (pinToken: string) => void;
   copy: (typeof HUB_COPY)[Locale]['race'];
@@ -28,6 +34,7 @@ export interface TimingRowProps {
 }
 
 export const MemoTimingRow = memo(function MemoTimingRow({
+  locale,
   racer,
   isSelected,
   isPinned,
@@ -37,60 +44,89 @@ export const MemoTimingRow = memo(function MemoTimingRow({
   showInlineDrawer,
   showFlip30After,
   showDesktopPin,
+  doubledEstimate = null,
+  matchedRosterNames,
   onSelect,
   onTogglePin,
   copy,
   drawerNode,
 }: TimingRowProps) {
+  const fullCopy = getHubCopy(locale);
   const localizedStatus = formatRacerStatus(racer.status, copy.statusLabels);
   const isMidRunPending =
     racer.status === 'RUN1_FINISHED' ||
     racer.status === 'PENDING_R2' ||
     racer.status === 'PENDING_R3';
 
+  const effectiveTotalDisplay =
+    doubledEstimate && !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? formatTimeDisplayLocale(doubledEstimate.estTotalDisplay, locale)
+      : racer.totalDisplay
+      ? formatTimeDisplayLocale(racer.totalDisplay, locale)
+      : '';
+  const effectiveDiffDisplay =
+    doubledEstimate && !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? formatTimeDisplayLocale(doubledEstimate.estDiffDisplay, locale)
+      : racer.diffDisplay
+      ? formatTimeDisplayLocale(racer.diffDisplay, locale)
+      : '';
+  const effectiveDiffMs =
+    doubledEstimate && !racer.isOnCourse && !racer.isDnfDnsDsq
+      ? doubledEstimate.estDiffMs
+      : racer.diffMs;
+  const effectiveExpPts =
+    doubledEstimate && doubledEstimate.estExpPts !== null
+      ? doubledEstimate.estExpPts
+      : racer.expPts;
+  const effectivePtsDelta = doubledEstimate
+    ? doubledEstimate.estPtsDelta
+    : racer.ptsDelta;
+
   const primaryTime = racer.isOnCourse
     ? copy.onCourseTag
     : racer.isDnfDnsDsq
     ? localizedStatus
     : timeMode === 'DIFF'
-    ? racer.diffDisplay ||
-      racer.totalDisplay ||
-      racer.r1Display ||
+    ? effectiveDiffDisplay ||
+      effectiveTotalDisplay ||
+      (racer.r1Display ? formatTimeDisplayLocale(racer.r1Display, locale) : '') ||
       localizedStatus
-    : racer.totalDisplay || racer.r1Display || localizedStatus;
+    : effectiveTotalDisplay ||
+      (racer.r1Display ? formatTimeDisplayLocale(racer.r1Display, locale) : '') ||
+      localizedStatus;
 
   const secondaryTime =
     racer.isOnCourse || racer.isDnfDnsDsq
       ? ''
-      : isMidRunPending && !racer.totalDisplay
+      : isMidRunPending && !effectiveTotalDisplay
       ? localizedStatus
       : timeMode === 'DIFF'
-      ? racer.totalDisplay || ''
-      : racer.diffDisplay || '';
+      ? effectiveTotalDisplay
+      : effectiveDiffDisplay;
 
   const gapLevel =
     !racer.isOnCourse && !racer.isDnfDnsDsq
-      ? getTimeGapLevel(racer.diffMs)
+      ? getTimeGapLevel(effectiveDiffMs)
       : null;
   const primaryIsGap =
-    timeMode === 'DIFF' && Boolean(racer.diffDisplay) && gapLevel !== null;
+    timeMode === 'DIFF' && Boolean(effectiveDiffDisplay) && gapLevel !== null;
   const secondaryIsGap =
     timeMode !== 'DIFF' &&
-    !(isMidRunPending && !racer.totalDisplay) &&
-    Boolean(racer.diffDisplay) &&
+    !(isMidRunPending && !effectiveTotalDisplay) &&
+    Boolean(effectiveDiffDisplay) &&
     gapLevel !== null;
   const secondaryIsLeaderZero =
     timeMode !== 'DIFF' &&
     !racer.isOnCourse &&
     !racer.isDnfDnsDsq &&
-    racer.diffMs === 0 &&
-    Boolean(racer.diffDisplay);
+    effectiveDiffMs === 0 &&
+    Boolean(effectiveDiffDisplay);
   const primaryIsLeaderZero =
     timeMode === 'DIFF' &&
     !racer.isOnCourse &&
     !racer.isDnfDnsDsq &&
-    racer.diffMs === 0 &&
-    Boolean(racer.diffDisplay);
+    effectiveDiffMs === 0 &&
+    Boolean(effectiveDiffDisplay);
 
   const shownRank = racer.displayRank;
   const podiumClass =
@@ -100,13 +136,6 @@ export const MemoTimingRow = memo(function MemoTimingRow({
       ? 'is-podium-2'
       : shownRank === 3
       ? 'is-podium-3'
-      : '';
-
-  const deltaTone =
-    racer.ptsDelta !== null
-      ? racer.ptsDelta <= -0.005
-        ? 'is-positive'
-        : 'is-muted'
       : '';
 
   const r1GapLevel =
@@ -181,6 +210,14 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                 {isMyFis && (
                   <span className="hub-myfis-chip">{copy.myFisBadge}</span>
                 )}
+                {matchedRosterNames && matchedRosterNames.length > 0 && (
+                  <span
+                    className="hub-team-chip"
+                    title={matchedRosterNames.join(', ')}
+                  >
+                    {fullCopy.teamRosters.teamChip}
+                  </span>
+                )}
                 {isPinned && !showDesktopPin && (
                   <span className="hub-pinned-mark" aria-hidden="true">
                     ★
@@ -189,7 +226,9 @@ export const MemoTimingRow = memo(function MemoTimingRow({
               </span>
               <span className="hub-racer-meta tabular-nums">
                 {racer.nation || '—'}
-                {racer.startPts !== null ? ` · ${racer.startPts.toFixed(2)}` : ''}
+                {racer.startPts !== null
+                  ? ` · ${formatDecimal(racer.startPts, locale, 2)}`
+                  : ''}
                 {racer.club ? ` · ${racer.club}` : ''}
               </span>
             </span>
@@ -262,6 +301,11 @@ export const MemoTimingRow = memo(function MemoTimingRow({
                 data-gap-level={primaryIsGap ? gapLevel : undefined}
               >
                 {primaryTime}
+                {doubledEstimate && !racer.isOnCourse && !racer.isDnfDnsDsq && (
+                  <span className="hub-doubled-tag">
+                    {fullCopy.run1Doubled.tag}
+                  </span>
+                )}
               </span>
               {secondaryTime && (
                 <span
@@ -281,14 +325,11 @@ export const MemoTimingRow = memo(function MemoTimingRow({
 
             <span className="hub-mono hub-racer-pts tabular-nums">
               <span className="hub-pts-primary">
-                {racer.expPts !== null ? racer.expPts.toFixed(2) : '—'}
+                {effectiveExpPts !== null
+                  ? formatDecimal(effectiveExpPts, locale, 2)
+                  : '—'}
               </span>
-              {racer.ptsDelta !== null && (
-                <span className={`hub-pts-delta ${deltaTone}`}>
-                  {racer.ptsDelta > 0 ? '+' : ''}
-                  {racer.ptsDelta.toFixed(2)}
-                </span>
-              )}
+              <PointsDeltaBadge delta={effectivePtsDelta} locale={locale} />
             </span>
 
             <span className="hub-row-chevron" aria-hidden="true">

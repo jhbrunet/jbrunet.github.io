@@ -1,11 +1,30 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import dynamic from 'next/dynamic';
 import type { Locale } from '@/data/runStore';
-import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { removeRecentRace } from '@/lib/raceClientDb';
 import type { CommunityStartListPayload } from '@/lib/startlist/types';
-import { HUB_COPY } from './hubCopy';
+import { getSharedTimingWorker } from '@/lib/timing/runTimingWorker';
+import {
+  queryLiveBoard,
+  WORKER_ROW_THRESHOLD,
+  type BoardQueryInput,
+  type BoardQueryOutput,
+} from '@/lib/timing/timingEngine';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { yieldAfterPaint } from '@/lib/yieldToMain';
+import { CacheStalenessBadge } from './CacheStalenessBadge';
+import { getHubCopy, HUB_COPY } from './hubCopy';
 import {
   getTodayIso,
   shiftIsoDate,
@@ -133,13 +152,16 @@ function isActiveBoardDate(boardDate: string, todayIso: string): boolean {
 const LIVE_BOARD_POLL_MS = 25_000;
 const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
 
-export function LiveBoard({
+let lastBoardWorkerDatasetRef: RaceSummary[] | null = null;
+
+export const LiveBoard = memo(function LiveBoard({
   locale,
   initialDailyBoard,
   onSelectRace,
   onLoadDemoMsa,
   onOpenCalc,
 }: LiveBoardProps) {
+  const fullCopy = getHubCopy(locale);
   const t = HUB_COPY[locale].live;
   const racePhasesCopy = HUB_COPY[locale].race.phases;
 
@@ -158,12 +180,21 @@ export function LiveBoard({
   const setSearch = useHubStore((s) => s.setLiveSearch);
   const data = useHubStore((s) => s.liveRacesData);
   const loadedDate = useHubStore((s) => s.liveRacesLoadedDate);
+  const loadedAt = useHubStore((s) => s.liveRacesLoadedAt);
   const setLiveRacesData = useHubStore((s) => s.setLiveRacesData);
+  const recentRaces = useHubStore((s) => s.recentRaces);
+  const refreshRecentRaces = useHubStore((s) => s.refreshRecentRaces);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [jumpingLatest, setJumpingLatest] = useState<boolean>(false);
-  const [hasHydratedStore, setHasHydratedStore] = useState<boolean>(false);
+  const [hasHydratedStore, setHasHydratedStore] = useState<boolean>(
+    () => useHubStore.getState().liveRacesLoadedDate !== null
+  );
+  const [searchDraft, setSearchDraft] = useState<string>(search);
+  useEffect(() => {
+    setSearchDraft(search);
+  }, [search]);
   const [liveSyncDates, setLiveSyncDates] = useState<Record<string, boolean>>({});
   const [linkingRaceId, setLinkingRaceId] = useState<string | null>(null);
   const [linkUrlDraft, setLinkUrlDraft] = useState<string>('');
@@ -177,11 +208,24 @@ export function LiveBoard({
   const [localStartListMap, setLocalStartListMap] = useState<
     Record<string, CommunityStartListSummary>
   >({});
+  const [workerBoardOut, setWorkerBoardOut] = useState<{
+    racesRef: RaceSummary[];
+    output: BoardQueryOutput;
+  } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const hasSeededInitialRef = useRef<boolean>(false);
+
+  const runBoardTransition = useCallback((fn: () => void) => {
+    void (async () => {
+      await yieldAfterPaint();
+      startTransition(() => {
+        fn();
+      });
+    })();
+  }, []);
 
   const todayIso = initialDailyBoard?.date ?? getTodayIso();
   const useSsrSnapshot =
@@ -341,7 +385,7 @@ export function LiveBoard({
     loadRaces,
   ]);
 
-  // Background visibility-aware auto-refresh (disabled on pre-cached morning board)
+  // Background visibility-aware auto-refresh (disabled on pre-cached morning board or inactive tab)
   useEffect(() => {
     if (
       !hasHydratedStore ||
@@ -373,6 +417,10 @@ export function LiveBoard({
       }
       pollTimerRef.current = window.setTimeout(async () => {
         if (cancelled) return;
+        if (useHubStore.getState().mode !== 'LIVE') {
+          scheduleNext();
+          return;
+        }
         await loadRaces(date, { silent: true });
         if (!cancelled) {
           scheduleNext();
@@ -382,6 +430,7 @@ export function LiveBoard({
 
     const refreshOnResume = () => {
       if (cancelled) return;
+      if (useHubStore.getState().mode !== 'LIVE') return;
       if (
         typeof document !== 'undefined' &&
         document.visibilityState === 'hidden'
@@ -443,6 +492,7 @@ export function LiveBoard({
   // Escape clears search when focused inside search input
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useHubStore.getState().mode !== 'LIVE') return;
       if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
         if (search) {
           setSearch('');
@@ -590,70 +640,64 @@ export function LiveBoard({
     []
   );
 
-  const filteredRaces = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return baseRaces.filter((r) => {
-      const grp = classifyUrgency(r, activeDate, todayIso);
-      if (filter === 'LIVE' && grp !== 'LIVE') return false;
-      if (filter === 'RESULTS' && grp !== 'RESULTS') return false;
-      if (filter === 'CANCELLED' && grp !== 'CANCELLED') return false;
-      if (
-        filter === 'NA' &&
-        !NA_COUNTRIES.has((r.country || '').trim().toUpperCase())
-      ) {
-        return false;
-      }
-      if (discFilter !== 'ALL' && normalizeRaceDisc(r) !== discFilter) {
-        return false;
-      }
-      if (genderFilter !== 'ALL' && normalizeRaceGender(r) !== genderFilter) {
-        return false;
-      }
-      if (q) {
-        const hay = [
-          r.name,
-          r.resort,
-          r.country,
-          r.region,
-          r.fis_codex,
-          r.fis_live_codex,
-          r.national_codex,
-          r.discipline,
-          r.discipline_code,
-          r.fis_category,
-          r.lt_id !== null ? String(r.lt_id) : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [baseRaces, activeDate, todayIso, filter, discFilter, genderFilter, search]);
+  const boardQuery: BoardQueryInput = useMemo(
+    () => ({
+      boardDate: activeDate,
+      todayIso,
+      fisOnly: false,
+      filter,
+      discFilter,
+      genderFilter,
+      search,
+    }),
+    [activeDate, todayIso, filter, discFilter, genderFilter, search]
+  );
 
-  const groupedRaces = useMemo(() => {
-    const buckets: Record<UrgencyGroupKey, RaceSummary[]> = {
-      LIVE: [],
-      START_LIST: [],
-      RESULTS: [],
-      SCHEDULED: [],
-      CANCELLED: [],
-    };
-    for (const race of filteredRaces) {
-      buckets[classifyUrgency(race, activeDate, todayIso)].push(race);
+  useEffect(() => {
+    if (baseRaces.length <= WORKER_ROW_THRESHOLD) {
+      return;
     }
-    const order: UrgencyGroupKey[] = [
-      'LIVE',
-      'START_LIST',
-      'RESULTS',
-      'SCHEDULED',
-      'CANCELLED',
-    ];
-    return order
-      .map((key) => ({ key, races: buckets[key] }))
-      .filter((g) => g.races.length > 0);
-  }, [filteredRaces, activeDate, todayIso]);
+    let cancelled = false;
+    const client = getSharedTimingWorker();
+    const datasetChanged = lastBoardWorkerDatasetRef !== baseRaces;
+    lastBoardWorkerDatasetRef = baseRaces;
+
+    const run = async () => {
+      const res = datasetChanged
+        ? await client.setBoardDataset(baseRaces, boardQuery)
+        : await client.queryBoard(boardQuery);
+      if (cancelled || !res) return;
+      startTransition(() => {
+        setWorkerBoardOut({ racesRef: baseRaces, output: res.result });
+      });
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [baseRaces, boardQuery]);
+
+  const activeWorkerBoardOut =
+    baseRaces.length > WORKER_ROW_THRESHOLD &&
+    workerBoardOut?.racesRef === baseRaces
+      ? workerBoardOut.output
+      : null;
+
+  const {
+    filteredCount,
+    groupedRaces,
+  } = useMemo(() => {
+    const out = activeWorkerBoardOut ?? queryLiveBoard(baseRaces, boardQuery);
+    return {
+      filteredCount: out.filteredCount,
+      groupedRaces: out.groups.map((g) => ({
+        key: g.key,
+        races: g.indices
+          .map((idx) => baseRaces[idx])
+          .filter((r): r is RaceSummary => Boolean(r)),
+      })),
+    };
+  }, [activeWorkerBoardOut, baseRaces, boardQuery]);
 
   const handleOpenRace = (race: RaceSummary) => {
     const zone = (race.zone_status || '').trim().toUpperCase();
@@ -858,7 +902,7 @@ export function LiveBoard({
   );
   const rawBoardStatus =
     !loading && activeData
-      ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
+      ? `${filteredCount}/${baseRaces.length} ${t.racesCountUnit}`
       : '';
   const debouncedBoardStatus = useDebouncedValue(rawBoardStatus, 350);
 
@@ -875,7 +919,9 @@ export function LiveBoard({
               type="button"
               className="hub-stepper-btn"
               aria-label={t.datePrevAria}
-              onClick={() => setDate(shiftIsoDate(activeDate, -1))}
+              onClick={() =>
+                runBoardTransition(() => setDate(shiftIsoDate(activeDate, -1)))
+              }
             >
               ←
             </button>
@@ -887,7 +933,10 @@ export function LiveBoard({
                 aria-label={t.dateLabel}
                 value={activeDate}
                 onChange={(e) => {
-                  if (e.target.value) setDate(e.target.value);
+                  if (e.target.value) {
+                    const next = e.target.value;
+                    runBoardTransition(() => setDate(next));
+                  }
                 }}
               />
               <span className="hub-date-iso-overlay tabular-nums" aria-hidden="true">
@@ -898,7 +947,9 @@ export function LiveBoard({
               type="button"
               className="hub-stepper-btn"
               aria-label={t.dateNextAria}
-              onClick={() => setDate(shiftIsoDate(activeDate, 1))}
+              onClick={() =>
+                runBoardTransition(() => setDate(shiftIsoDate(activeDate, 1)))
+              }
             >
               →
             </button>
@@ -910,7 +961,7 @@ export function LiveBoard({
                 ? 'hub-btn-secondary is-current-day'
                 : 'hub-btn-secondary'
             }`}
-            onClick={() => setDate(todayIso)}
+            onClick={() => runBoardTransition(() => setDate(todayIso))}
           >
             {t.todayBtn}
           </button>
@@ -939,15 +990,22 @@ export function LiveBoard({
             data-hub-search="true"
             className="hub-input hub-search-input"
             placeholder={t.searchPlaceholder}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchDraft}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSearchDraft(next);
+              startTransition(() => setSearch(next));
+            }}
           />
-          {search && (
+          {searchDraft && (
             <button
               type="button"
               className="hub-search-clear-btn"
               aria-label={t.clearSearchAria}
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearchDraft('');
+                startTransition(() => setSearch(''));
+              }}
             >
               ×
             </button>
@@ -987,7 +1045,7 @@ export function LiveBoard({
             type="button"
             data-fis-only-toggle="true"
             className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
-            onClick={toggleFisOnly}
+            onClick={() => runBoardTransition(toggleFisOnly)}
             aria-pressed={fisOnly}
             aria-label={t.fisOnlyAria}
             title={t.fisOnlyTitle}
@@ -1021,7 +1079,7 @@ export function LiveBoard({
                 className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
                   key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
                 }`}
-                onClick={() => setFilter(key)}
+                onClick={() => runBoardTransition(() => setFilter(key))}
                 aria-pressed={filter === key}
               >
                 {label}
@@ -1038,7 +1096,7 @@ export function LiveBoard({
                   type="button"
                   className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
                   aria-pressed={discFilter === d}
-                  onClick={() => setDiscFilter(d)}
+                  onClick={() => runBoardTransition(() => setDiscFilter(d))}
                 >
                   {t.disciplines[d]}
                 </button>{' '}
@@ -1053,7 +1111,7 @@ export function LiveBoard({
                   type="button"
                   className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
                   aria-pressed={genderFilter === g}
-                  onClick={() => setGenderFilter(g)}
+                  onClick={() => runBoardTransition(() => setGenderFilter(g))}
                 >
                   {t.genders[g]}
                 </button>{' '}
@@ -1061,11 +1119,18 @@ export function LiveBoard({
             ))}
           </div>{' '}
 
-          <span className="hub-board-tally tabular-nums">
-            {!loading && activeData
-              ? `${filteredRaces.length}/${baseRaces.length} ${t.racesCountUnit}`
-              : `— ${t.racesCountUnit}`}
-          </span>
+          <div className="hub-board-meta-strip">
+            <span className="hub-board-tally tabular-nums">
+              {!loading && activeData
+                ? `${filteredCount}/${baseRaces.length} ${t.racesCountUnit}`
+                : `— ${t.racesCountUnit}`}
+            </span>
+            <CacheStalenessBadge
+              origin={isPreCachedBoardActive ? 'indexeddb' : 'network'}
+              cachedAt={loadedAt}
+              locale={locale}
+            />
+          </div>
         </div>
 
         {showDegradedStrip && activeData && (
@@ -1151,7 +1216,7 @@ export function LiveBoard({
         </div>
       )}
 
-      {!loading && !error && filteredRaces.length === 0 && (
+      {!loading && !error && filteredCount === 0 && (
         <div className="hub-state-box">
           <div>
             {hasHiddenNonFisRaces && !hasActiveSubFilters ? t.emptyFisOnly : t.empty}
@@ -1161,7 +1226,7 @@ export function LiveBoard({
               <button
                 type="button"
                 className="hub-btn hub-btn-secondary"
-                onClick={resetAllFilters}
+                onClick={() => runBoardTransition(resetAllFilters)}
               >
                 {t.resetFiltersBtn}
               </button>
@@ -1170,7 +1235,7 @@ export function LiveBoard({
               <button
                 type="button"
                 className="hub-btn hub-btn-secondary"
-                onClick={() => setFisOnly(false)}
+                onClick={() => runBoardTransition(() => setFisOnly(false))}
               >
                 {t.showAllRacesBtn}
               </button>
@@ -1195,6 +1260,59 @@ export function LiveBoard({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Recently Viewed Races Strip (Hybrid IndexedDB) */}
+      {recentRaces.length > 0 && (
+        <section
+          className="hub-recent-races-strip"
+          aria-label={fullCopy.recentRaces.title}
+        >
+          <div className="hub-recent-races-head">
+            <span className="hub-field-label">
+              {fullCopy.recentRaces.title}
+            </span>
+            <span className="hub-race-subline">
+              {fullCopy.recentRaces.subtitle}
+            </span>
+          </div>
+          <div className="hub-recent-races-list">
+            {recentRaces.map((rec) => (
+              <div key={rec.cacheKey} className="hub-roster-chip-wrap">
+                <button
+                  type="button"
+                  className="hub-recent-race-card"
+                  aria-label={`${fullCopy.recentRaces.openAriaPrefix}: ${rec.title}`}
+                  onClick={() => onSelectRace(rec.selection)}
+                >
+                  <div className="hub-recent-race-top">
+                    <span className="hub-badge">{rec.discipline}</span>
+                    <CacheStalenessBadge
+                      origin="indexeddb"
+                      cachedAt={rec.savedAt}
+                      isFinalized={rec.isFinalized}
+                      locale={locale}
+                    />
+                  </div>
+                  <span className="hub-recent-race-title">{rec.title}</span>
+                  <span className="hub-recent-race-meta">{rec.metaLine}</span>
+                </button>
+                <button
+                  type="button"
+                  className="hub-roster-remove-btn"
+                  aria-label={`${fullCopy.recentRaces.removeAriaPrefix}: ${rec.title}`}
+                  onClick={() => {
+                    void removeRecentRace(rec.cacheKey).then(() =>
+                      refreshRecentRaces()
+                    );
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Urgency-Grouped Race Sections */}
@@ -1542,4 +1660,4 @@ export function LiveBoard({
       </p>
     </section>
   );
-}
+});

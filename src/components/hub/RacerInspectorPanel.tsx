@@ -1,9 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
+import { buildCalcDeepLinkHref } from '@/lib/calcDeepLink';
 import { computeTargetTimeLocal } from '@/lib/fisMathClient';
-import type { HUB_COPY } from './hubCopy';
+import { formatDecimal } from '@/lib/formatLocale';
+import type { Run1DoubledEstimate } from '@/lib/timing/timingEngine';
+import { scheduleIdle } from '@/lib/yieldToMain';
+import { getHubCopy, type HUB_COPY } from './hubCopy';
+import { PointsDeltaBadge } from './PointsDeltaBadge';
 import {
   formatRacerStatus,
   getTimeGapLevel,
@@ -12,6 +18,7 @@ import {
 import { RankDeltaBadge } from './RankDeltaBadge';
 
 export interface RacerDetailPanelProps {
+  locale: Locale;
   racer: NormalizedRacer;
   discipline: string;
   leaderDisplay: string;
@@ -20,6 +27,9 @@ export interface RacerDetailPanelProps {
   isFisArchive: boolean;
   isPinned: boolean;
   isInspector: boolean;
+  run1Doubled?: boolean;
+  doubledEstimate?: Run1DoubledEstimate | null;
+  onPinClub?: (club: string) => void;
   onTogglePin: (token: string) => void;
   onClose: () => void;
   onOpenTargetCalc: (params: {
@@ -34,6 +44,7 @@ export interface RacerDetailPanelProps {
 }
 
 export function RacerDetailPanel({
+  locale,
   racer,
   discipline,
   leaderDisplay,
@@ -42,25 +53,42 @@ export function RacerDetailPanel({
   isFisArchive,
   isPinned,
   isInspector,
+  run1Doubled = false,
+  doubledEstimate = null,
+  onPinClub,
   onTogglePin,
   onClose,
   onOpenTargetCalc,
   onLookupAthlete,
   copy,
 }: RacerDetailPanelProps) {
+  const fullCopy = getHubCopy(locale);
+  const effectiveExpPts =
+    doubledEstimate && doubledEstimate.estExpPts !== null
+      ? doubledEstimate.estExpPts
+      : racer.expPts;
+  const effectivePtsDelta = doubledEstimate
+    ? doubledEstimate.estPtsDelta
+    : racer.ptsDelta;
+
   const defaultTarget = useMemo(() => {
     const base =
-      racer.expPts ??
+      effectiveExpPts ??
       racer.startPts ??
       (displayPenaltyValue !== null ? displayPenaltyValue + 15 : 40);
     return Number(base.toFixed(2));
-  }, [racer.expPts, racer.startPts, displayPenaltyValue]);
+  }, [effectiveExpPts, racer.startPts, displayPenaltyValue]);
 
   const [inlineTargetPts, setInlineTargetPts] = useState<number>(defaultTarget);
+  const [showInlineSlider, setShowInlineSlider] = useState(false);
 
   useEffect(() => {
     setInlineTargetPts(defaultTarget);
   }, [racer.rowKey, defaultTarget]);
+
+  useEffect(() => {
+    return scheduleIdle(() => setShowInlineSlider(true), 250);
+  }, []);
 
   const canInlineTarget =
     displayPenaltyValue !== null && leaderDisplay !== '—';
@@ -120,6 +148,15 @@ export function RacerDetailPanel({
           <div className="hub-detail-name">{racer.name}</div>
         </div>
         <div className="hub-detail-head-actions">
+          {racer.club && onPinClub && (
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => onPinClub(racer.club)}
+            >
+              {fullCopy.teamRosters.pinClubBtn}
+            </button>
+          )}
           <button
             type="button"
             className={`hub-btn hub-btn-sm ${
@@ -256,18 +293,16 @@ export function RacerDetailPanel({
         <div className="hub-drawer-cell">
           <span className="hub-field-label">{copy.drawerExpPts}</span>
           <span className="hub-mono">
-            {racer.expPts !== null ? racer.expPts.toFixed(2) : '—'}
-            {racer.ptsDelta !== null && (
-              <span
-                className={`hub-inline-delta ${
-                  racer.ptsDelta <= -0.005 ? 'is-positive' : ''
-                }`}
-              >
-                {' '}
-                ({racer.ptsDelta > 0 ? '+' : ''}
-                {racer.ptsDelta.toFixed(2)})
-              </span>
+            {effectiveExpPts !== null ? formatDecimal(effectiveExpPts, locale, 2) : '—'}
+            {doubledEstimate && (
+              <span className="hub-doubled-tag">{fullCopy.run1Doubled.tag}</span>
             )}
+            <PointsDeltaBadge
+              delta={effectivePtsDelta}
+              locale={locale}
+              variant="inline"
+              wrapParens
+            />
           </span>
         </div>
         <div className="hub-drawer-cell">
@@ -338,7 +373,7 @@ export function RacerDetailPanel({
       )}
 
       {/* Inline Run 2 Target Mini-Slider */}
-      {canInlineTarget && inlineCalc && (
+      {showInlineSlider && canInlineTarget && inlineCalc && (
         <div className="hub-inline-target tabular-nums">
           <div className="hub-inline-target-head">
             <span className="hub-field-label">{copy.inlineTargetTitle}</span>
@@ -381,21 +416,37 @@ export function RacerDetailPanel({
 
       <div className="hub-drawer-actions">
         {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-          <button
-            type="button"
-            className="hub-inline-link"
-            onClick={() =>
-              onOpenTargetCalc({
-                discipline,
-                leaderDisplay,
-                penalty: displayPenaltyValue,
-                run1Display: racer.r1Display || undefined,
-                targetPts: clampedSliderVal,
-              })
-            }
-          >
-            {copy.racerTargetBtn}
-          </button>
+          <>
+            <button
+              type="button"
+              className="hub-inline-link"
+              onClick={() =>
+                onOpenTargetCalc({
+                  discipline,
+                  leaderDisplay,
+                  penalty: displayPenaltyValue,
+                  run1Display: racer.r1Display || undefined,
+                  targetPts: clampedSliderVal,
+                })
+              }
+            >
+              {copy.racerTargetBtn}
+            </button>
+            <Link
+              data-calc-deeplink="true"
+              className="hub-inline-link hub-deeplink-btn"
+              href={buildCalcDeepLinkHref(locale, {
+                disc: discipline,
+                t0: leaderDisplay,
+                pen: displayPenaltyValue.toFixed(2),
+                r1: racer.r1Display || undefined,
+                target: clampedSliderVal.toFixed(2),
+                est: run1Doubled ? 'r1x2' : undefined,
+              })}
+            >
+              {fullCopy.calcDeepLink.openStandaloneBtn}
+            </Link>
+          </>
         )}
         {racer.fisCode && (
           <button

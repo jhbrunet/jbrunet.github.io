@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { WebVitalsReporter } from '@/components/WebVitalsReporter';
 import type { Locale } from '@/data/runStore';
 import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
 import '@/styles/tokens.css';
@@ -27,7 +28,10 @@ export const ROOT_VIEWPORT: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#0a0a0a',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#121212' },
+  ],
 };
 
 export const ROOT_METADATA: Metadata = {
@@ -148,6 +152,9 @@ interface RootShellLayoutProps {
   children: React.ReactNode;
 }
 
+const THEME_PREPAINT_SCRIPT =
+  "try{if(localStorage.getItem('jb_hub_theme_v1')==='snow'){document.documentElement.dataset.theme='snow';}}catch(e){}";
+
 export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
   const htmlLang = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const skipLabel =
@@ -156,9 +163,11 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
   return (
     <html
       lang={htmlLang}
+      suppressHydrationWarning
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_PREPAINT_SCRIPT }} />
         <link
           rel="preload"
           href="/fonts/Libron-Bold.woff2"
@@ -183,6 +192,7 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
           {skipLabel}
         </a>
         {children}
+        <WebVitalsReporter />
       </body>
     </html>
   );

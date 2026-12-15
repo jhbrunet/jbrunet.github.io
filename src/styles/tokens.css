@@ -4,15 +4,15 @@
    ========================================================================== */
 
 :root {
-  /* Palette (5 base colors + 3-tier surface depth + calibrated Swiss semantic signals) */
-  --color-bg: #0a0a0a;
-  --color-surface-deep: #111110;
-  --color-surface: #161615;
-  --color-surface-elevated: #1e1e1c;
-  --color-surface-active: #252522;
-  --color-ink: #f5f4f0;
-  --color-accent: #e07119;
-  --color-accent-secondary: #c29136;
+  /* Palette — Soft Obsidian Dark Mode (#121212 / #F1F1F1) */
+  --color-bg: #121212;
+  --color-surface-deep: #181818;
+  --color-surface: #1e1e1e;
+  --color-surface-elevated: #262626;
+  --color-surface-active: #2f2f2f;
+  --color-ink: #f1f1f1;
+  --color-accent: #eb7e24;
+  --color-accent-secondary: #d4a13e;
 
   /* Calibrated Swiss Instrument Semantic Signals (WCAG AA+ outdoor chairlift contrast) */
   --color-signal-positive: #52d193;
@@ -22,7 +22,7 @@
   /* Podium Accent Tokens (Gold / Silver / Bronze — clearly distinct in both Dark & Snow themes) */
   --color-podium-gold: #ebb546;
   --color-podium-silver: #d4d8df;
-  --color-podium-bronze: #e07119;
+  --color-podium-bronze: #eb7e24;
 
   /* Timing Hub Time-Gap Gradient Anchors (OKLCH-designed tiers; see getTimeGapLevel)
      leader 0.00 | 0.01 tail | 0.30 striking | 0.50 cliff | 1.00 far | 1.50 out | 2.00 plum | 5.00+ abyss */
@@ -35,14 +35,14 @@
   --color-gap-s5: #ed6cd5;
   --color-gap-s6: #cdaef2;
 
-  /* Ink & Hairline Hierarchy (WCAG AA >= 4.5:1 across all dark surfaces for on-snow legibility) */
-  --color-ink-muted: color-mix(in srgb, var(--color-ink) 85%, var(--color-bg));
-  --color-ink-faint: color-mix(in srgb, var(--color-ink) 75%, var(--color-bg));
-  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 60%, var(--color-bg));
-  --color-line-subtle: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
-  --color-line: color-mix(in srgb, var(--color-ink) 16%, var(--color-bg));
+  /* Ink & Hairline Hierarchy (WCAG AA+ across all Soft Obsidian surfaces) */
+  --color-ink-muted: color-mix(in srgb, var(--color-ink) 86%, var(--color-bg));
+  --color-ink-faint: color-mix(in srgb, var(--color-ink) 76%, var(--color-bg));
+  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 62%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 11%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 18%, var(--color-bg));
   --color-line-strong: color-mix(in srgb, var(--color-ink) 34%, var(--color-bg));
-  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 50%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 52%, var(--color-bg));
 
   /* Semantic Surface Tints & Borders */
   --color-accent-dim: color-mix(in srgb, var(--color-accent) 18%, var(--color-bg));
@@ -113,7 +113,7 @@
   --rail-width: 228px;
   --topbar-height: 60px;
   --topbar-hub-height: 60px;
-  --dock-height: 48px;
+  --dock-height: 52px;
 
   /* Live Scroll Telemetry Variable (Updated via JS ref with zero React renders) */
   --course-progress: 0;
@@ -125,65 +125,64 @@
 }
 
 /* ==========================================================================
-   SNOW MODE — HIGH-CONTRAST DAYLIGHT THEME (Scoped to /hub via data-theme)
-   Crisp white canvas · Jet-black ink · Daylight-safe darkened split/delta ramp
-   All text & signal tokens verified >= 4.5:1 WCAG AA on #ffffff and #f2f4f7.
+   HIGH-GLARE SNOW LIGHT MODE — WCAG 1.4.6 AAA (>= 7:1 CONTRAST ON SNOW)
+   Pure #FFFFFF canvas · #0A0A0A ink · AAA darkened semantic & split ramp
    ========================================================================== */
 html[data-theme='snow'] {
   color-scheme: light;
 
   --color-bg: #ffffff;
-  --color-surface-deep: #f2f4f7;
-  --color-surface: #f7f8fa;
-  --color-surface-elevated: #e8ecf1;
-  --color-surface-active: #dce2ea;
+  --color-surface-deep: #f4f6f8;
+  --color-surface: #f8f9fb;
+  --color-surface-elevated: #eaedf2;
+  --color-surface-active: #dde2ea;
   --color-ink: #0a0a0a;
-  --color-accent: #8f3400;
-  --color-accent-secondary: #6e4200;
+  --color-accent: #8a3200;
+  --color-accent-secondary: #6b4000;
 
-  /* Daylight-Safe Darkened Semantic Signals (>= 7:1 AAA on white & surface-deep) */
-  --color-signal-positive: #0a5c36;
-  --color-signal-warning: #754600;
-  --color-signal-danger: #9e1515;
+  /* Daylight-Safe Darkened Semantic Signals (>= 7.0:1 AAA across all Snow surfaces) */
+  --color-signal-positive: #085933;
+  --color-signal-warning: #6b4000;
+  --color-signal-danger: #941111;
 
-  /* Distinct Podium Borders in Bright Daylight */
-  --color-podium-gold: #b87a00;
-  --color-podium-silver: #647080;
-  --color-podium-bronze: #a84908;
+  /* Distinct AAA Podium Accents in Bright Daylight */
+  --color-podium-gold: #6b4400;
+  --color-podium-silver: #3c4654;
+  --color-podium-bronze: #8a3200;
 
-  /* Daylight-Safe Time-Gap Ramp (same tiers, yellow/orange darkened for white backgrounds) */
-  --color-gap-leader: #0f7646;
-  --color-gap-s0: #8a6d00;
-  --color-gap-s1: #946500;
-  --color-gap-s2: #c2410c;
-  --color-gap-s3: #d42a2a;
-  --color-gap-s4: #9f1239;
-  --color-gap-s5: #581c4f;
-  --color-gap-s6: #27222b;
+  /* Daylight-Safe Time-Gap Ramp (>= 7.0:1 AAA on #ffffff and #eaedf2) */
+  --color-gap-leader: #075934;
+  --color-gap-s0: #5c4600;
+  --color-gap-s1: #6b4400;
+  --color-gap-s2: #8a2c00;
+  --color-gap-s3: #961414;
+  --color-gap-s4: #880e32;
+  --color-gap-s5: #55174d;
+  --color-gap-s6: #1f1a24;
 
-  --color-ink-muted: #1f2328;
-  --color-ink-faint: #2d333b;
-  --color-ink-subtle: #3d444d;
-  --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
-  --color-line: color-mix(in srgb, var(--color-ink) 22%, var(--color-bg));
-  --color-line-strong: color-mix(in srgb, var(--color-ink) 42%, var(--color-bg));
-  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 65%, var(--color-bg));
+  --color-ink-muted: #16191d;
+  --color-ink-faint: #24292f;
+  --color-ink-subtle: #373e47;
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 14%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 24%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 46%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 68%, var(--color-bg));
 
-  --color-accent-dim: color-mix(in srgb, var(--color-accent) 16%, var(--color-bg));
-  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg));
-  --color-accent-border: color-mix(in srgb, var(--color-accent) 55%, var(--color-bg));
+  --color-accent-dim: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg));
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 8%, var(--color-bg));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 60%, var(--color-bg));
 
-  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 16%, var(--color-bg));
-  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 10%, var(--color-bg));
-  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 52%, var(--color-bg));
+  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 14%, var(--color-bg));
+  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 8%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 56%, var(--color-bg));
 
-  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 16%, var(--color-bg));
-  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 10%, var(--color-bg));
-  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 55%, var(--color-bg));
+  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 14%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 8%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 58%, var(--color-bg));
 
-  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 16%, var(--color-bg));
-  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 10%, var(--color-bg));
-  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 55%, var(--color-bg));
+  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 14%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 8%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 58%, var(--color-bg));
 
   --color-bg-glass: var(--color-bg);
 }

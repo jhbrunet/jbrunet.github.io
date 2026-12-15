@@ -121,7 +121,7 @@ export const PRIVACY_POLICY_COPY: Record<
         ],
         bullets: [
           'Voluntary Direct Email: If you email coach@jbrunet.com for coaching, club, media, or partnership inquiries, we receive only the email address and details you choose to share.',
-          'Anonymous Interest Counters (/api/hub/interest): Tapping an interest button increments an aggregate integer counter per topic. The API strictly rejects personal fields (name, email, phone).',
+          'Anonymous Interest Counters (/api/hub/interest) & Aggregate Web Vitals (/api/internal/vitals): Tapping an interest button or passive Core Web Vitals telemetry increments only anonymous, aggregated counters (zero cookies, zero IP/athlete/user identifiers; PII fields strictly rejected).',
           'Technical Hosting Logs: Standard web server and edge logs (IP address, request path, timestamp, status code) are transiently processed by our hosting provider (Vercel) to protect against abuse and maintain uptime.',
         ],
       },
@@ -132,9 +132,9 @@ export const PRIVACY_POLICY_COPY: Record<
           'This website sets no advertising, cross-site tracking, or profiling cookies. To make the Timing Room and calculators fast and usable on mountain cellular connections, the site stores strictly functional preferences locally in your browser (never transmitted as a user profile):',
         ],
         bullets: [
-          'localStorage preferences: language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), keyboard shortcut preference (jb_shortcuts_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), and local vote toggle state (jb_interest_votes_v1).',
+          'localStorage preferences: language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), keyboard shortcut preference (jb_shortcuts_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), pinned team rosters (jb_hub_rosters_v1), and local vote toggle state (jb_interest_votes_v1).',
           'sessionStorage: one-time homepage intro state (jb_intro_played_v1).',
-          'IndexedDB cache (jbrunet_timing_hub_db_v1): local cache of recent public race timing snapshots so sheets load instantaneously offline or on weak resort networks.',
+          'IndexedDB cache (jbrunet_timing_hub_db_v1): scoped strictly to user_prefs (SET MY FIS code and pinned team rosters) and recent_races (up to 16 recently viewed public races, LRU-evicted) so active on-hill sheets open cleanly on weak resort networks.',
           'You can clear all local data at any time through your browser’s site-data settings without losing access to any public tool.',
         ],
       },
@@ -182,7 +182,7 @@ export const PRIVACY_POLICY_COPY: Record<
         ],
         bullets: [
           'Courriels directs volontaires : si vous écrivez à coach@jbrunet.com pour du coaching, un club, les médias ou un partenariat, nous ne recevons que l’adresse courriel et les renseignements que vous choisissez de transmettre.',
-          'Compteurs d’intérêt anonymes (/api/hub/interest) : un clic sur une carte d’intérêt incrémente uniquement un compteur entier agrégé par thème. L’API rejette strictement tout champ personnel (nom, courriel, téléphone).',
+          'Compteurs d’intérêt anonymes (/api/hub/interest) et télémétrie Web Vitals agrégée (/api/internal/vitals) : un clic sur une carte d’intérêt ou une mesure passive de performance incrémente uniquement des compteurs agrégés sans témoin, sans adresse IP ni identifiant utilisateur (tout champ personnel est rejeté).',
           'Journaux techniques d’hébergement : des journaux serveur transitoires (adresse IP, chemin demandé, horodatage, code de statut) sont traités par notre hébergeur (Vercel) pour la sécurité et la continuité de service.',
         ],
       },
@@ -193,9 +193,9 @@ export const PRIVACY_POLICY_COPY: Record<
           'Ce site ne dépose aucun témoin publicitaire, de suivi intersites ou de profilage. Pour assurer la rapidité et la résilience de la Salle de Chrono et des calculateurs sur les réseaux cellulaires en montagne, le site enregistre uniquement des préférences fonctionnelles dans votre navigateur (jamais transmises à titre de profil utilisateur) :',
         ],
         bullets: [
-          'Préférences localStorage : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), préférence de raccourcis clavier (jb_shortcuts_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1) et état local de vote (jb_interest_votes_v1).',
+          'Préférences localStorage : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), préférence de raccourcis clavier (jb_shortcuts_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1), listes d’équipe épinglées (jb_hub_rosters_v1) et état local de vote (jb_interest_votes_v1).',
           'sessionStorage : état d’animation d’entrée unique par session (jb_intro_played_v1).',
-          'Cache IndexedDB (jbrunet_timing_hub_db_v1) : copie locale des instantanés publics de chronométrage récents afin d’accélérer le chargement hors ligne ou sur réseau faible.',
+          'Cache IndexedDB (jbrunet_timing_hub_db_v1) : limité strictement à user_prefs (code Mon FIS et listes d’équipe épinglées) et recent_races (jusqu’à 16 courses publiques récentes par éviction LRU) pour accélérer l’ouverture en montagne.',
           'Vous pouvez effacer ces données locales en tout temps dans les paramètres de votre navigateur sans perdre l’accès aux outils publics.',
         ],
       },

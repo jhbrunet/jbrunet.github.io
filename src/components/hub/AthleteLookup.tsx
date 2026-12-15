@@ -7,6 +7,7 @@ import type { Locale } from '@/data/runStore';
 import { AthleteTrajectoryChart } from './AthleteTrajectoryChart';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
+import { PointsDeltaBadge } from './PointsDeltaBadge';
 import { formatDateIso } from './raceTelemetryUtils';
 import type {
   AthleteDetailResponse,
@@ -644,16 +645,16 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                           <td className="hub-mono hub-col-num">
                             {b !== null ? b.toFixed(2) : '—'}
                           </td>
-                          <td
-                            className={`hub-mono hub-col-num ${
-                              delta !== null && delta < 0
-                                ? 'hub-pts-delta is-positive'
-                                : ''
-                            }`}
-                          >
-                            {delta !== null
-                              ? `${delta > 0 ? '+' : ''}${delta.toFixed(2)}`
-                              : '—'}
+                          <td className="hub-mono hub-col-num">
+                            {delta !== null ? (
+                              <PointsDeltaBadge
+                                delta={delta}
+                                locale={locale}
+                                variant="inline"
+                              />
+                            ) : (
+                              '—'
+                            )}
                           </td>
                         </tr>
                       );

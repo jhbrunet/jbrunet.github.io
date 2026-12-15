@@ -11,6 +11,7 @@ import {
   parseLocaleNumber,
 } from '@/lib/formatLocale';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { CalcDeepLinkHydrator } from './CalcDeepLinkHydrator';
 import { CalcSuite } from './CalcSuite';
 import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
@@ -54,6 +55,10 @@ export function FisCalculatorPageShell({
   const health = useHubStore((s) => s.health);
   const healthErr = useHubStore((s) => s.healthErr);
   const setHealth = useHubStore((s) => s.setHealth);
+  const calcDeepLinkMeta = useHubStore((s) => s.calcDeepLinkMeta);
+  const storeTargetDisc = useHubStore((s) => s.targetDisc);
+  const storeLeaderTime = useHubStore((s) => s.leaderTime);
+  const storeTargetPenalty = useHubStore((s) => s.targetPenalty);
 
   const copy = CALC_GUIDE_COPY[routeLocale];
   const hubCopy = HUB_COPY[routeLocale];
@@ -63,6 +68,28 @@ export function FisCalculatorPageShell({
   const [quickLeader, setQuickLeader] = useState<string>('1:40.00');
   const [quickRacer, setQuickRacer] = useState<string>('1:41.00');
   const [quickPenalty, setQuickPenalty] = useState<string>('24.85');
+
+  useEffect(() => {
+    if (!calcDeepLinkMeta) return;
+    if (storeTargetDisc) setQuickDisc(storeTargetDisc);
+    if (storeLeaderTime) {
+      setQuickLeader(formatTimeDisplayLocale(storeLeaderTime, routeLocale));
+    }
+    if (storeTargetPenalty) {
+      const parsed = parseLocaleNumber(storeTargetPenalty);
+      setQuickPenalty(
+        parsed !== undefined
+          ? formatDecimal(parsed, routeLocale, 2)
+          : storeTargetPenalty
+      );
+    }
+  }, [
+    calcDeepLinkMeta,
+    storeTargetDisc,
+    storeLeaderTime,
+    storeTargetPenalty,
+    routeLocale,
+  ]);
 
   const quickOut = useMemo(() => {
     const pen = parseLocaleNumber(quickPenalty);
@@ -144,6 +171,7 @@ export function FisCalculatorPageShell({
 
   return (
     <div className="hub-container hub-cockpit fis-calc-page">
+      <CalcDeepLinkHydrator />
       <header className="hub-header hub-cockpit-header fis-calc-header">
         <div className="hub-header-meta">
           <div className="hub-meta-left">
@@ -299,7 +327,7 @@ export function FisCalculatorPageShell({
       </section>
 
       <div className="hub-workspace">
-        <CalcSuite locale={routeLocale} />
+        <CalcSuite locale={routeLocale} isStandaloneCalc />
       </div>
     </div>
   );

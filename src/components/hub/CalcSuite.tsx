@@ -1,30 +1,35 @@
 'use client';
 
 import { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import type { Locale } from '@/data/runStore';
+import { useRunStore, type Locale } from '@/data/runStore';
 import {
   computeTargetTimeLocal,
   simulateNextListLocal,
 } from '@/lib/fisMathClient';
 import {
   formatDecimal,
-  formatSignedDecimal,
   formatTimeDisplayLocale,
   parseLocaleNumber,
 } from '@/lib/formatLocale';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { HUB_COPY } from './hubCopy';
+import { getHubCopy, HUB_COPY } from './hubCopy';
 import {
   DEFAULT_PENALTY_ROWS,
   useHubStore,
   type CalcSubTab,
 } from './hubStore';
-import { PenaltyBreakdown } from './PenaltyBreakdown';
+import { PointsDeltaBadge } from './PointsDeltaBadge';
 import type { PenaltyCalcResponse, TargetTimeResponse } from './types';
+
+const PenaltyBreakdown = dynamic(() =>
+  import('./PenaltyBreakdown').then((m) => m.PenaltyBreakdown)
+);
 
 interface CalcSuiteProps {
   locale: Locale;
+  isStandaloneCalc?: boolean;
   prefillTarget?: {
     discipline: string;
     leaderDisplay: string;
@@ -128,12 +133,20 @@ function solveSingleRaceNeeded(params: {
   };
 }
 
-export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
+export function CalcSuite({
+  locale,
+  isStandaloneCalc = false,
+  prefillTarget,
+}: CalcSuiteProps) {
+  const fullCopy = getHubCopy(locale);
   const t = HUB_COPY[locale].calc;
   const hatchId = useId();
+  const hubTheme = useRunStore((s) => s.hubTheme);
+  const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
 
   const subTab = useHubStore((s) => s.calcSubTab);
   const setSubTab = useHubStore((s) => s.setCalcSubTab);
+  const calcDeepLinkMeta = useHubStore((s) => s.calcDeepLinkMeta);
 
   // Target Time store fields
   const targetDisc = useHubStore((s) => s.targetDisc);
@@ -174,6 +187,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const [newScoreDraft, setNewScoreDraft] = useState<string>('');
   const [penErr, setPenErr] = useState<string | null>(null);
   const [penBusy, setPenBusy] = useState<boolean>(false);
+  const [dismissedNonce, setDismissedNonce] = useState<number | null>(null);
 
   // Zero-latency instant client-side Target Time computation
   const liveTargetOut = useMemo(() => {
@@ -389,30 +403,62 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   ]);
   const debouncedCalcStatus = useDebouncedValue(rawCalcStatus, 350);
 
+  const subTabsElement = (
+    <div className="hub-subtabs" role="tablist" aria-label={t.subTabsAria}>
+      {(
+        [
+          ['TARGET', t.tabTarget],
+          ['SIM', t.tabSim],
+          ['PENALTY', t.tabPenalty],
+        ] as Array<[CalcSubTab, string]>
+      ).map(([id, label]) => (
+        <Fragment key={id}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === id}
+            className={`hub-subtab-btn ${subTab === id ? 'is-active' : ''}`}
+            onClick={() => setSubTab(id)}
+          >
+            {label}
+          </button>{' '}
+        </Fragment>
+      ))}
+    </div>
+  );
+
   return (
     <section className="hub-panel hub-calc-suite" aria-label={t.sectionAria}>
-      {/* Segmented Hairline Sub-Tabs */}
-      <div className="hub-subtabs" role="tablist" aria-label={t.subTabsAria}>
-        {(
-          [
-            ['TARGET', t.tabTarget],
-            ['SIM', t.tabSim],
-            ['PENALTY', t.tabPenalty],
-          ] as Array<[CalcSubTab, string]>
-        ).map(([id, label]) => (
-          <Fragment key={id}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subTab === id}
-              className={`hub-subtab-btn ${subTab === id ? 'is-active' : ''}`}
-              onClick={() => setSubTab(id)}
-            >
-              {label}
-            </button>{' '}
-          </Fragment>
-        ))}
-      </div>
+      {/* Segmented Hairline Sub-Tabs (+ mobile thumb-zone dock on standalone calculator route) */}
+      {isStandaloneCalc ? (
+        <div
+          className="hub-thumb-dock is-calc-dock"
+          role="region"
+          aria-label={fullCopy.thumbDock.calcDockAria}
+        >
+          {subTabsElement}
+          <button
+            type="button"
+            className={`hub-thumb-theme-btn ${
+              hubTheme === 'snow' ? 'is-snow' : ''
+            }`}
+            aria-pressed={hubTheme === 'snow'}
+            aria-label={
+              hubTheme === 'snow' ? fullCopy.darkModeAria : fullCopy.snowModeAria
+            }
+            onClick={() => toggleHubTheme()}
+          >
+            <span aria-hidden="true">{hubTheme === 'snow' ? '◐' : '○'}</span>
+            <span>
+              {hubTheme === 'snow'
+                ? fullCopy.darkModeLabel
+                : fullCopy.snowModeLabel}
+            </span>
+          </button>
+        </div>
+      ) : (
+        subTabsElement
+      )}
 
       {/* ================= INSTRUMENT 1: TARGET TIME + RUN 2 ================= */}
       {subTab === 'TARGET' && (
@@ -424,6 +470,23 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
               {t.liveSyncedBadge}
             </span>
           </div>
+
+          {calcDeepLinkMeta && calcDeepLinkMeta.nonce !== dismissedNonce && (
+            <div className="hub-deeplink-banner" role="status">
+              <span>
+                {calcDeepLinkMeta.isRun1Doubled
+                  ? fullCopy.calcDeepLink.bannerDoubled
+                  : fullCopy.calcDeepLink.bannerStandard}
+              </span>
+              <button
+                type="button"
+                className="hub-btn hub-btn-sm hub-btn-secondary"
+                onClick={() => setDismissedNonce(calcDeepLinkMeta.nonce)}
+              >
+                {fullCopy.calcDeepLink.clearBanner}
+              </button>
+            </div>
+          )}
 
           <div className="hub-calc-split">
             {/* Left Column: Precision Inputs */}
@@ -898,16 +961,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
 
                 <div className="hub-hero-kpi">
                   <span className="hub-stat-label">{t.simOutDelta}</span>{' '}
-                  <span
-                    className={`hub-stat-value is-hero ${
-                      liveSimOut.delta_vs_current !== null &&
-                      liveSimOut.delta_vs_current < 0
-                        ? 'is-positive'
-                        : ''
-                    }`}
-                  >
-                    {formatSignedDecimal(liveSimOut.delta_vs_current, locale, 2)}
-                  </span>{' '}
+                  {liveSimOut.delta_vs_current !== null ? (
+                    <PointsDeltaBadge
+                      delta={liveSimOut.delta_vs_current}
+                      locale={locale}
+                      variant="inline"
+                      className="hub-stat-value is-hero"
+                    />
+                  ) : (
+                    <span className="hub-stat-value is-hero">—</span>
+                  )}{' '}
                   <span className="hub-stat-sub">
                     {t.simOutMult}: ×{formatDecimal(liveSimOut.multiplier, locale, 2)}
                   </span>

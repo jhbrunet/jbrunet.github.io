@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import dynamic from 'next/dynamic';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
 
@@ -10,8 +18,26 @@ const StartListCockpit = dynamic(
 );
 import type { Locale } from '@/data/runStore';
 import { isEditableTarget } from '@/lib/keyboardGuards';
-import { HUB_COPY } from './hubCopy';
-import { useHubStore, type RaceSubTab } from './hubStore';
+import {
+  readCachedFisRaceRecord,
+  readCachedLiveRace,
+  writeCachedFisRace,
+  writeCachedLiveRace,
+} from '@/lib/raceClientDb';
+import { getSharedTimingWorker } from '@/lib/timing/runTimingWorker';
+import {
+  queryRaceSheet,
+  WORKER_ROW_THRESHOLD,
+  type RaceQueryInput,
+  type RaceQueryOutput,
+} from '@/lib/timing/timingEngine';
+import { yieldAfterPaint } from '@/lib/yieldToMain';
+import { getHubCopy, HUB_COPY } from './hubCopy';
+import {
+  useHubStore,
+  type RaceCacheOrigin,
+  type RaceSubTab,
+} from './hubStore';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
 import {
   RaceHeaderBar,
@@ -19,12 +45,6 @@ import {
   RaceSubTabs,
   RaceTelemetryRibbon,
 } from './RaceHeaderStrips';
-import {
-  readCachedFisRace,
-  readCachedLiveRace,
-  writeCachedFisRace,
-  writeCachedLiveRace,
-} from '@/lib/raceClientDb';
 import {
   buildSandboxRows,
   formatAdaptivePollLabel,
@@ -39,7 +59,7 @@ import {
   normalizeRaceText,
   resolveEffectiveRunPhase,
   sanitizePdfReports,
-  sortNormalizedRacers,
+  type NormalizedRacer,
 } from './raceTelemetryUtils';
 import { RaceTimingSheet } from './RaceTimingSheet';
 import type {
@@ -49,6 +69,7 @@ import type {
   PenaltyBreakdownData,
   RaceSelection,
 } from './types';
+import type { VirtualWindowListHandle } from './VirtualWindowList';
 
 interface RaceTelemetryProps {
   locale: Locale;
@@ -65,7 +86,8 @@ interface RaceTelemetryProps {
   onRaceDataLoaded: (
     key: string,
     live: LiveRaceResponse | null,
-    fis: FisRaceResponse | null
+    fis: FisRaceResponse | null,
+    cacheMeta?: { origin: RaceCacheOrigin; cachedAt: number | null }
   ) => void;
   onSelectRace: (selection: RaceSelection) => void;
   onBackToLive: () => void;
@@ -104,7 +126,14 @@ const CATEGORIES = [
   'ENL',
 ];
 
-export function RaceTelemetry({
+let lastRaceQueryCache: {
+  racersRef: NormalizedRacer[];
+  querySig: string;
+  output: RaceQueryOutput;
+} | null = null;
+let lastWorkerDatasetRef: NormalizedRacer[] | null = null;
+
+export const RaceTelemetry = memo(function RaceTelemetry({
   locale,
   selection,
   seasonOverride,
@@ -124,15 +153,22 @@ export function RaceTelemetry({
   onLookupAthlete,
   onOpenCalc,
 }: RaceTelemetryProps) {
+  const fullCopy = getHubCopy(locale);
   const t = HUB_COPY[locale].race;
 
   const polling = useHubStore((s) => s.pollingEnabled);
   const setPolling = useHubStore((s) => s.setPollingEnabled);
   const lastSyncAt = useHubStore((s) => s.lastSyncAt);
+  const raceCacheOrigin = useHubStore((s) => s.raceCacheOrigin);
+  const raceCachedAt = useHubStore((s) => s.raceCachedAt);
   const search = useHubStore((s) => s.raceSearch);
   const setSearch = useHubStore((s) => s.setRaceSearch);
   const statusFilter = useHubStore((s) => s.raceStatusFilter);
   const setStatusFilter = useHubStore((s) => s.setRaceStatusFilter);
+  const racePinnedOnly = useHubStore((s) => s.racePinnedOnly);
+  const setRacePinnedOnly = useHubStore((s) => s.setRacePinnedOnly);
+  const run1Doubled = useHubStore((s) => s.run1Doubled);
+  const toggleRun1Doubled = useHubStore((s) => s.toggleRun1Doubled);
   const sortKey = useHubStore((s) => s.raceSortKey);
   const sortDir = useHubStore((s) => s.raceSortDir);
   const toggleRaceSort = useHubStore((s) => s.toggleRaceSort);
@@ -144,6 +180,9 @@ export function RaceTelemetry({
   const togglePinnedToken = useHubStore((s) => s.togglePinnedToken);
   const clearPinnedTokens = useHubStore((s) => s.clearPinnedTokens);
   const myFisCode = useHubStore((s) => s.myFisCode);
+  const teamRosters = useHubStore((s) => s.teamRosters);
+  const addTeamRoster = useHubStore((s) => s.addTeamRoster);
+  const refreshRecentRaces = useHubStore((s) => s.refreshRecentRaces);
   const sendFieldToPenaltySandbox = useHubStore(
     (s) => s.sendFieldToPenaltySandbox
   );
@@ -159,6 +198,11 @@ export function RaceTelemetry({
   const [flashedKeys, setFlashedKeys] = useState<Record<string, boolean>>({});
   const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(false);
   const [showDesktopPin, setShowDesktopPin] = useState<boolean>(false);
+  const [workerRaceOut, setWorkerRaceOut] = useState<{
+    racersRef: NormalizedRacer[];
+    querySig: string;
+    output: RaceQueryOutput;
+  } | null>(null);
 
   const stampRef = useRef<number>(liveData?.server_stamp ?? 0);
   const pollCountRef = useRef<number>(0);
@@ -171,6 +215,7 @@ export function RaceTelemetry({
   const prevSigsRef = useRef<Map<string, string>>(new Map());
   const flashTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const virtualListRef = useRef<VirtualWindowListHandle | null>(null);
 
   const currentRaceKey = selection
     ? selection.kind === 'live'
@@ -212,7 +257,11 @@ export function RaceTelemetry({
 
   // Lightweight 5s ticker for Sync Age badge and stale on-course expiration
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 5000);
+    const id = window.setInterval(() => {
+      if (useHubStore.getState().mode === 'RACE') {
+        setNowTick(Date.now());
+      }
+    }, 5000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -307,8 +356,28 @@ export function RaceTelemetry({
           liveSnapshotRef.current = { key: reqKey, data: merged };
           setError(null);
           setPollError(null);
-          onRaceDataLoaded(reqKey, merged, null);
-          void writeCachedLiveRace(reqKey, merged);
+          const isMergedFinal = Boolean(
+            !merged.online && merged.sync?.is_finalized
+          );
+          onRaceDataLoaded(reqKey, merged, null, {
+            origin: isMergedFinal ? 'frozen' : 'network',
+            cachedAt: Date.now(),
+          });
+          void writeCachedLiveRace(reqKey, merged, {
+            selection: sel,
+            title: normalizeRaceText(merged.race.name) || sel.label,
+            metaLine: [
+              normalizeRaceText(merged.race.resort),
+              merged.race.discipline_code || merged.race.discipline,
+              merged.race.gender,
+              merged.race.fis_codex ? `CODEX ${merged.race.fis_codex}` : '',
+            ]
+              .map((p) => (p || '').trim())
+              .filter(Boolean)
+              .join(' · '),
+            discipline:
+              merged.race.discipline_code || merged.race.discipline || 'ALP',
+          }).then(() => refreshRecentRaces());
           return merged;
         }
 
@@ -337,8 +406,26 @@ export function RaceTelemetry({
           liveSnapshotRef.current = { key: reqKey, data: json };
           setError(null);
           setPollError(null);
-          onRaceDataLoaded(reqKey, json, null);
-          void writeCachedLiveRace(reqKey, json);
+          const isFinal = Boolean(!json.online && json.sync?.is_finalized);
+          onRaceDataLoaded(reqKey, json, null, {
+            origin: isFinal ? 'frozen' : 'network',
+            cachedAt: Date.now(),
+          });
+          void writeCachedLiveRace(reqKey, json, {
+            selection: sel,
+            title: normalizeRaceText(json.race.name) || sel.label,
+            metaLine: [
+              normalizeRaceText(json.race.resort),
+              json.race.discipline_code || json.race.discipline,
+              json.race.gender,
+              json.race.fis_codex ? `CODEX ${json.race.fis_codex}` : '',
+            ]
+              .map((p) => (p || '').trim())
+              .filter(Boolean)
+              .join(' · '),
+            discipline:
+              json.race.discipline_code || json.race.discipline || 'ALP',
+          }).then(() => refreshRecentRaces());
           return json;
         }
 
@@ -370,8 +457,26 @@ export function RaceTelemetry({
           liveSnapshotRef.current = { key: reqKey, data: json };
           setError(null);
           setPollError(null);
-          onRaceDataLoaded(reqKey, json, null);
-          void writeCachedLiveRace(reqKey, json);
+          const isFinal = Boolean(!json.online && json.sync?.is_finalized);
+          onRaceDataLoaded(reqKey, json, null, {
+            origin: isFinal ? 'frozen' : 'network',
+            cachedAt: Date.now(),
+          });
+          void writeCachedLiveRace(reqKey, json, {
+            selection: sel,
+            title: normalizeRaceText(json.race.name) || sel.label,
+            metaLine: [
+              normalizeRaceText(json.race.resort),
+              json.race.discipline_code || json.race.discipline,
+              json.race.gender,
+              json.race.fis_codex ? `CODEX ${json.race.fis_codex}` : '',
+            ]
+              .map((p) => (p || '').trim())
+              .filter(Boolean)
+              .join(' · '),
+            discipline:
+              json.race.discipline_code || json.race.discipline || 'ALP',
+          }).then(() => refreshRecentRaces());
           return json;
         }
 
@@ -388,8 +493,25 @@ export function RaceTelemetry({
         consecutiveErrorsRef.current = 0;
         setError(null);
         setPollError(null);
-        onRaceDataLoaded(reqKey, null, json);
-        void writeCachedFisRace(sel.fisRaceId, json);
+        onRaceDataLoaded(reqKey, null, json, {
+          origin: 'frozen',
+          cachedAt: Date.now(),
+        });
+        void writeCachedFisRace(sel.fisRaceId, json, {
+          selection: sel,
+          title: normalizeRaceText(`${json.resort} · ${json.discipline}`),
+          metaLine: [
+            formatDateIso(json.date),
+            json.nation,
+            json.discipline_code,
+            json.gender,
+            json.codex ? `CODEX ${json.codex}` : '',
+          ]
+            .map((p) => (p || '').trim())
+            .filter(Boolean)
+            .join(' · '),
+          discipline: json.discipline_code || 'ALP',
+        }).then(() => refreshRecentRaces());
         return null;
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return null;
@@ -440,7 +562,14 @@ export function RaceTelemetry({
         }
       }
     },
-    [seasonOverride, categoryOverride, onRaceDataLoaded, onSelectRace, t.loadError]
+    [
+      seasonOverride,
+      categoryOverride,
+      onRaceDataLoaded,
+      onSelectRace,
+      refreshRecentRaces,
+      t.loadError,
+    ]
   );
 
   // Initial load on race/override change: instant IndexedDB paint + lightweight DB conditional sync
@@ -475,16 +604,22 @@ export function RaceTelemetry({
             key: currentRaceKey,
             data: cached.payload,
           };
-          onRaceDataLoaded(currentRaceKey, cached.payload, null);
+          onRaceDataLoaded(currentRaceKey, cached.payload, null, {
+            origin: cached.isFinalized ? 'frozen' : 'indexeddb',
+            cachedAt: cached.savedAt,
+          });
           await fetchRace(selection, currentRaceKey, 'delta');
           return;
         }
         await fetchRace(selection, currentRaceKey, 'initial');
       } else {
-        const cachedFis = await readCachedFisRace(selection.fisRaceId);
+        const cachedFis = await readCachedFisRaceRecord(selection.fisRaceId);
         if (cancelled) return;
-        if (cachedFis) {
-          onRaceDataLoaded(currentRaceKey, null, cachedFis);
+        if (cachedFis?.payload) {
+          onRaceDataLoaded(currentRaceKey, null, cachedFis.payload, {
+            origin: 'frozen',
+            cachedAt: cachedFis.savedAt,
+          });
           await fetchRace(selection, currentRaceKey, 'delta');
           return;
         }
@@ -605,6 +740,10 @@ export function RaceTelemetry({
       }
       pollTimerRef.current = window.setTimeout(async () => {
         if (cancelled) return;
+        if (useHubStore.getState().mode !== 'RACE') {
+          scheduleNext(computeNextDelayMs(null));
+          return;
+        }
         pollCountRef.current += 1;
         // Periodically verify full snapshot from server DB every 4th live tick (server still uses canonical DB delta upstream)
         const mode = pollCountRef.current % 4 === 0 ? 'full_resync' : 'delta';
@@ -620,6 +759,7 @@ export function RaceTelemetry({
 
     const triggerImmediateAndResume = () => {
       if (cancelled) return;
+      if (useHubStore.getState().mode !== 'RACE') return;
       if (
         typeof document !== 'undefined' &&
         document.visibilityState === 'hidden'
@@ -724,57 +864,191 @@ export function RaceTelemetry({
     [normalizedRacers, liveData?.online, activeDiscipline, lastSyncAt, nowTick]
   );
 
-  const activeOnCourseKeySet = useMemo(
-    () => new Set(onCourseItems.map((item) => item.racer.rowKey)),
+  const penalty: PenaltyBreakdownData | null =
+    liveData?.penalty ?? fisData?.penalty_audit ?? null;
+  const fValue = liveData?.race.f_value ?? fisData?.f_value ?? null;
+  const displayPenaltyValue =
+    penalty?.applied_penalty ??
+    penalty?.provisional_calc ??
+    fisData?.applied_penalty ??
+    fisData?.calculated_penalty ??
+    null;
+
+  const activeOnCourseKeys = useMemo(
+    () => onCourseItems.map((item) => item.racer.rowKey),
     [onCourseItems]
   );
+
+  const raceQuery: RaceQueryInput = useMemo(
+    () => ({
+      search,
+      statusFilter,
+      sortKey,
+      sortDir,
+      activeOnCourseKeys,
+      pinnedOnly: racePinnedOnly,
+      pinnedTokens,
+      myFisCode,
+      rosters: teamRosters,
+      run1Doubled,
+      fValue,
+      penaltyValue: displayPenaltyValue,
+    }),
+    [
+      search,
+      statusFilter,
+      sortKey,
+      sortDir,
+      activeOnCourseKeys,
+      racePinnedOnly,
+      pinnedTokens,
+      myFisCode,
+      teamRosters,
+      run1Doubled,
+      fValue,
+      displayPenaltyValue,
+    ]
+  );
+
+  const raceQuerySig = useMemo(() => JSON.stringify(raceQuery), [raceQuery]);
+
+  useEffect(() => {
+    if (normalizedRacers.length <= WORKER_ROW_THRESHOLD) {
+      return;
+    }
+    if (
+      lastRaceQueryCache &&
+      lastRaceQueryCache.racersRef === normalizedRacers &&
+      lastRaceQueryCache.querySig === raceQuerySig
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const client = getSharedTimingWorker();
+    const datasetChanged = lastWorkerDatasetRef !== normalizedRacers;
+    lastWorkerDatasetRef = normalizedRacers;
+
+    const run = async () => {
+      const res = datasetChanged
+        ? await client.setRaceDataset(normalizedRacers, raceQuery)
+        : await client.queryRace(raceQuery);
+      if (cancelled || !res) return;
+      lastRaceQueryCache = {
+        racersRef: normalizedRacers,
+        querySig: raceQuerySig,
+        output: res.result,
+      };
+      startTransition(() => {
+        setWorkerRaceOut({
+          racersRef: normalizedRacers,
+          querySig: raceQuerySig,
+          output: res.result,
+        });
+      });
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [normalizedRacers, raceQuery, raceQuerySig]);
+
+  const racerByKey = useMemo(() => {
+    const map = new Map<string, NormalizedRacer>();
+    for (const r of normalizedRacers) {
+      map.set(r.rowKey, r);
+    }
+    return map;
+  }, [normalizedRacers]);
+
+  const rosterNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const roster of teamRosters) {
+      map.set(roster.id, roster.name);
+    }
+    return map;
+  }, [teamRosters]);
+
+  const activeWorkerRaceOut =
+    lastRaceQueryCache?.racersRef === normalizedRacers &&
+    lastRaceQueryCache.querySig === raceQuerySig
+      ? lastRaceQueryCache.output
+      : normalizedRacers.length > WORKER_ROW_THRESHOLD
+      ? workerRaceOut?.racersRef === normalizedRacers
+        ? workerRaceOut.output
+        : lastRaceQueryCache?.racersRef === normalizedRacers
+        ? lastRaceQueryCache.output
+        : null
+      : null;
+
+  const {
+    displayedRacers,
+    matchedRosterNamesByKey,
+    doubledEstimates,
+    doubledLeaderDisplay,
+    queryOutput,
+  } = useMemo(() => {
+    const out =
+      activeWorkerRaceOut ?? queryRaceSheet(normalizedRacers, raceQuery);
+    const ordered: NormalizedRacer[] = [];
+    for (const key of out.orderedKeys) {
+      const item = racerByKey.get(key);
+      if (item) ordered.push(item);
+    }
+    const namesByKey: Record<string, string[]> = {};
+    for (const [rowKey, ids] of Object.entries(out.matchedRosterIds)) {
+      const names = ids
+        .map((id) => rosterNameById.get(id))
+        .filter((n): n is string => Boolean(n));
+      if (names.length > 0) {
+        namesByKey[rowKey] = names;
+      }
+    }
+    return {
+      displayedRacers: ordered,
+      matchedRosterNamesByKey: namesByKey,
+      doubledEstimates: out.doubledEstimates,
+      doubledLeaderDisplay: out.doubledLeaderDisplay,
+      queryOutput: out,
+    };
+  }, [
+    activeWorkerRaceOut,
+    normalizedRacers,
+    raceQuery,
+    racerByKey,
+    rosterNameById,
+  ]);
+
+  useEffect(() => {
+    if (normalizedRacers.length === 0) return;
+    if (
+      lastRaceQueryCache?.racersRef === normalizedRacers &&
+      lastRaceQueryCache.querySig === raceQuerySig
+    ) {
+      return;
+    }
+    if (
+      normalizedRacers.length <= WORKER_ROW_THRESHOLD ||
+      !lastRaceQueryCache ||
+      lastRaceQueryCache.racersRef !== normalizedRacers
+    ) {
+      lastRaceQueryCache = {
+        racersRef: normalizedRacers,
+        querySig: raceQuerySig,
+        output: queryOutput,
+      };
+    }
+  }, [normalizedRacers, raceQuerySig, queryOutput]);
 
   const myWatchlistRacers = useMemo(
     () =>
       normalizedRacers.filter(
         (r) =>
           pinnedSet.has(r.pinToken) ||
-          (myFisCode !== '' && r.fisCode === myFisCode)
+          (myFisCode !== '' && r.fisCode === myFisCode) ||
+          (matchedRosterNamesByKey[r.rowKey]?.length ?? 0) > 0
       ),
-    [normalizedRacers, pinnedSet, myFisCode]
+    [normalizedRacers, pinnedSet, myFisCode, matchedRosterNamesByKey]
   );
-
-  const displayedRacers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const filtered = normalizedRacers.filter((r) => {
-      if (statusFilter === 'QLF' && (r.isDnfDnsDsq || r.rank === null)) {
-        return false;
-      }
-      if (statusFilter === 'ON_COURSE' && !activeOnCourseKeySet.has(r.rowKey)) {
-        return false;
-      }
-      if (statusFilter === 'DNF_DNS' && !r.isDnfDnsDsq) {
-        return false;
-      }
-      if (q) {
-        const hay = [
-          r.name,
-          r.bib !== null ? String(r.bib) : '',
-          r.club,
-          r.nation,
-          r.fisCode ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    return sortNormalizedRacers(filtered, sortKey, sortDir);
-  }, [
-    normalizedRacers,
-    activeOnCourseKeySet,
-    search,
-    statusFilter,
-    sortKey,
-    sortDir,
-  ]);
 
   const selectedRacer = useMemo(
     () => normalizedRacers.find((r) => r.rowKey === selectedRacerKey) ?? null,
@@ -786,14 +1060,10 @@ export function RaceTelemetry({
     [liveData?.race.pdf_reports]
   );
 
-  const sandboxCandidateRows = useMemo(
-    () => buildSandboxRows(normalizedRacers),
-    [normalizedRacers]
-  );
-
   // Keyboard navigation: ↑↓ scans leaderboard rows; Esc closes popovers/drawer/inspector
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useHubStore.getState().mode !== 'RACE') return;
       const activeEl = document.activeElement as HTMLElement | null;
       const isEditing =
         isEditableTarget(e.target) || isEditableTarget(activeEl);
@@ -846,10 +1116,14 @@ export function RaceTelemetry({
             : curIdx - 1;
         const nextKey = displayedRacers[nextIdx].rowKey;
         setSelectedRacerKey(nextKey);
-        const rowEl = document.querySelector<HTMLElement>(
-          `[data-racer-key="${CSS.escape(nextKey)}"]`
-        );
-        rowEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (displayedRacers.length > WORKER_ROW_THRESHOLD) {
+          virtualListRef.current?.scrollToIndex(nextIdx, 'auto');
+        } else {
+          const rowEl = document.querySelector<HTMLElement>(
+            `[data-racer-key="${CSS.escape(nextKey)}"]`
+          );
+          rowEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -868,12 +1142,18 @@ export function RaceTelemetry({
 
   const handleSelectRow = useCallback(
     (rowKey: string) => {
-      setSelectedRacerKey(selectedRacerKey === rowKey ? null : rowKey);
+      void (async () => {
+        await yieldAfterPaint();
+        startTransition(() => {
+          const cur = useHubStore.getState().selectedRacerKey;
+          setSelectedRacerKey(cur === rowKey ? null : rowKey);
+        });
+      })();
     },
-    [selectedRacerKey, setSelectedRacerKey]
+    [setSelectedRacerKey]
   );
 
-  const handleCopyRaceLink = async () => {
+  const handleCopyRaceLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -882,7 +1162,33 @@ export function RaceTelemetry({
     } catch {
       // Ignore clipboard failures in restricted contexts
     }
-  };
+  }, []);
+
+  const handleCopyLinkCb = useCallback(() => {
+    void handleCopyRaceLink();
+  }, [handleCopyRaceLink]);
+
+  const handleToggleReports = useCallback(() => {
+    setReportsOpen((o) => !o);
+  }, []);
+
+  const handleCloseReports = useCallback(() => {
+    setReportsOpen(false);
+  }, []);
+
+  const handleTogglePolling = useCallback(() => {
+    setPolling(!useHubStore.getState().pollingEnabled);
+  }, [setPolling]);
+
+  const handleManualRefresh = useCallback(() => {
+    if (currentRaceKey && selection) {
+      void fetchRace(selection, currentRaceKey, 'full_resync');
+    }
+  }, [currentRaceKey, selection, fetchRace]);
+
+  const handleCloseSelected = useCallback(() => {
+    setSelectedRacerKey(null);
+  }, [setSelectedRacerKey]);
 
   const baseRaceId = selection
     ? selection.kind === 'live'
@@ -958,9 +1264,6 @@ export function RaceTelemetry({
       />
     );
   }
-
-  const penalty: PenaltyBreakdownData | null =
-    liveData?.penalty ?? fisData?.penalty_audit ?? null;
 
   const matchedDefaults =
     raceDefaults && raceDefaults.raceId === baseRaceId ? raceDefaults : null;
@@ -1125,14 +1428,12 @@ export function RaceTelemetry({
 
   const leaderDisplay =
     liveData?.leader_time_display ?? fisData?.leader_time_display ?? '—';
-  const fValue = liveData?.race.f_value ?? fisData?.f_value ?? null;
+  const effectiveLeaderDisplay =
+    run1Doubled && doubledLeaderDisplay ? doubledLeaderDisplay : leaderDisplay;
+  const canToggleRun1Doubled =
+    (liveData?.num_runs ?? 2) >= 2 &&
+    normalizedRacers.some((r) => r.r1Ms !== null && r.r1Ms > 0);
   const maxPoints = liveData?.race.max_points ?? null;
-  const displayPenaltyValue =
-    penalty?.applied_penalty ??
-    penalty?.provisional_calc ??
-    fisData?.applied_penalty ??
-    fisData?.calculated_penalty ??
-    null;
   const disciplineForCalc =
     liveData?.race.discipline_code ?? fisData?.discipline_code ?? 'GS';
   const genderForCalc = liveData?.race.gender ?? fisData?.gender ?? 'M';
@@ -1148,14 +1449,28 @@ export function RaceTelemetry({
   const syncPill = formatSyncStatusPill(liveData, t);
   const pollLabel = formatAdaptivePollLabel(liveData, polling, t);
 
+  const handlePinClub = useCallback(
+    (club: string) => {
+      const clean = club.trim();
+      if (!clean) return;
+      addTeamRoster({
+        name: clean,
+        fisCodes: [],
+        clubMatch: clean,
+      });
+    },
+    [addTeamRoster]
+  );
+
   const handleSendToSandbox = () => {
-    if (sandboxCandidateRows.length === 0) return;
+    const rows = buildSandboxRows(normalizedRacers);
+    if (rows.length === 0) return;
     sendFieldToPenaltySandbox({
       discipline: disciplineForCalc,
       gender: genderForCalc,
       category: displayedCategory,
       season: displayedSeason,
-      rows: sandboxCandidateRows,
+      rows,
       sourceLabel: raceTitle,
     });
   };
@@ -1176,41 +1491,44 @@ export function RaceTelemetry({
   const hasSheetData = Boolean(liveData || fisData);
   const hasRulesOverride = isSeasonModified || isCategoryModified;
 
-  const flip30Racers: LiveRacerRow[] = liveData
-    ? liveData.racers
-    : normalizedRacers.map((r) => ({
-        bib: r.bib ?? 0,
-        name: r.name,
-        nation: r.nation,
-        club: r.club,
-        category_class: '',
-        fis_code: r.fisCode,
-        fis_points: r.startPts,
-        points_enriched: false,
-        national_id: null,
-        national_points: null,
-        r1_display: r.r1Display,
-        r1_ms: r.r1Ms,
-        r2_display: r.r2Display,
-        r2_ms: r.r2Ms,
-        r3_display: r.r3Display,
-        r3_ms: r.r3Ms,
-        total_display: r.totalDisplay,
-        total_ms: r.totalMs,
-        diff_ms: r.diffMs,
-        rank: r.rank,
-        status: r.status,
-        is_on_course: false,
-        elapsed_live_ms: null,
-        intermediates_cs: {},
-        speeds: {},
-        race_points: r.racePts,
-        expected_fis_points: r.expPts,
-      }));
+  const flip30Racers: LiveRacerRow[] = useMemo(() => {
+    if (subTab !== 'THREATS') return [];
+    if (liveData) return liveData.racers;
+    return normalizedRacers.map((r) => ({
+      bib: r.bib ?? 0,
+      name: r.name,
+      nation: r.nation,
+      club: r.club,
+      category_class: '',
+      fis_code: r.fisCode,
+      fis_points: r.startPts,
+      points_enriched: false,
+      national_id: null,
+      national_points: null,
+      r1_display: r.r1Display,
+      r1_ms: r.r1Ms,
+      r2_display: r.r2Display,
+      r2_ms: r.r2Ms,
+      r3_display: r.r3Display,
+      r3_ms: r.r3Ms,
+      total_display: r.totalDisplay,
+      total_ms: r.totalMs,
+      diff_ms: r.diffMs,
+      rank: r.rank,
+      status: r.status,
+      is_on_course: false,
+      elapsed_live_ms: null,
+      intermediates_cs: {},
+      speeds: {},
+      race_points: r.racePts,
+      expected_fis_points: r.expPts,
+    }));
+  }, [subTab, liveData, normalizedRacers]);
 
   return (
     <section className="hub-panel hub-race-panel" aria-label={t.telemetryAria}>
       <RaceHeaderBar
+        locale={locale}
         t={t}
         selection={selection}
         liveData={liveData}
@@ -1229,41 +1547,57 @@ export function RaceTelemetry({
         seasonOptions={seasonOptions}
         categoryOptions={categoryOptions}
         displayPenaltyValue={displayPenaltyValue}
-        leaderDisplay={leaderDisplay}
+        leaderDisplay={effectiveLeaderDisplay}
         disciplineForCalc={disciplineForCalc}
-        canSendToSandbox={sandboxCandidateRows.length > 0}
+        canSendToSandbox={normalizedRacers.length > 0}
         pdfReports={safePdfReports}
         reportsOpen={reportsOpen}
         copiedLink={copiedLink}
         isOfflineArchived={isOfflineArchived}
         isFinalizedDb={isFinalizedDb}
+        cacheOrigin={raceCacheOrigin}
+        cachedAt={raceCachedAt}
+        run1Doubled={run1Doubled}
+        doubledLeaderDisplay={doubledLeaderDisplay}
         polling={polling}
         loading={loading}
         onBackToLive={onBackToLive}
         onOpenTargetCalc={onOpenTargetCalc}
         onSendToSandbox={handleSendToSandbox}
-        onToggleReports={() => setReportsOpen((o) => !o)}
-        onCloseReports={() => setReportsOpen(false)}
-        onCopyLink={() => void handleCopyRaceLink()}
-        onTogglePolling={() => setPolling(!polling)}
-        onManualRefresh={() =>
-          currentRaceKey &&
-          void fetchRace(selection, currentRaceKey, 'full_resync')
-        }
+        onToggleReports={handleToggleReports}
+        onCloseReports={handleCloseReports}
+        onCopyLink={handleCopyLinkCb}
+        onTogglePolling={handleTogglePolling}
+        onManualRefresh={handleManualRefresh}
         onSeasonChange={handleSeasonSelect}
         onCategoryChange={handleCategorySelect}
       />
 
       <RaceTelemetryRibbon
+        locale={locale}
         t={t}
         displayPenaltyValue={displayPenaltyValue}
-        leaderDisplay={leaderDisplay}
+        leaderDisplay={effectiveLeaderDisplay}
         fValue={fValue}
         maxPoints={maxPoints}
         penalty={penalty}
         fisData={fisData}
         statusToneClass={statusToneClass}
+        run1Doubled={run1Doubled}
       />
+
+      {run1Doubled && canToggleRun1Doubled && (
+        <div className="hub-run1-doubled-banner" role="status">
+          <span>{fullCopy.run1Doubled.banner}</span>
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm hub-btn-secondary"
+            onClick={toggleRun1Doubled}
+          >
+            {fullCopy.run1Doubled.clearBtn}
+          </button>
+        </div>
+      )}
 
       <RaceSubTabs
         t={t}
@@ -1454,6 +1788,7 @@ export function RaceTelemetry({
       {hasSheetData && subTab === 'SHEET' && (
         <>
           <RaceLiveStrips
+            locale={locale}
             t={t}
             onCourseItems={onCourseItems}
             myWatchlistRacers={myWatchlistRacers}
@@ -1461,11 +1796,14 @@ export function RaceTelemetry({
             myFisCode={myFisCode}
             selectedRacerKey={selectedRacerKey}
             timeMode={timeMode}
+            matchedRosterNamesByKey={matchedRosterNamesByKey}
+            doubledEstimates={doubledEstimates}
             onSelectRacer={setSelectedRacerKey}
             onClearPins={clearPinnedTokens}
           />
 
           <RaceTimingSheet
+            locale={locale}
             t={t}
             search={search}
             statusFilter={statusFilter}
@@ -1485,7 +1823,7 @@ export function RaceTelemetry({
             isCategoryModified={isCategoryModified}
             numRuns={liveData?.num_runs ?? 2}
             disciplineForCalc={disciplineForCalc}
-            leaderDisplay={leaderDisplay}
+            leaderDisplay={effectiveLeaderDisplay}
             displayPenaltyValue={displayPenaltyValue}
             normalizedCount={normalizedRacers.length}
             displayedRacers={displayedRacers}
@@ -1497,17 +1835,46 @@ export function RaceTelemetry({
             isDesktopSplit={isDesktopSplit}
             showDesktopPin={showDesktopPin}
             canShowFlip30Divider={canShowFlip30Divider}
+            pinnedOnly={racePinnedOnly}
+            run1Doubled={run1Doubled}
+            canToggleRun1Doubled={canToggleRun1Doubled}
+            matchedRosterNamesByKey={matchedRosterNamesByKey}
+            doubledEstimates={doubledEstimates}
+            virtualListRef={virtualListRef}
             searchInputRef={searchInputRef}
             onSearchChange={setSearch}
-            onStatusFilterChange={setStatusFilter}
-            onToggleSort={toggleRaceSort}
+            onStatusFilterChange={(st) => {
+              void (async () => {
+                await yieldAfterPaint();
+                startTransition(() => setStatusFilter(st));
+              })();
+            }}
+            onToggleSort={(k) => {
+              void (async () => {
+                await yieldAfterPaint();
+                startTransition(() => toggleRaceSort(k));
+              })();
+            }}
             onTimeModeChange={setTimeMode}
             onToggleMobileFilters={() => setMobileFiltersOpen((v) => !v)}
+            onTogglePinnedOnly={() => {
+              void (async () => {
+                await yieldAfterPaint();
+                startTransition(() => setRacePinnedOnly(!racePinnedOnly));
+              })();
+            }}
+            onToggleRun1Doubled={() => {
+              void (async () => {
+                await yieldAfterPaint();
+                startTransition(() => toggleRun1Doubled());
+              })();
+            }}
+            onPinClub={handlePinClub}
             onSeasonChange={handleSeasonSelect}
             onCategoryChange={handleCategorySelect}
             onResetRules={handleResetRules}
             onSelectRow={handleSelectRow}
-            onCloseSelected={() => setSelectedRacerKey(null)}
+            onCloseSelected={handleCloseSelected}
             onTogglePin={togglePinnedToken}
             onOpenTargetCalc={onOpenTargetCalc}
             onLookupAthlete={onLookupAthlete}
@@ -1516,4 +1883,4 @@ export function RaceTelemetry({
       )}
     </section>
   );
-}
+});

@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import type { Locale } from '@/data/runStore';
 import {
   calculateStartListPenaltyFloor,
@@ -11,9 +19,138 @@ import type {
   CommunityStartListPayload,
   CommunityStartListStarter,
 } from '@/lib/startlist/types';
+import { VIRTUALIZE_ROW_THRESHOLD } from '@/lib/timing/timingEngine';
 import { HUB_COPY } from './hubCopy';
 import type { ManualCompetitorRow } from './hubStore';
 import type { RaceFeedLinkSummary, RaceSelection } from './types';
+
+function VirtualizedStartersTbody({
+  starters,
+  locale,
+  raceT,
+  t,
+  onLookupAthlete,
+}: {
+  starters: CommunityStartListStarter[];
+  locale: Locale;
+  raceT: (typeof HUB_COPY)[Locale]['race'];
+  t: (typeof HUB_COPY)[Locale]['startlist'];
+  onLookupAthlete: (fisCode: string) => void;
+}) {
+  const tbodyRef = useRef<HTMLTableSectionElement | null>(null);
+  const topSpacerRef = useRef<HTMLTableCellElement | null>(null);
+  const botSpacerRef = useRef<HTMLTableCellElement | null>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!tbodyRef.current) return;
+      const top = Math.round(
+        tbodyRef.current.getBoundingClientRect().top + window.scrollY
+      );
+      setScrollMargin((prev) => (Math.abs(prev - top) >= 1 ? top : prev));
+    };
+    measure();
+    window.addEventListener('resize', measure, { passive: true });
+    return () => window.removeEventListener('resize', measure);
+  }, [starters.length]);
+
+  const virtualizer = useWindowVirtualizer({
+    count: starters.length,
+    estimateSize: () => 48,
+    overscan: 8,
+    scrollMargin,
+    initialRect: { width: 390, height: 844 },
+    getItemKey: (idx) => `${starters[idx].b}-${starters[idx].f}`,
+  });
+
+  const vItems = virtualizer.getVirtualItems();
+  const totalSize = virtualizer.getTotalSize();
+  const paddingTop =
+    vItems.length > 0
+      ? Math.max(0, Math.round(vItems[0].start - virtualizer.options.scrollMargin))
+      : 0;
+  const paddingBottom =
+    vItems.length > 0
+      ? Math.max(
+          0,
+          Math.round(
+            totalSize -
+              (vItems[vItems.length - 1].end - virtualizer.options.scrollMargin)
+          )
+        )
+      : 0;
+
+  useLayoutEffect(() => {
+    if (topSpacerRef.current) {
+      topSpacerRef.current.style.height = `${paddingTop}px`;
+    }
+    if (botSpacerRef.current) {
+      botSpacerRef.current.style.height = `${paddingBottom}px`;
+    }
+  }, [paddingTop, paddingBottom]);
+
+  return (
+    <tbody ref={tbodyRef} data-virtualized="true">
+      {paddingTop > 0 && (
+        <tr className="hub-table-spacer-row" aria-hidden="true">
+          <td ref={topSpacerRef} colSpan={6} className="hub-table-spacer-cell" />
+        </tr>
+      )}
+      {vItems.map((vRow) => {
+        const s = starters[vRow.index];
+        if (!s) return null;
+        return (
+          <tr
+            key={`${s.b}-${s.f}`}
+            data-index={vRow.index}
+            ref={virtualizer.measureElement}
+          >
+            <td className="hub-mono">{s.b}</td>
+            <td className="hub-mono">
+              {s.verified_u18 ? (
+                <button
+                  type="button"
+                  className="hub-link-timing-btn"
+                  onClick={() => onLookupAthlete(s.f)}
+                >
+                  {s.f}
+                </button>
+              ) : (
+                s.f
+              )}
+            </td>
+            <td className="hub-cell-name">
+              <span className="hub-cell-primary">
+                {s.full_name || `FIS ${s.f}`}
+              </span>
+            </td>
+            <td className="hub-mono hub-col-desktop-only">
+              {s.nation || '—'}
+            </td>
+            <td className="hub-mono hub-col-num">
+              {formatDecimal(s.fis_points, locale, 2)}
+            </td>
+            <td>
+              <span
+                className={`hub-badge ${
+                  s.verified_u18 ? 'hub-badge-positive' : 'hub-badge-warning'
+                }`}
+              >
+                {s.verified_u18 ? t.verifiedTag : t.unmatchedTag}
+              </span>
+            </td>
+          </tr>
+        );
+      })}
+      {paddingBottom > 0 && (
+        <tr className="hub-table-spacer-row" aria-hidden="true">
+          <td ref={botSpacerRef} colSpan={6} className="hub-table-spacer-cell" />
+        </tr>
+      )}
+    </tbody>
+  );
+}
 
 type StartListSelection = Extract<RaceSelection, { kind: 'startlist' }>;
 
@@ -531,46 +668,58 @@ export function StartListCockpit({
                     <th>{t.colVerified}</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredStarters.map((s) => (
-                    <tr key={`${s.b}-${s.f}`}>
-                      <td className="hub-mono">{s.b}</td>
-                      <td className="hub-mono">
-                        {s.verified_u18 ? (
-                          <button
-                            type="button"
-                            className="hub-link-timing-btn"
-                            onClick={() => onLookupAthlete(s.f)}
+                {filteredStarters.length > VIRTUALIZE_ROW_THRESHOLD ? (
+                  <VirtualizedStartersTbody
+                    starters={filteredStarters}
+                    locale={locale}
+                    raceT={raceT}
+                    t={t}
+                    onLookupAthlete={onLookupAthlete}
+                  />
+                ) : (
+                  <tbody>
+                    {filteredStarters.map((s) => (
+                      <tr key={`${s.b}-${s.f}`}>
+                        <td className="hub-mono">{s.b}</td>
+                        <td className="hub-mono">
+                          {s.verified_u18 ? (
+                            <button
+                              type="button"
+                              className="hub-link-timing-btn"
+                              onClick={() => onLookupAthlete(s.f)}
+                            >
+                              {s.f}
+                            </button>
+                          ) : (
+                            s.f
+                          )}
+                        </td>
+                        <td className="hub-cell-name">
+                          <span className="hub-cell-primary">
+                            {s.full_name || `FIS ${s.f}`}
+                          </span>
+                        </td>
+                        <td className="hub-mono hub-col-desktop-only">
+                          {s.nation || '—'}
+                        </td>
+                        <td className="hub-mono hub-col-num">
+                          {formatDecimal(s.fis_points, locale, 2)}
+                        </td>
+                        <td>
+                          <span
+                            className={`hub-badge ${
+                              s.verified_u18
+                                ? 'hub-badge-positive'
+                                : 'hub-badge-warning'
+                            }`}
                           >
-                            {s.f}
-                          </button>
-                        ) : (
-                          s.f
-                        )}
-                      </td>
-                      <td className="hub-cell-name">
-                        <span className="hub-cell-primary">
-                          {s.full_name || `FIS ${s.f}`}
-                        </span>
-                      </td>
-                      <td className="hub-mono hub-col-desktop-only">
-                        {s.nation || '—'}
-                      </td>
-                      <td className="hub-mono hub-col-num">
-                        {formatDecimal(s.fis_points, locale, 2)}
-                      </td>
-                      <td>
-                        <span
-                          className={`hub-badge ${
-                            s.verified_u18 ? 'hub-badge-positive' : 'hub-badge-warning'
-                          }`}
-                        >
-                          {s.verified_u18 ? t.verifiedTag : t.unmatchedTag}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+                            {s.verified_u18 ? t.verifiedTag : t.unmatchedTag}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )}
               </table>
             </div>
           </div>

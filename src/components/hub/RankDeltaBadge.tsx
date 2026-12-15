@@ -44,30 +44,9 @@ export function RankDeltaBadge({
       data-rank-delta-from={source ?? undefined}
       title={description}
     >
-      <svg
-        className="hub-rk-arrow"
-        viewBox="0 0 10 10"
-        fill="none"
-        aria-hidden="true"
-      >
-        {isUp ? (
-          <path
-            d="M5 8.5V2.2M2.2 4.8L5 2L7.8 4.8"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-          />
-        ) : (
-          <path
-            d="M5 1.5V7.8M2.2 5.2L5 8L7.8 5.2"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="square"
-            strokeLinejoin="miter"
-          />
-        )}
-      </svg>
+      <span className="hub-rk-delta-glyph" aria-hidden="true">
+        {isUp ? '▲' : '▼'}
+      </span>
       <span aria-hidden="true">{magnitude}</span>
       <span className="sr-only">{description}</span>
     </span>

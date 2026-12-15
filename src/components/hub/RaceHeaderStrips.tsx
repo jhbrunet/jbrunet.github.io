@@ -1,10 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
+import { buildCalcDeepLinkHref } from '@/lib/calcDeepLink';
+import { formatDecimal, formatTimeDisplayLocale } from '@/lib/formatLocale';
+import type { Run1DoubledEstimate } from '@/lib/timing/timingEngine';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import type { HUB_COPY } from './hubCopy';
-import type { RaceSubTab, TimeDisplayMode } from './hubStore';
+import { CacheStalenessBadge } from './CacheStalenessBadge';
+import { getHubCopy, type HUB_COPY } from './hubCopy';
+import type {
+  RaceCacheOrigin,
+  RaceSubTab,
+  TimeDisplayMode,
+} from './hubStore';
+import { PointsDeltaBadge } from './PointsDeltaBadge';
 import {
   formatCompactElapsed,
   formatRacerStatus,
@@ -23,6 +33,7 @@ import type {
 } from './types';
 
 interface RaceHeaderBarProps {
+  locale: Locale;
   t: (typeof HUB_COPY)[Locale]['race'];
   selection: RaceSelection;
   liveData: LiveRaceResponse | null;
@@ -49,6 +60,10 @@ interface RaceHeaderBarProps {
   copiedLink: boolean;
   isOfflineArchived: boolean;
   isFinalizedDb: boolean;
+  cacheOrigin: RaceCacheOrigin;
+  cachedAt: number | null;
+  run1Doubled?: boolean;
+  doubledLeaderDisplay?: string | null;
   polling: boolean;
   loading: boolean;
   onBackToLive: () => void;
@@ -67,7 +82,8 @@ interface RaceHeaderBarProps {
   onCategoryChange: (cat: string) => void;
 }
 
-export function RaceHeaderBar({
+export const RaceHeaderBar = memo(function RaceHeaderBar({
+  locale,
   t,
   selection,
   liveData,
@@ -94,6 +110,10 @@ export function RaceHeaderBar({
   copiedLink,
   isOfflineArchived,
   isFinalizedDb,
+  cacheOrigin,
+  cachedAt,
+  run1Doubled = false,
+  doubledLeaderDisplay = null,
   polling,
   loading,
   onBackToLive,
@@ -107,6 +127,9 @@ export function RaceHeaderBar({
   onSeasonChange,
   onCategoryChange,
 }: RaceHeaderBarProps) {
+  const fullCopy = getHubCopy(locale);
+  const effectiveLeader =
+    run1Doubled && doubledLeaderDisplay ? doubledLeaderDisplay : leaderDisplay;
   const isLiveSourceKind =
     selection.kind === 'live' ||
     selection.kind === 'fis-live' ||
@@ -122,10 +145,12 @@ export function RaceHeaderBar({
     setCanScrollRight(remaining > 4);
   }, []);
 
+  const hasAltSourceAction = Boolean(altSourceAction);
+
   useEffect(() => {
     const el = actionStripRef.current;
     if (!el) return;
-    syncScrollFade();
+    const rafId = requestAnimationFrame(syncScrollFade);
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => syncScrollFade())
@@ -133,12 +158,13 @@ export function RaceHeaderBar({
     ro?.observe(el);
     window.addEventListener('resize', syncScrollFade);
     return () => {
+      cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener('resize', syncScrollFade);
     };
   }, [
     syncScrollFade,
-    altSourceAction,
+    hasAltSourceAction,
     displayPenaltyValue,
     canSendToSandbox,
     pdfReports.length,
@@ -175,20 +201,35 @@ export function RaceHeaderBar({
               </button>
             )}
 
-            {displayPenaltyValue !== null && leaderDisplay !== '—' && (
-              <button
-                type="button"
-                className="hub-btn hub-btn-secondary hub-btn-compact"
-                onClick={() =>
-                  onOpenTargetCalc({
-                    discipline: disciplineForCalc,
-                    leaderDisplay,
-                    penalty: displayPenaltyValue,
-                  })
-                }
-              >
-                {t.targetShortcut}
-              </button>
+            {displayPenaltyValue !== null && effectiveLeader !== '—' && (
+              <>
+                <button
+                  type="button"
+                  className="hub-btn hub-btn-secondary hub-btn-compact"
+                  onClick={() =>
+                    onOpenTargetCalc({
+                      discipline: disciplineForCalc,
+                      leaderDisplay: effectiveLeader,
+                      penalty: displayPenaltyValue,
+                    })
+                  }
+                >
+                  {t.targetShortcut}
+                </button>
+                <Link
+                  data-calc-deeplink="true"
+                  className="hub-btn hub-btn-secondary hub-btn-compact hub-deeplink-btn"
+                  href={buildCalcDeepLinkHref(locale, {
+                    disc: disciplineForCalc,
+                    t0: effectiveLeader,
+                    pen: displayPenaltyValue.toFixed(2),
+                    est: run1Doubled ? 'r1x2' : undefined,
+                  })}
+                  title={fullCopy.calcDeepLink.openStandaloneTitle}
+                >
+                  {fullCopy.calcDeepLink.openStandaloneBtn}
+                </Link>
+              </>
             )}
 
             {canSendToSandbox && (
@@ -295,6 +336,12 @@ export function RaceHeaderBar({
             {raceMetaLine && (
               <span className="hub-race-subline">{raceMetaLine}</span>
             )}
+            <CacheStalenessBadge
+              origin={cacheOrigin}
+              cachedAt={cachedAt}
+              isFinalized={isOfflineArchived || isFinalizedDb}
+              locale={locale}
+            />
             {syncAgeText && (
               <span
                 className={`hub-sync-age tabular-nums ${
@@ -373,9 +420,10 @@ export function RaceHeaderBar({
       )}
     </div>
   );
-}
+});
 
 interface RaceTelemetryRibbonProps {
+  locale: Locale;
   t: (typeof HUB_COPY)[Locale]['race'];
   displayPenaltyValue: number | null;
   leaderDisplay: string;
@@ -384,9 +432,11 @@ interface RaceTelemetryRibbonProps {
   penalty: PenaltyBreakdownData | null;
   fisData: FisRaceResponse | null;
   statusToneClass: string;
+  run1Doubled?: boolean;
 }
 
-export function RaceTelemetryRibbon({
+export const RaceTelemetryRibbon = memo(function RaceTelemetryRibbon({
+  locale,
   t,
   displayPenaltyValue,
   leaderDisplay,
@@ -395,7 +445,9 @@ export function RaceTelemetryRibbon({
   penalty,
   fisData,
   statusToneClass,
+  run1Doubled = false,
 }: RaceTelemetryRibbonProps) {
+  const fullCopy = getHubCopy(locale);
   const penaltyAnnouncement =
     displayPenaltyValue !== null
       ? `${t.cellPenalty} ${displayPenaltyValue.toFixed(2)}, ${t.cellLeader} ${leaderDisplay}`
@@ -428,7 +480,14 @@ export function RaceTelemetryRibbon({
       </div>{' '}
       <div className="hub-stat-cell">
         <span className="hub-stat-label">{t.cellLeader}</span>{' '}
-        <span className="hub-stat-value">{leaderDisplay}</span>
+        <span className="hub-stat-value">
+          {leaderDisplay !== '—'
+            ? formatTimeDisplayLocale(leaderDisplay, locale)
+            : '—'}
+          {run1Doubled && (
+            <span className="hub-doubled-tag">{fullCopy.run1Doubled.tag}</span>
+          )}
+        </span>
       </div>{' '}
       <div className="hub-stat-cell">
         <span className="hub-stat-label">{t.cellFval}</span>{' '}
@@ -459,7 +518,7 @@ export function RaceTelemetryRibbon({
       )}
     </div>
   );
-}
+});
 
 interface RaceSubTabsProps {
   t: (typeof HUB_COPY)[Locale]['race'];
@@ -468,7 +527,7 @@ interface RaceSubTabsProps {
   onSubTabChange: (tab: RaceSubTab) => void;
 }
 
-export function RaceSubTabs({
+export const RaceSubTabs = memo(function RaceSubTabs({
   t,
   subTab,
   threatsCount,
@@ -508,9 +567,10 @@ export function RaceSubTabs({
       </button>
     </div>
   );
-}
+});
 
 interface RaceLiveStripsProps {
+  locale: Locale;
   t: (typeof HUB_COPY)[Locale]['race'];
   onCourseItems: ActiveOnCourseItem[];
   myWatchlistRacers: NormalizedRacer[];
@@ -518,11 +578,14 @@ interface RaceLiveStripsProps {
   myFisCode: string;
   selectedRacerKey: string | null;
   timeMode: TimeDisplayMode;
+  matchedRosterNamesByKey?: Record<string, string[]>;
+  doubledEstimates?: Record<string, Run1DoubledEstimate> | null;
   onSelectRacer: (key: string) => void;
   onClearPins: () => void;
 }
 
-export function RaceLiveStrips({
+export const RaceLiveStrips = memo(function RaceLiveStrips({
+  locale,
   t,
   onCourseItems,
   myWatchlistRacers,
@@ -530,9 +593,12 @@ export function RaceLiveStrips({
   myFisCode,
   selectedRacerKey,
   timeMode,
+  matchedRosterNamesByKey,
+  doubledEstimates,
   onSelectRacer,
   onClearPins,
 }: RaceLiveStripsProps) {
+  const fullCopy = getHubCopy(locale);
   const [onCourseCollapsed, setOnCourseCollapsed] = useState(false);
   const leadOnCourse = onCourseItems[0] ?? null;
 
@@ -645,13 +711,31 @@ export function RaceLiveStrips({
           </div>
           <div className="hub-watchlist-cards tabular-nums">
             {myWatchlistRacers.map((r) => {
+              const est = doubledEstimates?.[r.rowKey] ?? null;
+              const teamNames = matchedRosterNamesByKey?.[r.rowKey];
+              const effectiveDiffDisplay =
+                est && !r.isOnCourse && !r.isDnfDnsDsq
+                  ? est.estDiffDisplay
+                  : r.diffDisplay;
+              const effectiveDiffMs =
+                est && !r.isOnCourse && !r.isDnfDnsDsq
+                  ? est.estDiffMs
+                  : r.diffMs;
+              const effectiveTotalDisplay =
+                est && !r.isOnCourse && !r.isDnfDnsDsq
+                  ? est.estTotalDisplay
+                  : r.totalDisplay;
+              const effectivePts =
+                est && est.estExpPts !== null ? est.estExpPts : r.expPts;
+              const effectivePtsDelta = est ? est.estPtsDelta : r.ptsDelta;
+
               const showWatchlistGap =
                 timeMode === 'DIFF' &&
-                Boolean(r.diffDisplay) &&
+                Boolean(effectiveDiffDisplay) &&
                 !r.isOnCourse &&
                 !r.isDnfDnsDsq;
               const gapLevel = showWatchlistGap
-                ? getTimeGapLevel(r.diffMs)
+                ? getTimeGapLevel(effectiveDiffMs)
                 : null;
               return (
                 <button
@@ -680,6 +764,14 @@ export function RaceLiveStrips({
                     {myFisCode !== '' && r.fisCode === myFisCode && (
                       <span className="hub-myfis-chip">{t.myFisBadge}</span>
                     )}
+                    {teamNames && teamNames.length > 0 && (
+                      <span
+                        className="hub-team-chip"
+                        title={teamNames.join(', ')}
+                      >
+                        {fullCopy.teamRosters.teamChip}
+                      </span>
+                    )}
                   </span>
                   <span
                     className={`hub-mono hub-wl-time ${
@@ -687,20 +779,24 @@ export function RaceLiveStrips({
                     }`}
                     data-gap-level={gapLevel !== null ? gapLevel : undefined}
                   >
-                    {timeMode === 'DIFF' && r.diffDisplay
-                      ? r.diffDisplay
-                      : r.totalDisplay ||
-                        r.r1Display ||
-                        formatRacerStatus(r.status, t.statusLabels)}
+                    {timeMode === 'DIFF' && effectiveDiffDisplay
+                      ? formatTimeDisplayLocale(effectiveDiffDisplay, locale)
+                      : effectiveTotalDisplay
+                      ? formatTimeDisplayLocale(effectiveTotalDisplay, locale)
+                      : r.r1Display
+                      ? formatTimeDisplayLocale(r.r1Display, locale)
+                      : formatRacerStatus(r.status, t.statusLabels)}
                   </span>
                   <span className="hub-mono hub-wl-pts">
-                    {r.expPts !== null ? r.expPts.toFixed(2) : '—'}
-                    {r.ptsDelta !== null && r.ptsDelta <= -0.005 && (
-                      <span className="hub-pts-delta is-positive">
-                        {' '}
-                        ({r.ptsDelta.toFixed(2)})
-                      </span>
-                    )}
+                    {effectivePts !== null
+                      ? formatDecimal(effectivePts, locale, 2)
+                      : '—'}
+                    <PointsDeltaBadge
+                      delta={effectivePtsDelta}
+                      locale={locale}
+                      variant="inline"
+                      wrapParens
+                    />
                   </span>
                 </button>
               );
@@ -710,4 +806,4 @@ export function RaceLiveStrips({
       )}
     </>
   );
-}
+});

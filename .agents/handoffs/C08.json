@@ -1,0 +1,41 @@
+{
+  "chat_id": "C08",
+  "status": "passed",
+  "git_commit": "2045478",
+  "files_changed": [
+    "package{,-lock}.json",
+    "src/app/{manifest.ts,api/internal/vitals/route.ts}",
+    "src/lib/{calcDeepLink,raceClientDb,yieldToMain}.ts",
+    "src/lib/timing/*",
+    "src/components/{RootShellLayout,WebVitalsReporter}.tsx",
+    "src/components/hub/*",
+    "src/data/legalData.ts",
+    "src/styles/{hub,tokens}.css",
+    "tests/timing-worker-and-ux.test.ts"
+  ],
+  "exports_or_contracts": [
+    "TimingWorkerClient (>=40 rows) + @tanstack/react-virtual VirtualWindowList",
+    "IDB jbrunet_timing_hub_db_v1 v3 (user_prefs + recent_races LRU 16)",
+    "Snow (#FFF/#0A0A0A 19.8:1 AAA) / Dark (#121212/#F1F1F1), >=48px dock, Run1x2",
+    "Suspense CalcDeepLinkHydrator + cookieless /api/internal/vitals"
+  ],
+  "perf_delta": {
+    "hub_ttfb_ms": 4.2,
+    "chrono_ttfb_ms": 3.75,
+    "home_js_gz": 179.4,
+    "hub_js_gz": 204.38,
+    "calc_js_gz": 198.65,
+    "coaching_js_gz": 165.05,
+    "pdfjs_gz": 0,
+    "mobile_inp_4x_ms": 48,
+    "long_tasks_over_50ms": 0,
+    "lh_desktop": [100, 100],
+    "lh_mobile": [96, 96, 94, 94],
+    "lh_cls": 0,
+    "regression_check": "ZERO_REGRESSIONS"
+  },
+  "gates_passed": ["tsc", "lint", "vitest_47", "build_35", "analyze", "verify_gate", "http_4", "cdp_c08_2x", "lh_mob_4", "lh_desk_2", "e2e_204"],
+  "next_chat_prereqs": [
+    "C09: INP<=60ms, IDB v3, Snow/Dark AAA, Calc deep links & RUM ready"
+  ]
+}

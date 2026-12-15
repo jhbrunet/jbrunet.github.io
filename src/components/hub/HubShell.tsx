@@ -1,9 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import dynamic from 'next/dynamic';
-import { useRunStore, type Locale } from '@/data/runStore';
+import { useRunStore, type HubTheme, type Locale } from '@/data/runStore';
 import { isCmdOrCtrlK, isEditableTarget } from '@/lib/keyboardGuards';
+import { yieldAfterPaint } from '@/lib/yieldToMain';
+import { CalcDeepLinkHydrator } from './CalcDeepLinkHydrator';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
 import {
   useHubStore,
@@ -12,8 +21,16 @@ import {
 } from './hubStore';
 import { LiveBoard } from './LiveBoard';
 import { isFisPointsRace } from './raceTelemetryUtils';
-import type { HealthResponse, InitialDailyBoardSnapshot } from './types';
+import type {
+  HealthResponse,
+  HubMode,
+  InitialDailyBoardSnapshot,
+} from './types';
 
+const TeamRosterBar = dynamic(
+  () => import('./TeamRosterBar').then((m) => m.TeamRosterBar),
+  { ssr: false }
+);
 const RaceTelemetry = dynamic(() =>
   import('./RaceTelemetry').then((m) => m.RaceTelemetry)
 );
@@ -26,6 +43,91 @@ const AthleteLookup = dynamic(() =>
 
 export type { RaceSubTab, TargetPrefill };
 
+interface HubModeDockProps {
+  mode: HubMode;
+  locale: Locale;
+  liveNowCount: number;
+  hasSelectedRace: boolean;
+  hubTheme: HubTheme;
+  t: (typeof HUB_COPY)[Locale];
+  onSwitchMode: (nextMode: HubMode) => void;
+  onToggleTheme: () => void;
+}
+
+function HubModeDock({
+  mode,
+  locale,
+  liveNowCount,
+  hasSelectedRace,
+  hubTheme,
+  t,
+  onSwitchMode,
+  onToggleTheme,
+}: HubModeDockProps) {
+  return (
+    <div
+      className="hub-thumb-dock"
+      role="region"
+      aria-label={t.thumbDock.dockAria}
+    >
+      <div
+        className="hub-switchboard hub-underline-switchboard"
+        role="tablist"
+        aria-label={t.modesAria}
+      >
+        {HUB_MODES.map((m) => {
+          const isActive = mode === m.id;
+          const showLiveDot = m.id === 'LIVE' && liveNowCount > 0;
+          const showRaceLoaded = m.id === 'RACE' && hasSelectedRace;
+          return (
+            <span key={m.id} className="hub-mode-tab-wrap">
+              <button
+                id={`hub-tab-${m.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`hub-panel-${m.id}`}
+                className={`hub-mode-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => onSwitchMode(m.id)}
+              >
+                {showLiveDot && (
+                  <span className="hub-tab-pulse-sq" aria-hidden="true" />
+                )}{' '}
+                {showRaceLoaded && !showLiveDot && (
+                  <span className="hub-tab-loaded-sq" aria-hidden="true" />
+                )}{' '}
+                <span>{m.label[locale]}</span>{' '}
+                {showLiveDot && (
+                  <span className="hub-tab-count tabular-nums">
+                    {liveNowCount}
+                  </span>
+                )}
+              </button>{' '}
+            </span>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        className={`hub-thumb-theme-btn ${
+          hubTheme === 'snow' ? 'is-snow' : ''
+        }`}
+        aria-pressed={hubTheme === 'snow'}
+        aria-label={
+          hubTheme === 'snow' ? t.darkModeAria : t.snowModeAria
+        }
+        onClick={() => onToggleTheme()}
+      >
+        <span aria-hidden="true">{hubTheme === 'snow' ? '◐' : '○'}</span>
+        <span>
+          {hubTheme === 'snow' ? t.darkModeLabel : t.snowModeLabel}
+        </span>
+      </button>
+    </div>
+  );
+}
+
 interface HubShellProps {
   routeLocale?: Locale;
   initialDailyBoard?: InitialDailyBoardSnapshot;
@@ -37,6 +139,8 @@ export function HubShell({
 }: HubShellProps = {}) {
   const storeLocale = useRunStore((s) => s.locale);
   const setLocale = useRunStore((s) => s.setLocale);
+  const hubTheme = useRunStore((s) => s.hubTheme);
+  const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
   const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
   const toggleShortcuts = useRunStore((s) => s.toggleShortcuts);
   const hydrateShortcuts = useRunStore((s) => s.hydrateShortcuts);
@@ -57,6 +161,7 @@ export function HubShell({
 
   const myFisCode = useHubStore((s) => s.myFisCode);
   const setMyFisCode = useHubStore((s) => s.setMyFisCode);
+  const teamRosters = useHubStore((s) => s.teamRosters);
 
   const liveRacesData = useHubStore((s) => s.liveRacesData);
   const liveFisOnly = useHubStore((s) => s.liveFisOnly);
@@ -82,8 +187,57 @@ export function HubShell({
   const lookupAthlete = useHubStore((s) => s.lookupAthlete);
 
   const [myFisOpen, setMyFisOpen] = useState(false);
+  const [rostersOpen, setRostersOpen] = useState(false);
   const [myFisDraft, setMyFisDraft] = useState('');
   const myFisInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeRosterCount = useMemo(
+    () => teamRosters.filter((r) => r.active).length,
+    [teamRosters]
+  );
+
+  const [hasVisitedRace, setHasVisitedRace] = useState<boolean>(
+    () => useHubStore.getState().mode === 'RACE'
+  );
+  useEffect(() => {
+    if (mode === 'RACE') {
+      setHasVisitedRace(true);
+    }
+  }, [mode]);
+  const keepRaceMounted = hasVisitedRace || mode === 'RACE';
+
+  const [uiMode, setUiMode] = useState<HubMode | null>(null);
+  useEffect(() => {
+    setUiMode(null);
+  }, [mode]);
+  const displayMode: HubMode = uiMode ?? mode;
+
+  const switchSeqRef = useRef(0);
+  const handleSwitchMode = useCallback(
+    (nextMode: HubMode) => {
+      const seq = ++switchSeqRef.current;
+      const st = useHubStore.getState();
+      if (nextMode === st.mode) return;
+      setUiMode(nextMode);
+      void (async () => {
+        await yieldAfterPaint();
+        if (seq !== switchSeqRef.current) return;
+        startTransition(() => {
+          setMode(nextMode);
+        });
+      })();
+    },
+    [setMode]
+  );
+
+  const handleBackToLive = useCallback(
+    () => handleSwitchMode('LIVE'),
+    [handleSwitchMode]
+  );
+  const handleOpenCalc = useCallback(
+    () => handleSwitchMode('CALC'),
+    [handleSwitchMode]
+  );
 
   useEffect(() => {
     hydrateLocalPrefs();
@@ -210,16 +364,19 @@ export function HubShell({
     lastNavSigRef.current = navSig;
 
     if (currentUrl !== nextUrl) {
-      const prevState =
-        window.history.state && typeof window.history.state === 'object'
-          ? window.history.state
-          : {};
-      const nextState = { ...prevState, hubNav: navSig };
-      if (isNavChange) {
-        window.history.pushState(nextState, '', nextUrl);
-      } else {
-        window.history.replaceState(nextState, '', nextUrl);
-      }
+      const timerId = window.setTimeout(() => {
+        const prevState =
+          window.history.state && typeof window.history.state === 'object'
+            ? window.history.state
+            : {};
+        const nextState = { ...prevState, hubNav: navSig };
+        if (isNavChange) {
+          window.history.pushState(nextState, '', nextUrl);
+        } else {
+          window.history.replaceState(nextState, '', nextUrl);
+        }
+      }, 150);
+      return () => window.clearTimeout(timerId);
     }
   }, [
     basePath,
@@ -253,9 +410,9 @@ export function HubShell({
   // Global keyboard shortcuts: Cmd/Ctrl+K always focuses search; '/' focuses search when jb_shortcuts_v1 is ON
   useEffect(() => {
     const focusHubSearch = () => {
-      const searchEl = document.querySelector<HTMLInputElement>(
-        '[data-hub-search="true"]'
-      );
+      const searchEl = Array.from(
+        document.querySelectorAll<HTMLInputElement>('[data-hub-search="true"]')
+      ).find((el) => !el.closest('.is-tab-hidden'));
       if (searchEl) {
         searchEl.focus();
         searchEl.select();
@@ -328,9 +485,10 @@ export function HubShell({
 
   return (
     <div className="hub-container hub-cockpit">
+      <CalcDeepLinkHydrator />
       <header
         className={`hub-header hub-cockpit-header ${
-          mode === 'RACE' ? 'is-race-compact' : ''
+          displayMode === 'RACE' ? 'is-race-compact' : ''
         }`}
       >
         <div className="hub-header-meta">
@@ -355,6 +513,17 @@ export function HubShell({
             </span>
           </div>{' '}
           <div className="hub-meta-right">
+            <button
+              type="button"
+              className={`hub-roster-trigger ${
+                rostersOpen || activeRosterCount > 0 ? 'is-active' : ''
+              }`}
+              aria-expanded={rostersOpen}
+              onClick={() => setRostersOpen((v) => !v)}
+            >
+              {t.teamRostersBtn}
+              {activeRosterCount > 0 ? ` (${activeRosterCount})` : ''}
+            </button>{' '}
             <button
               type="button"
               className={`hub-myfis-trigger ${myFisCode ? 'is-set' : ''}`}
@@ -428,65 +597,53 @@ export function HubShell({
           </form>
         )}
 
-        <h1 className="hub-title">{t.pageTitle}</h1>
-
-        {/* Architectural Underline Switchboard */}
-        <div
-          className="hub-switchboard hub-underline-switchboard"
-          role="tablist"
-          aria-label={t.modesAria}
-        >
-          {HUB_MODES.map((m) => {
-            const isActive = mode === m.id;
-            const showLiveDot = m.id === 'LIVE' && liveNowCount > 0;
-            const showRaceLoaded = m.id === 'RACE' && selectedRace !== null;
-            return (
-              <span key={m.id} className="hub-mode-tab-wrap">
-                <button
-                  id={`hub-tab-${m.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  aria-controls={`hub-panel-${m.id}`}
-                  className={`hub-mode-btn ${isActive ? 'is-active' : ''}`}
-                  onClick={() => setMode(m.id)}
-                >
-                  {showLiveDot && (
-                    <span className="hub-tab-pulse-sq" aria-hidden="true" />
-                  )}{' '}
-                  {showRaceLoaded && !showLiveDot && (
-                    <span className="hub-tab-loaded-sq" aria-hidden="true" />
-                  )}{' '}
-                  <span>{m.label[locale]}</span>{' '}
-                  {showLiveDot && (
-                    <span className="hub-tab-count tabular-nums">
-                      {liveNowCount}
-                    </span>
-                  )}
-                </button>{' '}
-              </span>
-            );
-          })}
-        </div>
-      </header>
-
-      <div
-        className="hub-workspace"
-        role="tabpanel"
-        id={`hub-panel-${mode}`}
-        aria-labelledby={`hub-tab-${mode}`}
-      >
-        {mode === 'LIVE' && (
-          <LiveBoard
+        {rostersOpen && (
+          <TeamRosterBar
             locale={locale}
-            initialDailyBoard={initialDailyBoard}
-            onSelectRace={(sel) => selectRace(sel)}
-            onLoadDemoMsa={openDemoMsa}
-            onOpenCalc={() => setMode('CALC')}
+            onClose={() => setRostersOpen(false)}
           />
         )}
 
-        {mode === 'RACE' && (
+        <h1 className="hub-title">{t.pageTitle}</h1>
+
+        <HubModeDock
+          mode={displayMode}
+          locale={locale}
+          liveNowCount={liveNowCount}
+          hasSelectedRace={selectedRace !== null}
+          hubTheme={hubTheme}
+          t={t}
+          onSwitchMode={handleSwitchMode}
+          onToggleTheme={toggleHubTheme}
+        />
+      </header>
+
+      <div
+        className={`hub-workspace ${mode !== 'LIVE' ? 'is-tab-hidden' : ''}`}
+        role="tabpanel"
+        id="hub-panel-LIVE"
+        aria-labelledby="hub-tab-LIVE"
+        aria-hidden={mode !== 'LIVE'}
+        inert={mode !== 'LIVE'}
+      >
+        <LiveBoard
+          locale={locale}
+          initialDailyBoard={initialDailyBoard}
+          onSelectRace={selectRace}
+          onLoadDemoMsa={openDemoMsa}
+          onOpenCalc={handleOpenCalc}
+        />
+      </div>
+
+      {keepRaceMounted && (
+        <div
+          className={`hub-workspace ${mode !== 'RACE' ? 'is-tab-hidden' : ''}`}
+          role="tabpanel"
+          id="hub-panel-RACE"
+          aria-labelledby="hub-tab-RACE"
+          aria-hidden={mode !== 'RACE'}
+          inert={mode !== 'RACE'}
+        >
           <RaceTelemetry
             locale={locale}
             selection={selectedRace}
@@ -500,23 +657,37 @@ export function HubShell({
             fisData={cachedFisData}
             loadedRaceKey={cachedRaceKey}
             onRaceDataLoaded={setRaceDataLoaded}
-            onSelectRace={(sel) => selectRace(sel)}
-            onBackToLive={() => setMode('LIVE')}
+            onSelectRace={selectRace}
+            onBackToLive={handleBackToLive}
             onLoadDemoMsa={openDemoMsa}
-            onOpenTargetCalc={(params) => openTargetCalc(params)}
-            onLookupAthlete={(fisCode) => lookupAthlete(fisCode)}
-            onOpenCalc={() => setMode('CALC')}
+            onOpenTargetCalc={openTargetCalc}
+            onLookupAthlete={lookupAthlete}
+            onOpenCalc={handleOpenCalc}
           />
-        )}
+        </div>
+      )}
 
-        {mode === 'CALC' && (
+      {mode === 'CALC' && (
+        <div
+          className="hub-workspace"
+          role="tabpanel"
+          id="hub-panel-CALC"
+          aria-labelledby="hub-tab-CALC"
+        >
           <CalcSuite locale={locale} prefillTarget={prefillTarget} />
-        )}
+        </div>
+      )}
 
-        {mode === 'ATHLETES' && (
+      {mode === 'ATHLETES' && (
+        <div
+          className="hub-workspace"
+          role="tabpanel"
+          id="hub-panel-ATHLETES"
+          aria-labelledby="hub-tab-ATHLETES"
+        >
           <AthleteLookup locale={locale} initialQuery={athleteQuery || null} />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

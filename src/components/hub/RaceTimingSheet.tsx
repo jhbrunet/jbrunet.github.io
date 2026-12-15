@@ -1,8 +1,18 @@
 'use client';
 
-import { Fragment, type RefObject } from 'react';
+import {
+  Fragment,
+  startTransition,
+  useEffect,
+  useState,
+  type RefObject,
+} from 'react';
 import type { Locale } from '@/data/runStore';
-import type { HUB_COPY } from './hubCopy';
+import {
+  VIRTUALIZE_ROW_THRESHOLD,
+  type Run1DoubledEstimate,
+} from '@/lib/timing/timingEngine';
+import { getHubCopy, type HUB_COPY } from './hubCopy';
 import type {
   RaceSortKey,
   RaceStatusFilter,
@@ -12,8 +22,13 @@ import type {
 import { RacerDetailPanel } from './RacerInspectorPanel';
 import type { NormalizedRacer } from './raceTelemetryUtils';
 import { MemoTimingRow } from './RaceTimingRow';
+import {
+  VirtualWindowList,
+  type VirtualWindowListHandle,
+} from './VirtualWindowList';
 
 interface RaceTimingSheetProps {
+  locale: Locale;
   t: (typeof HUB_COPY)[Locale]['race'];
   search: string;
   statusFilter: RaceStatusFilter;
@@ -45,12 +60,21 @@ interface RaceTimingSheetProps {
   isDesktopSplit: boolean;
   showDesktopPin: boolean;
   canShowFlip30Divider: boolean;
+  pinnedOnly: boolean;
+  run1Doubled: boolean;
+  canToggleRun1Doubled: boolean;
+  matchedRosterNamesByKey: Record<string, string[]>;
+  doubledEstimates: Record<string, Run1DoubledEstimate> | null;
+  virtualListRef: RefObject<VirtualWindowListHandle | null>;
   searchInputRef: RefObject<HTMLInputElement | null>;
   onSearchChange: (val: string) => void;
   onStatusFilterChange: (st: RaceStatusFilter) => void;
   onToggleSort: (k: RaceSortKey) => void;
   onTimeModeChange: (m: TimeDisplayMode) => void;
   onToggleMobileFilters: () => void;
+  onTogglePinnedOnly: () => void;
+  onToggleRun1Doubled: () => void;
+  onPinClub: (club: string) => void;
   onSeasonChange: (season: number) => void;
   onCategoryChange: (cat: string) => void;
   onResetRules: () => void;
@@ -68,6 +92,7 @@ interface RaceTimingSheetProps {
 }
 
 export function RaceTimingSheet({
+  locale,
   t,
   search,
   statusFilter,
@@ -99,12 +124,21 @@ export function RaceTimingSheet({
   isDesktopSplit,
   showDesktopPin,
   canShowFlip30Divider,
+  pinnedOnly,
+  run1Doubled,
+  canToggleRun1Doubled,
+  matchedRosterNamesByKey,
+  doubledEstimates,
+  virtualListRef,
   searchInputRef,
   onSearchChange,
   onStatusFilterChange,
   onToggleSort,
   onTimeModeChange,
   onToggleMobileFilters,
+  onTogglePinnedOnly,
+  onToggleRun1Doubled,
+  onPinClub,
   onSeasonChange,
   onCategoryChange,
   onResetRules,
@@ -114,6 +148,12 @@ export function RaceTimingSheet({
   onOpenTargetCalc,
   onLookupAthlete,
 }: RaceTimingSheetProps) {
+  const fullCopy = getHubCopy(locale);
+  const [searchDraft, setSearchDraft] = useState(search);
+  useEffect(() => {
+    setSearchDraft(search);
+  }, [search]);
+
   const sortArrow = (key: RaceSortKey) => {
     if (sortKey !== key) return '';
     return sortDir === 'asc' ? ' ▲' : ' ▼';
@@ -155,15 +195,22 @@ export function RaceTimingSheet({
               className="hub-input hub-sheet-search"
               aria-label={t.searchAria}
               placeholder={t.searchPlaceholder}
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
+              value={searchDraft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSearchDraft(next);
+                startTransition(() => onSearchChange(next));
+              }}
             />
-            {search && (
+            {searchDraft && (
               <button
                 type="button"
                 className="hub-search-clear-btn"
                 aria-label={t.resetSheetFilters}
-                onClick={() => onSearchChange('')}
+                onClick={() => {
+                  setSearchDraft('');
+                  startTransition(() => onSearchChange(''));
+                }}
               >
                 ×
               </button>
@@ -217,6 +264,35 @@ export function RaceTimingSheet({
               {t.timeModeDiff}
             </button>
           </div>{' '}
+
+          <button
+            type="button"
+            className={`hub-pinned-filter-btn ${pinnedOnly ? 'is-active' : ''}`}
+            aria-pressed={pinnedOnly}
+            aria-label={fullCopy.teamRosters.pinnedOnlyAria}
+            onClick={onTogglePinnedOnly}
+          >
+            {fullCopy.teamRosters.pinnedOnlyBtn}
+          </button>{' '}
+
+          {canToggleRun1Doubled && (
+            <>
+              <button
+                type="button"
+                data-run1-doubled-toggle="true"
+                className={`hub-run1-doubled-btn ${
+                  run1Doubled ? 'is-active' : ''
+                }`}
+                aria-pressed={run1Doubled}
+                aria-label={fullCopy.run1Doubled.aria}
+                onClick={onToggleRun1Doubled}
+              >
+                {run1Doubled
+                  ? fullCopy.run1Doubled.btnActive
+                  : fullCopy.run1Doubled.btn}
+              </button>{' '}
+            </>
+          )}
 
           <button
             type="button"
@@ -373,22 +449,6 @@ export function RaceTimingSheet({
         <div className="hub-state-box">{t.hiddenFieldNotice}</div>
       ) : normalizedCount === 0 ? (
         <div className="hub-state-box">{t.emptyField}</div>
-      ) : displayedRacers.length === 0 ? (
-        <div className="hub-state-box">
-          <div>{t.emptyFilter}</div>
-          <div className="hub-empty-actions">
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary"
-              onClick={() => {
-                onSearchChange('');
-                onStatusFilterChange('ALL');
-              }}
-            >
-              {t.resetSheetFilters}
-            </button>
-          </div>
-        </div>
       ) : (
         <div
           className={`hub-race-cockpit-grid ${
@@ -497,56 +557,155 @@ export function RaceTimingSheet({
               )}
             </div>
 
-            {displayedRacers.map((racer, idx) => {
-              const nextRacer = displayedRacers[idx + 1];
-              const showFlip30After =
-                canShowFlip30Divider &&
-                racer.displayRank === 30 &&
-                Boolean(nextRacer) &&
-                (nextRacer.displayRank === null || nextRacer.displayRank > 30);
+            {displayedRacers.length === 0 && (
+              <div className="hub-state-box">
+                <div>{t.emptyFilter}</div>
+                <div className="hub-empty-actions">
+                  <button
+                    type="button"
+                    className="hub-btn hub-btn-secondary"
+                    onClick={() => {
+                      setSearchDraft('');
+                      startTransition(() => {
+                        onSearchChange('');
+                        onStatusFilterChange('ALL');
+                      });
+                    }}
+                  >
+                    {t.resetSheetFilters}
+                  </button>
+                </div>
+              </div>
+            )}
 
-              const isPinned = pinnedSet.has(racer.pinToken);
-              const isMyFis =
-                myFisCode !== '' && racer.fisCode === myFisCode;
+            {normalizedCount > VIRTUALIZE_ROW_THRESHOLD ? (
+              <VirtualWindowList
+                ref={virtualListRef}
+                items={displayedRacers}
+                estimateSize={64}
+                overscan={isDesktopSplit ? 2 : 1}
+                getItemKey={(r) => r.rowKey}
+                renderItem={(racer, idx) => {
+                  const nextRacer = displayedRacers[idx + 1];
+                  const showFlip30After =
+                    canShowFlip30Divider &&
+                    racer.displayRank === 30 &&
+                    Boolean(nextRacer) &&
+                    (nextRacer.displayRank === null ||
+                      nextRacer.displayRank > 30);
 
-              const drawerNode =
-                !isDesktopSplit && selectedRacerKey === racer.rowKey ? (
-                  <RacerDetailPanel
+                  const isPinned = pinnedSet.has(racer.pinToken);
+                  const isMyFis =
+                    myFisCode !== '' && racer.fisCode === myFisCode;
+                  const est = doubledEstimates?.[racer.rowKey] ?? null;
+
+                  const drawerNode =
+                    !isDesktopSplit && selectedRacerKey === racer.rowKey ? (
+                      <RacerDetailPanel
+                        locale={locale}
+                        racer={racer}
+                        discipline={disciplineForCalc}
+                        leaderDisplay={leaderDisplay}
+                        displayPenaltyValue={displayPenaltyValue}
+                        numRuns={numRuns}
+                        isFisArchive={isFisArchive}
+                        isPinned={isPinned}
+                        isInspector={false}
+                        run1Doubled={run1Doubled}
+                        doubledEstimate={est}
+                        onPinClub={onPinClub}
+                        onTogglePin={onTogglePin}
+                        onClose={onCloseSelected}
+                        onOpenTargetCalc={onOpenTargetCalc}
+                        onLookupAthlete={onLookupAthlete}
+                        copy={t}
+                      />
+                    ) : null;
+
+                  return (
+                    <MemoTimingRow
+                      key={racer.rowKey}
+                      locale={locale}
+                      racer={racer}
+                      isSelected={selectedRacerKey === racer.rowKey}
+                      isPinned={isPinned}
+                      isMyFis={isMyFis}
+                      isFlashed={Boolean(flashedKeys[racer.rowKey])}
+                      timeMode={timeMode}
+                      showInlineDrawer={!isDesktopSplit}
+                      showFlip30After={showFlip30After}
+                      showDesktopPin={showDesktopPin}
+                      doubledEstimate={est}
+                      matchedRosterNames={matchedRosterNamesByKey[racer.rowKey]}
+                      onSelect={onSelectRow}
+                      onTogglePin={onTogglePin}
+                      copy={t}
+                      drawerNode={drawerNode}
+                    />
+                  );
+                }}
+              />
+            ) : (
+              displayedRacers.map((racer, idx) => {
+                const nextRacer = displayedRacers[idx + 1];
+                const showFlip30After =
+                  canShowFlip30Divider &&
+                  racer.displayRank === 30 &&
+                  Boolean(nextRacer) &&
+                  (nextRacer.displayRank === null ||
+                    nextRacer.displayRank > 30);
+
+                const isPinned = pinnedSet.has(racer.pinToken);
+                const isMyFis =
+                  myFisCode !== '' && racer.fisCode === myFisCode;
+                const est = doubledEstimates?.[racer.rowKey] ?? null;
+
+                const drawerNode =
+                  !isDesktopSplit && selectedRacerKey === racer.rowKey ? (
+                    <RacerDetailPanel
+                      locale={locale}
+                      racer={racer}
+                      discipline={disciplineForCalc}
+                      leaderDisplay={leaderDisplay}
+                      displayPenaltyValue={displayPenaltyValue}
+                      numRuns={numRuns}
+                      isFisArchive={isFisArchive}
+                      isPinned={isPinned}
+                      isInspector={false}
+                      run1Doubled={run1Doubled}
+                      doubledEstimate={est}
+                      onPinClub={onPinClub}
+                      onTogglePin={onTogglePin}
+                      onClose={onCloseSelected}
+                      onOpenTargetCalc={onOpenTargetCalc}
+                      onLookupAthlete={onLookupAthlete}
+                      copy={t}
+                    />
+                  ) : null;
+
+                return (
+                  <MemoTimingRow
+                    key={racer.rowKey}
+                    locale={locale}
                     racer={racer}
-                    discipline={disciplineForCalc}
-                    leaderDisplay={leaderDisplay}
-                    displayPenaltyValue={displayPenaltyValue}
-                    numRuns={numRuns}
-                    isFisArchive={isFisArchive}
+                    isSelected={selectedRacerKey === racer.rowKey}
                     isPinned={isPinned}
-                    isInspector={false}
+                    isMyFis={isMyFis}
+                    isFlashed={Boolean(flashedKeys[racer.rowKey])}
+                    timeMode={timeMode}
+                    showInlineDrawer={!isDesktopSplit}
+                    showFlip30After={showFlip30After}
+                    showDesktopPin={showDesktopPin}
+                    doubledEstimate={est}
+                    matchedRosterNames={matchedRosterNamesByKey[racer.rowKey]}
+                    onSelect={onSelectRow}
                     onTogglePin={onTogglePin}
-                    onClose={onCloseSelected}
-                    onOpenTargetCalc={onOpenTargetCalc}
-                    onLookupAthlete={onLookupAthlete}
                     copy={t}
+                    drawerNode={drawerNode}
                   />
-                ) : null;
-
-              return (
-                <MemoTimingRow
-                  key={racer.rowKey}
-                  racer={racer}
-                  isSelected={selectedRacerKey === racer.rowKey}
-                  isPinned={isPinned}
-                  isMyFis={isMyFis}
-                  isFlashed={Boolean(flashedKeys[racer.rowKey])}
-                  timeMode={timeMode}
-                  showInlineDrawer={!isDesktopSplit}
-                  showFlip30After={showFlip30After}
-                  showDesktopPin={showDesktopPin}
-                  onSelect={onSelectRow}
-                  onTogglePin={onTogglePin}
-                  copy={t}
-                  drawerNode={drawerNode}
-                />
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           {isDesktopSplit && (
@@ -559,6 +718,7 @@ export function RaceTimingSheet({
               </div>
               {selectedRacer ? (
                 <RacerDetailPanel
+                  locale={locale}
                   racer={selectedRacer}
                   discipline={disciplineForCalc}
                   leaderDisplay={leaderDisplay}
@@ -567,6 +727,11 @@ export function RaceTimingSheet({
                   isFisArchive={isFisArchive}
                   isPinned={pinnedSet.has(selectedRacer.pinToken)}
                   isInspector
+                  run1Doubled={run1Doubled}
+                  doubledEstimate={
+                    doubledEstimates?.[selectedRacer.rowKey] ?? null
+                  }
+                  onPinClub={onPinClub}
                   onTogglePin={onTogglePin}
                   onClose={onCloseSelected}
                   onOpenTargetCalc={onOpenTargetCalc}

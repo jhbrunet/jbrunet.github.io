@@ -1,4 +1,14 @@
 import { create } from 'zustand';
+import type { ParsedCalcDeepLink } from '@/lib/calcDeepLink';
+import {
+  listRecentRaces,
+  readMyFisPref,
+  readPinnedRostersPref,
+  writeMyFisPref,
+  writePinnedRostersPref,
+  type RecentRaceSummary,
+} from '@/lib/raceClientDb';
+import type { TeamRosterPin } from '@/lib/timing/timingEngine';
 import { resolveEffectiveRunPhase } from './raceTelemetryUtils';
 import type {
   AthleteDetailResponse,
@@ -21,6 +31,7 @@ export type RaceStatusFilter = 'ALL' | 'QLF' | 'ON_COURSE' | 'DNF_DNS';
 export type RaceSortKey = 'rank' | 'bib' | 'r1' | 'r2' | 'start_pts' | 'exp_pts';
 export type SortDir = 'asc' | 'desc';
 export type TimeDisplayMode = 'TOTAL' | 'DIFF';
+export type RaceCacheOrigin = 'network' | 'indexeddb' | 'frozen' | null;
 
 export interface ManualCompetitorRow {
   bib: string;
@@ -49,6 +60,7 @@ export const DEFAULT_PENALTY_ROWS: ManualCompetitorRow[] = [
 
 const LS_PINNED_KEY = 'jb_hub_pinned_v1';
 const LS_MY_FIS_KEY = 'jb_hub_my_fis_v1';
+const LS_ROSTERS_KEY = 'jb_hub_rosters_v1';
 
 export function getTodayIso(): string {
   const now = new Date();
@@ -98,9 +110,11 @@ interface HubStoreState {
   healthErr: boolean;
   storageHydrated: boolean;
 
-  // User Personalization (persisted in localStorage)
+  // User Personalization (hybrid localStorage + IndexedDB user_prefs)
   myFisCode: string;
   pinnedTokens: string[];
+  teamRosters: TeamRosterPin[];
+  recentRaces: RecentRaceSummary[];
 
   // LIVE Board State (preserved across mode switches)
   liveDate: string;
@@ -122,9 +136,13 @@ interface HubStoreState {
   cachedLiveData: LiveRaceResponse | null;
   cachedFisData: FisRaceResponse | null;
   lastSyncAt: number | null;
+  raceCacheOrigin: RaceCacheOrigin;
+  raceCachedAt: number | null;
   pollingEnabled: boolean;
   raceSearch: string;
   raceStatusFilter: RaceStatusFilter;
+  racePinnedOnly: boolean;
+  run1Doubled: boolean;
   raceSortKey: RaceSortKey;
   raceSortDir: SortDir;
   raceTimeMode: TimeDisplayMode;
@@ -133,6 +151,7 @@ interface HubStoreState {
   // CALC Suite State (preserved across mode switches)
   calcSubTab: CalcSubTab;
   prefillTarget: TargetPrefill | null;
+  calcDeepLinkMeta: { isRun1Doubled: boolean; nonce: number } | null;
   targetDisc: string;
   leaderTime: string;
   targetPenalty: string;
@@ -167,10 +186,19 @@ interface HubStoreState {
   setMode: (mode: HubMode) => void;
   setHealth: (health: HealthResponse | null, err: boolean) => void;
   hydrateLocalPrefs: () => void;
+  refreshRecentRaces: () => Promise<void>;
   syncFromUrlParams: (params: URLSearchParams) => void;
   setMyFisCode: (code: string) => void;
   togglePinnedToken: (token: string) => void;
   clearPinnedTokens: () => void;
+  addTeamRoster: (input: {
+    name: string;
+    fisCodes: string[];
+    clubMatch?: string;
+    nationMatch?: string;
+  }) => void;
+  toggleTeamRosterActive: (id: string) => void;
+  removeTeamRoster: (id: string) => void;
 
   // Actions — LIVE
   setLiveDate: (date: string) => void;
@@ -188,10 +216,19 @@ interface HubStoreState {
   setRaceSeasonOverride: (season: number | null) => void;
   setRaceCategoryOverride: (cat: string | null) => void;
   setRaceSubTab: (tab: RaceSubTab) => void;
-  setRaceDataLoaded: (key: string, live: LiveRaceResponse | null, fis: FisRaceResponse | null) => void;
+  setRaceDataLoaded: (
+    key: string,
+    live: LiveRaceResponse | null,
+    fis: FisRaceResponse | null,
+    cacheMeta?: { origin: RaceCacheOrigin; cachedAt: number | null }
+  ) => void;
+  setRaceCacheMeta: (origin: RaceCacheOrigin, cachedAt: number | null) => void;
   setPollingEnabled: (enabled: boolean) => void;
   setRaceSearch: (search: string) => void;
   setRaceStatusFilter: (status: RaceStatusFilter) => void;
+  setRacePinnedOnly: (pinnedOnly: boolean) => void;
+  toggleRun1Doubled: () => void;
+  setRun1Doubled: (doubled: boolean) => void;
   toggleRaceSort: (key: RaceSortKey) => void;
   setRaceTimeMode: (mode: TimeDisplayMode) => void;
   setSelectedRacerKey: (key: string | null) => void;
@@ -203,6 +240,7 @@ interface HubStoreState {
     value: string
   ) => void;
   openTargetCalc: (params: Omit<TargetPrefill, 'nonce'>) => void;
+  applyCalcDeepLink: (parsed: ParsedCalcDeepLink) => void;
   setSimDisc: (disc: string) => void;
   setSimSeason: (season: number) => void;
   setSimScores: (scores: number[]) => void;
@@ -236,6 +274,45 @@ interface HubStoreState {
   setH2hSearchOpen: (open: boolean) => void;
 }
 
+function sanitizeTeamRosters(raw: unknown): TeamRosterPin[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TeamRosterPin[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<TeamRosterPin>;
+    if (typeof rec.id !== 'string' || typeof rec.name !== 'string') continue;
+    const cleanName = rec.name.trim().slice(0, 48);
+    if (!cleanName) continue;
+    const fisCodes = Array.isArray(rec.fisCodes)
+      ? Array.from(
+          new Set(
+            rec.fisCodes
+              .map((c) => String(c).replace(/[^\d]/g, ''))
+              .filter((c) => /^\d{5,8}$/.test(c))
+          )
+        )
+      : [];
+    const clubMatch =
+      typeof rec.clubMatch === 'string' && rec.clubMatch.trim()
+        ? rec.clubMatch.trim().slice(0, 48)
+        : undefined;
+    const nationMatch =
+      typeof rec.nationMatch === 'string' && rec.nationMatch.trim()
+        ? rec.nationMatch.trim().toUpperCase().slice(0, 3)
+        : undefined;
+    out.push({
+      id: rec.id,
+      name: cleanName,
+      fisCodes,
+      clubMatch,
+      nationMatch,
+      active: rec.active !== false,
+      updatedAt: Number(rec.updatedAt || Date.now()),
+    });
+  }
+  return out.slice(0, 12);
+}
+
 export const useHubStore = create<HubStoreState>((set, get) => ({
   mode: 'LIVE',
   health: null,
@@ -244,6 +321,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
 
   myFisCode: '',
   pinnedTokens: [],
+  teamRosters: [],
+  recentRaces: [],
 
   liveDate: getTodayIso(),
   liveFisOnly: true,
@@ -263,9 +342,13 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   cachedLiveData: null,
   cachedFisData: null,
   lastSyncAt: null,
+  raceCacheOrigin: null,
+  raceCachedAt: null,
   pollingEnabled: true,
   raceSearch: '',
   raceStatusFilter: 'ALL',
+  racePinnedOnly: false,
+  run1Doubled: false,
   raceSortKey: 'rank',
   raceSortDir: 'asc',
   raceTimeMode: 'TOTAL',
@@ -273,6 +356,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
 
   calcSubTab: 'TARGET',
   prefillTarget: null,
+  calcDeepLinkMeta: null,
   targetDisc: 'GS',
   leaderTime: '1:49.47',
   targetPenalty: '24.25',
@@ -305,17 +389,71 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setMode: (mode) => set({ mode }),
   setHealth: (health, healthErr) => set({ health, healthErr }),
 
+  refreshRecentRaces: async () => {
+    const recents = await listRecentRaces(8);
+    set({ recentRaces: recents });
+  },
+
   hydrateLocalPrefs: () => {
     if (get().storageHydrated || typeof window === 'undefined') return;
     const savedFis = readStorageJson<string>(LS_MY_FIS_KEY, '');
     const savedPins = readStorageJson<string[]>(LS_PINNED_KEY, []);
+    const savedRosters = sanitizeTeamRosters(
+      readStorageJson<unknown>(LS_ROSTERS_KEY, [])
+    );
+    const cleanFis = typeof savedFis === 'string' ? savedFis : '';
+    const cleanPins = Array.isArray(savedPins)
+      ? savedPins.filter((x) => typeof x === 'string')
+      : [];
+
     set({
-      myFisCode: typeof savedFis === 'string' ? savedFis : '',
-      pinnedTokens: Array.isArray(savedPins)
-        ? savedPins.filter((x) => typeof x === 'string')
-        : [],
+      myFisCode: cleanFis,
+      pinnedTokens: cleanPins,
+      teamRosters: savedRosters,
       storageHydrated: true,
     });
+
+    void (async () => {
+      const [idbFis, idbRostersPref, idbRecent] = await Promise.all([
+        readMyFisPref(),
+        readPinnedRostersPref(),
+        listRecentRaces(8),
+      ]);
+
+      const patch: Partial<HubStoreState> = {
+        recentRaces: idbRecent,
+      };
+
+      if (cleanFis) {
+        if (idbFis !== cleanFis) {
+          void writeMyFisPref(cleanFis);
+        }
+      } else if (idbFis) {
+        writeStorageJson(LS_MY_FIS_KEY, idbFis);
+        patch.myFisCode = idbFis;
+      }
+
+      if (savedRosters.length > 0 || cleanPins.length > 0) {
+        if (!idbRostersPref) {
+          void writePinnedRostersPref(savedRosters, cleanPins);
+        }
+      } else if (idbRostersPref) {
+        const nextRosters = sanitizeTeamRosters(idbRostersPref.rosters);
+        const nextPins = idbRostersPref.pinnedTokens.filter(
+          (x) => typeof x === 'string'
+        );
+        if (nextRosters.length > 0) {
+          writeStorageJson(LS_ROSTERS_KEY, nextRosters);
+          patch.teamRosters = nextRosters;
+        }
+        if (nextPins.length > 0) {
+          writeStorageJson(LS_PINNED_KEY, nextPins);
+          patch.pinnedTokens = nextPins;
+        }
+      }
+
+      set(patch);
+    })();
   },
 
   syncFromUrlParams: (params) => {
@@ -372,6 +510,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        racePinnedOnly: isSame ? cur.racePinnedOnly : false,
+        run1Doubled: isSame ? cur.run1Doubled : false,
         raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
         mode: parsedMode ?? 'RACE',
       });
@@ -405,6 +545,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        racePinnedOnly: isSame ? cur.racePinnedOnly : false,
+        run1Doubled: isSame ? cur.run1Doubled : false,
         raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
         mode: parsedMode ?? 'RACE',
       });
@@ -428,6 +570,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        racePinnedOnly: isSame ? cur.racePinnedOnly : false,
+        run1Doubled: isSame ? cur.run1Doubled : false,
         raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
         mode: parsedMode ?? 'RACE',
       });
@@ -472,6 +616,8 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
+        racePinnedOnly: isSame ? cur.racePinnedOnly : false,
+        run1Doubled: isSame ? cur.run1Doubled : false,
         raceSubTab: isSame ? cur.raceSubTab : 'SHEET',
         mode: parsedMode ?? 'RACE',
       });
@@ -486,6 +632,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setMyFisCode: (code) => {
     const clean = code.replace(/[^\d]/g, '').slice(0, 10);
     writeStorageJson(LS_MY_FIS_KEY, clean);
+    void writeMyFisPref(clean);
     set({ myFisCode: clean });
   },
 
@@ -496,12 +643,72 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       ? current.filter((t) => t !== token)
       : [...current, token];
     writeStorageJson(LS_PINNED_KEY, next);
+    void writePinnedRostersPref(get().teamRosters, next);
     set({ pinnedTokens: next });
   },
 
   clearPinnedTokens: () => {
     writeStorageJson(LS_PINNED_KEY, []);
+    void writePinnedRostersPref(get().teamRosters, []);
     set({ pinnedTokens: [] });
+  },
+
+  addTeamRoster: ({ name, fisCodes, clubMatch, nationMatch }) => {
+    const cleanName = name.trim().slice(0, 48);
+    if (!cleanName) return;
+    const cleanCodes = Array.from(
+      new Set(
+        fisCodes
+          .map((c) => c.replace(/[^\d]/g, ''))
+          .filter((c) => /^\d{5,8}$/.test(c))
+      )
+    );
+    const cleanClub = clubMatch?.trim().slice(0, 48) || undefined;
+    const cleanNation = nationMatch?.trim().toUpperCase().slice(0, 3) || undefined;
+    if (cleanCodes.length === 0 && !cleanClub && !cleanNation) return;
+
+    const current = get().teamRosters;
+    const existingIdx = current.findIndex(
+      (r) => r.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    const nextRoster: TeamRosterPin = {
+      id:
+        existingIdx >= 0
+          ? current[existingIdx].id
+          : `roster-${Date.now().toString(36)}-${Math.random()
+              .toString(36)
+              .slice(2, 6)}`,
+      name: cleanName,
+      fisCodes: cleanCodes,
+      clubMatch: cleanClub,
+      nationMatch: cleanNation,
+      active: true,
+      updatedAt: Date.now(),
+    };
+    const next =
+      existingIdx >= 0
+        ? current.map((r, i) => (i === existingIdx ? nextRoster : r))
+        : [nextRoster, ...current].slice(0, 12);
+
+    writeStorageJson(LS_ROSTERS_KEY, next);
+    void writePinnedRostersPref(next, get().pinnedTokens);
+    set({ teamRosters: next });
+  },
+
+  toggleTeamRosterActive: (id) => {
+    const next = get().teamRosters.map((r) =>
+      r.id === id ? { ...r, active: !r.active, updatedAt: Date.now() } : r
+    );
+    writeStorageJson(LS_ROSTERS_KEY, next);
+    void writePinnedRostersPref(next, get().pinnedTokens);
+    set({ teamRosters: next });
+  },
+
+  removeTeamRoster: (id) => {
+    const next = get().teamRosters.filter((r) => r.id !== id);
+    writeStorageJson(LS_ROSTERS_KEY, next);
+    void writePinnedRostersPref(next, get().pinnedTokens);
+    set({ teamRosters: next });
   },
 
   setLiveDate: (liveDate) => set({ liveDate }),
@@ -542,6 +749,10 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       selectedRacerKey: isSame ? get().selectedRacerKey : null,
       raceSearch: isSame ? get().raceSearch : '',
       raceStatusFilter: isSame ? get().raceStatusFilter : 'ALL',
+      racePinnedOnly: isSame ? get().racePinnedOnly : false,
+      run1Doubled: isSame ? get().run1Doubled : false,
+      raceCacheOrigin: isSame ? get().raceCacheOrigin : null,
+      raceCachedAt: isSame ? get().raceCachedAt : null,
       raceSubTab: isSame ? get().raceSubTab : 'SHEET',
       mode: 'RACE',
     });
@@ -560,7 +771,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setRaceSeasonOverride: (raceSeasonOverride) => set({ raceSeasonOverride }),
   setRaceCategoryOverride: (raceCategoryOverride) => set({ raceCategoryOverride }),
   setRaceSubTab: (raceSubTab) => set({ raceSubTab }),
-  setRaceDataLoaded: (cachedRaceKey, cachedLiveData, cachedFisData) =>
+  setRaceDataLoaded: (cachedRaceKey, cachedLiveData, cachedFisData, cacheMeta) =>
     set((state) => {
       let nextBoard = state.liveRacesData;
       if (cachedLiveData && state.liveRacesData) {
@@ -605,17 +816,32 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
           }
         }
       }
+      const now = Date.now();
       return {
         cachedRaceKey,
         cachedLiveData,
         cachedFisData,
         liveRacesData: nextBoard,
-        lastSyncAt: Date.now(),
+        lastSyncAt:
+          cacheMeta?.origin === 'indexeddb'
+            ? cacheMeta.cachedAt ?? state.lastSyncAt
+            : now,
+        raceCacheOrigin:
+          cacheMeta?.origin ??
+          (cachedLiveData?.sync?.is_finalized || cachedFisData
+            ? 'frozen'
+            : 'network'),
+        raceCachedAt: cacheMeta?.cachedAt ?? now,
       };
     }),
+  setRaceCacheMeta: (raceCacheOrigin, raceCachedAt) =>
+    set({ raceCacheOrigin, raceCachedAt }),
   setPollingEnabled: (pollingEnabled) => set({ pollingEnabled }),
   setRaceSearch: (raceSearch) => set({ raceSearch }),
   setRaceStatusFilter: (raceStatusFilter) => set({ raceStatusFilter }),
+  setRacePinnedOnly: (racePinnedOnly) => set({ racePinnedOnly }),
+  toggleRun1Doubled: () => set((s) => ({ run1Doubled: !s.run1Doubled })),
+  setRun1Doubled: (run1Doubled) => set({ run1Doubled }),
   toggleRaceSort: (key) => {
     const curKey = get().raceSortKey;
     const curDir = get().raceSortDir;
@@ -645,6 +871,34 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       prefillTarget: { ...params, nonce: Date.now() },
       calcSubTab: 'TARGET',
       mode: 'CALC',
+    });
+  },
+  applyCalcDeepLink: (parsed) => {
+    const state = get();
+    const nonce = Date.now();
+    const nextDisc = parsed.disc ?? state.targetDisc;
+    const nextT0 = parsed.t0 ?? state.leaderTime;
+    const nextPen = parsed.pen ?? state.targetPenalty;
+    const nextR1 = parsed.r1 ?? state.run1Time;
+    const nextTarget = parsed.target ?? state.targetPts;
+    const penNum = Number(nextPen);
+    const targetNum = Number(nextTarget);
+    set({
+      targetDisc: nextDisc,
+      leaderTime: nextT0,
+      targetPenalty: nextPen,
+      run1Time: nextR1,
+      targetPts: nextTarget,
+      prefillTarget: {
+        discipline: nextDisc,
+        leaderDisplay: nextT0,
+        penalty: Number.isFinite(penNum) ? penNum : 0,
+        run1Display: nextR1,
+        targetPts: Number.isFinite(targetNum) ? targetNum : undefined,
+        nonce,
+      },
+      calcDeepLinkMeta: { isRun1Doubled: parsed.isRun1Doubled, nonce },
+      calcSubTab: 'TARGET',
     });
   },
 
