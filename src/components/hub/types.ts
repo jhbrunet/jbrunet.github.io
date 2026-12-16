@@ -355,36 +355,37 @@ export interface FisRaceResponse {
 }
 
 export interface AthleteSearchItem {
-  competitor_id: number;
+  competitor_id: number | string;
   fis_code: string;
   name: string;
   nation: string;
   gender: string;
-  birth_year: number | null;
-  club: string;
+  birth_year?: number | null;
+  club?: string;
   active: boolean;
   points: Record<string, number | null>;
   ranks: Record<string, number | null>;
-  flags: Record<string, string>;
+  flags?: Record<string, string>;
 }
 
 export interface AthleteSearchResponse {
-  query: string;
+  query?: string;
   source: string;
   count: number;
+  attribution_url?: string;
   athletes: AthleteSearchItem[];
 }
 
 export interface AthleteProfile {
-  competitor_id: number;
+  competitor_id: number | string;
   fis_code: string;
   name: string;
   nation: string;
   gender: string;
-  birth_year: number | null;
-  club: string;
-  team: string;
-  status: string;
+  birth_year?: number | null;
+  club?: string;
+  team?: string;
+  status?: string;
   active: boolean;
 }
 
@@ -410,10 +411,11 @@ export interface AthletePointsHistoryEntry {
 export interface AthleteDetailResponse {
   profile: AthleteProfile;
   current_points: Record<string, number | null>;
-  current_ranks: Record<string, number | null>;
-  current_flags: Record<string, string>;
+  current_ranks?: Record<string, number | null>;
+  current_flags?: Record<string, string>;
   recent_results: AthleteResultEntry[];
   points_history: AthletePointsHistoryEntry[];
+  fis_profile_url?: string;
 }
 
 export interface PenaltyCalcCompetitorResult {

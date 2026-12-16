@@ -11,6 +11,7 @@ import {
   type DisciplineCode,
 } from '@/lib/fis/math';
 import {
+  autoLinkLiveRaceCandidate,
   findLinkedDailyRace,
   getArchivedOfficialFrozenRace,
   lookupFisPointsBatch,
@@ -24,17 +25,19 @@ import {
 } from '@/lib/feeds/schemas';
 import {
   defaultLivePoller,
+  fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
-  readBoundedFeedResponse,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
 import { cleanLtText, decodeLtBytes } from '@/lib/feeds/adapters/liveTimingCom';
 import {
   buildAttributionUrl,
-  TRANSPARENT_USER_AGENT,
+  type SafeFetchOptions,
 } from '@/lib/server/feedUrlValidator';
+import type { RaceFreezeState } from '@/lib/server/raceFreeze';
+import type { linkFeedCandidate } from '@/lib/server/raceLinker';
 
 export function normalizeFisCodex(rawCodex: string): string {
   const cleaned = String(rawCodex || '')
@@ -511,6 +514,8 @@ export async function fetchFisLiveRace(
     category?: string;
     bypassCache?: boolean;
     fetchFn?: typeof fetch;
+    dnsLookupFn?: SafeFetchOptions['dnsLookupFn'];
+    linkerFn?: typeof linkFeedCandidate;
     poller?: LiveSingleFlightPoller;
     killSwitchEnv?: Record<string, string | undefined>;
     enrichFromDb?: boolean;
@@ -523,35 +528,34 @@ export async function fetchFisLiveRace(
   }
 
   const poller = opts?.poller ?? defaultLivePoller;
-  const doFetch = opts?.fetchFn ?? fetch;
   const upstreamUrl = `https://live.fis-ski.com/al/main${encodeURIComponent(codex)}.xml`;
-  const linkedRace = opts?.enrichFromDb === false
+  const canonicalExternalUrl = buildAttributionUrl('fis_live', codex);
+  let linkedRace = opts?.enrichFromDb === false
     ? null
     : await findLinkedDailyRace({
         provider: 'fis_live',
         externalRaceId: codex,
         fisCodex: codex,
       });
+  const initialLinkedRaceId = linkedRace?.race_id ?? null;
+  const seasonKey = opts?.season ?? 2027;
+  const categoryKey = (opts?.category || 'AUTO').trim().toUpperCase();
 
   return poller.execute<NormalizedLiveRace>({
-    raceId: `fis_live:${codex}`,
-    cacheKey: `live:race:fis_live:${codex}`,
-    lockKey: `lock:live:fis_live:${codex}`,
+    raceId: `fis_live:${codex}:s${seasonKey}:c${categoryKey}`,
+    cacheKey: `live:race:fis_live:${codex}:s${seasonKey}:c${categoryKey}`,
+    lockKey: `lock:live:fis_live:${codex}:s${seasonKey}:c${categoryKey}`,
     bypassCache: opts?.bypassCache,
-    checkFrozenSnapshot: linkedRace
-      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(linkedRace.race_id)
+    checkFrozenSnapshot: initialLinkedRaceId
+      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(initialLinkedRaceId)
       : undefined,
     fetcher: async () => {
-      const res = await doFetch(upstreamUrl, {
-        headers: {
-          'User-Agent': TRANSPARENT_USER_AGENT,
-          Accept: 'application/xml,text/xml,text/plain,*/*',
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5_000),
-        cache: 'no-store',
+      const { bytes } = await fetchAllowlistedFeedBytes(upstreamUrl, `FIS Live ${codex}`, {
+        accept: 'application/xml,text/xml,text/plain,*/*',
+        timeoutMs: 5_000,
+        dnsLookupFn: opts?.dnsLookupFn,
+        fetchFn: opts?.fetchFn,
       });
-      const bytes = await readBoundedFeedResponse(res, `FIS Live ${codex}`);
       const preParsed = parseFisLiveMainXml(bytes, codex, {
         season: opts?.season,
         category: opts?.category,
@@ -579,6 +583,16 @@ export async function fetchFisLiveRace(
             })
           : preParsed;
 
+      if (!linkedRace && finalPayload.is_fis_points_race && opts?.enrichFromDb !== false) {
+        linkedRace = await autoLinkLiveRaceCandidate({
+          provider: 'fis_live',
+          externalRaceId: codex,
+          externalUrl: canonicalExternalUrl,
+          payload: finalPayload,
+          linkerFn: opts?.linkerFn,
+        });
+      }
+
       if (linkedRace) {
         finalPayload.race.fis_race_id = finalPayload.race.fis_race_id ?? linkedRace.fis_race_id;
         await maybeAdvanceRaceFreeze({
@@ -586,6 +600,10 @@ export async function fetchFisLiveRace(
           online: finalPayload.online,
           finishersCount: finalPayload.penalty.finishers_count,
           penaltyStatus: finalPayload.penalty.status,
+          currentState: linkedRace.freeze_state as RaceFreezeState,
+          raceDate: linkedRace.race_date,
+          completedAtMs: linkedRace.frozen_at ? Date.parse(linkedRace.frozen_at) : null,
+          racers: finalPayload.racers,
           payload: finalPayload as unknown as Record<string, unknown>,
         });
       }

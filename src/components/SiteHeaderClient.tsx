@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { startTransition, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
@@ -10,7 +10,7 @@ import {
   COURSE_NAV_ITEMS,
   HERO_COPY,
   RUN_EXPERIENCE_COPY,
-} from '@/data/careerData';
+} from '@/data/siteChromeData';
 import {
   formatRunClock,
   subscribeRunTelemetry,
@@ -34,6 +34,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const mobileClockRef = useRef<HTMLSpanElement | null>(null);
+  const hasSyncedThemeRef = useRef(false);
 
   const inferredRouteLocale = inferLocaleFromPath(pathname, routeLocale);
   const storeLocale = useRunStore((s) => s.locale);
@@ -74,13 +75,25 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   const altLang = altLocale === 'fr' ? 'fr-CA' : 'en-CA';
 
   useEffect(() => {
-    if (inferredRouteLocale) {
-      setLocale(inferredRouteLocale);
-    } else {
-      hydrateLocale();
-    }
-    hydrateHubTheme();
-    hydrateShortcuts();
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      startTransition(() => {
+        if (inferredRouteLocale) {
+          if (useRunStore.getState().locale !== inferredRouteLocale) {
+            setLocale(inferredRouteLocale);
+          }
+        } else {
+          hydrateLocale();
+        }
+        hydrateHubTheme();
+        hydrateShortcuts();
+      });
+    }, 1800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
     inferredRouteLocale,
     setLocale,
@@ -90,13 +103,26 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   ]);
 
   useEffect(() => {
-    document.documentElement.lang = locale === 'fr' ? 'fr-CA' : 'en-CA';
+    const nextLang = locale === 'fr' ? 'fr-CA' : 'en-CA';
+    if (document.documentElement.lang !== nextLang) {
+      document.documentElement.lang = nextLang;
+    }
   }, [locale]);
 
   useEffect(() => {
+    if (!hasSyncedThemeRef.current) {
+      hasSyncedThemeRef.current = true;
+      if (hubTheme === 'snow' && document.documentElement.dataset.theme !== 'snow') {
+        document.documentElement.dataset.theme = 'snow';
+      }
+      return;
+    }
+    const isSnow = document.documentElement.dataset.theme === 'snow';
     if (hubTheme === 'snow') {
-      document.documentElement.dataset.theme = 'snow';
-    } else {
+      if (!isSnow) {
+        document.documentElement.dataset.theme = 'snow';
+      }
+    } else if (isSnow) {
       delete document.documentElement.dataset.theme;
     }
   }, [hubTheme]);
@@ -111,23 +137,27 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   }, [isHome]);
 
   useEffect(() => {
-    setMobileNavOpen(false);
-    setMobileCurveOpen(false);
+    const st = useRunStore.getState();
+    if (st.mobileNavOpen) setMobileNavOpen(false);
+    if (st.mobileCurveOpen) setMobileCurveOpen(false);
   }, [pathname, setMobileNavOpen, setMobileCurveOpen]);
 
   // Mobile drawer lock + Escape + >=768px auto-close
   useEffect(() => {
-    document.documentElement.classList.toggle('is-drawer-locked', mobileNavOpen);
-    document.body.classList.toggle('is-drawer-locked', mobileNavOpen);
-
     if (!mobileNavOpen) {
-      document.body.style.overflow = '';
-      return () => {
+      if (document.documentElement.classList.contains('is-drawer-locked')) {
         document.documentElement.classList.remove('is-drawer-locked');
+      }
+      if (document.body.classList.contains('is-drawer-locked')) {
         document.body.classList.remove('is-drawer-locked');
+      }
+      if (document.body.style.overflow !== '') {
         document.body.style.overflow = '';
-      };
+      }
+      return;
     }
+    document.documentElement.classList.add('is-drawer-locked');
+    document.body.classList.add('is-drawer-locked');
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -214,6 +244,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
           <div className="site-header-left">
             <Link
               href={homeHref}
+              prefetch={false}
               className="site-header-brand"
               aria-label={`JBRUNET.COM — ${copy.homeAria}`}
               onClick={(e) => {
@@ -239,6 +270,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
                   <li key={item.gate} className="site-header-nav-item">
                     <Link
                       href={resolvedHref}
+                      prefetch={false}
                       aria-current={isActive ? 'page' : undefined}
                       className={`site-header-link ${isActive ? 'is-active' : ''}`}
                     >
@@ -309,6 +341,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
             </button>{' '}
             <Link
               href={altHref}
+              prefetch={false}
               hrefLang={altLang}
               className="site-header-lang-link"
               aria-label={
@@ -407,6 +440,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
                     <li key={item.gate} className="mobile-gate-li">
                       <Link
                         href={resolvedHref}
+                        prefetch={false}
                         aria-current={isActive ? 'page' : undefined}
                         className={`mobile-gate-item ${isActive ? 'is-active' : ''}`}
                         onClick={() => setMobileNavOpen(false)}
@@ -486,6 +520,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
               </button>{' '}
               <Link
                 href={altHref}
+                prefetch={false}
                 hrefLang={altLang}
                 className="lang-toggle-btn"
                 aria-label={

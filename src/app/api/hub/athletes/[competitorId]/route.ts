@@ -70,6 +70,13 @@ export async function GET(
           SG: toNumOrNull(row.sg_pts),
           AC: toNumOrNull(row.ac_pts),
         };
+        const ranks = {
+          DH: row.dh_rank,
+          SL: row.sl_rank,
+          GS: row.gs_rank,
+          SG: row.sg_rank,
+          AC: row.ac_rank,
+        };
         return NextResponse.json(
           {
             profile: {
@@ -79,12 +86,12 @@ export async function GET(
               full_name: row.full_name,
               nation: row.nation,
               gender: row.gender,
-              birth_year: null,
-              club: '',
               active: true,
               points,
+              ranks,
             },
             current_points: points,
+            current_ranks: ranks,
             recent_results: [],
             points_history: [],
             fis_profile_url: fisProfileUrl,

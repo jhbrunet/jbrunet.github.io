@@ -12,7 +12,6 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import type { Locale } from '@/data/runStore';
-import { removeRecentRace } from '@/lib/raceClientDb';
 import type { CommunityStartListPayload } from '@/lib/startlist/types';
 import { getSharedTimingWorker } from '@/lib/timing/runTimingWorker';
 import {
@@ -22,7 +21,7 @@ import {
   type BoardQueryOutput,
 } from '@/lib/timing/timingEngine';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { yieldAfterPaint } from '@/lib/yieldToMain';
+import { scheduleIdle, yieldAfterPaint } from '@/lib/yieldToMain';
 import { CacheStalenessBadge } from './CacheStalenessBadge';
 import { getHubCopy, HUB_COPY } from './hubCopy';
 import {
@@ -229,7 +228,10 @@ export const LiveBoard = memo(function LiveBoard({
 
   const todayIso = initialDailyBoard?.date ?? getTodayIso();
   const useSsrSnapshot =
-    loadedDate === null && data === null && Boolean(initialDailyBoard);
+    loadedDate === null &&
+    data === null &&
+    initialDailyBoard !== undefined &&
+    date === initialDailyBoard.date;
   const activeDate =
     useSsrSnapshot && initialDailyBoard ? initialDailyBoard.date : date;
   const preCachedBoard = !liveSyncDates[activeDate]
@@ -311,26 +313,49 @@ export const LiveBoard = memo(function LiveBoard({
     [setLiveRacesData, t.loadError]
   );
 
-  // Seed Zustand store once from SSR pre-cached daily_races without triggering live fan-out
+  // Seed Zustand store from SSR pre-cached daily_races after hydration without triggering hydration re-renders
   useEffect(() => {
     if (hasSeededInitialRef.current) return;
     hasSeededInitialRef.current = true;
-    const st = useHubStore.getState();
+    let cancelled = false;
+
     const urlDate =
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('date')?.trim()
         : null;
 
-    if (
-      initialDailyBoard &&
-      st.liveRacesLoadedDate === null &&
-      st.liveRacesData === null &&
-      (!urlDate || urlDate === initialDailyBoard.date)
-    ) {
-      setDate(initialDailyBoard.date);
-      setLiveRacesData(initialDailyBoard.date, initialDailyBoard.defaultBoard);
+    const runSeed = () => {
+      if (cancelled) return;
+      startTransition(() => {
+        const st = useHubStore.getState();
+
+        if (
+          initialDailyBoard &&
+          st.liveRacesLoadedDate === null &&
+          st.liveRacesData === null &&
+          (!urlDate || urlDate === initialDailyBoard.date)
+        ) {
+          if (st.liveDate !== initialDailyBoard.date) {
+            setDate(initialDailyBoard.date);
+          }
+          setLiveRacesData(initialDailyBoard.date, initialDailyBoard.defaultBoard);
+        }
+        setHasHydratedStore(true);
+      });
+    };
+
+    if (Boolean(urlDate) || !initialDailyBoard) {
+      runSeed();
+      return () => {
+        cancelled = true;
+      };
     }
-    setHasHydratedStore(true);
+
+    const timer = window.setTimeout(runSeed, 1800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [initialDailyBoard, setDate, setLiveRacesData]);
 
   const hasLiveOrStartListRaces = useMemo(
@@ -351,7 +376,9 @@ export const LiveBoard = memo(function LiveBoard({
 
   // Fetch when switching outside the pre-cached daily_races window or after manual SYNC LIVE
   useEffect(() => {
-    if (!hasHydratedStore) return;
+    if (!hasHydratedStore && (!initialDailyBoard || date === initialDailyBoard.date)) {
+      return;
+    }
 
     const cachedWindowBoard = !liveSyncDates[date]
       ? initialDailyBoard?.racesByDate[date]
@@ -658,22 +685,42 @@ export const LiveBoard = memo(function LiveBoard({
       return;
     }
     let cancelled = false;
-    const client = getSharedTimingWorker();
-    const datasetChanged = lastBoardWorkerDatasetRef !== baseRaces;
-    lastBoardWorkerDatasetRef = baseRaces;
+    const isDefaultBoardQuery =
+      boardQuery.filter === 'ALL' &&
+      boardQuery.discFilter === 'ALL' &&
+      boardQuery.genderFilter === 'ALL' &&
+      boardQuery.search.trim().length === 0;
 
-    const run = async () => {
-      const res = datasetChanged
-        ? await client.setBoardDataset(baseRaces, boardQuery)
-        : await client.queryBoard(boardQuery);
-      if (cancelled || !res) return;
-      startTransition(() => {
-        setWorkerBoardOut({ racesRef: baseRaces, output: res.result });
-      });
+    const runWorker = () => {
+      if (cancelled) return;
+      const client = getSharedTimingWorker();
+      const datasetChanged = lastBoardWorkerDatasetRef !== baseRaces;
+      lastBoardWorkerDatasetRef = baseRaces;
+
+      const run = async () => {
+        const res = datasetChanged
+          ? await client.setBoardDataset(baseRaces, boardQuery)
+          : await client.queryBoard(boardQuery);
+        if (cancelled || !res) return;
+        startTransition(() => {
+          setWorkerBoardOut({ racesRef: baseRaces, output: res.result });
+        });
+      };
+      void run();
     };
-    void run();
+
+    if (!isDefaultBoardQuery) {
+      const cancelIdle = scheduleIdle(runWorker, 150);
+      return () => {
+        cancelled = true;
+        cancelIdle();
+      };
+    }
+
+    const timer = window.setTimeout(runWorker, 2200);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [baseRaces, boardQuery]);
 
@@ -1302,9 +1349,9 @@ export const LiveBoard = memo(function LiveBoard({
                   className="hub-roster-remove-btn"
                   aria-label={`${fullCopy.recentRaces.removeAriaPrefix}: ${rec.title}`}
                   onClick={() => {
-                    void removeRecentRace(rec.cacheKey).then(() =>
-                      refreshRecentRaces()
-                    );
+                    void import('@/lib/raceClientDb')
+                      .then((db) => db.removeRecentRace(rec.cacheKey))
+                      .then(() => refreshRecentRaces());
                   }}
                 >
                   ×

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { BrandLogoMark } from '@/components/BrandLogoMark';
-import { COURSE_NAV_ITEMS, HERO_COPY, type NavGateItem } from '@/data/careerData';
+import { COURSE_NAV_ITEMS, HERO_COPY, type NavGateItem } from '@/data/siteChromeData';
 import type { Locale } from '@/data/runStore';
 
 export function inferLocaleFromPath(
@@ -131,6 +131,7 @@ export function SiteHeaderStaticBar({
         <div className="site-header-left">
           <Link
             href={homeHref}
+            prefetch={false}
             className="site-header-brand"
             aria-label={`JBRUNET.COM — ${copy.homeAria}`}
           >
@@ -149,6 +150,7 @@ export function SiteHeaderStaticBar({
                 <li key={item.gate} className="site-header-nav-item">
                   <Link
                     href={resolvedHref}
+                    prefetch={false}
                     aria-current={isActive ? 'page' : undefined}
                     className={`site-header-link ${isActive ? 'is-active' : ''}`}
                   >
@@ -192,6 +194,7 @@ export function SiteHeaderStaticBar({
           </button>{' '}
           <Link
             href={altHref}
+            prefetch={false}
             hrefLang={altLang}
             className="site-header-lang-link"
             aria-label={

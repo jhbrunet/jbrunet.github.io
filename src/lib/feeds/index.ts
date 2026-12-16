@@ -16,8 +16,10 @@ import {
 } from '@/lib/feeds/singleFlightLive';
 import {
   buildAttributionUrl,
+  type SafeFetchOptions,
   type TimingFeedProvider,
 } from '@/lib/server/feedUrlValidator';
+import type { linkFeedCandidate } from '@/lib/server/raceLinker';
 
 export function isSupportedFeedProvider(raw: string): raw is TimingFeedProvider {
   return (
@@ -58,6 +60,8 @@ export async function dispatchFeedRace(
     category?: string;
     bypassCache?: boolean;
     fetchFn?: typeof fetch;
+    dnsLookupFn?: SafeFetchOptions['dnsLookupFn'];
+    linkerFn?: typeof linkFeedCandidate;
     poller?: LiveSingleFlightPoller;
     killSwitchEnv?: Record<string, string | undefined>;
     enrichFromDb?: boolean;

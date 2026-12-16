@@ -14,24 +14,25 @@ import type {
   RaceSummary,
 } from './types';
 
-// Exact 29 official FIS Alpine scoring categories from AL2027cat.csv
+// Exact 30 official FIS Alpine scoring categories from AL2027cat.csv + CHL
 export const FIS_POINTS_CATEGORIES = new Set([
   'OWG', 'WSC', 'WC', 'COM', 'WQUA',
-  'ANC', 'EC', 'ECOM', 'EQUA', 'FEC', 'NAC', 'SAC', 'UVS', 'WJC',
-  'NC',
-  'AWG', 'CISM', 'CORP', 'EYOF', 'FIS', 'FQUA', 'JUN', 'NJC', 'NJR', 'UNI', 'YOG', 'CIT', 'CITWC',
+  'ANC', 'EC', 'ECOM', 'EQUA', 'FEC', 'NAC', 'SAC', 'UVS', 'WJC', 'YOG',
+  'NC', 'NJC',
+  'AWG', 'CISM', 'CORP', 'EYOF', 'FIS', 'FQUA', 'JUN', 'NJR', 'UNI', 'CHL', 'CIT', 'CITWC',
   'ENL',
 ]);
 
 // Categories that never award FIS Alpine points
 export const NON_FIS_POINTS_CATEGORIES = new Set([
-  'CHI', 'CHL', 'TRA', 'EXI', 'DAR', 'PAR', 'PARA', 'WPAS', 'NGP',
+  'CHI', 'CHILDREN', 'U16', 'U14', 'U12', 'U10', 'U8', 'K1', 'K2', 'YOUTH',
+  'TRA', 'EXI', 'DAR', 'PAR', 'PARA', 'WPAS', 'NGP',
   'MAS', 'FMC', 'MASTER', 'MASTERS', 'FISI',
   'NAT', 'USSA', 'USSS', 'ACA', 'CLUB', 'NASTAR', 'YSL',
 ]);
 
 const NON_FIS_YOUTH_RE =
-  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10|8)|children(?:'?s)?|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|parents?\s*[-/&]?\s*enfants?|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
+  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10)|children(?:'?s)?|chi|k1|k2|youth(?!\s+olympic)|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|parents?\s*[-/&]?\s*enfants?|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
 const NON_FIS_MASTERS_RE = /\b(?:masters?|fmc)\b/i;
 const NON_FIS_PARA_RE = /\b(?:para(?:lympic|[- ]?alpine)?|wpas|ipc|adaptive|disabled\s+athletes?)\b/i;
 const NON_FIS_MISC_RE =
@@ -224,86 +225,8 @@ export function formatRunPhase(
   return null;
 }
 
-const NON_ACTIVE_RUN_DISPLAY = new Set([
-  '',
-  'DNS',
-  'DNS1',
-  'DNS2',
-  'DNS3',
-  'DNQ',
-  'DNQ2',
-  'NPS',
-  '-',
-]);
-
-/**
- * Reconcile backend `run_phase` with actual live racer telemetry so an ongoing
- * Run 2 or Run 3 can never remain stuck displaying "RUN 1" or "BETWEEN RUNS"
- * after incremental polls or cache hydration.
- */
-export function resolveEffectiveRunPhase(
-  liveData: LiveRaceResponse | null
-): string | null {
-  if (!liveData) return null;
-  const rawPhase = (liveData.run_phase || '').trim().toUpperCase();
-  if (rawPhase === 'OFFICIAL' || rawPhase === 'CANCELLED') {
-    return rawPhase;
-  }
-
-  const numRuns = liveData.num_runs || 2;
-  let hasR3Active = false;
-  let hasR2Active = false;
-
-  for (const r of liveData.racers) {
-    const st = (r.status || '').trim().toUpperCase();
-    const r2Disp = (r.r2_display || '').trim().toUpperCase();
-    const r3Disp = (r.r3_display || '').trim().toUpperCase();
-    const interKeys = r.intermediates_cs ? Object.keys(r.intermediates_cs) : [];
-    const speedKeys = r.speeds ? Object.keys(r.speeds) : [];
-    const hasR2Split =
-      interKeys.some((k) => k.startsWith('i2')) ||
-      speedKeys.some((k) => k.startsWith('sp2'));
-    const hasR3Split =
-      interKeys.some((k) => k.startsWith('i3')) ||
-      speedKeys.some((k) => k.startsWith('sp3'));
-
-    if (
-      (r.is_on_course && r.r2_ms !== null && r.r2_ms > 0) ||
-      (r.r3_ms !== null && r.r3_ms > 0) ||
-      st === 'DNF3' ||
-      st === 'DSQ3' ||
-      (!NON_ACTIVE_RUN_DISPLAY.has(r3Disp) &&
-        (r3Disp !== 'ON COURSE' || r.is_on_course)) ||
-      hasR3Split
-    ) {
-      hasR3Active = true;
-    }
-
-    if (
-      (r.is_on_course && r.r1_ms !== null && r.r1_ms > 0) ||
-      (r.r2_ms !== null && r.r2_ms > 0) ||
-      st === 'DNF2' ||
-      st === 'DSQ2' ||
-      (!NON_ACTIVE_RUN_DISPLAY.has(r2Disp) &&
-        (r2Disp !== 'ON COURSE' || r.is_on_course)) ||
-      hasR2Split
-    ) {
-      hasR2Active = true;
-    }
-  }
-
-  if (hasR3Active && numRuns >= 3) {
-    return 'RUN_3';
-  }
-  if (hasR2Active && (numRuns >= 2 || rawPhase === 'RUN_1' || rawPhase === 'BETWEEN_RUNS' || rawPhase === 'START_LIST' || !rawPhase)) {
-    if (numRuns >= 3 && rawPhase === 'BETWEEN_RUNS') {
-      return 'BETWEEN_RUNS';
-    }
-    return 'RUN_2';
-  }
-
-  return rawPhase || null;
-}
+import { resolveEffectiveRunPhase } from './runPhaseUtil';
+export { resolveEffectiveRunPhase };
 
 export interface NormalizedRacer {
   rowKey: string;

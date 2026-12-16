@@ -1,15 +1,21 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { GET as getHealth } from '@/app/api/hub/health/route';
+import { GET as getRaces } from '@/app/api/hub/races/route';
 import { GET as getLatestDate } from '@/app/api/hub/races/latest-date/route';
 import { GET as getFeedRoute } from '@/app/api/hub/feeds/[provider]/[...raceId]/route';
 import { GET as getFisRaceRoute } from '@/app/api/hub/fis/race/[raceId]/route';
 import { GET as getAthletesSearch } from '@/app/api/hub/athletes/search/route';
+import { GET as getInternalAthletes } from '@/app/api/internal/athletes/route';
 import { GET as getInterest, POST as postInterest } from '@/app/api/hub/interest/route';
 import { POST as postCalcPenalty } from '@/app/api/hub/calc/penalty/route';
 import { POST as postCalcTarget } from '@/app/api/hub/calc/target/route';
 import { POST as postCalcListSim } from '@/app/api/hub/calc/list-sim/route';
 import { handlePasteUrlPost } from '@/lib/feeds/pasteUrl';
+import {
+  getCachedAthleteLookup,
+  setCachedAthleteLookup,
+} from '@/lib/server/athleteLookupCache';
 
 describe('Migrated Next.js TypeScript /api/hub/* Route Handlers', () => {
   it('returns health telemetry for 4 NA feeds only with noindex header', async () => {
@@ -226,4 +232,132 @@ describe('Migrated Next.js TypeScript /api/hub/* Route Handlers', () => {
     );
     expect(badTopic.status).toBe(422);
   });
+
+  it('honors ?before=YYYY-MM-DD and excludes future dates on /api/hub/races/latest-date', async () => {
+    const todayEastern = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Toronto',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+    const defaultRes = await getLatestDate(
+      new Request('http://localhost/api/hub/races/latest-date')
+    );
+    expect(defaultRes.status).toBe(200);
+    const defaultBody = await defaultRes.json();
+    expect(defaultBody.ok).toBe(true);
+    expect(defaultBody.date <= todayEastern).toBe(true);
+    expect(defaultBody.date).not.toBe('2027-04-29');
+
+    const beforeRes = await getLatestDate(
+      new Request('http://localhost/api/hub/races/latest-date?before=2026-12-10')
+    );
+    expect(beforeRes.status).toBe(200);
+    const beforeBody = await beforeRes.json();
+    expect(beforeBody.ok).toBe(true);
+    expect(beforeBody.date <= todayEastern).toBe(true);
+    expect(beforeBody.date <= '2026-12-10').toBe(true);
+    if (beforeBody.source === 'postgres') {
+      expect(beforeBody.date < '2026-12-10').toBe(true);
+    }
+
+    const futureBeforeRes = await getLatestDate(
+      new Request('http://localhost/api/hub/races/latest-date?before=2027-06-01')
+    );
+    expect(futureBeforeRes.status).toBe(200);
+    const futureBeforeBody = await futureBeforeRes.json();
+    expect(futureBeforeBody.date <= todayEastern).toBe(true);
+
+    const invalidRes = await getLatestDate(
+      new Request('http://localhost/api/hub/races/latest-date?before=not-a-date')
+    );
+    expect(invalidRes.status).toBe(400);
+
+    const invalidCalendarLatest = await getLatestDate(
+      new Request('http://localhost/api/hub/races/latest-date?before=2026-99-99')
+    );
+    expect(invalidCalendarLatest.status).toBe(400);
+
+    const invalidCalendarRaces = await getRaces(
+      new Request('http://localhost/api/hub/races?date=2026-99-99')
+    );
+    expect(invalidCalendarRaces.status).toBe(400);
+  });
+
+  it('isolates athleteLookupCache keys across internal vs hub namespaces and strips PII on /api/internal/athletes', async () => {
+    const suffix = `brunet_c085_test:${Date.now()}`;
+    await setCachedAthleteLookup(
+      '0',
+      suffix,
+      [
+        {
+          fis_code: '6100596',
+          full_name: 'INTERNAL ORDER',
+          gender: 'M',
+          nation: 'CAN',
+          sl_pts: 24.25,
+          sl_rank: 1,
+          gs_pts: 26.5,
+          gs_rank: 2,
+          sg_pts: null,
+          sg_rank: null,
+          dh_pts: null,
+          dh_rank: null,
+          ac_pts: null,
+          ac_rank: null,
+        },
+      ],
+      'internal'
+    );
+    await setCachedAthleteLookup(
+      '0',
+      suffix,
+      [
+        {
+          fis_code: '1000001',
+          full_name: 'HUB ORDER',
+          gender: 'M',
+          nation: 'USA',
+          sl_pts: 55.0,
+          sl_rank: 20,
+          gs_pts: null,
+          gs_rank: null,
+          sg_pts: null,
+          sg_rank: null,
+          dh_pts: null,
+          dh_rank: null,
+          ac_pts: null,
+          ac_rank: null,
+        },
+      ],
+      'hub'
+    );
+
+    const internalRead = await getCachedAthleteLookup(suffix, 'internal');
+    const hubRead = await getCachedAthleteLookup(suffix, 'hub');
+    expect(internalRead.hit?.[0]?.full_name).toBe('INTERNAL ORDER');
+    expect(hubRead.hit?.[0]?.full_name).toBe('HUB ORDER');
+
+    const shortRes = await getInternalAthletes(
+      new NextRequest('http://localhost/api/internal/athletes?q=ab', {
+        headers: { 'x-forwarded-for': '198.51.100.31' },
+      })
+    );
+    expect(shortRes.status).toBe(400);
+
+    const okRes = await getInternalAthletes(
+      new NextRequest('http://localhost/api/internal/athletes?q=6100596', {
+        headers: { 'x-forwarded-for': '198.51.100.32' },
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const body = await okRes.json();
+    expect(body.ok).toBe(true);
+    expect(body.attribution_url).toContain('fis-ski.com');
+    const raw = JSON.stringify(body.athletes);
+    expect(raw).not.toContain('birth_year');
+    expect(raw).not.toContain('"club"');
+  });
 });
+

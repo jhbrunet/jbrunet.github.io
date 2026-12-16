@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { line, scaleLinear } from 'd3';
 import type { Locale } from '@/data/runStore';
+import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 import { HUB_COPY } from './hubCopy';
 import type { AthletePointsHistoryEntry } from './types';
 
@@ -64,9 +64,10 @@ export function AthleteTrajectoryChart({
 
   const { xScale, yScale, yTicks, seriesPaths, xTicks } = useMemo(() => {
     const count = chronological.length;
-    const x = scaleLinear()
-      .domain([0, Math.max(1, count - 1)])
-      .range([MARGIN.left, MARGIN.left + innerW]);
+    const x = createLinearScale(
+      [0, Math.max(1, count - 1)],
+      [MARGIN.left, MARGIN.left + innerW]
+    );
 
     const vals: number[] = [];
     for (const h of chronological) {
@@ -85,9 +86,10 @@ export function AthleteTrajectoryChart({
     const domainMax = Math.ceil((rawMax + pad) / 5) * 5;
 
     // Inverted domain: lower FIS points climb UPWARD visually
-    const y = scaleLinear()
-      .domain([domainMax, domainMin])
-      .range([MARGIN.top + innerH, MARGIN.top]);
+    const y = createLinearScale(
+      [domainMax, domainMin],
+      [MARGIN.top + innerH, MARGIN.top]
+    );
 
     const tickCount = 4;
     const ticks: number[] = [];
@@ -95,10 +97,6 @@ export function AthleteTrajectoryChart({
       const ratio = i / (tickCount - 1);
       ticks.push(Math.round(domainMin + (domainMax - domainMin) * ratio));
     }
-
-    const lineGen = line<{ idx: number; val: number }>()
-      .x((d) => x(d.idx))
-      .y((d) => y(d.val));
 
     const paths = visibleDiscs.map((disc) => {
       const pts: Array<{ idx: number; val: number; cx: number; cy: number }> = [];
@@ -110,7 +108,7 @@ export function AthleteTrajectoryChart({
       });
       return {
         disc,
-        d: lineGen(pts) ?? '',
+        d: buildPolylinePath(pts.map((p) => [p.cx, p.cy])),
         pts,
       };
     });

@@ -14,7 +14,7 @@ import {
   parseLocaleNumber,
 } from '@/lib/formatLocale';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
-import { getHubCopy, HUB_COPY } from './hubCopy';
+import { CALC_CHROME_COPY, CALC_COPY } from './calcCopy';
 import {
   DEFAULT_PENALTY_ROWS,
   useHubStore,
@@ -46,6 +46,7 @@ const PENALTY_CATEGORIES = [
   'OWG',
   'WSC',
   'WJC',
+  'YOG',
   'NAC',
   'EC',
   'EQUA',
@@ -138,8 +139,8 @@ export function CalcSuite({
   isStandaloneCalc = false,
   prefillTarget,
 }: CalcSuiteProps) {
-  const fullCopy = getHubCopy(locale);
-  const t = HUB_COPY[locale].calc;
+  const fullCopy = CALC_CHROME_COPY[locale];
+  const t = CALC_COPY[locale];
   const hatchId = useId();
   const hubTheme = useRunStore((s) => s.hubTheme);
   const toggleHubTheme = useRunStore((s) => s.toggleHubTheme);
@@ -434,7 +435,7 @@ export function CalcSuite({
         <div
           className="hub-thumb-dock is-calc-dock"
           role="region"
-          aria-label={fullCopy.thumbDock.calcDockAria}
+          aria-label={fullCopy.calcDockAria}
         >
           {subTabsElement}
           <button
@@ -475,15 +476,15 @@ export function CalcSuite({
             <div className="hub-deeplink-banner" role="status">
               <span>
                 {calcDeepLinkMeta.isRun1Doubled
-                  ? fullCopy.calcDeepLink.bannerDoubled
-                  : fullCopy.calcDeepLink.bannerStandard}
+                  ? fullCopy.bannerDoubled
+                  : fullCopy.bannerStandard}
               </span>
               <button
                 type="button"
                 className="hub-btn hub-btn-sm hub-btn-secondary"
                 onClick={() => setDismissedNonce(calcDeepLinkMeta.nonce)}
               >
-                {fullCopy.calcDeepLink.clearBanner}
+                {fullCopy.clearBanner}
               </button>
             </div>
           )}
@@ -1140,7 +1141,7 @@ export function CalcSuite({
                 <span>{t.penNamePlaceholder}</span>
                 <span>{t.penPtsPlaceholder}</span>
                 <span>{t.penTimePlaceholder}</span>
-                <span>{HUB_COPY[locale].race.drawerStatus}</span>
+                <span>{t.raceCols.drawerStatus}</span>
                 <span />
               </div>
               {penRows.map((row, idx) => (
@@ -1272,18 +1273,18 @@ export function CalcSuite({
                   <table className="hub-table tabular-nums">
                     <thead>
                       <tr>
-                        <th>{HUB_COPY[locale].race.colRank}</th>
-                        <th>{HUB_COPY[locale].race.colBib}</th>
-                        <th>{HUB_COPY[locale].race.colName}</th>
-                        <th>{HUB_COPY[locale].race.drawerStatus}</th>
+                        <th>{t.raceCols.colRank}</th>
+                        <th>{t.raceCols.colBib}</th>
+                        <th>{t.raceCols.colName}</th>
+                        <th>{t.raceCols.drawerStatus}</th>
                         <th className="hub-col-num">
-                          {HUB_COPY[locale].race.colTotal}
+                          {t.raceCols.colTotal}
                         </th>
                         <th className="hub-col-num">
-                          {HUB_COPY[locale].race.colRacePts}
+                          {t.raceCols.colRacePts}
                         </th>
                         <th className="hub-col-num">
-                          {HUB_COPY[locale].race.colExpPts}
+                          {t.raceCols.colExpPts}
                         </th>
                       </tr>
                     </thead>
@@ -1325,6 +1326,7 @@ export function CalcSuite({
         <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
         <Link
           href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+          prefetch={false}
           className="hub-btn hub-btn-secondary"
         >
           {t.shopBridgeCta}

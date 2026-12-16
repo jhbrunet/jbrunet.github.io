@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { line, scaleLinear } from 'd3';
 import {
   COMEBACK_GS_TRACE_2026,
   COMEBACK_PRIOR_GS_PB,
@@ -12,6 +11,7 @@ import {
 } from '@/data/careerData';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { playSplitTick } from '@/lib/alpineAudio';
+import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 
 interface TelemetryContextBayProps {
   activeGate: string;
@@ -80,18 +80,20 @@ export function TelemetryContextBay({
     });
   };
 
-  // Gate 01 D3 Ladder Geometry
+  // Gate 01 Ladder Geometry
   const ladderGeom = useMemo(() => {
     const innerW = LADDER_W - LADDER_MARGIN.left - LADDER_MARGIN.right;
     const innerH = LADDER_H - LADDER_MARGIN.top - LADDER_MARGIN.bottom;
-    const xScale = scaleLinear()
-      .domain([0, DLS_TO_U18_LADDER.length - 1])
-      .range([LADDER_MARGIN.left, LADDER_MARGIN.left + innerW]);
+    const xScale = createLinearScale(
+      [0, DLS_TO_U18_LADDER.length - 1],
+      [LADDER_MARGIN.left, LADDER_MARGIN.left + innerW]
+    );
 
     // Inverted domain (#30 at bottom, #1 at top)
-    const yScale = scaleLinear()
-      .domain([32, 1])
-      .range([LADDER_MARGIN.top + innerH, LADDER_MARGIN.top]);
+    const yScale = createLinearScale(
+      [32, 1],
+      [LADDER_MARGIN.top + innerH, LADDER_MARGIN.top]
+    );
 
     const points = DLS_TO_U18_LADDER.map((item, idx) => ({
       item,
@@ -103,36 +105,34 @@ export function TelemetryContextBay({
     const crestPoints = points.filter((p) => p.item.isYr2Crest);
     const bridgePoints = [points[5], points[7]]; // 19-20 (#2) across COVID gap to 21-22 (#1)
 
-    const gen = line<(typeof points)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.cy);
-
     const splitX = (xScale(5) + xScale(6)) / 2;
 
     return {
       xScale,
       yScale,
       points,
-      dlsPath: gen(dlsPoints) ?? '',
-      bridgePath: gen(bridgePoints) ?? '',
-      crestPath: gen(crestPoints) ?? '',
+      dlsPath: buildPolylinePath(dlsPoints.map((d) => [d.cx, d.cy])),
+      bridgePath: buildPolylinePath(bridgePoints.map((d) => [d.cx, d.cy])),
+      crestPath: buildPolylinePath(crestPoints.map((d) => [d.cx, d.cy])),
       splitX,
       yTicks: [30, 15, 1],
     };
   }, []);
 
-  // Gate 04 D3 3-Season Consistency Geometry
+  // Gate 04 3-Season Consistency Geometry
   const consGeom = useMemo(() => {
     const innerW = CONS_W - CONS_MARGIN.left - CONS_MARGIN.right;
     const innerH = CONS_H - CONS_MARGIN.top - CONS_MARGIN.bottom;
-    const xScale = scaleLinear()
-      .domain([0, CONSISTENCY_SEASONS_21_24.length - 1])
-      .range([CONS_MARGIN.left + 20, CONS_MARGIN.left + innerW - 20]);
+    const xScale = createLinearScale(
+      [0, CONSISTENCY_SEASONS_21_24.length - 1],
+      [CONS_MARGIN.left + 20, CONS_MARGIN.left + innerW - 20]
+    );
 
     // Inverted domain: 94 pts at bottom -> 30 pts at top
-    const yScale = scaleLinear()
-      .domain([94, 30])
-      .range([CONS_MARGIN.top + innerH, CONS_MARGIN.top]);
+    const yScale = createLinearScale(
+      [94, 30],
+      [CONS_MARGIN.top + innerH, CONS_MARGIN.top]
+    );
 
     const points = CONSISTENCY_SEASONS_21_24.map((item, idx) => ({
       item,
@@ -141,35 +141,30 @@ export function TelemetryContextBay({
       bestY: yScale(item.bestPts),
     }));
 
-    const avgGen = line<(typeof points)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.avgY);
-    const bestGen = line<(typeof points)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.bestY);
-
     return {
       innerH,
       yScale,
       points,
-      avgPath: avgGen(points) ?? '',
-      bestPath: bestGen(points) ?? '',
+      avgPath: buildPolylinePath(points.map((d) => [d.cx, d.avgY])),
+      bestPath: buildPolylinePath(points.map((d) => [d.cx, d.bestY])),
       yTicks: [85, 60, 35],
     };
   }, []);
 
-  // Gate 07 D3 11-Week Comeback Trace Geometry
+  // Gate 07 11-Week Comeback Trace Geometry
   const comebackGeom = useMemo(() => {
     const innerW = COMEBACK_W - COMEBACK_MARGIN.left - COMEBACK_MARGIN.right;
     const innerH = COMEBACK_H - COMEBACK_MARGIN.top - COMEBACK_MARGIN.bottom;
-    const xScale = scaleLinear()
-      .domain([0, COMEBACK_GS_TRACE_2026.length - 1])
-      .range([COMEBACK_MARGIN.left + 16, COMEBACK_MARGIN.left + innerW - 14]);
+    const xScale = createLinearScale(
+      [0, COMEBACK_GS_TRACE_2026.length - 1],
+      [COMEBACK_MARGIN.left + 16, COMEBACK_MARGIN.left + innerW - 14]
+    );
 
     // Inverted domain: 50 pts at bottom -> 30 pts at top for high-resolution 36.12 vs 34.95 split
-    const yScale = scaleLinear()
-      .domain([50, 30])
-      .range([COMEBACK_MARGIN.top + innerH, COMEBACK_MARGIN.top]);
+    const yScale = createLinearScale(
+      [50, 30],
+      [COMEBACK_MARGIN.top + innerH, COMEBACK_MARGIN.top]
+    );
 
     const baselineY = yScale(48.8);
     const points = COMEBACK_GS_TRACE_2026.map((item, idx) => ({
@@ -179,18 +174,21 @@ export function TelemetryContextBay({
     }));
 
     const scoredPoints = points.filter((p) => p.item.gsPoints !== null);
-    const gen = line<(typeof points)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.cy);
 
     return {
       innerH,
       yScale,
       thresholdY: yScale(COMEBACK_PRIOR_GS_PB),
       points,
-      scoredPath: gen(scoredPoints) ?? '',
-      entryBridgePath: gen([points[0], points[1]]) ?? '',
-      exitBridgePath: gen([points[2], points[3]]) ?? '',
+      scoredPath: buildPolylinePath(scoredPoints.map((d) => [d.cx, d.cy])),
+      entryBridgePath: buildPolylinePath([
+        [points[0].cx, points[0].cy],
+        [points[1].cx, points[1].cy],
+      ]),
+      exitBridgePath: buildPolylinePath([
+        [points[2].cx, points[2].cy],
+        [points[3].cx, points[3].cy],
+      ]),
       yTicks: [48, 40, 34],
     };
   }, []);

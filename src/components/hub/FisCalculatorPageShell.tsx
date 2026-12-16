@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRunStore, type Locale } from '@/data/runStore';
-import { CALC_GUIDE_COPY } from '@/data/seoData';
 import { computeRacePointsLocal } from '@/lib/fisMathClient';
 import {
   formatDecimal,
@@ -11,14 +10,27 @@ import {
   parseLocaleNumber,
 } from '@/lib/formatLocale';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
+import { scheduleIdle } from '@/lib/yieldToMain';
+import { CALC_STATUS_COPY } from './calcCopy';
 import { CalcDeepLinkHydrator } from './CalcDeepLinkHydrator';
 import { CalcSuite } from './CalcSuite';
-import { HUB_COPY } from './hubCopy';
 import { useHubStore } from './hubStore';
 import type { HealthResponse } from './types';
 
+export interface FisCalculatorHeaderCopy {
+  pageTag: string;
+  h1: string;
+  subtitle: string;
+  liveCta: string;
+  switchLocaleLabel: string;
+  switchLocaleHref: string;
+  quickNavLabel: string;
+  quickLinks: ReadonlyArray<{ href: string; label: string }>;
+}
+
 interface FisCalculatorPageShellProps {
   routeLocale: Locale;
+  headerCopy: FisCalculatorHeaderCopy;
 }
 
 const QUICK_DISCS = ['SL', 'GS', 'SG', 'DH', 'AC'] as const;
@@ -50,6 +62,7 @@ const QUICK_COPY = {
 
 export function FisCalculatorPageShell({
   routeLocale,
+  headerCopy,
 }: FisCalculatorPageShellProps) {
   const setLocale = useRunStore((s) => s.setLocale);
   const health = useHubStore((s) => s.health);
@@ -60,8 +73,8 @@ export function FisCalculatorPageShell({
   const storeLeaderTime = useHubStore((s) => s.leaderTime);
   const storeTargetPenalty = useHubStore((s) => s.targetPenalty);
 
-  const copy = CALC_GUIDE_COPY[routeLocale];
-  const hubCopy = HUB_COPY[routeLocale];
+  const copy = headerCopy;
+  const hubCopy = CALC_STATUS_COPY[routeLocale];
   const qc = QUICK_COPY[routeLocale];
 
   const [quickDisc, setQuickDisc] = useState<string>('GS');
@@ -122,23 +135,29 @@ export function FisCalculatorPageShell({
     setLocale(routeLocale);
   }, [routeLocale, setLocale]);
 
-  // Fetch FIS list health badge if not already loaded in store
+  // Fetch FIS list health badge during idle if not already loaded in store
   useEffect(() => {
     if (health) return;
+    let cancelled = false;
     const controller = new AbortController();
-    fetch('/api/hub/health', { cache: 'no-store', signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<HealthResponse>;
-      })
-      .then((json) => {
-        setHealth(json, false);
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setHealth(null, true);
-      });
+    const cancelIdle = scheduleIdle(() => {
+      if (cancelled) return;
+      fetch('/api/hub/health', { cache: 'no-store', signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json() as Promise<HealthResponse>;
+        })
+        .then((json) => {
+          if (!cancelled) setHealth(json, false);
+        })
+        .catch((err) => {
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setHealth(null, true);
+        });
+    }, 1500);
     return () => {
+      cancelled = true;
+      cancelIdle();
       controller.abort();
     };
   }, [health, setHealth]);
@@ -180,6 +199,7 @@ export function FisCalculatorPageShell({
           <div className="hub-meta-right">
             <Link
               href={copy.switchLocaleHref}
+              prefetch={false}
               hrefLang={routeLocale === 'en' ? 'fr-CA' : 'en-CA'}
               className="fis-calc-locale-link"
             >
@@ -207,6 +227,7 @@ export function FisCalculatorPageShell({
           </div>{' '}
           <Link
             href={routeLocale === 'fr' ? '/fr/chrono' : '/hub'}
+            prefetch={false}
             className="hub-btn hub-btn-secondary fis-calc-live-cta"
           >
             {copy.liveCta}

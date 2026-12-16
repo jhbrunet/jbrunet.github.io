@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react';
 import type { Metric } from 'web-vitals';
-import { scheduleIdle } from '@/lib/yieldToMain';
 
 export interface StoredVitalReading {
   name: Metric['name'];
@@ -93,7 +92,7 @@ export function WebVitalsReporter() {
     window.__jbVitalsInstalled = true;
 
     let cancelled = false;
-    const cancelIdle = scheduleIdle(() => {
+    const timer = window.setTimeout(() => {
       if (cancelled) return;
       void import('web-vitals')
         .then(({ onCLS, onFCP, onINP, onLCP, onTTFB }) => {
@@ -105,11 +104,11 @@ export function WebVitalsReporter() {
           onTTFB(sendVitalBeacon);
         })
         .catch(() => undefined);
-    }, 1200);
+    }, 2500);
 
     return () => {
       cancelled = true;
-      cancelIdle();
+      window.clearTimeout(timer);
     };
   }, []);
 

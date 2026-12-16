@@ -1,42 +1,24 @@
-'use client';
-
 import Image from 'next/image';
-import Link from 'next/link';
-import { BIB_IDENTITY, HERO_COPY, RUN_EXPERIENCE_COPY } from '@/data/careerData';
+import { preload } from 'react-dom';
 import { getMediaSlot } from '@/data/mediaManifest';
-import { useRunStore, type Locale } from '@/data/runStore';
-import { playStartWand } from '@/lib/alpineAudio';
+import type { Locale } from '@/data/runStore';
+import { BIB_IDENTITY, HERO_COPY, RUN_EXPERIENCE_COPY } from '@/data/siteChromeData';
+import { StartGateHeroActions } from './StartGateHeroActions';
 
 interface StartGateHeroProps {
   routeLocale?: Locale;
 }
 
-export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
-  const storeLocale = useRunStore((s) => s.locale);
-  const locale: Locale = routeLocale ?? storeLocale;
-  const soundEnabled = useRunStore((s) => s.soundEnabled);
-  const toggleSound = useRunStore((s) => s.toggleSound);
-  const recordRunStart = useRunStore((s) => s.recordRunStart);
+export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
+  preload('/fonts/Libron-Italic.woff2', {
+    as: 'font',
+    type: 'font/woff2',
+    crossOrigin: 'anonymous',
+  });
+  const locale: Locale = routeLocale;
   const copy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
   const heroMedia = getMediaSlot('heroPortrait');
-
-  const handleFallLineClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    recordRunStart();
-    playStartWand(soundEnabled);
-    const target = document.querySelector('#course-gates');
-    if (target) {
-      e.preventDefault();
-      window.dispatchEvent(
-        new CustomEvent('run:scroll-to', { detail: '#course-gates' })
-      );
-    }
-  };
-
-  const handleToggleSound = () => {
-    const next = toggleSound();
-    if (next) playStartWand(true);
-  };
 
   return (
     <section
@@ -111,7 +93,7 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
               preload
               fetchPriority="high"
               decoding="sync"
-              quality={85}
+              quality={75}
               sizes="(max-width: 767px) 60vw, (max-width: 1200px) 42vw, 480px"
               className={`media-slot-img pos-${heroMedia.objectPosition}`}
             />
@@ -154,45 +136,14 @@ export function StartGateHero({ routeLocale }: StartGateHeroProps = {}) {
       </div>
 
       {/* Bottom Row: Statement + Direct Tools CTA + Clickable Vertical Fall Line */}
-      <div className="pitch-bottom-band">
-        <div className="pitch-statement-wrap">
-          <p className="pitch-statement">{copy.statement}</p>
-          <div className="pitch-cta-row">
-            <a
-              href="#course-gates"
-              className="pitch-cta-btn is-primary"
-              onClick={handleFallLineClick}
-            >
-              {copy.fallLineCta}
-            </a>{' '}
-            <Link
-              href={locale === 'fr' ? '/fr/chrono' : '/hub'}
-              className="pitch-cta-btn is-secondary"
-            >
-              {copy.toolsCta}
-            </Link>{' '}
-            <button
-              type="button"
-              className={`pitch-cta-btn pitch-audio-btn ${
-                soundEnabled ? 'is-sound-on' : ''
-              }`}
-              aria-pressed={soundEnabled}
-              onClick={handleToggleSound}
-            >
-              <span className="audio-dot" aria-hidden="true" />{' '}
-              {soundEnabled ? runCopy.sfxHeroOn : runCopy.sfxHeroOff}
-            </button>
-          </div>
-        </div>{' '}
-        <a
-          href="#course-gates"
-          className="fall-line-anchor"
-          onClick={handleFallLineClick}
-        >
-          <span className="fall-line-label">{copy.fallLineCta}</span>{' '}
-          <span className="fall-line-rule" aria-hidden="true" />
-        </a>
-      </div>
+      <StartGateHeroActions
+        locale={locale}
+        statement={copy.statement}
+        fallLineCta={copy.fallLineCta}
+        toolsCta={copy.toolsCta}
+        sfxHeroOn={runCopy.sfxHeroOn}
+        sfxHeroOff={runCopy.sfxHeroOff}
+      />
     </section>
   );
 }

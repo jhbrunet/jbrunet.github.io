@@ -1,5 +1,3 @@
-'use client';
-
 export type ConnectorVariant = 'start' | 'standard' | 'bypass' | 'apex' | 'finish';
 
 interface CourseGateConnectorProps {
@@ -45,6 +43,7 @@ export function CourseGateConnector({
         isOddTarget ? 'is-side-right' : toGate === 'FINISH' ? 'is-side-finish' : 'is-side-left'
       } ${isActive ? 'is-active' : ''} ${isReached ? 'is-reached' : ''}`}
       data-connector={`${fromGate}-${toGate}`}
+      data-to-gate={toGate}
       data-variant={variant}
       aria-hidden="true"
     >

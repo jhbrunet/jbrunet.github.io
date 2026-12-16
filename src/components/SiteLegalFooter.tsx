@@ -1,8 +1,6 @@
-'use client';
-
 import Link from 'next/link';
 import { LEGAL_FOOTER_COPY } from '@/data/legalData';
-import { useRunStore, type Locale } from '@/data/runStore';
+import type { Locale } from '@/data/runStore';
 
 interface SiteLegalFooterProps {
   routeLocale?: Locale;
@@ -10,12 +8,10 @@ interface SiteLegalFooterProps {
 }
 
 export function SiteLegalFooter({
-  routeLocale,
+  routeLocale = 'en',
   isToolRoute = false,
 }: SiteLegalFooterProps) {
-  const storeLocale = useRunStore((s) => s.locale);
-  const locale: Locale = routeLocale ?? storeLocale;
-  const copy = LEGAL_FOOTER_COPY[locale];
+  const copy = LEGAL_FOOTER_COPY[routeLocale];
 
   return (
     <footer
@@ -30,13 +26,13 @@ export function SiteLegalFooter({
 
         <div className="site-legal-bar">
           <nav className="site-legal-links" aria-label={copy.ariaLabel}>
-            <Link href={copy.privacyHref} className="site-legal-link">
+            <Link href={copy.privacyHref} prefetch={false} className="site-legal-link">
               {copy.privacyLabel}
             </Link>
             <span className="site-legal-sep" aria-hidden="true">
               ·
             </span>
-            <Link href={copy.termsHref} className="site-legal-link">
+            <Link href={copy.termsHref} prefetch={false} className="site-legal-link">
               {copy.termsLabel}
             </Link>
             <span className="site-legal-sep" aria-hidden="true">

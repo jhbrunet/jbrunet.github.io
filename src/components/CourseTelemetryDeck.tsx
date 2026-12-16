@@ -6,7 +6,7 @@ import {
   COURSE_GATE_STATUSES,
   HERO_COPY,
   RUN_EXPERIENCE_COPY,
-} from '@/data/careerData';
+} from '@/data/siteChromeData';
 import {
   formatRunClock,
   subscribeRunTelemetry,

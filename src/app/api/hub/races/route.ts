@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { fetchLiveTimingDailyBoard } from '@/lib/feeds/adapters/liveTimingCom';
+import { autoLinkBoardRaces } from '@/lib/feeds/enrichment';
 import {
   FEED_PROVIDER_META,
   getAllFeedKillSwitchStates,
@@ -17,6 +18,17 @@ function getTodayIsoEastern(): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
+}
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map((n) => Number.parseInt(n, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
 }
 
 interface JoinedDailyRaceDbRow {
@@ -81,6 +93,18 @@ interface CachedDailyBoardPayload {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedDate = (url.searchParams.get('date') || '').trim();
+  if (requestedDate && !isValidIsoCalendarDate(requestedDate)) {
+    return NextResponse.json(
+      { ok: false, error: 'invalid_date', detail: 'date must be a valid YYYY-MM-DD date' },
+      {
+        status: 400,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow, noarchive',
+        },
+      }
+    );
+  }
   const fisOnly =
     url.searchParams.get('fis_only') === '1' ||
     url.searchParams.get('fis_only') === 'true';
@@ -88,9 +112,7 @@ export async function GET(request: Request) {
     url.searchParams.get('refresh') === '1' ||
     url.searchParams.get('refresh') === 'true';
 
-  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
-    ? requestedDate
-    : getTodayIsoEastern();
+  const targetDate = requestedDate || getTodayIsoEastern();
 
   const boardResult = await defaultLivePoller.execute<CachedDailyBoardPayload>({
     raceId: `daily-board:${targetDate}`,
@@ -152,6 +174,40 @@ export async function GET(request: Request) {
         combined.push(item);
       }
 
+      const alreadyLinkedLtIds = new Set<number>();
+      for (const row of dbOutcome.rows) {
+        if (
+          row.link_provider === 'livetiming_com' &&
+          row.link_external_race_id &&
+          /^\d{4,10}$/.test(row.link_external_race_id)
+        ) {
+          alreadyLinkedLtIds.add(Number.parseInt(row.link_external_race_id, 10));
+        }
+      }
+
+      const unlinkedLtRaces = combined.filter(
+        (item) =>
+          item.lt_id !== null &&
+          item.is_fis_points_race &&
+          !alreadyLinkedLtIds.has(item.lt_id)
+      );
+      const newlyLinkedBoard =
+        dbOutcome.ok && dbOutcome.rows.length > 0 && unlinkedLtRaces.length > 0
+          ? await autoLinkBoardRaces({ races: unlinkedLtRaces, date: targetDate })
+          : new Map();
+      const newlyLinkedByRaceId = new Map<
+        string,
+        { ltId: number; matchTier: 1 | 2 | 3; confidence: number; externalUrl: string }
+      >();
+      for (const [ltIdKey, info] of newlyLinkedBoard.entries()) {
+        newlyLinkedByRaceId.set(info.raceId, {
+          ltId: ltIdKey,
+          matchTier: info.matchTier,
+          confidence: info.confidence,
+          externalUrl: info.externalUrl,
+        });
+      }
+
       if (dbOutcome.rows.length > 0) {
         const grouped = new Map<string, JoinedDailyRaceDbRow[]>();
         for (const row of dbOutcome.rows) {
@@ -178,6 +234,24 @@ export async function GET(request: Request) {
                 confidence_score: Number(r.link_confidence_score ?? 1),
               });
             }
+          }
+
+          const newlyLinkedInfo = newlyLinkedByRaceId.get(first.race_id);
+          if (
+            newlyLinkedInfo &&
+            !links.some(
+              (l) =>
+                l.provider === 'livetiming_com' &&
+                l.external_race_id === String(newlyLinkedInfo.ltId)
+            )
+          ) {
+            links.push({
+              provider: 'livetiming_com',
+              external_race_id: String(newlyLinkedInfo.ltId),
+              external_url: newlyLinkedInfo.externalUrl,
+              match_tier: newlyLinkedInfo.matchTier,
+              confidence_score: newlyLinkedInfo.confidence,
+            });
           }
 
           const ltLink = links.find((l) => l.provider === 'livetiming_com');

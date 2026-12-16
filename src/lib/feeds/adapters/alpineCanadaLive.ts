@@ -11,6 +11,7 @@ import {
   type DisciplineCode,
 } from '@/lib/fis/math';
 import {
+  autoLinkLiveRaceCandidate,
   findLinkedDailyRace,
   getArchivedOfficialFrozenRace,
   lookupFisPointsBatch,
@@ -25,9 +26,9 @@ import {
 } from '@/lib/feeds/schemas';
 import {
   defaultLivePoller,
+  fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
-  readBoundedFeedResponse,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
@@ -39,8 +40,10 @@ import {
 } from '@/lib/feeds/adapters/liveTimingCom';
 import {
   buildAttributionUrl,
-  TRANSPARENT_USER_AGENT,
+  type SafeFetchOptions,
 } from '@/lib/server/feedUrlValidator';
+import type { RaceFreezeState } from '@/lib/server/raceFreeze';
+import type { linkFeedCandidate } from '@/lib/server/raceLinker';
 
 function parsePtsNumber(raw: number | string | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
@@ -254,6 +257,8 @@ export async function fetchAlpineCanadaLiveRace(
     category?: string;
     bypassCache?: boolean;
     fetchFn?: typeof fetch;
+    dnsLookupFn?: SafeFetchOptions['dnsLookupFn'];
+    linkerFn?: typeof linkFeedCandidate;
     poller?: LiveSingleFlightPoller;
     killSwitchEnv?: Record<string, string | undefined>;
     enrichFromDb?: boolean;
@@ -270,37 +275,38 @@ export async function fetchAlpineCanadaLiveRace(
   }
 
   const poller = opts?.poller ?? defaultLivePoller;
-  const doFetch = opts?.fetchFn ?? fetch;
   const upstreamUrl = /^\d+$/.test(cleanId)
     ? `https://www.live-timing.ca/includes/aj_race.php?r=${encodeURIComponent(cleanId)}`
     : `https://alpinecanadalive.org/api/races/${encodeURIComponent(cleanId)}.json`;
+  const canonicalExternalUrl = /^\d+$/.test(cleanId)
+    ? `https://www.live-timing.ca/race2.php?r=${encodeURIComponent(cleanId)}`
+    : upstreamUrl;
 
-  const linkedRace = opts?.enrichFromDb === false
+  let linkedRace = opts?.enrichFromDb === false
     ? null
     : await findLinkedDailyRace({
         provider: 'alpinecanadalive',
         externalRaceId: cleanId,
       });
+  const initialLinkedRaceId = linkedRace?.race_id ?? null;
+  const seasonKey = opts?.season ?? 2027;
+  const categoryKey = (opts?.category || 'AUTO').trim().toUpperCase();
 
   return poller.execute<NormalizedLiveRace>({
-    raceId: `alpinecanadalive:${cleanId}`,
-    cacheKey: `live:race:alpinecanadalive:${cleanId}`,
-    lockKey: `lock:live:alpinecanadalive:${cleanId}`,
+    raceId: `alpinecanadalive:${cleanId}:s${seasonKey}:c${categoryKey}`,
+    cacheKey: `live:race:alpinecanadalive:${cleanId}:s${seasonKey}:c${categoryKey}`,
+    lockKey: `lock:live:alpinecanadalive:${cleanId}:s${seasonKey}:c${categoryKey}`,
     bypassCache: opts?.bypassCache,
-    checkFrozenSnapshot: linkedRace
-      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(linkedRace.race_id)
+    checkFrozenSnapshot: initialLinkedRaceId
+      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(initialLinkedRaceId)
       : undefined,
     fetcher: async () => {
-      const res = await doFetch(upstreamUrl, {
-        headers: {
-          'User-Agent': TRANSPARENT_USER_AGENT,
-          Accept: 'application/json,text/plain,*/*',
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5_000),
-        cache: 'no-store',
+      const { bytes } = await fetchAllowlistedFeedBytes(upstreamUrl, `ACA Live ${cleanId}`, {
+        accept: 'application/json,text/plain,*/*',
+        timeoutMs: 5_000,
+        dnsLookupFn: opts?.dnsLookupFn,
+        fetchFn: opts?.fetchFn,
       });
-      const bytes = await readBoundedFeedResponse(res, `ACA Live ${cleanId}`);
       const decodedText = decodeLtBytes(bytes).trim();
       let enrichedPoints: Map<string, number> | undefined;
 
@@ -327,12 +333,27 @@ export async function fetchAlpineCanadaLiveRace(
                 enrichedPoints,
               })
             : pre;
+        if (!linkedRace && finalPayload.is_fis_points_race && opts?.enrichFromDb !== false) {
+          linkedRace = await autoLinkLiveRaceCandidate({
+            provider: 'alpinecanadalive',
+            externalRaceId: cleanId,
+            externalUrl: canonicalExternalUrl,
+            payload: finalPayload,
+            linkerFn: opts?.linkerFn,
+          });
+        }
         if (linkedRace) {
+          finalPayload.race.fis_race_id =
+            finalPayload.race.fis_race_id ?? linkedRace.fis_race_id;
           await maybeAdvanceRaceFreeze({
             raceId: linkedRace.race_id,
             online: finalPayload.online,
             finishersCount: finalPayload.penalty.finishers_count,
             penaltyStatus: finalPayload.penalty.status,
+            currentState: linkedRace.freeze_state as RaceFreezeState,
+            raceDate: linkedRace.race_date,
+            completedAtMs: linkedRace.frozen_at ? Date.parse(linkedRace.frozen_at) : null,
+            racers: finalPayload.racers,
             payload: finalPayload as unknown as Record<string, unknown>,
           });
         }
@@ -355,12 +376,28 @@ export async function fetchAlpineCanadaLiveRace(
         enrichedPoints,
       });
 
+      if (!linkedRace && finalPayload.is_fis_points_race && opts?.enrichFromDb !== false) {
+        linkedRace = await autoLinkLiveRaceCandidate({
+          provider: 'alpinecanadalive',
+          externalRaceId: cleanId,
+          externalUrl: canonicalExternalUrl,
+          payload: finalPayload,
+          linkerFn: opts?.linkerFn,
+        });
+      }
+
       if (linkedRace) {
+        finalPayload.race.fis_race_id =
+          finalPayload.race.fis_race_id ?? linkedRace.fis_race_id;
         await maybeAdvanceRaceFreeze({
           raceId: linkedRace.race_id,
           online: finalPayload.online,
           finishersCount: finalPayload.penalty.finishers_count,
           penaltyStatus: finalPayload.penalty.status,
+          currentState: linkedRace.freeze_state as RaceFreezeState,
+          raceDate: linkedRace.race_date,
+          completedAtMs: linkedRace.frozen_at ? Date.parse(linkedRace.frozen_at) : null,
+          racers: finalPayload.racers,
           payload: finalPayload as unknown as Record<string, unknown>,
         });
       }

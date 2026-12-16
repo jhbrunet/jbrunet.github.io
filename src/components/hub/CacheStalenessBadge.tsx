@@ -27,11 +27,17 @@ export function CacheStalenessBadge({
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
-    setNowMs(Date.now());
+    if (cachedAt === null) return;
+    const timer = window.setTimeout(() => {
+      setNowMs(Date.now());
+    }, 1500);
     const id = window.setInterval(() => {
       setNowMs(Date.now());
     }, 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(id);
+    };
   }, [cachedAt, origin]);
 
   const ageMs =

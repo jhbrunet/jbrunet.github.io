@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { mapCategoryToLevel } from '@/lib/server/fisCalendarParser';
 import {
   calculatePenalty,
   calculateTargetTime,
@@ -234,11 +235,16 @@ describe('FIS Alpine Math Engine (BigInt Rational ROUND_HALF_UP)', () => {
 
     expect(normalizeCategory('Nor-Am Cup')).toBe('NAC');
     expect(normalizeCategory('World Cup')).toBe('WC');
+    expect(normalizeCategory('CHL')).toBe('CHL');
+    expect(normalizeCategory('Challenge League')).toBe('CHL');
+    expect(normalizeCategory('EQUA')).toBe('EQUA');
     expect(getCategoryParams('FIS', 2026).adder).toBe(0);
     expect(getCategoryParams('FIS', 2027).adder).toBe(8.0);
-    expect(inferCategoryFromRaceText('AURORA CUP U16 GS')).toBe('CHL');
+    expect(inferCategoryFromRaceText('AURORA CUP U16 GS')).toBe('U16');
+    expect(inferCategoryFromRaceText('CHALLENGE LEAGUE GS')).toBe('CHL');
 
     expect(isFisPointsRace({ raceName: 'SUPER SERIE SPORTS EXPERTS', fisCodex: '0484' })).toBe(true);
+    expect(isFisPointsRace({ category: 'CHL', raceName: 'Laurentian Challenge League GS' })).toBe(true);
     expect(isFisPointsRace({ category: 'NASTAR', raceName: 'Vertical Challenge' })).toBe(false);
     expect(isFisPointsRace({ category: 'CHL', raceName: 'U12 Provincial' })).toBe(false);
     expect(isFisPointsRace({ sourceType: 'U', raceName: 'Course Amicale Club' })).toBe(false);
@@ -248,5 +254,107 @@ describe('FIS Alpine Math Engine (BigInt Rational ROUND_HALF_UP)', () => {
     expect(parseTimeToMs('DNS')).toBeNull();
     expect(formatMs(110630)).toBe('1:50.63');
     expect(formatMs(53670)).toBe('53.67');
+  });
+
+  it('enforces 2026/27 FIS specs for CHL, EQUA, NJC, YOG and adder-before-floor clamping', () => {
+    const chl = getCategoryParams('CHL', 2027);
+    expect(chl.level).toBe(3);
+    expect(chl.min_penalty).toBe(40);
+    expect(chl.adder).toBe(8);
+    expect(chl.fis_points_race).toBe(true);
+    expect(mapCategoryToLevel('CHL')).toEqual({ category: 'CHL', category_level: 'L3-CHL' });
+
+    const equa = getCategoryParams('EQUA', 2027);
+    expect(equa.level).toBe(1);
+    expect(equa.min_penalty).toBe(23);
+    expect(equa.adder).toBe(0);
+    expect(equa.fis_points_race).toBe(true);
+    expect(mapCategoryToLevel('EQUA')).toEqual({ category: 'EQUA', category_level: 'L1-EQUA' });
+
+    const njc = getCategoryParams('NJC', 2027);
+    expect(njc.level).toBe(2);
+    expect(njc.min_penalty).toBe(20);
+    expect(njc.adder).toBe(8);
+    expect(njc.fis_points_race).toBe(true);
+    expect(mapCategoryToLevel('NJC')).toEqual({ category: 'NJC', category_level: 'L2' });
+
+    const yog = getCategoryParams('YOG', 2027);
+    expect(yog.level).toBe(1);
+    expect(yog.min_penalty).toBe(15);
+    expect(yog.adder).toBe(0);
+    expect(yog.fis_points_race).toBe(true);
+    expect(mapCategoryToLevel('YOG')).toEqual({ category: 'YOG', category_level: 'L1' });
+
+    for (const bad of ['CHI', 'U16', 'U14', 'YOUTH', 'CHILDREN', 'K1', 'K2', 'NASTAR', 'MASTERS']) {
+      expect(isFisPointsRace({ category: bad }), `${bad} category rejected`).toBe(false);
+      expect(isFisPointsRace({ raceName: `Mont Sainte-Anne ${bad} SL` }), `${bad} name rejected`).toBe(false);
+    }
+    expect(isFisPointsRace({ raceName: 'Youth Olympic Games GS' })).toBe(true);
+
+    // Adder applied BEFORE clamping to category minimum floor
+    const chlClamped = calculatePenalty({
+      discipline: 'GS',
+      category: 'CHL',
+      season: 2027,
+      sum_a: 100,
+      sum_b: 100,
+      sum_c: 0,
+    });
+    expect(chlClamped.raw).toBe(20);
+    expect(chlClamped.adder).toBe(8);
+    expect(chlClamped.applied).toBe(40);
+    expect(chlClamped.clamped).toBe(true);
+
+    const chlUnclamped = calculatePenalty({
+      discipline: 'GS',
+      category: 'CHL',
+      season: 2027,
+      sum_a: 200,
+      sum_b: 200,
+      sum_c: 0,
+    });
+    expect(chlUnclamped.raw).toBe(40);
+    expect(chlUnclamped.adder).toBe(8);
+    expect(chlUnclamped.applied).toBe(48);
+    expect(chlUnclamped.clamped).toBe(false);
+
+    const njcClamped = calculatePenalty({
+      discipline: 'GS',
+      category: 'NJC',
+      season: 2027,
+      sum_a: 50,
+      sum_b: 50,
+      sum_c: 0,
+    });
+    expect(njcClamped.raw).toBe(10);
+    expect(njcClamped.adder).toBe(8);
+    expect(njcClamped.applied).toBe(20);
+    expect(njcClamped.clamped).toBe(true);
+
+    const equaClamped = calculatePenalty({
+      discipline: 'GS',
+      category: 'EQUA',
+      season: 2027,
+      sum_a: 100,
+      sum_b: 100,
+      sum_c: 0,
+    });
+    expect(equaClamped.raw).toBe(20);
+    expect(equaClamped.adder).toBe(0);
+    expect(equaClamped.applied).toBe(23);
+    expect(equaClamped.clamped).toBe(true);
+
+    const yogClamped = calculatePenalty({
+      discipline: 'GS',
+      category: 'YOG',
+      season: 2027,
+      sum_a: 50,
+      sum_b: 50,
+      sum_c: 0,
+    });
+    expect(yogClamped.raw).toBe(10);
+    expect(yogClamped.adder).toBe(0);
+    expect(yogClamped.applied).toBe(15);
+    expect(yogClamped.clamped).toBe(true);
   });
 });

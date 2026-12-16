@@ -20,20 +20,20 @@ export interface PdfTextItemLike {
 }
 
 const YOUTH_U14_U16_RE =
-  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10|8)|children(?:'?s)?|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
+  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10|8)|children(?:'?s)?|chi|k1|k2|youth(?!\s+olympic)|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
 
 const NON_FIS_CATEGORY_RE =
   /\b(?:masters?|fmc|nastar|club\s+race|non[- ]?fis|non[- ]?scored|para(?:lympic|[- ]?alpine)?|wpas|high\s*school|middle\s*school|varsity|town\s*series|fun\s*race|amicale|exhibition|rec(?:reational)?\s+race)\b/i;
 
 const EXPLICIT_NON_FIS_HEADER_CAT_RE =
-  /\b(?:category|cat\.?|class|classe|level|division)\s*[:\-]?\s*(?:club|open|rec|recreational|chl|chi|u1[0246]|u8|masters?|nastar|para|wpas)\b/i;
+  /\b(?:category|cat\.?|class|classe|level|division)\s*[:\-]?\s*(?:club|open|rec|recreational|chi|children|k1|k2|youth|u1[0246]|u8|masters?|nastar|para|wpas)\b/i;
 
 const NON_STARTER_LINE_RE =
   /\b(?:technical\s+delegate|td\s+fis|referee|chief\s+of\s+race|course\s+setter|forerunner|ouvreur|jury|weather|snow\s+condition|air\s+temp|vertical\s+drop|homologation|start\s+time|gates|turning\s+gates|page\s+\d+\s*(?:of|\/)\s*\d+|timing\s+by|data\s+processing|fis\s+codex|race\s+codex)\b/i;
 
 const FORERUNNER_PREFIX_RE = /^(?:F\d{1,2}|V\d{1,2}|FORERUNNER|OUVREUR)\b/i;
 
-const ROW_YOUTH_TAG_RE = /\b(?:u-?(?:16|15|14|13|12|11|10|8)|chi|chl)\b/i;
+const ROW_YOUTH_TAG_RE = /\b(?:u-?(?:16|15|14|13|12|11|10|8)|chi|k1|k2|youth|children)\b/i;
 const ROW_NON_FIS_TAG_RE = /\b(?:mas|masters?|nastar|para|wpas)\b/i;
 
 const CODEX_EXPLICIT_RE =

@@ -83,16 +83,17 @@ const BASE_CATEGORIES: Record<string, Omit<CategoryParams, 'adder'>> = {
   ANC: { code: 'ANC', name: 'Australia New Zealand Cup', level: 1, min_penalty: 15.0, max_penalty: 999.0, adder_2027: 0.0, min: 15.0, max: 999.0, fis_points_race: true },
   FEC: { code: 'FEC', name: 'Far East Cup', level: 1, min_penalty: 15.0, max_penalty: 999.0, adder_2027: 0.0, min: 15.0, max: 999.0, fis_points_race: true },
   COC: { code: 'COC', name: 'Continental Cup', level: 1, min_penalty: 15.0, max_penalty: 999.0, adder_2027: 0.0, min: 15.0, max: 999.0, fis_points_race: true },
-  EQUA: { code: 'EQUA', name: 'Continental Cup Qualification', level: 1, min_penalty: 15.0, max_penalty: 999.0, adder_2027: 0.0, min: 15.0, max: 999.0, fis_points_race: true },
+  EQUA: { code: 'EQUA', name: 'Europa Cup Qualification', level: 1, min_penalty: 23.0, max_penalty: 999.0, adder_2027: 0.0, min: 23.0, max: 999.0, fis_points_race: true },
   NC: { code: 'NC', name: 'National Championships', level: 2, min_penalty: 20.0, max_penalty: 999.0, adder_2027: 8.0, min: 20.0, max: 999.0, fis_points_race: true },
   NJC: { code: 'NJC', name: 'National Junior Championships', level: 2, min_penalty: 20.0, max_penalty: 999.0, adder_2027: 8.0, min: 20.0, max: 999.0, fis_points_race: true },
   FIS: { code: 'FIS', name: 'FIS Race', level: 3, min_penalty: 23.0, max_penalty: 999.0, adder_2027: 8.0, min: 23.0, max: 999.0, fis_points_race: true },
   NJR: { code: 'NJR', name: 'National Junior Race', level: 3, min_penalty: 23.0, max_penalty: 999.0, adder_2027: 8.0, min: 23.0, max: 999.0, fis_points_race: true },
   JUN: { code: 'JUN', name: 'FIS Junior Race', level: 3, min_penalty: 23.0, max_penalty: 999.0, adder_2027: 8.0, min: 23.0, max: 999.0, fis_points_race: true },
   UNI: { code: 'UNI', name: 'FIS University Race', level: 3, min_penalty: 23.0, max_penalty: 999.0, adder_2027: 8.0, min: 23.0, max: 999.0, fis_points_race: true },
+  CHL: { code: 'CHL', name: 'Challenge League FIS Race', level: 3, min_penalty: 40.0, max_penalty: 999.0, adder_2027: 8.0, min: 40.0, max: 999.0, fis_points_race: true },
   CIT: { code: 'CIT', name: 'FIS Citizen Race', level: 3, min_penalty: 40.0, max_penalty: 999.0, adder_2027: 8.0, min: 40.0, max: 999.0, fis_points_race: true },
+  CITWC: { code: 'CITWC', name: 'FIS Citizen World Cup', level: 3, min_penalty: 40.0, max_penalty: 999.0, adder_2027: 8.0, min: 40.0, max: 999.0, fis_points_race: true },
   ENL: { code: 'ENL', name: 'Entry League FIS Race', level: 4, min_penalty: 60.0, max_penalty: 999.0, adder_2027: 8.0, min: 60.0, max: 999.0, fis_points_race: true },
-  CHL: { code: 'CHL', name: 'Children / U16-U14 Non-FIS', level: 5, min_penalty: 0.0, max_penalty: 999.0, adder_2027: 0.0, min: 0.0, max: 999.0, fis_points_race: false },
 };
 
 export const DEFAULT_CATEGORIES: Record<string, CategoryParams> = Object.fromEntries(
@@ -124,18 +125,23 @@ export const FIS_POINTS_CATEGORIES = new Set<string>([
   'NJR',
   'JUN',
   'UNI',
+  'CHL',
   'CIT',
+  'CITWC',
   'ENL',
   'CORP',
 ]);
 
 export const NON_FIS_POINTS_CATEGORIES = new Set<string>([
-  'CHL',
+  'CHI',
+  'CHILDREN',
   'U16',
   'U14',
   'U12',
   'U10',
   'U8',
+  'K1',
+  'K2',
   'MAS',
   'MASTERS',
   'OPEN',
@@ -332,6 +338,8 @@ export function normalizeCategory(raw?: string | null): string | null {
   const upper = foldAsciiUpper(raw).replace(/[._]/g, ' ').replace(/\s+/g, ' ');
   if (!upper) return null;
 
+  if (upper === 'CITWC' || upper.includes('CITIZEN WORLD CUP')) return 'CITWC';
+  if (upper === 'EQUA' || upper.includes('EUROPA CUP QUAL')) return 'EQUA';
   if (upper === 'OWG' || upper === 'OL' || upper.includes('OLYMPIC WINTER')) return 'OWG';
   if (upper === 'WSC' || upper.includes('WORLD SKI CHAMP')) return 'WSC';
   if (upper === 'WC' || upper.includes('WORLD CUP')) return 'WC';
@@ -342,13 +350,13 @@ export function normalizeCategory(raw?: string | null): string | null {
   if (upper === 'SAC' || upper.includes('SOUTH AMERICAN')) return 'SAC';
   if (upper === 'ANC' || upper.includes('AUSTRALIA NEW ZEALAND')) return 'ANC';
   if (upper === 'FEC' || upper.includes('FAR EAST')) return 'FEC';
-  if (upper === 'EQUA') return 'EQUA';
   if (upper === 'COC' || upper.includes('CONTINENTAL')) return 'COC';
   if (upper === 'NJC' || upper.includes('NATIONAL JUNIOR CHAMP')) return 'NJC';
   if (upper === 'NC' || upper.includes('NATIONAL CHAMP') || upper === 'NAT CH') return 'NC';
   if (upper === 'NJR' || upper.includes('NATIONAL JUNIOR')) return 'NJR';
   if (upper === 'JUN' || upper === 'JUNIOR') return 'JUN';
   if (upper === 'UNI' || upper.includes('UNIVERSIT') || upper === 'NCAA' || upper === 'USCSA') return 'UNI';
+  if (upper === 'CHL' || upper.includes('CHALLENGE LEAGUE')) return 'CHL';
   if (upper === 'CIT' || upper.includes('CITIZEN')) return 'CIT';
   if (upper === 'ENL' || upper.includes('ENTRY LEAGUE') || upper === 'ENTRY') return 'ENL';
   if (upper === 'CORP') return 'CORP';
@@ -358,9 +366,11 @@ export function normalizeCategory(raw?: string | null): string | null {
   if (upper === 'CLUB') return 'CLUB';
   if (upper === 'PARA' || upper === 'SPC') return upper;
   if (upper === 'TRA' || upper === 'TRAINING') return 'TRA';
-  if (upper === 'CHL' || upper === 'CHIL' || upper === 'CHILDREN' || /^U1[0246]$|^U8$/.test(upper)) {
-    return upper === 'CHL' || upper === 'CHIL' || upper === 'CHILDREN' ? 'CHL' : upper;
+  if (upper === 'CHI' || upper === 'CHIL' || upper === 'CHILD' || upper === 'CHILDREN' || upper.includes('CHILDREN')) {
+    return 'CHI';
   }
+  if (upper === 'YOUTH' || upper.includes('YOUTH')) return 'YOUTH';
+  if (/^(?:U1[0246]|U8|K1|K2)$/.test(upper)) return upper;
 
   return upper.split(' ')[0] || null;
 }
@@ -370,6 +380,8 @@ export function inferCategoryFromRaceText(text?: string | null): string | null {
   const upper = foldAsciiUpper(text);
   if (!upper) return null;
 
+  if (/\bCITWC\b|CITIZEN WORLD CUP/.test(upper)) return 'CITWC';
+  if (/\bEQUA\b|EUROPA CUP QUAL(?:IFICATION)?/.test(upper)) return 'EQUA';
   if (/\bOWG\b|OLYMPIC WINTER/.test(upper)) return 'OWG';
   if (/\bWSC\b|WORLD SKI CHAMPIONSHIP/.test(upper)) return 'WSC';
   if (/\bWC\b|WORLD CUP/.test(upper)) return 'WC';
@@ -380,10 +392,14 @@ export function inferCategoryFromRaceText(text?: string | null): string | null {
   if (/\bSAC\b|SOUTH AMERICAN CUP/.test(upper)) return 'SAC';
   if (/\bANC\b|AUSTRALIA NEW ZEALAND/.test(upper)) return 'ANC';
   if (/\bFEC\b|FAR EAST CUP/.test(upper)) return 'FEC';
-  if (/\bEQUA\b/.test(upper)) return 'EQUA';
   if (/\bCOC\b|CONTINENTAL CUP/.test(upper)) return 'COC';
   if (/\bNASTAR\b/.test(upper)) return 'NASTAR';
-  if (/\bU16\b|\bU14\b|\bU12\b|\bU10\b|\bU8\b|\bCHILDREN\b|\bCHL\b/.test(upper)) return 'CHL';
+  if (/\bU16\b/.test(upper)) return 'U16';
+  if (/\bU14\b/.test(upper)) return 'U14';
+  if (/\bK1\b/.test(upper)) return 'K1';
+  if (/\bK2\b/.test(upper)) return 'K2';
+  if (/\bYOUTH\b/.test(upper)) return 'YOUTH';
+  if (/\bU12\b|\bU10\b|\bU8\b|\bCHILDREN\b|\bCHILD\b|\bCHIL\b|\bCHI\b/.test(upper)) return 'CHI';
   if (/\bMASTERS?\b|\bMAS\b/.test(upper)) return 'MAS';
   if (/\bCLUB RACE\b|\bMUNICIPAL\b|\bRECREATIONAL\b/.test(upper)) return 'CLUB';
   if (/\bPARA\b/.test(upper)) return 'PARA';
@@ -392,6 +408,7 @@ export function inferCategoryFromRaceText(text?: string | null): string | null {
   if (/\bNC\b|NATIONAL CHAMPIONSHIP/.test(upper)) return 'NC';
   if (/\bNJR\b|NATIONAL JUNIOR RACE/.test(upper)) return 'NJR';
   if (/\bUNI\b|UNIVERSIT|\bNCAA\b|\bUSCSA\b/.test(upper)) return 'UNI';
+  if (/\bCHL\b|CHALLENGE LEAGUE/.test(upper)) return 'CHL';
   if (/\bCIT\b|CITIZEN/.test(upper)) return 'CIT';
   if (/\bENL\b|ENTRY LEAGUE/.test(upper)) return 'ENL';
   if (/\bFIS\b/.test(upper)) return 'FIS';

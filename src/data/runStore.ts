@@ -153,7 +153,7 @@ export const useRunStore = create<RunState>((set, get) => ({
   hoveredDlsSeason: null,
   setLocale: (locale) => {
     persistLocale(locale);
-    set({ locale });
+    set((state) => (state.locale === locale ? state : { locale }));
   },
   toggleLocale: () =>
     set((state) => {
@@ -166,7 +166,7 @@ export const useRunStore = create<RunState>((set, get) => ({
     try {
       const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
       if (stored === 'en' || stored === 'fr') {
-        set({ locale: stored });
+        set((state) => (state.locale === stored ? state : { locale: stored }));
       }
     } catch {
       // Ignore storage failures
@@ -174,7 +174,7 @@ export const useRunStore = create<RunState>((set, get) => ({
   },
   setHubTheme: (hubTheme) => {
     persistHubTheme(hubTheme);
-    set({ hubTheme });
+    set((state) => (state.hubTheme === hubTheme ? state : { hubTheme }));
   },
   toggleHubTheme: () =>
     set((state) => {
@@ -187,7 +187,7 @@ export const useRunStore = create<RunState>((set, get) => ({
     try {
       const stored = window.localStorage.getItem(HUB_THEME_STORAGE_KEY);
       if (stored === 'dark' || stored === 'snow') {
-        set({ hubTheme: stored });
+        set((state) => (state.hubTheme === stored ? state : { hubTheme: stored }));
       }
     } catch {
       // Ignore storage failures

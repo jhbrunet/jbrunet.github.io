@@ -85,8 +85,8 @@ export const FIS_CATEGORY_FLOORS = [
   },
   {
     level: 'L1',
-    codes: 'NAC, EC, WJC, ANC, SAC, FEC',
-    label: { en: 'Nor-Am, Europa Cup, World Juniors', fr: 'Nor-Am, Coupe d’Europe, Mondiaux Juniors' },
+    codes: 'NAC, EC, WJC, YOG, ANC, SAC, FEC',
+    label: { en: 'Nor-Am, Europa Cup, World Juniors, YOG', fr: 'Nor-Am, Coupe d’Europe, Mondiaux Juniors, JOJ' },
     minPenalty: '15.00',
     adder2027: '+0.00',
   },
@@ -99,14 +99,14 @@ export const FIS_CATEGORY_FLOORS = [
   },
   {
     level: 'L2',
-    codes: 'NC',
-    label: { en: 'National Championships', fr: 'Championnats nationaux' },
+    codes: 'NC, NJC',
+    label: { en: 'National & National Junior Championships', fr: 'Championnats nationaux et nationaux juniors' },
     minPenalty: '20.00',
     adder2027: '+8.00',
   },
   {
     level: 'L3',
-    codes: 'FIS, NJR, NJC, JUN, UNI',
+    codes: 'FIS, NJR, JUN, UNI',
     label: { en: 'Standard FIS, Junior & University', fr: 'FIS standard, Junior et Universitaire' },
     minPenalty: '23.00',
     adder2027: '+8.00',
@@ -173,7 +173,7 @@ export const CALC_GUIDE_COPY = {
       'B = Sum of the 5 lowest FIS list points among all racers who started the race (regardless of finish status).',
       'C = Sum of the Race Points of the exact 5 finishers used in A.',
       'Z = Official FIS Correction Value, set to 0.00 across all alpine disciplines on 2026/27 FIS points lists.',
-      '2026/27 +8.00 Adder: FIS Level 2–4 races (NC, FIS, NJR, UNI, CHL/CIT, ENL) add +8.00 points to the calculated penalty, clamped against category minimum floors (e.g. 23.00 for standard FIS, 40.00 for CHL/CIT).',
+      '2026/27 +8.00 Adder: FIS Level 2–4 races (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) add +8.00 points to (A + B − C) / 10 + Z BEFORE clamping to the category minimum floor (e.g. 20.00 for NC/NJC, 23.00 for standard FIS, 40.00 for CHL/CIT, 60.00 for ENL).',
       '2026/27 Best-3 Tech Lists & Weekly Cadence: Slalom (SL) and Giant Slalom (GS) list points average your 3 best scores (2 scores = +20% / ^; 1 score = +44% / ^^). Speed disciplines (SG, DH, AC) remain Best 2 (with a +20% surcharge on a single valid result), and official 2026/27 FIS lists update weekly (published Tuesdays, valid Thursdays).',
     ],
     catTableTitle: '2026/27 FIS Category Penalty Floors & Adders',
@@ -191,7 +191,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'How does the 2026/27 FIS penalty calculation (+8 adder) work?',
-        a: 'Take the 5 lowest-point racers in the top 10 at the finish (sum A), the 5 lowest-point starters in the field (sum B), and the race points of the 5 finishers from A (sum C). Compute (A + B − C) / 10 + Z (where Z = 0.00 in 2026/27), apply the category floor (23.00 for standard FIS, 15.00 for Nor-Am/Europa Cup, 23.00 for EQUA, 20.00 for Nationals, 40.00 for CHL/CIT), and add the 2026/27 +8.00 adder on Level 2–4 races.',
+        a: 'Take the 5 lowest-point racers in the top 10 at the finish (sum A), the 5 lowest-point starters in the field (sum B), and the race points of the 5 finishers from A (sum C). Compute (A + B − C) / 10 + Z (where Z = 0.00 in 2026/27), add the 2026/27 +8.00 adder on Level 2–4 races (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) BEFORE clamping to the category minimum floor (23.00 for standard FIS, 15.00 for Nor-Am/Europa Cup/YOG, 23.00 for EQUA, 20.00 for NC/NJC, 40.00 for CHL/CIT, 60.00 for ENL).',
       },
       {
         q: 'How do I calculate the exact Run 2 target time needed for a FIS points score?',
@@ -265,7 +265,7 @@ export const CALC_GUIDE_COPY = {
       'B = Somme des 5 meilleurs points de liste FIS parmi tous les skieurs ayant pris le départ (peu importe l’arrivée).',
       'C = Somme des points de course des 5 mêmes skieurs classés retenus pour A.',
       'Z = Valeur de correction officielle de la FIS, fixée à 0,00 dans toutes les disciplines alpines sur les listes 2026/27.',
-      'Additionneur +8,00 (2026/27) : les courses FIS de niveaux 2 à 4 (NC, FIS, NJR, UNI, CHL/CIT, ENL) ajoutent +8,00 points à la pénalité calculée, avec respect du plancher de catégorie (ex. 23,00 en FIS standard, 40,00 en CHL/CIT).',
+      'Additionneur +8,00 (2026/27) : les courses FIS de niveaux 2 à 4 (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) ajoutent +8,00 points à (A + B − C) / 10 + Z AVANT d’appliquer le plancher minimal de la catégorie (ex. 20,00 NC/NJC, 23,00 FIS standard, 40,00 CHL/CIT, 60,00 ENL).',
       'Liste technique sur 3 résultats & fréquence hebdomadaire (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats (+20 % avec 2 résultats ; +44 % avec 1 résultat). En vitesse (SG, DH, AC), on conserve les 2 meilleurs résultats (majoration de +20 % avec un seul résultat valide) et les listes officielles 2026/27 sont publiées chaque semaine (mardi, valides le jeudi).',
     ],
     catTableTitle: 'Planchers de pénalité par catégorie FIS 2026/27',
@@ -283,7 +283,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'Comment fonctionne la pénalité FIS 2026/27 avec l’additionneur +8 ?',
-        a: 'On additionne les 5 meilleurs points FIS du top 10 à l’arrivée (A) et les 5 meilleurs au départ (B), on soustrait les points de course des 5 skieurs de A (C), puis on divise par 10 et on ajoute Z (0,00 en 2026/27). Un additionneur de +8,00 points s’applique aux courses de niveaux 2 à 4 (NC, FIS, NJR, UNI, CHL/CIT, ENL), tout en respectant le plancher minimal de la catégorie (23,00 FIS / EQUA, 15,00 Nor-Am/EC, 40,00 CHL/CIT).',
+        a: 'On additionne les 5 meilleurs points FIS du top 10 à l’arrivée (A) et les 5 meilleurs au départ (B), on soustrait les points de course des 5 skieurs de A (C), puis on divise par 10 et on ajoute Z (0,00 en 2026/27). L’additionneur +8,00 s’ajoute aux courses de niveaux 2 à 4 (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) AVANT d’appliquer le plancher minimal de la catégorie (23,00 FIS / EQUA, 15,00 Nor-Am/EC/JOJ, 20,00 NC/NJC, 40,00 CHL/CIT, 60,00 ENL).',
       },
       {
         q: 'Comment calculer le temps cible en 2e manche pour viser un score FIS ?',

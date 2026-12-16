@@ -11,6 +11,7 @@ import {
   type DisciplineCode,
 } from '@/lib/fis/math';
 import {
+  autoLinkLiveRaceCandidate,
   findLinkedDailyRace,
   getArchivedOfficialFrozenRace,
   lookupFisPointsBatch,
@@ -25,17 +26,19 @@ import {
 } from '@/lib/feeds/schemas';
 import {
   defaultLivePoller,
+  fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
-  readBoundedFeedResponse,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
 import { cleanLtText } from '@/lib/feeds/adapters/liveTimingCom';
 import {
   buildAttributionUrl,
-  TRANSPARENT_USER_AGENT,
+  type SafeFetchOptions,
 } from '@/lib/server/feedUrlValidator';
+import type { RaceFreezeState } from '@/lib/server/raceFreeze';
+import type { linkFeedCandidate } from '@/lib/server/raceLinker';
 
 function parsePtsNumber(raw: number | string | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
@@ -233,6 +236,8 @@ export async function fetchVolaUssaRace(
     category?: string;
     bypassCache?: boolean;
     fetchFn?: typeof fetch;
+    dnsLookupFn?: SafeFetchOptions['dnsLookupFn'];
+    linkerFn?: typeof linkFeedCandidate;
     poller?: LiveSingleFlightPoller;
     killSwitchEnv?: Record<string, string | undefined>;
     enrichFromDb?: boolean;
@@ -253,34 +258,32 @@ export async function fetchVolaUssaRace(
   }
 
   const poller = opts?.poller ?? defaultLivePoller;
-  const doFetch = opts?.fetchFn ?? fetch;
   const upstreamUrl = `https://vola.ussalivetiming.com/api/race/${encodeURIComponent(cleanId)}`;
-  const linkedRace = opts?.enrichFromDb === false
+  let linkedRace = opts?.enrichFromDb === false
     ? null
     : await findLinkedDailyRace({
         provider: 'vola_ussa',
         externalRaceId: cleanId,
       });
+  const initialLinkedRaceId = linkedRace?.race_id ?? null;
+  const seasonKey = opts?.season ?? 2027;
+  const categoryKey = (opts?.category || 'AUTO').trim().toUpperCase();
 
   return poller.execute<NormalizedLiveRace>({
-    raceId: `vola_ussa:${cleanId}`,
-    cacheKey: `live:race:vola_ussa:${cleanId}`,
-    lockKey: `lock:live:vola_ussa:${cleanId}`,
+    raceId: `vola_ussa:${cleanId}:s${seasonKey}:c${categoryKey}`,
+    cacheKey: `live:race:vola_ussa:${cleanId}:s${seasonKey}:c${categoryKey}`,
+    lockKey: `lock:live:vola_ussa:${cleanId}:s${seasonKey}:c${categoryKey}`,
     bypassCache: opts?.bypassCache,
-    checkFrozenSnapshot: linkedRace
-      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(linkedRace.race_id)
+    checkFrozenSnapshot: initialLinkedRaceId
+      ? async () => getArchivedOfficialFrozenRace<NormalizedLiveRace>(initialLinkedRaceId)
       : undefined,
     fetcher: async () => {
-      const res = await doFetch(upstreamUrl, {
-        headers: {
-          'User-Agent': TRANSPARENT_USER_AGENT,
-          Accept: 'application/json',
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(5_000),
-        cache: 'no-store',
+      const { bytes } = await fetchAllowlistedFeedBytes(upstreamUrl, `VOLA USSA ${cleanId}`, {
+        accept: 'application/json',
+        timeoutMs: 5_000,
+        dnsLookupFn: opts?.dnsLookupFn,
+        fetchFn: opts?.fetchFn,
       });
-      const bytes = await readBoundedFeedResponse(res, `VOLA USSA ${cleanId}`);
       const rawJson = JSON.parse(bytes.toString('utf8'));
       const pre = parseVolaPayload(rawJson, cleanId, {
         season: opts?.season,
@@ -307,12 +310,28 @@ export async function fetchVolaUssaRace(
             })
           : pre;
 
+      if (!linkedRace && finalPayload.is_fis_points_race && opts?.enrichFromDb !== false) {
+        linkedRace = await autoLinkLiveRaceCandidate({
+          provider: 'vola_ussa',
+          externalRaceId: cleanId,
+          externalUrl: upstreamUrl,
+          payload: finalPayload,
+          linkerFn: opts?.linkerFn,
+        });
+      }
+
       if (linkedRace) {
+        finalPayload.race.fis_race_id =
+          finalPayload.race.fis_race_id ?? linkedRace.fis_race_id;
         await maybeAdvanceRaceFreeze({
           raceId: linkedRace.race_id,
           online: finalPayload.online,
           finishersCount: finalPayload.penalty.finishers_count,
           penaltyStatus: finalPayload.penalty.status,
+          currentState: linkedRace.freeze_state as RaceFreezeState,
+          raceDate: linkedRace.race_date,
+          completedAtMs: linkedRace.frozen_at ? Date.parse(linkedRace.frozen_at) : null,
+          racers: finalPayload.racers,
           payload: finalPayload as unknown as Record<string, unknown>,
         });
       }

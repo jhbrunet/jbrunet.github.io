@@ -123,7 +123,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     normalized.length >= MIN_QUERY_CHARS;
 
   const [rate, cached] = isValidQuery
-    ? await Promise.all([ratePromise, getCachedAthleteLookup(cacheKeySuffix)])
+    ? await Promise.all([ratePromise, getCachedAthleteLookup(cacheKeySuffix, 'internal')])
     : [await ratePromise, null];
 
   if (!rate.allowed) {
@@ -248,7 +248,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
 
     const athletes = rows.slice(0, MAX_RESULTS).map(mapRowToAthlete);
-    await setCachedAthleteLookup(cacheResult.version, cacheKeySuffix, athletes);
+    await setCachedAthleteLookup(cacheResult.version, cacheKeySuffix, athletes, 'internal');
 
     return NextResponse.json(
       {

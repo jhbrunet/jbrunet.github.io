@@ -11,8 +11,8 @@ import {
 import dynamic from 'next/dynamic';
 import { useRunStore, type HubTheme, type Locale } from '@/data/runStore';
 import { isCmdOrCtrlK, isEditableTarget } from '@/lib/keyboardGuards';
+import { parseCalcDeepLinkParams } from '@/lib/calcDeepLink';
 import { yieldAfterPaint } from '@/lib/yieldToMain';
-import { CalcDeepLinkHydrator } from './CalcDeepLinkHydrator';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
 import {
   useHubStore,
@@ -31,14 +31,17 @@ const TeamRosterBar = dynamic(
   () => import('./TeamRosterBar').then((m) => m.TeamRosterBar),
   { ssr: false }
 );
-const RaceTelemetry = dynamic(() =>
-  import('./RaceTelemetry').then((m) => m.RaceTelemetry)
+const RaceTelemetry = dynamic(
+  () => import('./RaceTelemetry').then((m) => m.RaceTelemetry),
+  { ssr: false }
 );
-const CalcSuite = dynamic(() =>
-  import('./CalcSuite').then((m) => m.CalcSuite)
+const CalcSuite = dynamic(
+  () => import('./CalcSuite').then((m) => m.CalcSuite),
+  { ssr: false }
 );
-const AthleteLookup = dynamic(() =>
-  import('./AthleteLookup').then((m) => m.AthleteLookup)
+const AthleteLookup = dynamic(
+  () => import('./AthleteLookup').then((m) => m.AthleteLookup),
+  { ssr: false }
 );
 
 export type { RaceSubTab, TargetPrefill };
@@ -240,15 +243,22 @@ export function HubShell({
   );
 
   useEffect(() => {
-    hydrateLocalPrefs();
-    hydrateShortcuts();
-  }, [hydrateLocalPrefs, hydrateShortcuts]);
-
-  useEffect(() => {
-    if (routeLocale) {
-      setLocale(routeLocale);
-    }
-  }, [routeLocale, setLocale]);
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      startTransition(() => {
+        if (routeLocale) {
+          setLocale(routeLocale);
+        }
+        hydrateLocalPrefs();
+        hydrateShortcuts();
+      });
+    }, 1800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [routeLocale, setLocale, hydrateLocalPrefs, hydrateShortcuts]);
 
   useEffect(() => {
     if (myFisOpen) {
@@ -274,6 +284,10 @@ export function HubShell({
       if (initialParams.toString().length > 0) {
         isApplyingPopstateRef.current = true;
         syncFromUrlParams(initialParams);
+        const parsedCalc = parseCalcDeepLinkParams(initialParams);
+        if (parsedCalc) {
+          useHubStore.getState().applyCalcDeepLink(parsedCalc);
+        }
       }
       const st = useHubStore.getState();
       lastNavSigRef.current = [
@@ -288,6 +302,10 @@ export function HubShell({
       const nextParams = new URLSearchParams(window.location.search);
       isApplyingPopstateRef.current = true;
       syncFromUrlParams(nextParams);
+      const parsedCalc = parseCalcDeepLinkParams(nextParams);
+      if (parsedCalc) {
+        useHubStore.getState().applyCalcDeepLink(parsedCalc);
+      }
       const st = useHubStore.getState();
       lastNavSigRef.current = [
         st.mode,
@@ -387,22 +405,31 @@ export function HubShell({
     athleteQuery,
   ]);
 
-  // Fetch FIS list health once per mount (kept in store across transitions)
+  // Fetch FIS list health once per mount after hydration (kept in store across transitions)
   useEffect(() => {
+    let cancelled = false;
     const controller = new AbortController();
-    fetch('/api/hub/health', { cache: 'no-store', signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json() as Promise<HealthResponse>;
-      })
-      .then((json) => {
-        setHealth(json, false);
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setHealth(null, true);
-      });
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      fetch('/api/hub/health', { cache: 'no-store', signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json() as Promise<HealthResponse>;
+        })
+        .then((json) => {
+          if (cancelled) return;
+          startTransition(() => {
+            setHealth(json, false);
+          });
+        })
+        .catch((err) => {
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+          setHealth(null, true);
+        });
+    }, 2200);
     return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [setHealth]);
@@ -485,7 +512,6 @@ export function HubShell({
 
   return (
     <div className="hub-container hub-cockpit">
-      <CalcDeepLinkHydrator />
       <header
         className={`hub-header hub-cockpit-header ${
           displayMode === 'RACE' ? 'is-race-compact' : ''

@@ -13,7 +13,6 @@ import type {
   AthleteDetailResponse,
   AthleteResultEntry,
   AthleteSearchItem,
-  AthleteSearchResponse,
 } from './types';
 
 interface AthleteLookupProps {
@@ -69,8 +68,40 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
   const mainSearchRef = useRef<HTMLInputElement | null>(null);
   const h2hInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [attributionUrl, setAttributionUrl] = useState<string>(
+    'https://www.fis-ski.com/DB/alpine-skiing/biographies.html'
+  );
+
+  const mapInternalAthlete = useCallback((raw: Record<string, unknown>): AthleteSearchItem => {
+    const fisCode = String(raw.fis_code ?? raw.competitor_id ?? '').trim();
+    const rawPts = (raw.points as Record<string, number | null> | undefined) ?? {
+      SL: (raw.sl_pts as number | null | undefined) ?? null,
+      GS: (raw.gs_pts as number | null | undefined) ?? null,
+      SG: (raw.sg_pts as number | null | undefined) ?? null,
+      DH: (raw.dh_pts as number | null | undefined) ?? null,
+      AC: (raw.ac_pts as number | null | undefined) ?? null,
+    };
+    const rawRanks = (raw.ranks as Record<string, number | null> | undefined) ?? {
+      SL: (raw.sl_rank as number | null | undefined) ?? null,
+      GS: (raw.gs_rank as number | null | undefined) ?? null,
+      SG: (raw.sg_rank as number | null | undefined) ?? null,
+      DH: (raw.dh_rank as number | null | undefined) ?? null,
+      AC: (raw.ac_rank as number | null | undefined) ?? null,
+    };
+    return {
+      competitor_id: (raw.competitor_id as number | string | undefined) ?? fisCode,
+      fis_code: fisCode,
+      name: String(raw.name ?? raw.full_name ?? ''),
+      nation: String(raw.nation ?? ''),
+      gender: String(raw.gender ?? ''),
+      active: typeof raw.active === 'boolean' ? raw.active : true,
+      points: rawPts,
+      ranks: rawRanks,
+    };
+  }, []);
+
   const loadDetail = useCallback(
-    async (competitorId: number) => {
+    async (competitorId: number | string) => {
       detailAbortRef.current?.abort();
       const controller = new AbortController();
       detailAbortRef.current = controller;
@@ -78,10 +109,13 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
       setDetailLoading(true);
       setDetailErr(null);
       try {
-        const res = await fetch(`/api/hub/athletes/${competitorId}`, {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
+        const res = await fetch(
+          `/api/hub/athletes/${encodeURIComponent(String(competitorId))}`,
+          {
+            cache: 'no-store',
+            signal: controller.signal,
+          }
+        );
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.detail || `HTTP ${res.status}`);
@@ -104,6 +138,13 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
     async (q: string) => {
       const trimmed = q.trim();
       if (!trimmed) return;
+      if (trimmed.length < 3) {
+        searchAbortRef.current?.abort();
+        setSearching(false);
+        setSearchResults([], false);
+        setSearchErr(t.minCharsHint);
+        return;
+      }
       searchAbortRef.current?.abort();
       const controller = new AbortController();
       searchAbortRef.current = controller;
@@ -112,17 +153,26 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
       setSearchErr(null);
       try {
         const res = await fetch(
-          `/api/hub/athletes/search?q=${encodeURIComponent(trimmed)}&limit=25`,
+          `/api/internal/athletes?q=${encodeURIComponent(trimmed)}&limit=25`,
           { cache: 'no-store', signal: controller.signal }
         );
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.detail || `HTTP ${res.status}`);
         }
-        const json = (await res.json()) as AthleteSearchResponse;
-        setSearchResults(json.athletes, true);
-        if (json.athletes.length === 1) {
-          void loadDetail(json.athletes[0].competitor_id);
+        const json = (await res.json()) as {
+          attribution_url?: string;
+          athletes?: Array<Record<string, unknown>>;
+        };
+        if (json.attribution_url) {
+          setAttributionUrl(json.attribution_url);
+        }
+        const mapped = Array.isArray(json.athletes)
+          ? json.athletes.map(mapInternalAthlete)
+          : [];
+        setSearchResults(mapped, true);
+        if (mapped.length === 1) {
+          void loadDetail(mapped[0].competitor_id);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -133,7 +183,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
         }
       }
     },
-    [loadDetail, setSearchResults, t.searchError]
+    [loadDetail, mapInternalAthlete, setSearchResults, t.minCharsHint, t.searchError]
   );
 
   // Trigger search on external lookup handoff (from RACE row or ?q= URL param)
@@ -202,7 +252,11 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
   const runH2hSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = h2hQuery.trim();
-    if (!trimmed) return;
+    if (trimmed.length < 3) {
+      h2hAbortRef.current?.abort();
+      setH2hResults([]);
+      return;
+    }
     h2hAbortRef.current?.abort();
     const controller = new AbortController();
     h2hAbortRef.current = controller;
@@ -210,14 +264,23 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
     setH2hSearching(true);
     try {
       const res = await fetch(
-        `/api/hub/athletes/search?q=${encodeURIComponent(trimmed)}&limit=10`,
+        `/api/internal/athletes?q=${encodeURIComponent(trimmed)}&limit=10`,
         { cache: 'no-store', signal: controller.signal }
       );
       if (!res.ok) return;
-      const json = (await res.json()) as AthleteSearchResponse;
-      setH2hResults(json.athletes);
-      if (json.athletes.length === 1) {
-        void loadDetail(json.athletes[0].competitor_id);
+      const json = (await res.json()) as {
+        attribution_url?: string;
+        athletes?: Array<Record<string, unknown>>;
+      };
+      if (json.attribution_url) {
+        setAttributionUrl(json.attribution_url);
+      }
+      const mapped = Array.isArray(json.athletes)
+        ? json.athletes.map(mapInternalAthlete)
+        : [];
+      setH2hResults(mapped);
+      if (mapped.length === 1) {
+        void loadDetail(mapped[0].competitor_id);
         setH2hSearchOpen(false);
       }
     } catch {
@@ -455,13 +518,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
                 <div className="hub-race-top">
                   <span className="hub-mono">FIS {ath.fis_code}</span>
                   <span className="hub-mono">
-                    {[
-                      ath.nation,
-                      ath.gender,
-                      ath.birth_year ? String(ath.birth_year) : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {[ath.nation, ath.gender].filter(Boolean).join(' · ')}
                   </span>
                   <span
                     className={`hub-badge ${
@@ -491,6 +548,14 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
         </ul>
       )}
 
+      {results.length > 0 && (
+        <div className="hub-race-subline">
+          <a href={attributionUrl} target="_blank" rel="noopener noreferrer">
+            {t.fisAttributionLabel}
+          </a>
+        </div>
+      )}
+
       {detailLoading && (
         <div
           className="hub-state-box hub-state-loading"
@@ -518,17 +583,20 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
               <h2 className="hub-race-heading">{detail.profile.name}</h2>
               <div className="hub-race-subline">
                 {[
-                  detail.profile.club,
-                  detail.profile.team &&
-                  detail.profile.team !== detail.profile.club
-                    ? detail.profile.team
-                    : '',
-                  detail.profile.birth_year
-                    ? String(detail.profile.birth_year)
-                    : '',
+                  detail.profile.nation,
+                  detail.profile.gender,
+                  detail.profile.team || '',
                 ]
                   .filter(Boolean)
-                  .join(' · ') || '—'}
+                  .join(' · ') || 'FIS U18+'}
+                {' · '}
+                <a
+                  href={detail.fis_profile_url ?? attributionUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t.fisAttributionLabel}
+                </a>
               </div>
             </div>
             <div className="hub-profile-actions">
@@ -807,6 +875,7 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
         <p className="hub-shop-bridge-lead">{t.shopBridgeLead}</p>
         <Link
           href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+          prefetch={false}
           className="hub-btn hub-btn-secondary"
         >
           {t.shopBridgeCta}

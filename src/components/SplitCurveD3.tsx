@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { line, scaleLinear } from 'd3';
 import {
   FIS_CURVE_POINTS,
   getMatchedFisCurvePoint,
@@ -14,6 +13,7 @@ import {
   type Locale,
 } from '@/data/runStore';
 import { playSplitTick } from '@/lib/alpineAudio';
+import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 
 interface SplitCurveD3Props {
   locale: Locale;
@@ -47,14 +47,13 @@ export function SplitCurveD3({
   const innerH = SVG_HEIGHT - MARGIN.top - MARGIN.bottom;
 
   const { xScale, yScale, gsListPath, slListPath, gsPbPath, coords } = useMemo(() => {
-    const x = scaleLinear()
-      .domain([0, FIS_CURVE_POINTS.length - 1])
-      .range([MARGIN.left, MARGIN.left + innerW]);
+    const x = createLinearScale(
+      [0, FIS_CURVE_POINTS.length - 1],
+      [MARGIN.left, MARGIN.left + innerW]
+    );
 
     // Inverted domain so lower FIS points (better performance) climb upward visually
-    const y = scaleLinear()
-      .domain([135, 25])
-      .range([MARGIN.top + innerH, MARGIN.top]);
+    const y = createLinearScale([135, 25], [MARGIN.top + innerH, MARGIN.top]);
 
     const mapped = FIS_CURVE_POINTS.map((pt, idx) => ({
       point: pt,
@@ -67,20 +66,12 @@ export function SplitCurveD3({
     const slOnly = mapped.filter((m) => m.slY !== null);
     const pbTail = mapped.slice(-2);
 
-    const gsGen = line<(typeof mapped)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.gsY);
-
-    const slGen = line<(typeof mapped)[number]>()
-      .x((d) => d.cx)
-      .y((d) => d.slY ?? d.gsY);
-
     return {
       xScale: x,
       yScale: y,
-      gsListPath: gsGen(listOnly) ?? '',
-      slListPath: slGen(slOnly) ?? '',
-      gsPbPath: gsGen(pbTail) ?? '',
+      gsListPath: buildPolylinePath(listOnly.map((d) => [d.cx, d.gsY])),
+      slListPath: buildPolylinePath(slOnly.map((d) => [d.cx, d.slY ?? d.gsY])),
+      gsPbPath: buildPolylinePath(pbTail.map((d) => [d.cx, d.gsY])),
       coords: mapped,
     };
   }, [innerH, innerW]);

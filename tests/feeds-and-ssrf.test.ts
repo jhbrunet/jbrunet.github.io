@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fetchAlpineCanadaLiveRace, parseAcaPayload } from '@/lib/feeds/adapters/alpineCanadaLive';
 import {
+  fetchFisLiveRace,
   normalizeFisCodex,
   parseFisLiveMainXml,
   phpUnserializeLt,
@@ -10,6 +11,8 @@ import {
 import {
   cleanLtText,
   decodeLtBytes,
+  fetchLiveTimingDailyBoard,
+  fetchLiveTimingRace,
   parseAjRaceBytes,
   parseDailyRaces,
 } from '@/lib/feeds/adapters/liveTimingCom';
@@ -432,4 +435,106 @@ describe('FIS Live XML/PHP, Alpine Canada Live & VOLA USSA Zod Adapters', () => 
     expect(volaParsed.provider).toBe('vola_ussa');
     expect(volaParsed.attribution.host).toBe('vola.ussalivetiming.com');
   });
+
+  it('routes all 4 timing adapters through safeFetchAllowlistedFeed and blocks private DNS IPs before fetching', async () => {
+    let fetchCalls = 0;
+    const blockingFetch: typeof fetch = async () => {
+      fetchCalls += 1;
+      return new Response('{}', { status: 200 });
+    };
+    const privateDns = async () => [{ address: '169.254.169.254' }];
+
+    await expect(
+      fetchAlpineCanadaLiveRace('MEC26.230', {
+        killSwitchEnv: { FEED_ENABLED_ACA: 'true' },
+        enrichFromDb: false,
+        poller: new LiveSingleFlightPoller({ redis: null }),
+        dnsLookupFn: privateDns,
+        fetchFn: blockingFetch,
+      })
+    ).rejects.toThrow(FeedUpstreamError);
+
+    await expect(
+      fetchLiveTimingRace('309223', {
+        killSwitchEnv: { FEED_ENABLED_LT: 'true' },
+        enrichFromDb: false,
+        poller: new LiveSingleFlightPoller({ redis: null }),
+        dnsLookupFn: async () => [{ address: '127.0.0.1' }],
+        fetchFn: blockingFetch,
+      })
+    ).rejects.toThrow(FeedUpstreamError);
+
+    await expect(
+      fetchLiveTimingDailyBoard({
+        date: '2026-12-15',
+        killSwitchEnv: { FEED_ENABLED_LT: 'true' },
+        poller: new LiveSingleFlightPoller({ redis: null }),
+        dnsLookupFn: privateDns,
+        fetchFn: blockingFetch,
+      })
+    ).rejects.toThrow(FeedUpstreamError);
+
+    await expect(
+      fetchFisLiveRace('0484', {
+        killSwitchEnv: { FEED_ENABLED_FIS: 'true' },
+        enrichFromDb: false,
+        poller: new LiveSingleFlightPoller({ redis: null }),
+        dnsLookupFn: privateDns,
+        fetchFn: blockingFetch,
+      })
+    ).rejects.toThrow(FeedUpstreamError);
+
+    await expect(
+      fetchVolaUssaRace('ussa-ssrf-test', {
+        killSwitchEnv: { FEED_ENABLED_VOLA: 'true' },
+        enrichFromDb: false,
+        poller: new LiveSingleFlightPoller({ redis: null }),
+        dnsLookupFn: privateDns,
+        fetchFn: blockingFetch,
+      })
+    ).rejects.toThrow(FeedUpstreamError);
+
+    expect(fetchCalls).toBe(0);
+  });
+
+  it('namespaces live race single-flight cache keys by season and category without cross-season poisoning', async () => {
+    const ajBytes = readFix('aj_309223.txt');
+    const sharedPoller = new LiveSingleFlightPoller({ redis: null });
+    let upstreamFetches = 0;
+    const mockFetch: typeof fetch = async () => {
+      upstreamFetches += 1;
+      return new Response(new Uint8Array(ajBytes), {
+        status: 200,
+        headers: { 'content-type': 'text/plain; charset=iso-8859-1' },
+      });
+    };
+    const publicDns = async () => [{ address: '93.184.216.34' }];
+
+    const r2026 = await fetchLiveTimingRace('309223', {
+      season: 2026,
+      category: 'FIS',
+      killSwitchEnv: { FEED_ENABLED_LT: 'true' },
+      enrichFromDb: false,
+      poller: sharedPoller,
+      dnsLookupFn: publicDns,
+      fetchFn: mockFetch,
+    });
+    expect(r2026.data.penalty.adder).toBe(0);
+    expect(r2026.data.penalty.applied_penalty).toBe(24.25);
+
+    const r2027 = await fetchLiveTimingRace('309223', {
+      season: 2027,
+      category: 'FIS',
+      killSwitchEnv: { FEED_ENABLED_LT: 'true' },
+      enrichFromDb: false,
+      poller: sharedPoller,
+      dnsLookupFn: publicDns,
+      fetchFn: mockFetch,
+    });
+    expect(r2027.cacheStatus).toBe('MISS_FETCHED');
+    expect(r2027.data.penalty.adder).toBe(8);
+    expect(r2027.data.penalty.applied_penalty).toBe(32.25);
+    expect(upstreamFetches).toBe(2);
+  });
 });
+

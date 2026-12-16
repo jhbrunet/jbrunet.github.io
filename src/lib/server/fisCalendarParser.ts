@@ -38,7 +38,7 @@ const CATEGORY_LEVEL_MAP: Record<string, string> = {
   WC: 'L0',
   COM: 'L0',
   WQUA: 'L0',
-  // Level 1 — Continental Cups / World Juniors / Universiade
+  // Level 1 — Continental Cups / World Juniors / Youth Olympic / Universiade
   ANC: 'L1',
   EC: 'L1',
   ECOM: 'L1',
@@ -47,9 +47,11 @@ const CATEGORY_LEVEL_MAP: Record<string, string> = {
   SAC: 'L1',
   UVS: 'L1',
   WJC: 'L1',
+  YOG: 'L1',
   EQUA: 'L1-EQUA',
-  // Level 2 — National Championships
+  // Level 2 — National Championships & National Junior Championships
   NC: 'L2',
+  NJC: 'L2',
   // Level 3 — Standard FIS / Junior / Citizen / University / Challenge
   AWG: 'L3',
   CISM: 'L3',
@@ -58,10 +60,8 @@ const CATEGORY_LEVEL_MAP: Record<string, string> = {
   FIS: 'L3',
   FQUA: 'L3',
   JUN: 'L3',
-  NJC: 'L3',
   NJR: 'L3',
   UNI: 'L3',
-  YOG: 'L3',
   CHL: 'L3-CHL',
   CIT: 'L3-CHL',
   CITWC: 'L3-CHL',
@@ -105,7 +105,7 @@ const CATEGORY_PHRASE_MAP: Array<[RegExp, string]> = [
 ];
 
 const EXCLUDED_U16_NON_FIS_RE =
-  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10)|children(?:'?s)?|whistler\s+cup|kinder|ysl|masters?|para(?:lympic|[- ]?alpine)?|wpas|training\s+run|downhill\s+training|super[- ]?g\s+training|official\s+training|exhibition|nastar|team\s+parallel|team\s+combined|parallel\s+(?:slalom|giant\s+slalom)|city\s+event)\b/i;
+  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10)|children(?:'?s)?|chi|k1|k2|youth(?!\s+olympic)|whistler\s+cup|kinder|ysl|masters?|para(?:lympic|[- ]?alpine)?|wpas|training\s+run|downhill\s+training|super[- ]?g\s+training|official\s+training|exhibition|nastar|team\s+parallel|team\s+combined|parallel\s+(?:slalom|giant\s+slalom)|city\s+event)\b/i;
 
 const NATION_RE = /^[A-Z]{3}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

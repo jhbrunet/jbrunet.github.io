@@ -96,7 +96,7 @@ export default async function HubPage() {
           <nav className="fis-guide-links" aria-label="FIS tools and profile links">
             {SEO_FOOTER.links.map((lnk) => (
               <span key={lnk.href}>
-                <Link href={lnk.href} className="fis-guide-link">
+                <Link href={lnk.href} prefetch={false} className="fis-guide-link">
                   {lnk.label}
                 </Link>{' '}
               </span>

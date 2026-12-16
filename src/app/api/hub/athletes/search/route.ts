@@ -108,7 +108,7 @@ export async function GET(request: Request) {
   }
 
   const cacheSuffix = `${normalized}:${limit}`;
-  const cached = await getCachedAthleteLookup(cacheSuffix);
+  const cached = await getCachedAthleteLookup(cacheSuffix, 'hub');
   if (cached.hit !== null) {
     return NextResponse.json(
       {
@@ -198,7 +198,7 @@ export async function GET(request: Request) {
     }));
 
     if (mapped.length > 0) {
-      await setCachedAthleteLookup(cached.version, cacheSuffix, mapped);
+      await setCachedAthleteLookup(cached.version, cacheSuffix, mapped, 'hub');
     }
 
     return NextResponse.json(

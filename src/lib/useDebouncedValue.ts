@@ -6,6 +6,7 @@ export function useDebouncedValue<T>(value: T, delayMs = 350): T {
   const [debounced, setDebounced] = useState<T>(value);
 
   useEffect(() => {
+    if (Object.is(value, debounced)) return;
     const timer = window.setTimeout(() => {
       setDebounced(value);
     }, delayMs);
@@ -13,7 +14,7 @@ export function useDebouncedValue<T>(value: T, delayMs = 350): T {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [value, delayMs]);
+  }, [value, debounced, delayMs]);
 
   return debounced;
 }

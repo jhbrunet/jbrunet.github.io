@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { getRedisClient } from '@/lib/redis';
+import {
+  safeFetchAllowlistedFeed,
+  type SafeFetchOptions,
+} from '@/lib/server/feedUrlValidator';
 
 export const SOFT_TTL_MS = 25_000;
 export const JITTER_MAX_MS = 3_000;
@@ -77,6 +81,25 @@ export async function readBoundedFeedResponse(
     }
   }
   return Buffer.concat(chunks, total);
+}
+
+export async function fetchAllowlistedFeedBytes(
+  url: string,
+  label: string,
+  opts?: SafeFetchOptions
+): Promise<{ bytes: Buffer; contentType: string; externalUrl: string }> {
+  const res = await safeFetchAllowlistedFeed(url, opts);
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new FeedNotFoundError(`${label} feed not found`);
+    }
+    throw new FeedUpstreamError(res.error, res.status);
+  }
+  return {
+    bytes: res.bytes,
+    contentType: res.contentType,
+    externalUrl: res.validated.externalUrl,
+  };
 }
 
 export interface SingleFlightRedisLike {

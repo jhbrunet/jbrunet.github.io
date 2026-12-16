@@ -1393,6 +1393,8 @@
   height: 48px;
   overflow: hidden;
   pointer-events: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
 }
 
 @media (min-width: 960px) {
@@ -1506,6 +1508,8 @@
   border-top: var(--border-strong);
   padding-top: var(--space-4);
   transition: border-color var(--dur-fast) var(--ease-physical);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 
 .gate-block.is-active-gate {
@@ -5077,6 +5081,8 @@
   background-color: var(--color-surface-deep);
   padding: var(--space-4) var(--space-4) calc(var(--space-5) + var(--dock-height));
   margin-top: var(--space-5);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 
 @media (min-width: 960px) {

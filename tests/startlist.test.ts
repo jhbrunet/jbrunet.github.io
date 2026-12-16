@@ -672,3 +672,82 @@ describe('Hardened /api/internal/startlist Route Handler', () => {
     }
   });
 });
+
+describe('2026/27 FIS CHL vs youth start-list category rules and penalty floors', () => {
+  it('accepts Challenge League (CHL) start lists while rejecting U14/U16/CHI/YOUTH/K1/K2/NASTAR/MASTERS', () => {
+    const chlCsv = [
+      'CHALLENGE LEAGUE SLALOM · CAT: CHL',
+      'CODEX: 0484',
+      'Bib;FIS Code;Name;YB;Club;FIS Pts',
+      '1;6100596;SKIER ALPHA;2005;Club A;32.10',
+      '2;56881;SKIER BETA;2004;Club B;44.50',
+      '3;6101352;SKIER GAMMA;2006;Club C;51.20',
+    ].join('\n');
+    const chlRes = parseCsvStartList(chlCsv);
+    expect(chlRes.ok).toBe(true);
+    if (chlRes.ok) {
+      expect(chlRes.entries).toEqual([
+        { b: 1, f: '6100596' },
+        { b: 2, f: '56881' },
+        { b: 3, f: '6101352' },
+      ]);
+      expect(JSON.stringify(chlRes)).not.toContain('SKIER ALPHA');
+      expect(JSON.stringify(chlRes)).not.toContain('2005');
+    }
+
+    for (const badTag of ['CHI', 'U16', 'U14', 'YOUTH', 'CHILDREN', 'K1', 'K2', 'NASTAR', 'MASTERS']) {
+      const badCsv = [
+        `${badTag} ALPINE CUP`,
+        'Bib,FIS Code,Name,YB,FIS Pts',
+        '1,6100596,SKIER ONE,2006,45.00',
+        '2,56881,SKIER TWO,2006,55.00',
+        '3,6101352,SKIER THREE,2006,65.00',
+      ].join('\n');
+      const res = parseCsvStartList(badCsv);
+      expect(res.ok, `${badTag} should be rejected`).toBe(false);
+    }
+
+    // PDF rows with Challenge League must succeed
+    const chlPdfRows = [
+      ['TREMBLANT CHALLENGE LEAGUE GS CAT CHL CODEX 0484'],
+      ['1 6100596 ONE 2005 CAN 42.10'],
+      ['2 56881 TWO 2004 CAN 51.00'],
+      ['3 6101352 THREE 2006 CAN 59.30'],
+    ];
+    const pdfRes = parseRowsToStartList(chlPdfRows, 'pdf');
+    expect(pdfRes.ok).toBe(true);
+  });
+
+  it('computes start-list penalty floors with 2026/27 +8 adder applied before clamping for CHL, EQUA, NJC, YOG', () => {
+    const lowStarters = [10, 10, 10, 10, 10].map((pts, idx) => ({ bib: idx + 1, fis_points: pts }));
+    const highStarters = [40, 40, 40, 40, 40].map((pts, idx) => ({ bib: idx + 1, fis_points: pts }));
+
+    const chlLow = calculateStartListPenaltyFloor({ discipline: 'GS', category: 'CHL', season: 2027, starters: lowStarters });
+    expect(chlLow.category).toBe('CHL');
+    expect(chlLow.adder).toBe(8);
+    expect(chlLow.raw_floor).toBe(10);
+    expect(chlLow.penalty_floor).toBe(40);
+    expect(chlLow.clamped).toBe(true);
+
+    const chlHigh = calculateStartListPenaltyFloor({ discipline: 'GS', category: 'CHL', season: 2027, starters: highStarters });
+    expect(chlHigh.raw_floor).toBe(40);
+    expect(chlHigh.penalty_floor).toBe(48);
+    expect(chlHigh.clamped).toBe(false);
+
+    const equaLow = calculateStartListPenaltyFloor({ discipline: 'GS', category: 'EQUA', season: 2027, starters: lowStarters });
+    expect(equaLow.adder).toBe(0);
+    expect(equaLow.penalty_floor).toBe(23);
+    expect(equaLow.clamped).toBe(true);
+
+    const njcLow = calculateStartListPenaltyFloor({ discipline: 'GS', category: 'NJC', season: 2027, starters: lowStarters });
+    expect(njcLow.adder).toBe(8);
+    expect(njcLow.penalty_floor).toBe(20);
+    expect(njcLow.clamped).toBe(true);
+
+    const yogLow = calculateStartListPenaltyFloor({ discipline: 'GS', category: 'YOG', season: 2027, starters: lowStarters });
+    expect(yogLow.adder).toBe(0);
+    expect(yogLow.penalty_floor).toBe(15);
+    expect(yogLow.clamped).toBe(true);
+  });
+});
+

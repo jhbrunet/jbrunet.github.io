@@ -17,6 +17,8 @@ export interface AthleteLookupItem {
   ac_rank: number | null;
 }
 
+export type AthleteLookupNamespace = 'internal' | 'hub';
+
 export interface AthleteLookupCacheRead {
   version: string;
   hit: AthleteLookupItem[] | null;
@@ -24,10 +26,20 @@ export interface AthleteLookupCacheRead {
 }
 
 const CACHE_VER_KEY = 'fis:athletes:ver';
-const CACHE_KEY_PREFIX = 'fis:athletes:q';
 const REDIS_TTL_SECONDS = 21_600;
 const LOCAL_TTL_MS = 60_000;
 const MAX_LOCAL_ENTRIES = 512;
+
+function getCacheKeyPrefix(namespace: AthleteLookupNamespace): string {
+  return `fis:athletes:${namespace}:q`;
+}
+
+function getLocalCacheKey(
+  namespace: AthleteLookupNamespace,
+  cacheKeySuffix: string
+): string {
+  return `${namespace}:${cacheKeySuffix}`;
+}
 
 const READ_VERSIONED_CACHE_LUA = `
 local ver = redis.call('GET', KEYS[1]) or '0'
@@ -43,7 +55,7 @@ const localCache = new Map<
 let localVersion = '0';
 
 function setLocalCacheEntry(
-  cacheKeySuffix: string,
+  localKey: string,
   version: string,
   items: AthleteLookupItem[]
 ): void {
@@ -53,7 +65,7 @@ function setLocalCacheEntry(
       localCache.delete(oldestKey);
     }
   }
-  localCache.set(cacheKeySuffix, {
+  localCache.set(localKey, {
     expiresAt: Date.now() + LOCAL_TTL_MS,
     version,
     items,
@@ -61,9 +73,11 @@ function setLocalCacheEntry(
 }
 
 export async function getCachedAthleteLookup(
-  cacheKeySuffix: string
+  cacheKeySuffix: string,
+  namespace: AthleteLookupNamespace = 'hub'
 ): Promise<AthleteLookupCacheRead> {
-  const localEntry = localCache.get(cacheKeySuffix);
+  const localKey = getLocalCacheKey(namespace, cacheKeySuffix);
+  const localEntry = localCache.get(localKey);
   if (localEntry) {
     if (localEntry.expiresAt > Date.now() && localEntry.version === localVersion) {
       return {
@@ -72,7 +86,7 @@ export async function getCachedAthleteLookup(
         source: 'memory',
       };
     }
-    localCache.delete(cacheKeySuffix);
+    localCache.delete(localKey);
   }
 
   const redis = getRedisClient();
@@ -81,10 +95,11 @@ export async function getCachedAthleteLookup(
   }
 
   try {
+    const prefix = getCacheKeyPrefix(namespace);
     const rawResult = await redis.eval(
       READ_VERSIONED_CACHE_LUA,
       [CACHE_VER_KEY],
-      [CACHE_KEY_PREFIX, cacheKeySuffix]
+      [prefix, cacheKeySuffix]
     );
 
     if (Array.isArray(rawResult) && rawResult.length >= 2) {
@@ -106,7 +121,7 @@ export async function getCachedAthleteLookup(
       }
       if (Array.isArray(parsed)) {
         const items = parsed as AthleteLookupItem[];
-        setLocalCacheEntry(cacheKeySuffix, version, items);
+        setLocalCacheEntry(localKey, version, items);
         return { version, hit: items, source: 'redis' };
       }
 
@@ -122,13 +137,15 @@ export async function getCachedAthleteLookup(
 export async function setCachedAthleteLookup(
   version: string,
   cacheKeySuffix: string,
-  athletes: AthleteLookupItem[]
+  athletes: AthleteLookupItem[],
+  namespace: AthleteLookupNamespace = 'hub'
 ): Promise<void> {
   if (version !== localVersion) {
     localCache.clear();
     localVersion = version;
   }
-  setLocalCacheEntry(cacheKeySuffix, version, athletes);
+  const localKey = getLocalCacheKey(namespace, cacheKeySuffix);
+  setLocalCacheEntry(localKey, version, athletes);
 
   const redis = getRedisClient();
   if (!redis) {
@@ -137,7 +154,7 @@ export async function setCachedAthleteLookup(
 
   try {
     await redis.set(
-      `${CACHE_KEY_PREFIX}:${version}:${cacheKeySuffix}`,
+      `${getCacheKeyPrefix(namespace)}:${version}:${cacheKeySuffix}`,
       JSON.stringify(athletes),
       { ex: REDIS_TTL_SECONDS }
     );

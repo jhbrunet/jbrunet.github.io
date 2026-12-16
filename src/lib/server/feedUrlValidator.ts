@@ -143,6 +143,10 @@ export function extractExternalRaceId(
     if (htmlMatch) {
       return htmlMatch[1].length <= 4 ? htmlMatch[1].padStart(4, '0') : htmlMatch[1];
     }
+    const mainXmlMatch = /\/al\/main(\d{3,6})\.xml/i.exec(path);
+    if (mainXmlMatch) {
+      return mainXmlMatch[1].length <= 4 ? mainXmlMatch[1].padStart(4, '0') : mainXmlMatch[1];
+    }
     const livePathMatch = /\/live(\d{3,6})\b/i.exec(path);
     if (livePathMatch) {
       return livePathMatch[1].length <= 4 ? livePathMatch[1].padStart(4, '0') : livePathMatch[1];
@@ -202,7 +206,10 @@ export function extractExternalRaceId(
   return null;
 }
 
-export function validateFeedUrl(rawUrl: string): FeedUrlValidationResult {
+export function validateFeedUrl(
+  rawUrl: string,
+  opts?: { requireRaceId?: boolean }
+): FeedUrlValidationResult {
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > MAX_URL_LENGTH) {
     return { ok: false, error: 'Feed URL must be between 1 and 512 characters.' };
@@ -242,7 +249,7 @@ export function validateFeedUrl(rawUrl: string): FeedUrlValidationResult {
   }
 
   const externalRaceId = extractExternalRaceId(provider, parsed);
-  if (!externalRaceId) {
+  if (opts?.requireRaceId !== false && !externalRaceId) {
     return {
       ok: false,
       error: `Could not extract a valid race identifier from ${host} URL.`,
@@ -258,7 +265,7 @@ export function validateFeedUrl(rawUrl: string): FeedUrlValidationResult {
     ok: true,
     provider,
     host,
-    externalRaceId,
+    externalRaceId: externalRaceId ?? '',
     externalUrl: parsed.toString(),
   };
 }
@@ -267,6 +274,7 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   timeoutMs?: number;
   accept?: string;
+  requireRaceId?: boolean;
   dnsLookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
   fetchFn?: typeof fetch;
 }
@@ -278,7 +286,7 @@ export async function safeFetchAllowlistedFeed(
   | { ok: true; validated: ValidatedFeedUrl; bytes: Buffer; contentType: string }
   | { ok: false; status: number; error: string }
 > {
-  const validated = validateFeedUrl(rawUrl);
+  const validated = validateFeedUrl(rawUrl, { requireRaceId: opts?.requireRaceId });
   if (!validated.ok) {
     return { ok: false, status: 400, error: validated.error };
   }
@@ -344,7 +352,7 @@ export async function safeFetchAllowlistedFeed(
   if (!res.ok) {
     return {
       ok: false,
-      status: 502,
+      status: res.status === 404 ? 404 : 502,
       error: `Upstream returned HTTP ${res.status}.`,
     };
   }

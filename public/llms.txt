@@ -36,5 +36,5 @@
   - Super-G (SG): F = 1190, Max = 270.00, 2026/27 List = Best 2 (+20% single-result surcharge)
   - Downhill (DH): F = 1250, Max = 330.00, 2026/27 List = Best 2 (+20% single-result surcharge)
   - Alpine Combined (AC): F = 1360, Max = 270.00, 2026/27 List = Best 2 (+20% single-result surcharge)
-- 2026/27 Penalty Formula: `Penalty = (A + B - C) / 10 + Z + Adder`, with `Z = 0.00` (historical correction factor, zero under current FIS ICR rules) and `+8.00` adder on Level 2–4 races (L0 OWG/WSC/WC min 0.00; L1 NAC/EC/WJC/SAC/ANC/FEC min 15.00; L1-EQUA min 23.00; L2 NC min 20.00; L3 FIS/NJR/UNI min 23.00; L3-CHL CHL/CIT/CITWC min 40.00; L4 ENL min 60.00).
+- 2026/27 Penalty Formula: `Penalty = clamp((A + B - C) / 10 + Z + Adder, category_min, category_max)`, with `Z = 0.00` and the `+8.00` adder applied on Level 2–4 races BEFORE clamping to the category minimum floor (L0 OWG/WSC/WC min 0.00 +0.00; L1 NAC/EC/WJC/YOG/SAC/ANC/FEC min 15.00 +0.00; L1-EQUA EQUA min 23.00 +0.00; L2 NC/NJC min 20.00 +8.00; L3 FIS/NJR/JUN/UNI min 23.00 +8.00; L3-CHL CHL/CIT/CITWC min 40.00 +8.00; L4 ENL min 60.00 +8.00).
 - 2026/27 FIS Points List Cadence: Weekly publication (published Tuesdays, valid Thursdays).

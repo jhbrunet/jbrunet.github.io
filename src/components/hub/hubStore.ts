@@ -1,15 +1,8 @@
 import { create } from 'zustand';
 import type { ParsedCalcDeepLink } from '@/lib/calcDeepLink';
-import {
-  listRecentRaces,
-  readMyFisPref,
-  readPinnedRostersPref,
-  writeMyFisPref,
-  writePinnedRostersPref,
-  type RecentRaceSummary,
-} from '@/lib/raceClientDb';
+import type { RecentRaceSummary } from '@/lib/raceClientDb';
 import type { TeamRosterPin } from '@/lib/timing/timingEngine';
-import { resolveEffectiveRunPhase } from './raceTelemetryUtils';
+import { resolveEffectiveRunPhase } from './runPhaseUtil';
 import type {
   AthleteDetailResponse,
   AthleteSearchItem,
@@ -64,6 +57,20 @@ const LS_ROSTERS_KEY = 'jb_hub_rosters_v1';
 
 export function getTodayIso(): string {
   const now = new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Toronto',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to local clock when Intl timeZone data is unavailable
+  }
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -390,6 +397,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setHealth: (health, healthErr) => set({ health, healthErr }),
 
   refreshRecentRaces: async () => {
+    const { listRecentRaces } = await import('@/lib/raceClientDb');
     const recents = await listRecentRaces(8);
     set({ recentRaces: recents });
   },
@@ -414,6 +422,13 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
     });
 
     void (async () => {
+      const {
+        listRecentRaces,
+        readMyFisPref,
+        readPinnedRostersPref,
+        writeMyFisPref,
+        writePinnedRostersPref,
+      } = await import('@/lib/raceClientDb');
       const [idbFis, idbRostersPref, idbRecent] = await Promise.all([
         readMyFisPref(),
         readPinnedRostersPref(),
@@ -632,7 +647,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   setMyFisCode: (code) => {
     const clean = code.replace(/[^\d]/g, '').slice(0, 10);
     writeStorageJson(LS_MY_FIS_KEY, clean);
-    void writeMyFisPref(clean);
+    void import('@/lib/raceClientDb').then((db) => db.writeMyFisPref(clean));
     set({ myFisCode: clean });
   },
 
@@ -643,13 +658,19 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       ? current.filter((t) => t !== token)
       : [...current, token];
     writeStorageJson(LS_PINNED_KEY, next);
-    void writePinnedRostersPref(get().teamRosters, next);
+    const rosters = get().teamRosters;
+    void import('@/lib/raceClientDb').then((db) =>
+      db.writePinnedRostersPref(rosters, next)
+    );
     set({ pinnedTokens: next });
   },
 
   clearPinnedTokens: () => {
     writeStorageJson(LS_PINNED_KEY, []);
-    void writePinnedRostersPref(get().teamRosters, []);
+    const rosters = get().teamRosters;
+    void import('@/lib/raceClientDb').then((db) =>
+      db.writePinnedRostersPref(rosters, [])
+    );
     set({ pinnedTokens: [] });
   },
 
@@ -691,7 +712,10 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
         : [nextRoster, ...current].slice(0, 12);
 
     writeStorageJson(LS_ROSTERS_KEY, next);
-    void writePinnedRostersPref(next, get().pinnedTokens);
+    const pins = get().pinnedTokens;
+    void import('@/lib/raceClientDb').then((db) =>
+      db.writePinnedRostersPref(next, pins)
+    );
     set({ teamRosters: next });
   },
 
@@ -700,14 +724,20 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       r.id === id ? { ...r, active: !r.active, updatedAt: Date.now() } : r
     );
     writeStorageJson(LS_ROSTERS_KEY, next);
-    void writePinnedRostersPref(next, get().pinnedTokens);
+    const pins = get().pinnedTokens;
+    void import('@/lib/raceClientDb').then((db) =>
+      db.writePinnedRostersPref(next, pins)
+    );
     set({ teamRosters: next });
   },
 
   removeTeamRoster: (id) => {
     const next = get().teamRosters.filter((r) => r.id !== id);
     writeStorageJson(LS_ROSTERS_KEY, next);
-    void writePinnedRostersPref(next, get().pinnedTokens);
+    const pins = get().pinnedTokens;
+    void import('@/lib/raceClientDb').then((db) =>
+      db.writePinnedRostersPref(next, pins)
+    );
     set({ teamRosters: next });
   },
 

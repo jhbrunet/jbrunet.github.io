@@ -4,7 +4,19 @@ import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { FisCalculatorGuide } from '@/components/hub/FisCalculatorGuide';
 import { FisCalculatorPageShell } from '@/components/hub/FisCalculatorPageShell';
 import '@/styles/hub.css';
-import { buildCalculatorJsonLd, SITE_URL } from '@/data/seoData';
+import { buildCalculatorJsonLd, CALC_GUIDE_COPY, SITE_URL } from '@/data/seoData';
+
+const FR_CALC_META = CALC_GUIDE_COPY.fr;
+const FR_CALC_HEADER = {
+  pageTag: FR_CALC_META.pageTag,
+  h1: FR_CALC_META.h1,
+  subtitle: FR_CALC_META.subtitle,
+  liveCta: FR_CALC_META.liveCta,
+  switchLocaleLabel: FR_CALC_META.switchLocaleLabel,
+  switchLocaleHref: FR_CALC_META.switchLocaleHref,
+  quickNavLabel: FR_CALC_META.quickNavLabel,
+  quickLinks: FR_CALC_META.quickLinks,
+};
 
 export const metadata: Metadata = {
   title: {
@@ -76,7 +88,7 @@ export default function CalculateurPointsFisPage() {
       />
       <SiteHeader routeLocale="fr" currentPath="/calculateur-points-fis" />
       <main id="start-gate" className="course-main hub-main">
-        <FisCalculatorPageShell routeLocale="fr" />
+        <FisCalculatorPageShell routeLocale="fr" headerCopy={FR_CALC_HEADER} />
         <FisCalculatorGuide locale="fr" />
         <SiteLegalFooter routeLocale="fr" isToolRoute />
       </main>

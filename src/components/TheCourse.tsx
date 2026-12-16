@@ -2,17 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
-  BIB_IDENTITY,
   COMEBACK_LOG_2026,
   COURSE_COPY,
-  COURSE_GATE_STATUSES,
   COURSE_TOTAL_RUN_SECONDS,
   DLS_SEASONS,
-  HERO_COPY,
-  RUN_EXPERIENCE_COPY,
 } from '@/data/careerData';
 import {
   getMediaSlot,
@@ -27,6 +22,12 @@ import {
   type Locale,
 } from '@/data/runStore';
 import {
+  BIB_IDENTITY,
+  COURSE_GATE_STATUSES,
+  HERO_COPY,
+  RUN_EXPERIENCE_COPY,
+} from '@/data/siteChromeData';
+import {
   playFinishBeam,
   playGateSlap,
   playLatchClick,
@@ -37,11 +38,13 @@ import { isEditableTarget } from '@/lib/keyboardGuards';
 import { CourseGateConnector } from './CourseGateConnector';
 import { CourseTelemetryDeck } from './CourseTelemetryDeck';
 
-const SplitCurveD3 = dynamic(() =>
-  import('./SplitCurveD3').then((m) => m.SplitCurveD3)
+const SplitCurveD3 = dynamic(
+  () => import('./SplitCurveD3').then((m) => m.SplitCurveD3),
+  { ssr: false }
 );
-const TelemetryContextBay = dynamic(() =>
-  import('./TelemetryContextBay').then((m) => m.TelemetryContextBay)
+const TelemetryContextBay = dynamic(
+  () => import('./TelemetryContextBay').then((m) => m.TelemetryContextBay),
+  { ssr: false }
 );
 
 interface LenisLike {
@@ -74,6 +77,7 @@ interface GateMediaFigureProps {
   ratioClass: 'ratio-3-2' | 'ratio-16-9' | 'ratio-1-1';
   locale: Locale;
   reducedMotion: boolean;
+  engaged: boolean;
   placeholderLabel: string;
   useMotionLoop?: boolean;
 }
@@ -83,6 +87,7 @@ function GateMediaFigure({
   ratioClass,
   locale,
   reducedMotion,
+  engaged,
   placeholderLabel,
   useMotionLoop = false,
 }: GateMediaFigureProps) {
@@ -93,7 +98,7 @@ function GateMediaFigure({
   const hasVideo = Boolean(ambientClip || (slot.mediaType === 'video' && slot.src));
 
   useEffect(() => {
-    if (!hasVideo) return;
+    if (!engaged || !hasVideo || reducedMotion) return;
     const el = figRef.current;
     if (!el || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(
@@ -107,12 +112,7 @@ function GateMediaFigure({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [hasVideo]);
-
-  const imgSizes =
-    ratioClass === 'ratio-1-1'
-      ? '(max-width: 767px) 92vw, 280px'
-      : '(max-width: 767px) 92vw, (max-width: 1200px) 56vw, 720px';
+  }, [engaged, hasVideo, reducedMotion]);
 
   if (slot.available && (slot.webpSrc || slot.src)) {
     const posterImageSrc =
@@ -124,7 +124,7 @@ function GateMediaFigure({
         aria-label={slot.caption[locale]}
         data-parallax-frame
       >
-        {ambientClip && videoReady ? (
+        {ambientClip && videoReady && !reducedMotion ? (
           <video
             autoPlay
             muted
@@ -139,9 +139,9 @@ function GateMediaFigure({
           >
             <source src={ambientClip.src} type="video/mp4" />
           </video>
-        ) : slot.mediaType === 'video' && slot.src && videoReady ? (
+        ) : slot.mediaType === 'video' && slot.src && videoReady && !reducedMotion ? (
           <video
-            autoPlay={!reducedMotion}
+            autoPlay
             muted
             loop
             playsInline
@@ -155,16 +155,20 @@ function GateMediaFigure({
             <source src={slot.src} type="video/mp4" />
           </video>
         ) : (
-          <Image
-            src={posterImageSrc}
-            alt={slot.alt[locale]}
-            width={slot.width}
-            height={slot.height}
-            loading="lazy"
-            quality={85}
-            sizes={imgSizes}
-            className={`media-slot-img pos-${slot.objectPosition}`}
-          />
+          <picture>
+            {slot.avifSrc && (
+              <source srcSet={slot.avifSrc} type="image/avif" />
+            )}
+            <img
+              src={posterImageSrc}
+              alt={slot.alt[locale]}
+              width={slot.width}
+              height={slot.height}
+              loading="lazy"
+              decoding="async"
+              className={`media-slot-img pos-${slot.objectPosition}`}
+            />
+          </picture>
         )}
         <figcaption className="media-slot-caption">
           {slot.caption[locale]}
@@ -181,6 +185,62 @@ function GateMediaFigure({
       <div className="placeholder-crosshair" aria-hidden="true" />
       <figcaption className="placeholder-tag">{placeholderLabel}</figcaption>
     </figure>
+  );
+}
+
+function DeferredMobileBay({
+  gate,
+  locale,
+  isDesktop,
+  reducedMotion,
+  engaged,
+}: {
+  gate: '01' | '04' | '07';
+  locale: Locale;
+  isDesktop: boolean;
+  reducedMotion: boolean;
+  engaged: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+  const activeGate = useRunStore((s) => (visible ? s.activeGate : gate));
+
+  useEffect(() => {
+    if (!engaged || isDesktop || visible) return;
+    const el = ref.current;
+    if (!el || !('IntersectionObserver' in window)) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [engaged, isDesktop, visible]);
+
+  if (isDesktop) {
+    return null;
+  }
+
+  return (
+    <div ref={ref} className="gate-mobile-bay">
+      {visible ? (
+        <TelemetryContextBay
+          activeGate={activeGate}
+          forcedGate={gate}
+          locale={locale}
+          reducedMotion={reducedMotion}
+          compact
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -217,15 +277,29 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const rerunningRef = useRef<boolean>(false);
   const rerunTimerRef = useRef<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [courseEngaged, setCourseEngaged] = useState(false);
 
   const copy = COURSE_COPY[locale];
   const heroCopy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
 
   useEffect(() => {
+    const desktopMq = window.matchMedia('(min-width: 960px)');
+    if (desktopMq.matches) {
+      setIsDesktop(true);
+    }
+    const onDesktopChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    desktopMq.addEventListener('change', onDesktopChange);
+    return () => desktopMq.removeEventListener('change', onDesktopChange);
+  }, []);
+
+  useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     const isReduced = mediaQuery.matches;
-    setReducedMotion(isReduced);
+    if (isReduced) {
+      setReducedMotion(true);
+    }
 
     const onMediaChange = (e: MediaQueryListEvent) => {
       setReducedMotion(e.matches);
@@ -253,6 +327,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     };
 
     if (isReduced) {
+      setCourseEngaged(true);
       publishRunTelemetry(1, COURSE_TOTAL_RUN_SECONDS, 0);
 
       const gateNodes = Array.from(
@@ -306,7 +381,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       };
     }
 
-    // Defer GSAP, ScrollTrigger, and desktop Lenis until after initial paint
+    // Defer GSAP, ScrollTrigger, and desktop Lenis until interaction/scroll
     const isFinePointer =
       window.matchMedia('(pointer: fine)').matches && window.innerWidth >= 960;
     let cancelled = false;
@@ -390,8 +465,11 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       triggerUpdate?.();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
-    onNativeScroll();
-    const mountSyncRaf = requestAnimationFrame(onNativeScroll);
+    let mountSyncRaf: number | null = null;
+    if (window.scrollY > 10) {
+      onNativeScroll();
+      mountSyncRaf = requestAnimationFrame(onNativeScroll);
+    }
 
     if (window.location.hash && window.location.hash.startsWith('#')) {
       requestAnimationFrame(() => {
@@ -585,7 +663,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 },
                 onComplete: () => {
                   if (gapCounterRef.current) {
-                    const finalUnit = useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
+                    const finalUnit =
+                      useRunStore.getState().locale === 'fr' ? 'MOIS' : 'MO';
                     gapCounterRef.current.textContent = `9 ${finalUnit}`;
                   }
                 },
@@ -623,6 +702,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       }, courseRef);
 
       cleanupAnimations = () => {
+        triggerUpdate = null;
         ctx.revert();
         if (onTick) gsap.ticker.remove(onTick);
         lenis?.destroy();
@@ -631,20 +711,18 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     };
 
     let physicsStarted = false;
-    let observer: IntersectionObserver | null = null;
     const detachTriggers = () => {
       window.removeEventListener('scroll', startPhysicsOnce);
       window.removeEventListener('wheel', startPhysicsOnce);
       window.removeEventListener('touchstart', startPhysicsOnce);
       window.removeEventListener('keydown', startPhysicsOnce);
       window.removeEventListener('run:scroll-to', startPhysicsOnce);
-      observer?.disconnect();
-      observer = null;
     };
     const startPhysicsOnce = () => {
       if (physicsStarted || cancelled) return;
       physicsStarted = true;
       detachTriggers();
+      setCourseEngaged(true);
       void initScrollPhysics();
     };
 
@@ -654,29 +732,31 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     ) {
       startPhysicsOnce();
     } else {
-      window.addEventListener('scroll', startPhysicsOnce, { passive: true, once: true });
-      window.addEventListener('wheel', startPhysicsOnce, { passive: true, once: true });
-      window.addEventListener('touchstart', startPhysicsOnce, { passive: true, once: true });
-      window.addEventListener('keydown', startPhysicsOnce, { passive: true, once: true });
+      window.addEventListener('scroll', startPhysicsOnce, {
+        passive: true,
+        once: true,
+      });
+      window.addEventListener('wheel', startPhysicsOnce, {
+        passive: true,
+        once: true,
+      });
+      window.addEventListener('touchstart', startPhysicsOnce, {
+        passive: true,
+        once: true,
+      });
+      window.addEventListener('keydown', startPhysicsOnce, {
+        passive: true,
+        once: true,
+      });
       window.addEventListener('run:scroll-to', startPhysicsOnce, { once: true });
-      if (courseRef.current && 'IntersectionObserver' in window) {
-        observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              startPhysicsOnce();
-            }
-          },
-          { rootMargin: '250px' }
-        );
-        observer.observe(courseRef.current);
-      }
     }
 
     return () => {
       cancelled = true;
       detachTriggers();
-      cancelAnimationFrame(mountSyncRaf);
+      if (mountSyncRaf !== null) cancelAnimationFrame(mountSyncRaf);
       if (velocityDecayTimer !== null) window.clearTimeout(velocityDecayTimer);
+      if (rerunTimerRef.current !== null) window.clearTimeout(rerunTimerRef.current);
       mediaQuery.removeEventListener('change', onMediaChange);
       window.removeEventListener('run:scroll-to', handleScrollTo);
       window.removeEventListener('scroll', onNativeScroll);
@@ -697,7 +777,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         nextGate = `0${e.key}`;
       } else if (e.key === ']') {
         const curIdx = gateOrder.indexOf(useRunStore.getState().activeGate);
-        nextGate = gateOrder[Math.min(gateOrder.length - 1, Math.max(0, curIdx) + 1)];
+        nextGate =
+          gateOrder[Math.min(gateOrder.length - 1, Math.max(0, curIdx) + 1)];
       } else if (e.key === '[') {
         const curIdx = gateOrder.indexOf(useRunStore.getState().activeGate);
         nextGate = gateOrder[Math.max(0, (curIdx < 0 ? 0 : curIdx) - 1)];
@@ -881,43 +962,47 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       <div className="course-layout">
         <aside className="split-board-col" aria-label={copy.boardTitle}>
           <div className="split-board">
-            <CourseTelemetryDeck
-              locale={locale}
-              activeGate={activeGate}
-              visitedGates={visitedGates}
-              onJumpGate={handleQuickJump}
-            />
+            {isDesktop ? (
+              <>
+                <CourseTelemetryDeck
+                  locale={locale}
+                  activeGate={activeGate}
+                  visitedGates={visitedGates}
+                  onJumpGate={handleQuickJump}
+                />
 
-            <div className="split-board-header">
-              <div id="course-heading" className="split-board-title">
-                {copy.boardTitle}
-              </div>{' '}
-              <div className="split-legend-inline">
-                <span className="legend-item legend-gs">
-                  <span className="legend-swatch-gs" aria-hidden="true" />{' '}
-                  {copy.curveLegendGs}
-                </span>{' '}
-                <span className="legend-item legend-sl">
-                  <span className="legend-swatch-sl" aria-hidden="true" />{' '}
-                  {copy.curveLegendSl}
-                </span>
-              </div>
-            </div>
+                <div className="split-board-header">
+                  <div id="course-heading" className="split-board-title">
+                    {copy.boardTitle}
+                  </div>{' '}
+                  <div className="split-legend-inline">
+                    <span className="legend-item legend-gs">
+                      <span className="legend-swatch-gs" aria-hidden="true" />{' '}
+                      {copy.curveLegendGs}
+                    </span>{' '}
+                    <span className="legend-item legend-sl">
+                      <span className="legend-swatch-sl" aria-hidden="true" />{' '}
+                      {copy.curveLegendSl}
+                    </span>
+                  </div>
+                </div>
 
-            <SplitCurveD3
-              locale={locale}
-              activeGate={activeGate}
-              reducedMotion={reducedMotion}
-            />
+                <SplitCurveD3
+                  locale={locale}
+                  activeGate={activeGate}
+                  reducedMotion={reducedMotion}
+                />
 
-            {/* Desktop Contextual Telemetry Bay directly under curve readout */}
-            <div className="split-board-bay-desktop">
-              <TelemetryContextBay
-                activeGate={activeGate}
-                locale={locale}
-                reducedMotion={reducedMotion}
-              />
-            </div>
+                {/* Desktop Contextual Telemetry Bay directly under curve readout */}
+                <div className="split-board-bay-desktop">
+                  <TelemetryContextBay
+                    activeGate={activeGate}
+                    locale={locale}
+                    reducedMotion={reducedMotion}
+                  />
+                </div>
+              </>
+            ) : null}
           </div>
         </aside>
 
@@ -949,15 +1034,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <h2 className="gate-title">{copy.gates.g01.title}</h2>
             <p className="gate-copy">{copy.gates.g01.copy}</p>
 
-            <div className="gate-mobile-bay">
-              <TelemetryContextBay
-                activeGate={activeGate}
-                forcedGate="01"
-                locale={locale}
-                reducedMotion={reducedMotion}
-                compact
-              />
-            </div>
+            <DeferredMobileBay
+              gate="01"
+              locale={locale}
+              isDesktop={isDesktop}
+              reducedMotion={reducedMotion}
+              engaged={courseEngaged}
+            />
 
             {/* Mobile Horizontal Snap-Scroll Telemetry Track (Slashes mobile scroll fatigue) */}
             <div className="mobile-snap-section">
@@ -969,9 +1052,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                       <span className="dls-season-yr">{s.season}</span>{' '}
                       <span className="dls-rank">{s.overallRank}</span>
                     </div>
-                    <div className="dls-season-sub">
-                      {s.bracket[locale]}
-                    </div>
+                    <div className="dls-season-sub">{s.bracket[locale]}</div>
                     <div className="dls-snap-stats">
                       <span>2004: {s.cohortRank}</span>{' '}
                       <span>{s.points} PTS</span>
@@ -1132,6 +1213,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 ratioClass="ratio-3-2"
                 locale={locale}
                 reducedMotion={reducedMotion}
+                engaged={courseEngaged}
                 placeholderLabel={copy.gates.g03.placeholderLabel}
               />
             </div>
@@ -1171,15 +1253,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               ))}
             </ul>
 
-            <div className="gate-mobile-bay">
-              <TelemetryContextBay
-                activeGate={activeGate}
-                forcedGate="04"
-                locale={locale}
-                reducedMotion={reducedMotion}
-                compact
-              />
-            </div>
+            <DeferredMobileBay
+              gate="04"
+              locale={locale}
+              isDesktop={isDesktop}
+              reducedMotion={reducedMotion}
+              engaged={courseEngaged}
+            />
 
             <details
               className="gate-log-disclosure"
@@ -1258,6 +1338,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               ratioClass="ratio-16-9"
               locale={locale}
               reducedMotion={reducedMotion}
+              engaged={courseEngaged}
               placeholderLabel={copy.gates.g05.placeholderLabel}
               useMotionLoop
             />
@@ -1296,7 +1377,11 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </header>
 
             <div className="gate-06-inner">
-              <div ref={gapCounterRef} className="gate-06-metric tabular-nums">
+              <div
+                ref={gapCounterRef}
+                data-gap-counter="true"
+                className="gate-06-metric tabular-nums"
+              >
                 {copy.gates.g06.bigValue}
               </div>{' '}
               <div>
@@ -1333,6 +1418,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               <div className="gate-07-pb-col">
                 <div
                   ref={pbCounterRef}
+                  data-pb-counter="true"
                   className="gate-07-pb-display tabular-nums"
                 >
                   34.95
@@ -1350,6 +1436,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                       ? '/fr/chrono?mode=race&lt=309223&season=2026'
                       : '/hub?mode=race&lt=309223&season=2026'
                   }
+                  prefetch={false}
                   className="gate-07-telemetry-bridge"
                 >
                   {copy.gates.g07.ctaInspectRace}
@@ -1357,15 +1444,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               </div>
             </div>
 
-            <div className="gate-mobile-bay">
-              <TelemetryContextBay
-                activeGate={activeGate}
-                forcedGate="07"
-                locale={locale}
-                reducedMotion={reducedMotion}
-                compact
-              />
-            </div>
+            <DeferredMobileBay
+              gate="07"
+              locale={locale}
+              isDesktop={isDesktop}
+              reducedMotion={reducedMotion}
+              engaged={courseEngaged}
+            />
 
             <details
               className="gate-log-disclosure"
@@ -1464,6 +1549,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 ratioClass="ratio-1-1"
                 locale={locale}
                 reducedMotion={reducedMotion}
+                engaged={courseEngaged}
                 placeholderLabel={copy.gates.g08.placeholderLabel}
               />
             </div>
@@ -1500,6 +1586,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             <div className="gate-08-handoff">
               <Link
                 href={locale === 'fr' ? '/fr/chrono' : '/hub'}
+                prefetch={false}
                 className="course-handoff-link is-primary"
               >
                 {copy.gates.g08.ctaHub}
@@ -1510,18 +1597,21 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                     ? '/calculateur-points-fis'
                     : '/fis-points-calculator'
                 }
+                prefetch={false}
                 className="course-handoff-link"
               >
                 {copy.gates.g08.ctaCalc}
               </Link>{' '}
               <Link
                 href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
+                prefetch={false}
                 className="course-handoff-link"
               >
                 {copy.gates.g08.ctaShop}
               </Link>{' '}
               <Link
                 href={locale === 'fr' ? '/fr/partenaires' : '/partners'}
+                prefetch={false}
                 className="course-handoff-link"
               >
                 {copy.gates.g08.ctaPartners}
@@ -1530,7 +1620,11 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
 
             <footer
               className="gate-08-colophon"
-              aria-label={locale === 'en' ? 'Direct contact, identity, and socials' : 'Contact direct, identité et réseaux'}
+              aria-label={
+                locale === 'en'
+                  ? 'Direct contact, identity, and socials'
+                  : 'Contact direct, identité et réseaux'
+              }
             >
               <span className="gate-08-colophon-id">
                 JULIAN BRUNET · JULIAN HYUN BRUNET · JBRUNET.COM · FIS 6100596
@@ -1583,12 +1677,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               </a>{' '}
               <Link
                 href="/fis-points-calculator"
+                prefetch={false}
                 className="gate-08-colophon-link"
               >
                 FIS POINTS CALCULATOR
               </Link>{' '}
               <Link
                 href="/calculateur-points-fis"
+                prefetch={false}
                 className="gate-08-colophon-link"
               >
                 CALCULATEUR POINTS FIS

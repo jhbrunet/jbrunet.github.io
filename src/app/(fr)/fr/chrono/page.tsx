@@ -98,7 +98,7 @@ export default async function FrenchHubPage() {
           >
             {SEO_FOOTER.links.map((lnk) => (
               <span key={lnk.href}>
-                <Link href={lnk.href} className="fis-guide-link">
+                <Link href={lnk.href} prefetch={false} className="fis-guide-link">
                   {lnk.label}
                 </Link>{' '}
               </span>
