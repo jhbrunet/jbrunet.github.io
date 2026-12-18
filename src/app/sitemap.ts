@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/data/seoData';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date('2026-12-08');
+  const lastModified = '2026-12-17';
 
   return [
     {
@@ -13,6 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/`,
+          'en-CA': `${SITE_URL}/`,
           fr: `${SITE_URL}/fr`,
           'fr-CA': `${SITE_URL}/fr`,
           'x-default': `${SITE_URL}/`,
@@ -29,6 +30,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           fr: `${SITE_URL}/fr`,
           'fr-CA': `${SITE_URL}/fr`,
           en: `${SITE_URL}/`,
+          'en-CA': `${SITE_URL}/`,
           'x-default': `${SITE_URL}/`,
         },
       },
@@ -41,6 +43,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/fis-points-calculator`,
+          'en-CA': `${SITE_URL}/fis-points-calculator`,
           fr: `${SITE_URL}/calculateur-points-fis`,
           'fr-CA': `${SITE_URL}/calculateur-points-fis`,
           'x-default': `${SITE_URL}/fis-points-calculator`,
@@ -57,6 +60,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           fr: `${SITE_URL}/calculateur-points-fis`,
           'fr-CA': `${SITE_URL}/calculateur-points-fis`,
           en: `${SITE_URL}/fis-points-calculator`,
+          'en-CA': `${SITE_URL}/fis-points-calculator`,
           'x-default': `${SITE_URL}/fis-points-calculator`,
         },
       },
@@ -69,6 +73,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/hub`,
+          'en-CA': `${SITE_URL}/hub`,
           fr: `${SITE_URL}/fr/chrono`,
           'fr-CA': `${SITE_URL}/fr/chrono`,
           'x-default': `${SITE_URL}/hub`,
@@ -85,6 +90,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           fr: `${SITE_URL}/fr/chrono`,
           'fr-CA': `${SITE_URL}/fr/chrono`,
           en: `${SITE_URL}/hub`,
+          'en-CA': `${SITE_URL}/hub`,
           'x-default': `${SITE_URL}/hub`,
         },
       },
@@ -97,6 +103,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/partners`,
+          'en-CA': `${SITE_URL}/partners`,
           fr: `${SITE_URL}/fr/partenaires`,
           'fr-CA': `${SITE_URL}/fr/partenaires`,
           'x-default': `${SITE_URL}/partners`,
@@ -113,6 +120,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           fr: `${SITE_URL}/fr/partenaires`,
           'fr-CA': `${SITE_URL}/fr/partenaires`,
           en: `${SITE_URL}/partners`,
+          'en-CA': `${SITE_URL}/partners`,
           'x-default': `${SITE_URL}/partners`,
         },
       },
@@ -125,6 +133,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/coaching`,
+          'en-CA': `${SITE_URL}/coaching`,
           fr: `${SITE_URL}/fr/coaching`,
           'fr-CA': `${SITE_URL}/fr/coaching`,
           'x-default': `${SITE_URL}/coaching`,
@@ -141,6 +150,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
           fr: `${SITE_URL}/fr/coaching`,
           'fr-CA': `${SITE_URL}/fr/coaching`,
           en: `${SITE_URL}/coaching`,
+          'en-CA': `${SITE_URL}/coaching`,
           'x-default': `${SITE_URL}/coaching`,
         },
       },
@@ -153,22 +163,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/privacy`,
-          fr: `${SITE_URL}/confidentialite`,
-          'fr-CA': `${SITE_URL}/confidentialite`,
+          'en-CA': `${SITE_URL}/privacy`,
+          fr: `${SITE_URL}/fr/confidentialite`,
+          'fr-CA': `${SITE_URL}/fr/confidentialite`,
           'x-default': `${SITE_URL}/privacy`,
         },
       },
     },
     {
-      url: `${SITE_URL}/confidentialite`,
+      url: `${SITE_URL}/fr/confidentialite`,
       lastModified,
       changeFrequency: 'yearly',
       priority: 0.4,
       alternates: {
         languages: {
-          fr: `${SITE_URL}/confidentialite`,
-          'fr-CA': `${SITE_URL}/confidentialite`,
+          fr: `${SITE_URL}/fr/confidentialite`,
+          'fr-CA': `${SITE_URL}/fr/confidentialite`,
           en: `${SITE_URL}/privacy`,
+          'en-CA': `${SITE_URL}/privacy`,
           'x-default': `${SITE_URL}/privacy`,
         },
       },
@@ -181,22 +193,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates: {
         languages: {
           en: `${SITE_URL}/terms`,
-          fr: `${SITE_URL}/conditions`,
-          'fr-CA': `${SITE_URL}/conditions`,
+          'en-CA': `${SITE_URL}/terms`,
+          fr: `${SITE_URL}/fr/conditions`,
+          'fr-CA': `${SITE_URL}/fr/conditions`,
           'x-default': `${SITE_URL}/terms`,
         },
       },
     },
     {
-      url: `${SITE_URL}/conditions`,
+      url: `${SITE_URL}/fr/conditions`,
       lastModified,
       changeFrequency: 'yearly',
       priority: 0.4,
       alternates: {
         languages: {
-          fr: `${SITE_URL}/conditions`,
-          'fr-CA': `${SITE_URL}/conditions`,
+          fr: `${SITE_URL}/fr/conditions`,
+          'fr-CA': `${SITE_URL}/fr/conditions`,
           en: `${SITE_URL}/terms`,
+          'en-CA': `${SITE_URL}/terms`,
           'x-default': `${SITE_URL}/terms`,
         },
       },

@@ -134,7 +134,17 @@ export function FisCalculatorGuide({ locale }: FisCalculatorGuideProps) {
           {copy.faqs.map((item) => (
             <details key={item.q} className="fis-guide-faq-item">
               <summary className="fis-guide-faq-q">{item.q}</summary>{' '}
-              <p className="fis-guide-faq-a">{item.a}</p>{' '}
+              <p className="fis-guide-faq-a">
+                {item.a}
+                {item.link && (
+                  <>
+                    {' '}
+                    <Link href={item.link.href} prefetch={false} className="fis-guide-link">
+                      {item.link.label}
+                    </Link>
+                  </>
+                )}
+              </p>{' '}
             </details>
           ))}
         </div>

@@ -78,9 +78,15 @@ export function FisCalculatorPageShell({
   const qc = QUICK_COPY[routeLocale];
 
   const [quickDisc, setQuickDisc] = useState<string>('GS');
-  const [quickLeader, setQuickLeader] = useState<string>('1:40.00');
-  const [quickRacer, setQuickRacer] = useState<string>('1:41.00');
-  const [quickPenalty, setQuickPenalty] = useState<string>('24.85');
+  const [quickLeader, setQuickLeader] = useState<string>(() =>
+    routeLocale === 'fr' ? '1:40,00' : '1:40.00'
+  );
+  const [quickRacer, setQuickRacer] = useState<string>(() =>
+    routeLocale === 'fr' ? '1:41,00' : '1:41.00'
+  );
+  const [quickPenalty, setQuickPenalty] = useState<string>(() =>
+    routeLocale === 'fr' ? '24,85' : '24.85'
+  );
 
   useEffect(() => {
     if (!calcDeepLinkMeta) return;

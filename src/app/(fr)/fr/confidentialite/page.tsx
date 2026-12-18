@@ -10,13 +10,14 @@ export const metadata: Metadata = {
     absolute: 'Politique de confidentialité (Loi 25) | Julian Brunet',
   },
   description:
-    'Politique de confidentialité et avis Loi 25 (Québec) / LPRPDE pour jbrunet.com : Responsable de la protection des renseignements personnels (Julian Brunet), architecture sans formulaire, stockage local et hébergement hors Québec.',
+    'Politique de confidentialité et avis Loi 25 (Québec) / LPRPDE pour jbrunet.com : Responsable de la protection des renseignements personnels (Julian Brunet), portabilité (art. 27), désindexation (art. 28.1), analyse locale sur l’appareil et sous-traitants hors Québec.',
   alternates: {
-    canonical: '/confidentialite',
+    canonical: '/fr/confidentialite',
     languages: {
-      fr: '/confidentialite',
-      'fr-CA': '/confidentialite',
+      fr: '/fr/confidentialite',
+      'fr-CA': '/fr/confidentialite',
       en: '/privacy',
+      'en-CA': '/privacy',
       'x-default': '/privacy',
     },
   },
@@ -24,11 +25,11 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'fr_CA',
     alternateLocale: ['en_CA'],
-    url: `${SITE_URL}/confidentialite`,
+    url: `${SITE_URL}/fr/confidentialite`,
     siteName: 'Julian Brunet',
     title: 'Politique de confidentialité (Loi 25) — Julian Brunet',
     description:
-      'Politique de confidentialité à collecte minimale et coordonnées du Responsable Loi 25 pour jbrunet.com.',
+      'Politique de confidentialité à collecte minimale, droits Loi 25 (art. 27, 28.1, 32) et coordonnées du Responsable RPRP pour jbrunet.com.',
   },
 };
 
@@ -39,9 +40,11 @@ export default function ConfidentialitePage() {
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(PRIVACY_FR_JSONLD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(PRIVACY_FR_JSONLD).replace(/</g, '\\u003c'),
+        }}
       />
-      <SiteHeader routeLocale="fr" currentPath="/confidentialite" />
+      <SiteHeader routeLocale="fr" currentPath="/fr/confidentialite" />
       <main id="start-gate" className="course-main">
         <LegalDocumentView kind="privacy" locale="fr" />
         <SiteLegalFooter routeLocale="fr" />

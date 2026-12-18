@@ -35,6 +35,7 @@ import {
   playStartWand,
 } from '@/lib/alpineAudio';
 import { isEditableTarget } from '@/lib/keyboardGuards';
+import { formatDecimal } from '@/lib/formatLocale';
 import { CourseGateConnector } from './CourseGateConnector';
 import { CourseTelemetryDeck } from './CourseTelemetryDeck';
 
@@ -680,18 +681,25 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             start: 'top 80%',
             once: true,
             onEnter: () => {
+              const activeLocale: Locale =
+                routeLocale ?? useRunStore.getState().locale;
               gsap.to(counterObj, {
                 val: 34.95,
                 duration: 0.95,
                 ease: 'power3.out',
                 onUpdate: () => {
                   if (pbCounterRef.current) {
-                    pbCounterRef.current.textContent = counterObj.val.toFixed(2);
+                    pbCounterRef.current.textContent = formatDecimal(
+                      counterObj.val,
+                      activeLocale,
+                      2
+                    );
                   }
                 },
                 onComplete: () => {
                   if (pbCounterRef.current) {
-                    pbCounterRef.current.textContent = '34.95';
+                    pbCounterRef.current.textContent =
+                      activeLocale === 'fr' ? '34,95' : '34.95';
                     pbCounterRef.current.classList.add('is-pb-locked');
                   }
                 },
@@ -1421,7 +1429,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                   data-pb-counter="true"
                   className="gate-07-pb-display tabular-nums"
                 >
-                  34.95
+                  {locale === 'fr' ? '34,95' : '34.95'}
                 </div>{' '}
                 <div className="gate-07-pb-sub tabular-nums">
                   {copy.gates.g07.pbSubLine}

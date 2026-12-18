@@ -56,8 +56,8 @@ export function getAlternateLocaleHref(
   const cleanPath = pathname.split('?')[0] || '/';
   const routePairs: Array<[string, string]> = [
     ['/fis-points-calculator', '/calculateur-points-fis'],
-    ['/privacy', '/confidentialite'],
-    ['/terms', '/conditions'],
+    ['/privacy', '/fr/confidentialite'],
+    ['/terms', '/fr/conditions'],
     ['/hub', '/fr/chrono'],
     ['/coaching', '/fr/coaching'],
     ['/shop', '/fr/coaching'],
@@ -73,8 +73,8 @@ export function getAlternateLocaleHref(
       return enPath === '/shop' ? '/coaching' : enPath;
     }
   }
-  if (cleanPath === '/fr/confidentialite') return '/privacy';
-  if (cleanPath === '/fr/conditions') return '/terms';
+  if (cleanPath === '/confidentialite') return '/privacy';
+  if (cleanPath === '/conditions') return '/terms';
   if (cleanPath === '/') return '/fr';
   if (cleanPath === '/fr') return '/';
 

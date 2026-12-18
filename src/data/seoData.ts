@@ -130,6 +130,7 @@ export const FIS_CATEGORY_FLOORS = [
 export interface SeoFaqItem {
   q: string;
   a: string;
+  link?: { href: string; label: string };
 }
 
 export const CALC_GUIDE_COPY = {
@@ -204,6 +205,7 @@ export const CALC_GUIDE_COPY = {
       {
         q: 'Can I calculate live FIS points during an active ski race?',
         a: 'Yes. Open the Live Timing Room (/hub) to connect to Alpine Canada Live, Live-Timing.com, FIS Live, and VOLA USSA feeds. It computes real-time provisional FIS penalties, expected FIS points for every finisher, and one-tap Run 2 target times as racers cross the finish line.',
+        link: { href: '/hub', label: 'Open Live Timing Room (/hub) →' },
       },
       {
         q: 'What is a good FIS points score in alpine skiing?',
@@ -296,6 +298,7 @@ export const CALC_GUIDE_COPY = {
       {
         q: 'Peut-on estimer les points FIS en direct pendant une course ?',
         a: 'Oui. La Salle de Chrono (/fr/chrono) se connecte aux flux Alpine Canada Live, Live-Timing, FIS Live et VOLA USSA pour estimer en temps réel la pénalité de course, les points FIS attendus de chaque coureur et les temps cibles de 2e manche dès le passage à l’arrivée.',
+        link: { href: '/fr/chrono', label: 'Ouvrir la Salle de Chrono (/fr/chrono) →' },
       },
       {
         q: 'Quel est un bon niveau de points FIS en ski alpin ?',

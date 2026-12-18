@@ -5,6 +5,31 @@
       "source": "/shop",
       "destination": "/coaching",
       "statusCode": 301
+    },
+    {
+      "source": "/fr/shop",
+      "destination": "/fr/coaching",
+      "statusCode": 301
+    },
+    {
+      "source": "/confidentialite",
+      "destination": "/fr/confidentialite",
+      "statusCode": 301
+    },
+    {
+      "source": "/conditions",
+      "destination": "/fr/conditions",
+      "statusCode": 301
+    },
+    {
+      "source": "/fr/calculateur-points-fis",
+      "destination": "/calculateur-points-fis",
+      "statusCode": 301
+    },
+    {
+      "source": "/fr/salle-de-chrono",
+      "destination": "/fr/chrono",
+      "statusCode": 301
     }
   ],
   "crons": [

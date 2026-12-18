@@ -11,6 +11,7 @@ import {
 } from '@/data/careerData';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { playSplitTick } from '@/lib/alpineAudio';
+import { formatNumericToken } from '@/lib/formatLocale';
 import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 
 interface TelemetryContextBayProps {
@@ -239,8 +240,8 @@ export function TelemetryContextBay({
                     {row.entries}/{row.finishes}
                   </td>
                   <td>{row.top10}</td>
-                  <td>{row.avgPts}</td>
-                  <td className="cell-best">{row.bestPts}</td>
+                  <td>{formatNumericToken(row.avgPts, locale)}</td>
+                  <td className="cell-best">{formatNumericToken(row.bestPts, locale)}</td>
                 </tr>
               ))}
             </tbody>

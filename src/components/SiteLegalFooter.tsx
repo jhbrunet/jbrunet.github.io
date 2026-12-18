@@ -28,16 +28,16 @@ export function SiteLegalFooter({
           <nav className="site-legal-links" aria-label={copy.ariaLabel}>
             <Link href={copy.privacyHref} prefetch={false} className="site-legal-link">
               {copy.privacyLabel}
-            </Link>
+            </Link>{' '}
             <span className="site-legal-sep" aria-hidden="true">
               ·
-            </span>
+            </span>{' '}
             <Link href={copy.termsHref} prefetch={false} className="site-legal-link">
               {copy.termsLabel}
-            </Link>
+            </Link>{' '}
             <span className="site-legal-sep" aria-hidden="true">
               ·
-            </span>
+            </span>{' '}
             <a
               href={copy.fisOfficialUrl}
               target="_blank"

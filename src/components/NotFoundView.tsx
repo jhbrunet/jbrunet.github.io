@@ -35,10 +35,10 @@ export function NotFoundView() {
             <h1 className="dnf-title">{t.title}</h1>
             <p className="dnf-sub">{t.sub}</p>
             <div className="finish-actions">
-              <Link href="/" className="hub-btn hub-btn-accent">
+              <Link href={locale === 'fr' ? '/fr' : '/'} className="hub-btn hub-btn-accent">
                 {t.backHome}
-              </Link>
-              <Link href="/hub" className="hub-btn hub-btn-secondary">
+              </Link>{' '}
+              <Link href={locale === 'fr' ? '/fr/chrono' : '/hub'} className="hub-btn hub-btn-secondary">
                 {t.toHub}
               </Link>
             </div>

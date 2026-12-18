@@ -163,11 +163,11 @@ export const COURSE_GATE_STATUSES: CourseGateStatus[] = [
   { gate: '01', label: { en: 'GATE 01 / 2014–20 DLS', fr: 'PORTE 01 / 2014–20 DLS' }, mobileShort: { en: 'G01 · 2014–20', fr: 'P01 · 2014–20' }, splitDelta: { en: '+25 DLS', fr: '+25 DLS' }, splitTargetSeconds: 6.4 },
   { gate: '02', label: { en: 'GATE 02 / 2020–21 U18', fr: 'PORTE 02 / 2020–21 U18' }, mobileShort: { en: 'G02 · 2020–21', fr: 'P02 · 2020–21' }, splitDelta: { en: '0 STARTS', fr: '0 DÉPART' }, splitTargetSeconds: 15.2 },
   { gate: '03', label: { en: 'GATE 03 / 2021–22 CHAMP', fr: 'PORTE 03 / 2021–22 CHAMP' }, mobileShort: { en: 'G03 · 2021–22', fr: 'P03 · 2021–22' }, splitDelta: { en: '#1 U18', fr: '#1 U18' }, splitTargetSeconds: 24.8 },
-  { gate: '04', label: { en: 'GATE 04 / 2022–24 BREAKOUT', fr: 'PORTE 04 / 2022–24 PERCÉE' }, mobileShort: { en: 'G04 · 2022–24', fr: 'P04 · 2022–24' }, splitDelta: { en: '42.66 SL', fr: '42.66 SL' }, splitTargetSeconds: 36.1 },
+  { gate: '04', label: { en: 'GATE 04 / 2022–24 BREAKOUT', fr: 'PORTE 04 / 2022–24 PERCÉE' }, mobileShort: { en: 'G04 · 2022–24', fr: 'P04 · 2022–24' }, splitDelta: { en: '42.66 SL', fr: '42,66 SL' }, splitTargetSeconds: 36.1 },
   { gate: '05', label: { en: 'GATE 05 / 2024–25 #459', fr: 'PORTE 05 / 2024–25 #459' }, mobileShort: { en: 'G05 · 2024–25', fr: 'P05 · 2024–25' }, splitDelta: { en: '#459 GS', fr: '#459 GS' }, splitTargetSeconds: 47.5 },
   { gate: '06', label: { en: 'GATE 06 / 9-MO GAP', fr: 'PORTE 06 / ARRÊT 9 MOIS' }, mobileShort: { en: 'G06 · 9 MO', fr: 'P06 · 9 MOIS' }, splitDelta: { en: '284 DAYS', fr: '284 JOURS' }, splitTargetSeconds: 56.2 },
-  { gate: '07', label: { en: 'GATE 07 / 34.95 PB', fr: 'PORTE 07 / 34.95 RECORD' }, mobileShort: { en: 'G07 · APR 26', fr: 'P07 · AVR 26' }, splitDelta: { en: '−1.17 PB', fr: '−1.17 REC' }, splitTargetSeconds: 63.8 },
-  { gate: '08', label: { en: 'GATE 08 / U18 HEAD COACH', fr: 'PORTE 08 / COACH U18' }, mobileShort: { en: 'G08 · 2026–27', fr: 'P08 · 2026–27' }, splitDelta: { en: 'FINISH', fr: 'ARRIVÉE' }, splitTargetSeconds: 71.2 },
+  { gate: '07', label: { en: 'GATE 07 / 34.95 PB', fr: 'PORTE 07 / 34,95 RECORD' }, mobileShort: { en: 'G07 · APR 26', fr: 'P07 · AVR 26' }, splitDelta: { en: '−1.17 PB', fr: '−1,17 REC' }, splitTargetSeconds: 63.8 },
+  { gate: '08', label: { en: 'GATE 08 / U18 HEAD COACH', fr: 'PORTE 08 / ENTRAÎNEUR-CHEF U18' }, mobileShort: { en: 'G08 · 2026–27', fr: 'P08 · 2026–27' }, splitDelta: { en: 'FINISH', fr: 'ARRIVÉE' }, splitTargetSeconds: 71.2 },
 ];
 
 export const RUN_EXPERIENCE_COPY = {

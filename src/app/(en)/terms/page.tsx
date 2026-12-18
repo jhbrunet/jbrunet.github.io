@@ -15,8 +15,9 @@ export const metadata: Metadata = {
     canonical: '/terms',
     languages: {
       en: '/terms',
-      fr: '/conditions',
-      'fr-CA': '/conditions',
+      'en-CA': '/terms',
+      fr: '/fr/conditions',
+      'fr-CA': '/fr/conditions',
       'x-default': '/terms',
     },
   },
@@ -39,7 +40,9 @@ export default function TermsPage() {
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(TERMS_EN_JSONLD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(TERMS_EN_JSONLD).replace(/</g, '\\u003c'),
+        }}
       />
       <SiteHeader routeLocale="en" currentPath="/terms" />
       <main id="start-gate" className="course-main">

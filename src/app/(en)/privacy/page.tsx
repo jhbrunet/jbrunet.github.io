@@ -15,8 +15,9 @@ export const metadata: Metadata = {
     canonical: '/privacy',
     languages: {
       en: '/privacy',
-      fr: '/confidentialite',
-      'fr-CA': '/confidentialite',
+      'en-CA': '/privacy',
+      fr: '/fr/confidentialite',
+      'fr-CA': '/fr/confidentialite',
       'x-default': '/privacy',
     },
   },
@@ -39,7 +40,9 @@ export default function PrivacyPage() {
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(PRIVACY_EN_JSONLD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(PRIVACY_EN_JSONLD).replace(/</g, '\\u003c'),
+        }}
       />
       <SiteHeader routeLocale="en" currentPath="/privacy" />
       <main id="start-gate" className="course-main">

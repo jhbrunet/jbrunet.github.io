@@ -102,6 +102,27 @@ check("JS/TS Unit & 2026/27 FIS Math Golden Tests", () => {
   }
 });
 
+check("vercel.json enforces 6 canonical 301 redirects", () => {
+  const cfg = JSON.parse(readFileSync("vercel.json", "utf8"));
+  const redirects = Array.isArray(cfg.redirects) ? cfg.redirects : [];
+  const required = [
+    ["/shop", "/coaching"],
+    ["/fr/shop", "/fr/coaching"],
+    ["/confidentialite", "/fr/confidentialite"],
+    ["/conditions", "/fr/conditions"],
+    ["/fr/calculateur-points-fis", "/calculateur-points-fis"],
+    ["/fr/salle-de-chrono", "/fr/chrono"],
+  ];
+  for (const [src, dst] of required) {
+    const match = redirects.find(
+      (r) => r.source === src && r.destination === dst && r.statusCode === 301
+    );
+    if (!match) {
+      throw new Error(`Missing statusCode 301 redirect in vercel.json: ${src} -> ${dst}`);
+    }
+  }
+});
+
 // 2. Phased Live HTTP Route, Redirect, Header & Speed Smoke Gates
 async function runHttpChecks() {
   const allCanonicalRoutes = [
@@ -119,14 +140,40 @@ async function runHttpChecks() {
     ? routesArg.replace("--routes=", "").split(",").map((r) => r.trim()).filter(Boolean)
     : allCanonicalRoutes;
 
-  if (STRICT) {
-    const shopRes = await fetch(`${BASE_URL}/shop`, { redirect: "manual" });
-    if (shopRes.status !== 301 || !shopRes.headers.get("location")?.includes("/coaching")) {
-      failures.push({ name: "301 /shop -> /coaching", error: `Got ${shopRes.status} -> ${shopRes.headers.get("location")}` });
-    } else {
-      console.log("PASS  301 /shop -> /coaching");
-    }
+  const expectedRedirects = [
+    ["/shop", "/coaching"],
+    ["/fr/shop", "/fr/coaching"],
+    ["/confidentialite", "/fr/confidentialite"],
+    ["/conditions", "/fr/conditions"],
+    ["/fr/calculateur-points-fis", "/calculateur-points-fis"],
+    ["/fr/salle-de-chrono", "/fr/chrono"],
+  ];
 
+  for (const [src, dst] of expectedRedirects) {
+    const redirRes = await fetch(`${BASE_URL}${src}`, { redirect: "manual" });
+    const loc = redirRes.headers.get("location") || "";
+    const resolvedPath = loc ? new URL(loc, BASE_URL).pathname : "";
+    if (![301, 308].includes(redirRes.status) || resolvedPath !== dst) {
+      failures.push({ name: `Redirect ${src} -> ${dst}`, error: `Got ${redirRes.status} -> ${loc}` });
+    } else {
+      console.log(`PASS  ${redirRes.status} ${src} -> ${dst}`);
+    }
+  }
+
+  const nfRes = await fetch(`${BASE_URL}/__verify_not_found_404__`);
+  const nfHtml = await nfRes.text();
+  const hasEnCaLang = /<html[^>]*\blang="en-CA"/i.test(nfHtml);
+  const hasBareHtml = /<html(?:\s*>|\s+(?!lang=))/i.test(nfHtml);
+  if (nfRes.status !== 404 || !hasEnCaLang || hasBareHtml) {
+    failures.push({
+      name: '404 renders valid <html lang="en-CA">',
+      error: `Status=${nfRes.status}, hasEnCaLang=${hasEnCaLang}, hasBareHtml=${hasBareHtml}`,
+    });
+  } else {
+    console.log('PASS  404 renders HTTP 404 with <html lang="en-CA">');
+  }
+
+  if (STRICT) {
     const apiRes = await fetch(`${BASE_URL}/api/internal/athletes?q=brunet`);
     const xRobots = apiRes.headers.get("x-robots-tag") || "";
     if (!xRobots.includes("noindex")) {
@@ -148,6 +195,13 @@ async function runHttpChecks() {
     if (res.status !== 200) {
       failures.push({ name: `Route ${route}`, error: `HTTP ${res.status}` });
       continue;
+    }
+    const expectedLang =
+      route === "/fr" || route.startsWith("/fr/") || route === "/calculateur-points-fis"
+        ? "fr-CA"
+        : "en-CA";
+    if (!new RegExp(`<html[^>]*\\blang="${expectedLang}"`, "i").test(html)) {
+      failures.push({ name: `Lang ${expectedLang} on ${route}`, error: `Missing <html lang="${expectedLang}">` });
     }
     const h1Count = (html.match(/<h1[\s>]/gi) || []).length;
     if (h1Count !== 1) {

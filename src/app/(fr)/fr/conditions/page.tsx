@@ -10,13 +10,14 @@ export const metadata: Metadata = {
     absolute: 'Conditions d’utilisation & Non-affiliation FIS | Julian Brunet',
   },
   description:
-    'Conditions d’utilisation, avis de non-affiliation à la FIS et avertissement sur les estimations provisoires de points de ski alpin sur jbrunet.com.',
+    'Conditions d’utilisation (contrat d’adhésion conforme à la Loi 96), avis de non-affiliation à la FIS et avertissement sur les estimations provisoires de points de ski alpin sur jbrunet.com.',
   alternates: {
-    canonical: '/conditions',
+    canonical: '/fr/conditions',
     languages: {
-      fr: '/conditions',
-      'fr-CA': '/conditions',
+      fr: '/fr/conditions',
+      'fr-CA': '/fr/conditions',
       en: '/terms',
+      'en-CA': '/terms',
       'x-default': '/terms',
     },
   },
@@ -24,11 +25,11 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'fr_CA',
     alternateLocale: ['en_CA'],
-    url: `${SITE_URL}/conditions`,
+    url: `${SITE_URL}/fr/conditions`,
     siteName: 'Julian Brunet',
     title: 'Conditions d’utilisation & Non-affiliation FIS — Julian Brunet',
     description:
-      'Avis de non-affiliation à la FIS, estimations provisoires et conditions d’utilisation de jbrunet.com.',
+      'Avis de non-affiliation à la FIS, estimations provisoires et conditions d’utilisation en français (Loi 96) de jbrunet.com.',
   },
 };
 
@@ -39,9 +40,11 @@ export default function ConditionsPage() {
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(TERMS_FR_JSONLD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(TERMS_FR_JSONLD).replace(/</g, '\\u003c'),
+        }}
       />
-      <SiteHeader routeLocale="fr" currentPath="/conditions" />
+      <SiteHeader routeLocale="fr" currentPath="/fr/conditions" />
       <main id="start-gate" className="course-main">
         <LegalDocumentView kind="terms" locale="fr" />
         <SiteLegalFooter routeLocale="fr" />

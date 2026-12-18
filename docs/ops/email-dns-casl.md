@@ -14,7 +14,7 @@ Previously, `coach@jbrunet.com` relied on registrar domain forwarding. Mail forw
 1. **SPF Alignment Failure:** Forwarders re-transmit messages from their own outbound IP without rewriting `RFC5322.From` (`@jbrunet.com`), failing SPF alignment and causing recipient MTAs (Gmail, Microsoft 365, FIS/association servers) to reject or quarantine legitimate coaching, timing-feed permission (`live.fis-ski.com`, MEC Timing, Split Second, VOLA), and Law 25 s. 32 privacy responses.
 2. **No Native 2048-bit DKIM Signing:** Forwarding accounts lack dedicated domain-signed 2048-bit DKIM keys under `jbrunet.com`, preventing strict DMARC (`adkim=s; aspf=s; p=reject`).
 3. **Spoofing & Brand Impersonation:** Without `DMARC p=reject`, attackers can spoof `coach@jbrunet.com` to athletes, parents, or ski clubs.
-4. **Law 25 s. 17 Subprocessor Accuracy:** Migrating to a dedicated mailbox provider enables exact cross-border subprocessor disclosure in `/privacy` and `/fr/confidentialite` (updated in `C09`).
+4. **Law 25 s. 17 Subprocessor Accuracy:** Migrating to a dedicated mailbox provider enables exact cross-border subprocessor disclosure in `/privacy` and `/fr/confidentialite` (`src/data/legalData.ts`, updated in `C09`).
 
 ---
 
@@ -27,7 +27,7 @@ Choose **one** dedicated mailbox provider (**Google Workspace** OR **Fastmail**)
 | **Native SPF** | `include:_spf.google.com` | `include:spf.messagingengine.com` |
 | **2048-bit DKIM** | TXT (`google._domainkey`) — manual annual key rotation | 3× CNAME (`fm1`–`fm3._domainkey`) — auto-rotated |
 | **DMARC Strict Alignment** | Full (`adkim=s; aspf=s`) | Full (`adkim=s; aspf=s`) |
-| **Data Region / Law 25** | US / Global (update `legalData.ts` in `C09`) | US / Australia (update `legalData.ts` in `C09`) |
+| **Data Region / Law 25** | US / Global (disclosed in `src/data/legalData.ts`) | US / Australia (disclosed in `src/data/legalData.ts`) |
 | **MFA Support** | Hardware Security Key (WebAuthn) + TOTP | Hardware Security Key (WebAuthn) + TOTP |
 
 ### Zero-Downtime Cutover Checklist
@@ -49,7 +49,7 @@ Choose **one** dedicated mailbox provider (**Google Workspace** OR **Fastmail**)
    - Host `/.well-known/mta-sts.txt` on `mta-sts.jbrunet.com` (HTTPS) and publish `_mta-sts` (`mode: testing`) + `_smtp._tls` DNS records.
    - Publish `CAA` records (after confirming Vercel's active ACME CA).
    - Restore DNS TTL to `3600` seconds once verified.
-5. **Post-Cutover Code Sync (`C09`):** Update `LEGAL_SUBPROCESSORS` in `src/data/legalData.ts` to name the exact chosen email provider and region per Québec Law 25 s. 17.
+5. **Post-Cutover Code Sync (`C09`):** Keep `LEGAL_SUBPROCESSORS` in `src/data/legalData.ts` (and `/privacy` + `/fr/confidentialite`) synced with the selected provider (Google Workspace or Fastmail) and data region per Québec Law 25 s. 17.
 
 ---
 

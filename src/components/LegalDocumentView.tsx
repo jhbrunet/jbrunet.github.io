@@ -27,7 +27,7 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
           <div className="legal-doc-actions">
             <Link
               href={doc.switchHref}
-              hrefLang={locale === 'en' ? 'fr' : 'en'}
+              hrefLang={locale === 'en' ? 'fr-CA' : 'en-CA'}
               className="fis-calc-locale-link"
             >
               {doc.switchLabel}
@@ -43,7 +43,9 @@ export function LegalDocumentView({ kind, locale }: LegalDocumentViewProps) {
         </h1>
         <p className="legal-doc-lead">{doc.lead}</p>
         <p className="legal-doc-updated tabular-nums">
-          {updatedPrefix}: {LEGAL_EFFECTIVE_DATE[locale]}
+          {locale === 'fr'
+            ? `${updatedPrefix}\u00a0: ${LEGAL_EFFECTIVE_DATE.fr}`
+            : `${updatedPrefix}: ${LEGAL_EFFECTIVE_DATE.en}`}
         </p>
       </header>
 

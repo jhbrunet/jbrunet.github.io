@@ -53,6 +53,9 @@ const API_HEADERS = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    globalNotFound: true,
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     qualities: [75, 85, 90],
@@ -75,6 +78,31 @@ const nextConfig: NextConfig = {
       {
         source: '/shop',
         destination: '/coaching',
+        permanent: true,
+      },
+      {
+        source: '/fr/shop',
+        destination: '/fr/coaching',
+        permanent: true,
+      },
+      {
+        source: '/confidentialite',
+        destination: '/fr/confidentialite',
+        permanent: true,
+      },
+      {
+        source: '/conditions',
+        destination: '/fr/conditions',
+        permanent: true,
+      },
+      {
+        source: '/fr/calculateur-points-fis',
+        destination: '/calculateur-points-fis',
+        permanent: true,
+      },
+      {
+        source: '/fr/salle-de-chrono',
+        destination: '/fr/chrono',
         permanent: true,
       },
     ];
