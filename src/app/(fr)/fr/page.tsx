@@ -3,7 +3,12 @@ import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
 import { TheCourse } from '@/components/TheCourse';
-import { buildHomeJsonLd, SITE_URL } from '@/data/seoData';
+import {
+  buildHomeJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -22,15 +27,7 @@ export const metadata: Metadata = {
     'chronométrage FIS en direct',
     'entraîneur ski alpin Québec',
   ],
-  alternates: {
-    canonical: '/fr',
-    languages: {
-      fr: '/fr',
-      'fr-CA': '/fr',
-      en: '/',
-      'x-default': '/',
-    },
-  },
+  alternates: buildClusterAlternates('home', 'fr'),
   openGraph: {
     type: 'website',
     locale: 'fr_CA',
@@ -58,14 +55,14 @@ export const metadata: Metadata = {
   },
 };
 
-const HOME_FR_JSONLD = buildHomeJsonLd('fr');
+const HOME_FR_JSONLD = serializeJsonLd(buildHomeJsonLd('fr'));
 
 export default function FrenchHomePage() {
   return (
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_FR_JSONLD) }}
+        dangerouslySetInnerHTML={{ __html: HOME_FR_JSONLD }}
       />
       <SiteHeader routeLocale="fr" currentPath="/fr" />
       <main className="course-main">

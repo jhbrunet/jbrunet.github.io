@@ -2,7 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import { WebVitalsReporter } from '@/components/WebVitalsReporter';
 import type { Locale } from '@/data/runStore';
-import { buildRootGraphJsonLd, SITE_URL } from '@/data/seoData';
+import {
+  buildRootGraphJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
 import '@/styles/tokens.css';
 import '@/styles/base.css';
 import '@/styles/layout.css';
@@ -70,9 +74,6 @@ export const ROOT_METADATA: Metadata = {
       'max-video-preview': -1,
     },
   },
-  alternates: {
-    canonical: '/',
-  },
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },
@@ -115,9 +116,6 @@ export const ROOT_METADATA_FR: Metadata = {
   },
   description:
     'Julian Brunet (Julian Hyun Brunet / jbrunet) — Entraîneur-chef U18 FIS Hommes au Club de Ski Mont Garceau, ancien #459 mondial en GS (34,95, FIS 6100596). Calculateur de points FIS 2026/27 gratuit et chronométrage alpin en direct.',
-  alternates: {
-    canonical: '/fr',
-  },
   openGraph: {
     type: 'website',
     locale: 'fr_CA',
@@ -145,7 +143,8 @@ export const ROOT_METADATA_FR: Metadata = {
   },
 };
 
-const STRUCTURED_DATA = buildRootGraphJsonLd();
+const ROOT_JSONLD_EN = serializeJsonLd(buildRootGraphJsonLd('en'));
+const ROOT_JSONLD_FR = serializeJsonLd(buildRootGraphJsonLd('fr'));
 
 interface RootShellLayoutProps {
   lang: Locale;
@@ -159,6 +158,7 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
   const htmlLang = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const skipLabel =
     lang === 'fr' ? 'Aller au contenu principal' : 'Skip to main content';
+  const rootJsonLd = lang === 'fr' ? ROOT_JSONLD_FR : ROOT_JSONLD_EN;
 
   return (
     <html
@@ -177,7 +177,7 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+          dangerouslySetInnerHTML={{ __html: rootJsonLd }}
         />
       </head>
       <body>

@@ -1,5 +1,7 @@
+import type { Graph, WebPage } from 'schema-dts';
+import { toAbsoluteUrl } from '@/lib/routes';
 import type { Locale } from './runStore';
-import { PERSON_IDENTITY, SITE_URL } from './seoData';
+import { buildBreadcrumbJsonLd, PERSON_IDENTITY, SITE_URL } from './seoData';
 
 export const LEGAL_EFFECTIVE_DATE = {
   en: 'December 17, 2026',
@@ -418,33 +420,58 @@ export const LEGAL_FOOTER_COPY = {
   },
 } as const;
 
-export function buildLegalJsonLd(kind: 'privacy' | 'terms', locale: Locale) {
+export function buildLegalJsonLd(
+  kind: 'privacy' | 'terms',
+  locale: Locale
+): Graph {
+  const isFr = locale === 'fr';
   const path =
     kind === 'privacy'
-      ? locale === 'fr'
+      ? isFr
         ? '/fr/confidentialite'
         : '/privacy'
-      : locale === 'fr'
+      : isFr
       ? '/fr/conditions'
       : '/terms';
+  const pageUrl = toAbsoluteUrl(path);
   const name =
     kind === 'privacy'
-      ? locale === 'fr'
+      ? isFr
         ? 'Politique de confidentialité (Loi 25) — Julian Brunet'
         : 'Privacy Policy (Québec Law 25) — Julian Brunet'
-      : locale === 'fr'
+      : isFr
       ? 'Conditions d’utilisation & Non-affiliation FIS — Julian Brunet'
       : 'Terms of Use & FIS Non-Affiliation — Julian Brunet';
+  const breadcrumbLabel =
+    kind === 'privacy'
+      ? isFr
+        ? 'Politique de confidentialité'
+        : 'Privacy Policy'
+      : isFr
+      ? 'Conditions d’utilisation'
+      : 'Terms of Use';
+
+  const webPageNode: WebPage = {
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#legal`,
+    url: pageUrl,
+    name,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    dateModified: '2026-12-18',
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    publisher: { '@id': `${SITE_URL}/#person` },
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      { name: breadcrumbLabel, path },
+    ],
+    `${pageUrl}#breadcrumb`
+  );
 
   return {
     '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    '@id': `${SITE_URL}${path}#legal`,
-    url: `${SITE_URL}${path}`,
-    name,
-    inLanguage: locale === 'fr' ? 'fr-CA' : 'en-CA',
-    dateModified: '2026-12-17',
-    isPartOf: { '@id': `${SITE_URL}/#website` },
-    publisher: { '@id': `${SITE_URL}/#person` },
+    '@graph': [webPageNode, breadcrumb],
   };
 }

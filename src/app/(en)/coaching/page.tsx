@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { ShopView } from '@/components/ShopView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { buildCoachingJsonLd, SITE_URL } from '@/data/seoData';
+import {
+  buildCoachingJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -18,15 +23,7 @@ export const metadata: Metadata = {
     'alpine ski video analysis',
     'jbrunet alpine lab',
   ],
-  alternates: {
-    canonical: '/coaching',
-    languages: {
-      en: '/coaching',
-      fr: '/fr/coaching',
-      'fr-CA': '/fr/coaching',
-      'x-default': '/coaching',
-    },
-  },
+  alternates: buildClusterAlternates('coaching', 'en'),
   openGraph: {
     url: `${SITE_URL}/coaching`,
     locale: 'en_CA',
@@ -49,14 +46,14 @@ export const metadata: Metadata = {
   },
 };
 
-const COACHING_JSONLD = buildCoachingJsonLd('en');
+const COACHING_JSONLD = serializeJsonLd(buildCoachingJsonLd('en'));
 
 export default function CoachingPage() {
   return (
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(COACHING_JSONLD) }}
+        dangerouslySetInnerHTML={{ __html: COACHING_JSONLD }}
       />
       <SiteHeader routeLocale="en" currentPath="/coaching" />
       <main id="start-gate" className="course-main">

@@ -3,7 +3,8 @@ import { LegalDocumentView } from '@/components/LegalDocumentView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { buildLegalJsonLd } from '@/data/legalData';
-import { SITE_URL } from '@/data/seoData';
+import { serializeJsonLd, SITE_URL } from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -11,16 +12,7 @@ export const metadata: Metadata = {
   },
   description:
     'Privacy Policy and Québec Law 25 / PIPEDA disclosures for jbrunet.com: Privacy Officer contact (Julian Brunet), zero-form architecture, local storage inventory, and cross-border hosting safeguards.',
-  alternates: {
-    canonical: '/privacy',
-    languages: {
-      en: '/privacy',
-      'en-CA': '/privacy',
-      fr: '/fr/confidentialite',
-      'fr-CA': '/fr/confidentialite',
-      'x-default': '/privacy',
-    },
-  },
+  alternates: buildClusterAlternates('privacy', 'en'),
   openGraph: {
     type: 'website',
     locale: 'en_CA',
@@ -33,7 +25,7 @@ export const metadata: Metadata = {
   },
 };
 
-const PRIVACY_EN_JSONLD = buildLegalJsonLd('privacy', 'en');
+const PRIVACY_EN_JSONLD = serializeJsonLd(buildLegalJsonLd('privacy', 'en'));
 
 export default function PrivacyPage() {
   return (
@@ -41,7 +33,7 @@ export default function PrivacyPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(PRIVACY_EN_JSONLD).replace(/</g, '\\u003c'),
+          __html: PRIVACY_EN_JSONLD,
         }}
       />
       <SiteHeader routeLocale="en" currentPath="/privacy" />

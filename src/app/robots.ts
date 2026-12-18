@@ -1,28 +1,17 @@
 import type { MetadataRoute } from 'next';
-import { SITE_URL } from '@/data/seoData';
+import {
+  CANONICAL_PATHS,
+  NON_INDEXABLE_PATHS,
+  SITE_URL,
+} from '@/lib/routes';
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: [
-          '/',
-          '/fr',
-          '/fis-points-calculator',
-          '/calculateur-points-fis',
-          '/hub',
-          '/fr/chrono',
-          '/coaching',
-          '/fr/coaching',
-          '/partners',
-          '/fr/partenaires',
-          '/privacy',
-          '/fr/confidentialite',
-          '/terms',
-          '/fr/conditions',
-        ],
-        disallow: ['/sig', '/sig/', '/api/'],
+        allow: [...CANONICAL_PATHS],
+        disallow: [...NON_INDEXABLE_PATHS],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

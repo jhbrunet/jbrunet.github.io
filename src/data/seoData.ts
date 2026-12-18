@@ -1,6 +1,22 @@
+import type {
+  BreadcrumbList,
+  ContactPage,
+  FAQPage,
+  Graph,
+  ListItem,
+  Person,
+  ProfilePage,
+  Question,
+  Service,
+  WebApplication,
+  WebPage,
+  WebSite,
+} from 'schema-dts';
+import { SITE_URL, toAbsoluteUrl, toFragmentId } from '@/lib/routes';
 import type { Locale } from './runStore';
+import { INTEREST_TOPICS } from './shopData';
 
-export const SITE_URL = 'https://www.jbrunet.com';
+export { SITE_URL };
 
 export const PERSON_IDENTITY = {
   name: 'Julian Brunet',
@@ -23,7 +39,7 @@ export const PERSON_IDENTITY = {
   alumniTeam: 'Équipe du Québec — Ski Alpin',
   portraitUrl: `${SITE_URL}/media/hero/hero-portrait.webp`,
   sameAs: [
-    'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564',
+    'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=al&competitorid=256564',
     'https://www.linkedin.com/in/julian-hyun-brunet',
     'https://github.com/jhbrunet',
     'https://www.instagram.com/julian.hyun.brunet/',
@@ -377,288 +393,392 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
 
 export const HUB_SEO_FOOTER = HUB_SEO_FOOTER_BY_LOCALE.en;
 
-export function buildRootGraphJsonLd() {
+export function serializeJsonLd(data: Graph): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function buildRootGraphJsonLd(locale: Locale = 'en'): Graph {
+  const isFr = locale === 'fr';
+
+  const websiteNode: WebSite = {
+    '@type': 'WebSite',
+    '@id': `${SITE_URL}/#website`,
+    url: SITE_URL,
+    name: 'Julian Brunet',
+    alternateName: ['jbrunet', 'jbrunet.com', 'Julian Hyun Brunet', 'JB Timing'],
+    inLanguage: ['en-CA', 'fr-CA'],
+    publisher: { '@id': `${SITE_URL}/#person` },
+  };
+
+  const personNode: Person = {
+    '@type': 'Person',
+    '@id': `${SITE_URL}/#person`,
+    name: PERSON_IDENTITY.name,
+    givenName: PERSON_IDENTITY.givenName,
+    additionalName: PERSON_IDENTITY.additionalName,
+    familyName: PERSON_IDENTITY.familyName,
+    alternateName: [...PERSON_IDENTITY.alternateNames],
+    url: SITE_URL,
+    image: {
+      '@type': 'ImageObject',
+      url: PERSON_IDENTITY.portraitUrl,
+    },
+    description: isFr
+      ? 'Julian Brunet (Julian Hyun Brunet, FIS 6100596) est entraîneur de ski alpin au Québec (entraîneur-chef U18 FIS Hommes au Club de Ski Mont Garceau), ancien spécialiste de slalom géant d’Équipe du Québec (meilleure course 34,95 GS, sommet #459 mondial FIS) et créateur du calculateur de points FIS et de la Salle de Chrono jbrunet.com.'
+      : 'Julian Brunet (Julian Hyun Brunet, FIS 6100596) is a Canadian alpine ski racing coach (Head Coach, U18 FIS Men at Club de Ski Mont Garceau), former Équipe du Québec Giant Slalom specialist (career-best 34.95 GS, #459 World FIS peak), and creator of the jbrunet.com FIS Points Calculator and Live Timing Room.',
+    jobTitle: isFr ? 'Entraîneur-chef, U18 FIS Hommes' : PERSON_IDENTITY.jobTitle,
+    affiliation: {
+      '@type': 'SportsOrganization',
+      name: PERSON_IDENTITY.club,
+    },
+    alumniOf: {
+      '@type': 'SportsTeam',
+      name: PERSON_IDENTITY.alumniTeam,
+    },
+    nationality: {
+      '@type': 'Country',
+      name: 'Canada',
+    },
+    identifier: PERSON_IDENTITY.fisCode,
+    email: `mailto:${PERSON_IDENTITY.email}`,
+    knowsAbout: [
+      'Alpine Ski Racing',
+      'FIS Points Calculation',
+      'FIS Alpine Penalty Rules',
+      'Giant Slalom',
+      'Slalom',
+      'Ski Alpin',
+      'Points FIS',
+      'U18 FIS Coaching',
+    ],
+    sameAs: [...PERSON_IDENTITY.sameAs],
+  };
+
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': `${SITE_URL}/#website`,
-        url: `${SITE_URL}/`,
-        name: 'Julian Brunet',
-        alternateName: ['jbrunet', 'jbrunet.com', 'Julian Hyun Brunet', 'JB Timing'],
-        inLanguage: ['en', 'fr'],
-        publisher: { '@id': `${SITE_URL}/#person` },
-      },
-      {
-        '@type': 'Person',
-        '@id': `${SITE_URL}/#person`,
-        name: PERSON_IDENTITY.name,
-        givenName: PERSON_IDENTITY.givenName,
-        additionalName: PERSON_IDENTITY.additionalName,
-        familyName: PERSON_IDENTITY.familyName,
-        alternateName: [...PERSON_IDENTITY.alternateNames],
-        url: `${SITE_URL}/`,
-        image: {
-          '@type': 'ImageObject',
-          url: PERSON_IDENTITY.portraitUrl,
-        },
-        description:
-          'Julian Brunet (Julian Hyun Brunet, FIS 6100596) is a Canadian alpine ski racing coach (Head Coach, U18 FIS Men at Club de Ski Mont Garceau), former Équipe du Québec Giant Slalom specialist (career-best 34.95 GS, #459 World FIS peak), and creator of the jbrunet.com FIS Points Calculator and Live Timing Room.',
-        jobTitle: PERSON_IDENTITY.jobTitle,
-        affiliation: {
-          '@type': 'SportsOrganization',
-          name: PERSON_IDENTITY.club,
-        },
-        alumniOf: {
-          '@type': 'SportsTeam',
-          name: PERSON_IDENTITY.alumniTeam,
-        },
-        nationality: 'Canada',
-        identifier: `FIS ${PERSON_IDENTITY.fisCode}`,
-        email: `mailto:${PERSON_IDENTITY.email}`,
-        knowsAbout: [
-          'Alpine Ski Racing',
-          'FIS Points Calculation',
-          'FIS Alpine Penalty Rules',
-          'Giant Slalom',
-          'Slalom',
-          'Ski Alpin',
-          'Points FIS',
-          'U18 FIS Coaching',
-        ],
-        sameAs: [...PERSON_IDENTITY.sameAs],
-      },
-      {
-        '@type': 'WebApplication',
-        '@id': `${SITE_URL}/hub#app`,
-        name: 'Julian Brunet FIS Timing Room & Live Points Calculator',
-        url: `${SITE_URL}/hub`,
-        applicationCategory: 'SportsApplication',
-        operatingSystem: 'Any',
-        isAccessibleForFree: true,
-        inLanguage: ['en', 'fr'],
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
-        description:
-          'Live FIS alpine ski racing timing telemetry, real-time 2026/27 penalty estimator, inverse Run 2 target time calculator, Best-3 next-list simulator, and FIS athlete lookup.',
-        author: { '@id': `${SITE_URL}/#person` },
-      },
-      {
-        '@type': 'SoftwareApplication',
-        '@id': `${SITE_URL}/fis-points-calculator#app`,
-        name: 'FIS Points Calculator (2026/27) — Alpine Ski Racing',
-        alternateName: ['Calculateur de points FIS', 'FIS Ski Points Calculator', 'FIS Penalty Calculator'],
-        url: `${SITE_URL}/fis-points-calculator`,
-        applicationCategory: 'SportsApplication',
-        operatingSystem: 'Any',
-        isAccessibleForFree: true,
-        inLanguage: ['en', 'fr'],
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'USD',
-        },
-        featureList: [
-          '2026/27 FIS Alpine Race Points Calculator (SL, GS, SG, DH, AC)',
-          '2026/27 FIS Penalty Sandbox with +8.00 Adder & Category Floors',
-          'Inverse Run 2 Target Time Calculator to 0.01s Precision',
-          '2026/27 Best-3 SL/GS Next-List Points Simulator',
-        ],
-        author: { '@id': `${SITE_URL}/#person` },
-      },
-    ],
+    '@graph': [websiteNode, personNode],
   };
 }
 
-export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string }>) {
+export function buildBreadcrumbJsonLd(
+  items: Array<{ name: string; path: string }>,
+  id?: string
+): BreadcrumbList {
   return {
     '@type': 'BreadcrumbList',
-    itemListElement: items.map((item, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      name: item.name,
-      item: `${SITE_URL}${item.path}`,
-    })),
+    ...(id ? { '@id': id } : {}),
+    itemListElement: items.map(
+      (item, idx): ListItem => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: item.name,
+        item: toAbsoluteUrl(item.path),
+      })
+    ),
   };
 }
 
-export function buildHomeJsonLd(locale: Locale = 'en') {
+export function buildHomeJsonLd(locale: Locale = 'en'): Graph {
   const isFr = locale === 'fr';
   const path = isFr ? '/fr' : '/';
+  const pageUrl = toAbsoluteUrl(path);
+
+  const profilePage: ProfilePage = {
+    '@type': 'ProfilePage',
+    '@id': toFragmentId(path, 'profilepage'),
+    url: pageUrl,
+    name: isFr
+      ? 'Julian Brunet (Julian Hyun Brunet) — Entraîneur de ski alpin & Ancien coureur FIS'
+      : 'Julian Brunet (Julian Hyun Brunet) — Alpine Ski Coach & Former FIS Racer',
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    dateModified: '2026-12-18',
+    mainEntity: { '@id': `${SITE_URL}/#person` },
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [{ name: 'Julian Brunet', path }],
+    toFragmentId(path, 'breadcrumb')
+  );
+
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'ProfilePage',
-        '@id': `${SITE_URL}${path}#profilepage`,
-        url: `${SITE_URL}${path}`,
-        name: isFr
-          ? 'Julian Brunet (Julian Hyun Brunet) — Entraîneur de ski alpin & Ancien coureur FIS'
-          : 'Julian Brunet (Julian Hyun Brunet) — Alpine Ski Coach & Former FIS Racer',
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        mainEntity: { '@id': `${SITE_URL}/#person` },
-        isPartOf: { '@id': `${SITE_URL}/#website` },
-      },
-      buildBreadcrumbJsonLd([{ name: 'Julian Brunet', path }]),
-    ],
+    '@graph': [profilePage, breadcrumb],
   };
 }
 
-export function buildCalculatorJsonLd(locale: Locale) {
+export function buildCalculatorJsonLd(locale: Locale): Graph {
   const isFr = locale === 'fr';
   const copy = CALC_GUIDE_COPY[locale];
   const path = isFr ? '/calculateur-points-fis' : '/fis-points-calculator';
+  const pageUrl = toAbsoluteUrl(path);
+
+  const appNode: WebApplication = {
+    '@type': 'WebApplication',
+    '@id': `${pageUrl}#app`,
+    name: isFr
+      ? 'Calculateur de points FIS (2026/27) — Ski Alpin'
+      : 'FIS Points Calculator (2026/27) — Alpine Ski Racing',
+    alternateName: isFr
+      ? [
+          'Calculateur points FIS',
+          'Calcul points ski alpin',
+          'Calculateur pénalité FIS',
+        ]
+      : [
+          'FIS Ski Points Calculator',
+          'FIS Penalty Calculator',
+          'Ski Points Calculator',
+        ],
+    url: pageUrl,
+    applicationCategory: 'SportsApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    isAccessibleForFree: true,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'CAD',
+    },
+    featureList: isFr
+      ? [
+          'Calculateur de points de course FIS ski alpin 2026/27 (SL, GS, SG, DH, AC)',
+          'Simulateur de pénalité FIS 2026/27 avec additionneur +8,00 avant plancher',
+          'Calculateur inverse du temps cible en 2e manche au centième (0,01 s)',
+          'Simulateur de prochaine liste FIS 2026/27 (3 meilleurs résultats SL/GS)',
+        ]
+      : [
+          '2026/27 FIS Alpine Race Points Calculator (SL, GS, SG, DH, AC)',
+          '2026/27 FIS Penalty Sandbox with +8.00 Adder-Before-Floor & Category Minimums',
+          'Inverse Run 2 Target Time Calculator to 0.01s Precision',
+          '2026/27 Best-3 SL/GS Next-List Points Simulator',
+        ],
+    description: copy.subtitle,
+    author: { '@id': `${SITE_URL}/#person` },
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+  };
+
+  const faqNode: FAQPage = {
+    '@type': 'FAQPage',
+    '@id': `${pageUrl}#faq`,
+    url: pageUrl,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    mainEntity: copy.faqs.map(
+      (f): Question => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: f.a,
+        },
+      })
+    ),
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      {
+        name: isFr ? 'Calculateur de points FIS' : 'FIS Points Calculator',
+        path,
+      },
+    ],
+    `${pageUrl}#breadcrumb`
+  );
 
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'SoftwareApplication',
-        '@id': `${SITE_URL}${path}#tool`,
-        name: isFr
-          ? 'Calculateur de points FIS (2026/27) — Ski Alpin'
-          : 'FIS Points Calculator (2026/27) — Alpine Ski Racing',
-        alternateName: isFr
-          ? ['Calculateur points FIS', 'Calcul points ski alpin', 'Calculateur pénalité FIS']
-          : ['FIS Ski Points Calculator', 'FIS Penalty Calculator', 'Ski Points Calculator'],
-        url: `${SITE_URL}${path}`,
-        applicationCategory: 'SportsApplication',
-        operatingSystem: 'Any',
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        isAccessibleForFree: true,
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: isFr ? 'CAD' : 'USD',
-        },
-        description: copy.subtitle,
-        author: { '@id': `${SITE_URL}/#person` },
-      },
-      {
-        '@type': 'FAQPage',
-        '@id': `${SITE_URL}${path}#faq`,
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        mainEntity: copy.faqs.map((f) => ({
-          '@type': 'Question',
-          name: f.q,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: f.a,
-          },
-        })),
-      },
-      buildBreadcrumbJsonLd([
-        { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
-        {
-          name: isFr ? 'Calculateur de points FIS' : 'FIS Points Calculator',
-          path,
-        },
-      ]),
-    ],
+    '@graph': [appNode, faqNode, breadcrumb],
   };
 }
 
-export function buildHubJsonLd(locale: Locale = 'en') {
+export function buildHubJsonLd(locale: Locale = 'en'): Graph {
   const isFr = locale === 'fr';
   const path = isFr ? '/fr/chrono' : '/hub';
+  const pageUrl = toAbsoluteUrl(path);
   const footer = HUB_SEO_FOOTER_BY_LOCALE[locale];
+
+  const appNode: WebApplication = {
+    '@type': 'WebApplication',
+    '@id': `${pageUrl}#app`,
+    name: isFr
+      ? 'Salle de Chrono FIS — Chronométrage & Points en direct'
+      : 'FIS Live Timing & Live Points Calculator',
+    url: pageUrl,
+    applicationCategory: 'SportsApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    isAccessibleForFree: true,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'CAD',
+    },
+    description: footer.summary,
+    author: { '@id': `${SITE_URL}/#person` },
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+  };
+
+  const faqNode: FAQPage = {
+    '@type': 'FAQPage',
+    '@id': `${pageUrl}#faq`,
+    url: pageUrl,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    mainEntity: footer.faqs.map(
+      (f): Question => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: f.a,
+        },
+      })
+    ),
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      {
+        name: isFr ? 'Salle de Chrono FIS' : 'FIS Live Timing & Points Hub',
+        path,
+      },
+    ],
+    `${pageUrl}#breadcrumb`
+  );
+
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebApplication',
-        '@id': `${SITE_URL}${path}#app`,
-        name: isFr
-          ? 'Salle de Chrono FIS — Chronométrage & Points en direct'
-          : 'FIS Live Timing & Live Points Calculator',
-        url: `${SITE_URL}${path}`,
-        applicationCategory: 'SportsApplication',
-        operatingSystem: 'Any',
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        isAccessibleForFree: true,
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: isFr ? 'CAD' : 'USD',
-        },
-        author: { '@id': `${SITE_URL}/#person` },
-      },
-      {
-        '@type': 'FAQPage',
-        '@id': `${SITE_URL}${path}#faq`,
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        mainEntity: footer.faqs.map((f) => ({
-          '@type': 'Question',
-          name: f.q,
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: f.a,
-          },
-        })),
-      },
-      buildBreadcrumbJsonLd([
-        { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
-        {
-          name: isFr ? 'Salle de Chrono FIS' : 'FIS Live Timing & Points Hub',
-          path,
-        },
-      ]),
-    ],
+    '@graph': [appNode, faqNode, breadcrumb],
   };
 }
 
-export function buildPartnersJsonLd(locale: Locale = 'en') {
+export function buildPartnersJsonLd(locale: Locale = 'en'): Graph {
   const isFr = locale === 'fr';
   const path = isFr ? '/fr/partenaires' : '/partners';
+  const pageUrl = toAbsoluteUrl(path);
+
+  const contactNode: ContactPage = {
+    '@type': 'ContactPage',
+    '@id': `${pageUrl}#contact`,
+    url: pageUrl,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    name: isFr
+      ? 'Julian Brunet (Julian Hyun Brunet) — Partenaires, Dossier FIS vérifié & Contact'
+      : 'Julian Brunet (Julian Hyun Brunet) — Partners, Verified FIS Dossier & Contact',
+    mainEntity: { '@id': `${SITE_URL}/#person` },
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      {
+        name: isFr
+          ? 'Partenaires & Dossier vérifié'
+          : 'Partners & Verified Dossier',
+        path,
+      },
+    ],
+    `${pageUrl}#breadcrumb`
+  );
+
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'ContactPage',
-        '@id': `${SITE_URL}${path}#contact`,
-        url: `${SITE_URL}${path}`,
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        name: isFr
-          ? 'Julian Brunet (Julian Hyun Brunet) — Partenaires, Dossier FIS vérifié & Contact'
-          : 'Julian Brunet (Julian Hyun Brunet) — Partners, Verified FIS Dossier & Contact',
-        mainEntity: { '@id': `${SITE_URL}/#person` },
-      },
-      buildBreadcrumbJsonLd([
-        { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
-        {
-          name: isFr ? 'Partenaires & Dossier vérifié' : 'Partners & Verified Dossier',
-          path,
-        },
-      ]),
-    ],
+    '@graph': [contactNode, breadcrumb],
   };
 }
 
-export function buildCoachingJsonLd(locale: Locale = 'en') {
+const COACHING_SERVICE_IDS = new Set([
+  'private-on-snow',
+  'video-line-review',
+  'fis-points-strategy',
+]);
+
+export function buildCoachingJsonLd(locale: Locale = 'en'): Graph {
   const isFr = locale === 'fr';
   const path = isFr ? '/fr/coaching' : '/coaching';
+  const pageUrl = toAbsoluteUrl(path);
+
+  const serviceTypeMap: Record<string, Record<Locale, string>> = {
+    'private-on-snow': {
+      en: 'Private Alpine Ski Coaching',
+      fr: 'Coaching privé de ski alpin',
+    },
+    'video-line-review': {
+      en: 'Remote Alpine Ski Video Analysis',
+      fr: 'Analyse vidéo ski alpin à distance',
+    },
+    'fis-points-strategy': {
+      en: 'FIS Alpine Points & Calendar Strategy',
+      fr: 'Stratégie de points et calendrier FIS',
+    },
+  };
+
+  const serviceNodes: Service[] = INTEREST_TOPICS.filter((topic) =>
+    COACHING_SERVICE_IDS.has(topic.id)
+  ).map((topic): Service => {
+    const isOnSnow = topic.id === 'private-on-snow';
+    return {
+      '@type': 'Service',
+      '@id': `${pageUrl}#service-${topic.id}`,
+      name: topic.title[locale],
+      serviceType: serviceTypeMap[topic.id]?.[locale] ?? topic.category[locale],
+      description: `${topic.summary[locale]} ${topic.deliverables[locale].join('; ')}.`,
+      url: pageUrl,
+      provider: { '@id': `${SITE_URL}/#person` },
+      audience: {
+        '@type': 'PeopleAudience',
+        audienceType: isFr
+          ? 'Athlètes de ski alpin FIS U18+ (16 ans et plus)'
+          : 'FIS U18+ Alpine Ski Racers (Age 16+)',
+        requiredMinAge: 16,
+      },
+      areaServed: isOnSnow
+        ? {
+            '@type': 'AdministrativeArea',
+            name: isFr
+              ? 'Mont Garceau, Lanaudière et Laurentides, Québec, Canada'
+              : 'Mont Garceau, Lanaudière & Laurentians, Québec, Canada',
+          }
+        : [
+            { '@type': 'Country', name: 'Canada' },
+            {
+              '@type': 'Country',
+              name: isFr ? 'États-Unis' : 'United States',
+            },
+          ],
+    };
+  });
+
+  const webPageNode: WebPage = {
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#page`,
+    url: pageUrl,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    name: isFr
+      ? 'Coaching Ski Alpin & Labo Alpin — Stratégie FIS 2026/27 | Julian Brunet'
+      : 'Alpine Ski Coaching & Lab — 2026/27 FIS Strategy | Julian Brunet',
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    author: { '@id': `${SITE_URL}/#person` },
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      { name: isFr ? 'Coaching & Labo Alpin' : 'Coaching & Alpine Lab', path },
+    ],
+    `${pageUrl}#breadcrumb`
+  );
+
   return {
     '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebPage',
-        '@id': `${SITE_URL}${path}#page`,
-        url: `${SITE_URL}${path}`,
-        inLanguage: isFr ? 'fr-CA' : 'en-CA',
-        name: isFr
-          ? 'Coaching Ski Alpin & Labo Alpin — Stratégie FIS 2026/27 | Julian Brunet'
-          : 'Alpine Ski Coaching & Lab — 2026/27 FIS Strategy | Julian Brunet',
-        author: { '@id': `${SITE_URL}/#person` },
-      },
-      buildBreadcrumbJsonLd([
-        { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
-        { name: isFr ? 'Coaching & Labo Alpin' : 'Coaching & Alpine Lab', path },
-      ]),
-    ],
+    '@graph': [webPageNode, ...serviceNodes, breadcrumb],
   };
 }
 

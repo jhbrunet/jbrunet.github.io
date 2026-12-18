@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { PartnersView } from '@/components/PartnersView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { buildPartnersJsonLd, SITE_URL } from '@/data/seoData';
+import {
+  buildPartnersJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -19,15 +24,7 @@ export const metadata: Metadata = {
     'Club de Ski Mont Garceau',
     'partenaires ski alpin Québec',
   ],
-  alternates: {
-    canonical: '/fr/partenaires',
-    languages: {
-      fr: '/fr/partenaires',
-      'fr-CA': '/fr/partenaires',
-      en: '/partners',
-      'x-default': '/partners',
-    },
-  },
+  alternates: buildClusterAlternates('partners', 'fr'),
   openGraph: {
     url: `${SITE_URL}/fr/partenaires`,
     locale: 'fr_CA',
@@ -50,14 +47,14 @@ export const metadata: Metadata = {
   },
 };
 
-const PARTNERS_FR_JSONLD = buildPartnersJsonLd('fr');
+const PARTNERS_FR_JSONLD = serializeJsonLd(buildPartnersJsonLd('fr'));
 
 export default function FrenchPartnersPage() {
   return (
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(PARTNERS_FR_JSONLD) }}
+        dangerouslySetInnerHTML={{ __html: PARTNERS_FR_JSONLD }}
       />
       <SiteHeader routeLocale="fr" currentPath="/fr/partenaires" />
       <main id="start-gate" className="course-main">

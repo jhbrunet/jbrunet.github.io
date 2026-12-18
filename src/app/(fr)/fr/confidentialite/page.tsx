@@ -3,7 +3,8 @@ import { LegalDocumentView } from '@/components/LegalDocumentView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { buildLegalJsonLd } from '@/data/legalData';
-import { SITE_URL } from '@/data/seoData';
+import { serializeJsonLd, SITE_URL } from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -11,16 +12,7 @@ export const metadata: Metadata = {
   },
   description:
     'Politique de confidentialité et avis Loi 25 (Québec) / LPRPDE pour jbrunet.com : Responsable de la protection des renseignements personnels (Julian Brunet), portabilité (art. 27), désindexation (art. 28.1), analyse locale sur l’appareil et sous-traitants hors Québec.',
-  alternates: {
-    canonical: '/fr/confidentialite',
-    languages: {
-      fr: '/fr/confidentialite',
-      'fr-CA': '/fr/confidentialite',
-      en: '/privacy',
-      'en-CA': '/privacy',
-      'x-default': '/privacy',
-    },
-  },
+  alternates: buildClusterAlternates('privacy', 'fr'),
   openGraph: {
     type: 'website',
     locale: 'fr_CA',
@@ -33,7 +25,7 @@ export const metadata: Metadata = {
   },
 };
 
-const PRIVACY_FR_JSONLD = buildLegalJsonLd('privacy', 'fr');
+const PRIVACY_FR_JSONLD = serializeJsonLd(buildLegalJsonLd('privacy', 'fr'));
 
 export default function ConfidentialitePage() {
   return (
@@ -41,7 +33,7 @@ export default function ConfidentialitePage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(PRIVACY_FR_JSONLD).replace(/</g, '\\u003c'),
+          __html: PRIVACY_FR_JSONLD,
         }}
       />
       <SiteHeader routeLocale="fr" currentPath="/fr/confidentialite" />

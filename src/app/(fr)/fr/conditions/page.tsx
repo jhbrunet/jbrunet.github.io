@@ -3,7 +3,8 @@ import { LegalDocumentView } from '@/components/LegalDocumentView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { buildLegalJsonLd } from '@/data/legalData';
-import { SITE_URL } from '@/data/seoData';
+import { serializeJsonLd, SITE_URL } from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -11,16 +12,7 @@ export const metadata: Metadata = {
   },
   description:
     'Conditions d’utilisation (contrat d’adhésion conforme à la Loi 96), avis de non-affiliation à la FIS et avertissement sur les estimations provisoires de points de ski alpin sur jbrunet.com.',
-  alternates: {
-    canonical: '/fr/conditions',
-    languages: {
-      fr: '/fr/conditions',
-      'fr-CA': '/fr/conditions',
-      en: '/terms',
-      'en-CA': '/terms',
-      'x-default': '/terms',
-    },
-  },
+  alternates: buildClusterAlternates('terms', 'fr'),
   openGraph: {
     type: 'website',
     locale: 'fr_CA',
@@ -33,7 +25,7 @@ export const metadata: Metadata = {
   },
 };
 
-const TERMS_FR_JSONLD = buildLegalJsonLd('terms', 'fr');
+const TERMS_FR_JSONLD = serializeJsonLd(buildLegalJsonLd('terms', 'fr'));
 
 export default function ConditionsPage() {
   return (
@@ -41,7 +33,7 @@ export default function ConditionsPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(TERMS_FR_JSONLD).replace(/</g, '\\u003c'),
+          __html: TERMS_FR_JSONLD,
         }}
       />
       <SiteHeader routeLocale="fr" currentPath="/fr/conditions" />

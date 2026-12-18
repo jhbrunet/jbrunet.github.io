@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { PartnersView } from '@/components/PartnersView';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { buildPartnersJsonLd, SITE_URL } from '@/data/seoData';
+import {
+  buildPartnersJsonLd,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -19,15 +24,7 @@ export const metadata: Metadata = {
     'Julian Brunet Mont Garceau',
     'FIS 6100596',
   ],
-  alternates: {
-    canonical: '/partners',
-    languages: {
-      en: '/partners',
-      fr: '/fr/partenaires',
-      'fr-CA': '/fr/partenaires',
-      'x-default': '/partners',
-    },
-  },
+  alternates: buildClusterAlternates('partners', 'en'),
   openGraph: {
     url: `${SITE_URL}/partners`,
     locale: 'en_CA',
@@ -50,14 +47,14 @@ export const metadata: Metadata = {
   },
 };
 
-const PARTNERS_JSONLD = buildPartnersJsonLd('en');
+const PARTNERS_JSONLD = serializeJsonLd(buildPartnersJsonLd('en'));
 
 export default function PartnersPage() {
   return (
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(PARTNERS_JSONLD) }}
+        dangerouslySetInnerHTML={{ __html: PARTNERS_JSONLD }}
       />
       <SiteHeader routeLocale="en" currentPath="/partners" />
       <main id="start-gate" className="course-main">

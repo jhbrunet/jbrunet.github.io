@@ -4,7 +4,13 @@ import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { FisCalculatorGuide } from '@/components/hub/FisCalculatorGuide';
 import { FisCalculatorPageShell } from '@/components/hub/FisCalculatorPageShell';
 import '@/styles/hub.css';
-import { buildCalculatorJsonLd, CALC_GUIDE_COPY, SITE_URL } from '@/data/seoData';
+import {
+  buildCalculatorJsonLd,
+  CALC_GUIDE_COPY,
+  serializeJsonLd,
+  SITE_URL,
+} from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 const EN_CALC_META = CALC_GUIDE_COPY.en;
 const EN_CALC_HEADER = {
@@ -38,15 +44,7 @@ export const metadata: Metadata = {
     'Julian Brunet',
     'jbrunet',
   ],
-  alternates: {
-    canonical: '/fis-points-calculator',
-    languages: {
-      en: '/fis-points-calculator',
-      fr: '/calculateur-points-fis',
-      'fr-CA': '/calculateur-points-fis',
-      'x-default': '/fis-points-calculator',
-    },
-  },
+  alternates: buildClusterAlternates('calculator', 'en'),
   openGraph: {
     type: 'website',
     locale: 'en_CA',
@@ -74,7 +72,7 @@ export const metadata: Metadata = {
   },
 };
 
-const CALCULATOR_EN_JSONLD = buildCalculatorJsonLd('en');
+const CALCULATOR_EN_JSONLD = serializeJsonLd(buildCalculatorJsonLd('en'));
 
 export default function FisPointsCalculatorPage() {
   return (
@@ -82,7 +80,7 @@ export default function FisPointsCalculatorPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(CALCULATOR_EN_JSONLD),
+          __html: CALCULATOR_EN_JSONLD,
         }}
       />
       <SiteHeader routeLocale="en" currentPath="/fis-points-calculator" />

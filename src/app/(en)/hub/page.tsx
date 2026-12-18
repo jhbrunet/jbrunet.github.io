@@ -8,8 +8,10 @@ import '@/styles/hub.css';
 import {
   buildHubJsonLd,
   HUB_SEO_FOOTER_BY_LOCALE,
+  serializeJsonLd,
   SITE_URL,
 } from '@/data/seoData';
+import { buildClusterAlternates } from '@/lib/routes';
 
 export const metadata: Metadata = {
   title: {
@@ -28,15 +30,7 @@ export const metadata: Metadata = {
     'Julian Brunet',
     'jbrunet',
   ],
-  alternates: {
-    canonical: '/hub',
-    languages: {
-      en: '/hub',
-      fr: '/fr/chrono',
-      'fr-CA': '/fr/chrono',
-      'x-default': '/hub',
-    },
-  },
+  alternates: buildClusterAlternates('hub', 'en'),
   openGraph: {
     url: `${SITE_URL}/hub`,
     locale: 'en_CA',
@@ -62,7 +56,7 @@ export const metadata: Metadata = {
   },
 };
 
-const HUB_JSONLD = buildHubJsonLd('en');
+const HUB_JSONLD = serializeJsonLd(buildHubJsonLd('en'));
 const SEO_FOOTER = HUB_SEO_FOOTER_BY_LOCALE.en;
 
 export default async function HubPage() {
@@ -72,7 +66,7 @@ export default async function HubPage() {
     <div className="course-shell">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(HUB_JSONLD) }}
+        dangerouslySetInnerHTML={{ __html: HUB_JSONLD }}
       />
       <SiteHeader routeLocale="en" currentPath="/hub" />
       <main id="start-gate" className="course-main hub-main">
