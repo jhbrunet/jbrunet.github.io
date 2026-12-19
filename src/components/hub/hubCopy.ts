@@ -55,7 +55,7 @@ export const HUB_COPY = {
         CANCELLED: 'CANCELLED',
       },
       fisOnlyToggle: 'FIS ONLY',
-      fisOnlyAria: 'Filter to FIS points-scoring races only',
+      fisOnlyAria: 'FIS ONLY — filter to FIS points-scoring races',
       fisOnlyTitle:
         'FIS points races only (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.) — excludes U16 & under, Masters, Training, Club, NASTAR',
       disciplines: {
@@ -567,7 +567,7 @@ export const HUB_COPY = {
         CANCELLED: 'ANNULÉES',
       },
       fisOnlyToggle: 'FIS SEULEMENT',
-      fisOnlyAria: 'Filtrer uniquement les courses à points FIS',
+      fisOnlyAria: 'FIS SEULEMENT — filtrer uniquement les courses à points FIS',
       fisOnlyTitle:
         'Courses à points FIS seulement (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.) — exclut U16 et moins, Maîtres, Entraînements, Club, NASTAR',
       disciplines: {

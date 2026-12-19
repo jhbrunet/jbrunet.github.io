@@ -1621,7 +1621,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-cockpit .hub-race-card.is-danger {
   border-left-color: var(--color-signal-danger);
-  opacity: 0.72;
+  background-color: var(--color-surface-deep);
 }
 
 .hub-cockpit .hub-race-btn:hover {

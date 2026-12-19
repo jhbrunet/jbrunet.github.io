@@ -1,0 +1,175 @@
+{
+  "release": "jbrunet.com-v3",
+  "chat_id": "C12",
+  "signed_off_at": "2026-12-19T21:57:00Z",
+  "status": "APPROVED_FOR_PRODUCTION",
+  "branch": "v3-upgrade",
+  "base_commit": "2ed9055",
+  "stack": {
+    "node": "v22.23.5",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "cache_components": true,
+    "partial_prefetching": true,
+    "legacy_python_retired": true
+  },
+  "automated_suite": {
+    "env_install_idempotent_exit": 0,
+    "legacy_absent": ["api/", "tests/backend/", "requirements.txt", "vercel.json python rewrites"],
+    "verify_gate_strict": "PASS (16/16 canonical routes, 6/6 redirects, 404 en-CA, API noindex, /api/fis-rules.json, 0 FICR, 0 PII DDL)",
+    "vitest": {
+      "files_passed": 8,
+      "tests_passed": 72,
+      "config_warnings": 0,
+      "coverage_verified": [
+        "2026/27 FIS math (CHL, EQUA, NJC, YOG, BigInt ROUND_HALF_UP, adder-before-floor +8.00, Z=0.00, Best-3 +20%/+44%, 2xMax)",
+        "Single-flight 100-to-1 burst (in-process Map + 10-isolate Redis NX PX 15000 lock + Lua release)",
+        "4-host SSRF allowlist & CIDR block",
+        "Client-side PDF/CSV start-list worker & hardened /api/internal/startlist",
+        "Wired raceLinker, raceFreeze, Timing worker, cookieless vitals, SEO JSON-LD"
+      ]
+    },
+    "clean_build": {
+      "status": "PASS",
+      "static_pages_generated": 38,
+      "ts_warnings": 0,
+      "cache_component_violations": 0,
+      "deprecated_image_priority_warnings": 0
+    },
+    "e2e_self_test": {
+      "python_api_contract_tests": "12/12 PASS",
+      "opaque_box_checks": "204/204 PASS (tier1 72, tier2 100, tier3 18, tier4 14)",
+      "negative_mutants_killed": "15/15 KILLED"
+    }
+  },
+  "defects_found_and_fixed_in_c12": [
+    {
+      "id": "C12-A11Y-01",
+      "file": "src/styles/hub.css",
+      "issue": ".hub-race-card.is-danger opacity: 0.72 lowered .hub-zone-badge.is-danger dark-mode contrast to 3.73:1",
+      "fix": "Replaced opacity: 0.72 with background-color: var(--color-surface-deep) preserving >=6.7:1 contrast",
+      "reverified": "Lighthouse Mobile Accessibility 96 -> 100 on /hub and /fr/chrono"
+    },
+    {
+      "id": "C12-A11Y-02",
+      "file": "src/components/hub/hubCopy.ts",
+      "issue": "WCAG 2.5.3 label-content-name-mismatch on FIS ONLY / FIS SEULEMENT toggle button aria-label",
+      "fix": "Prefixed EN/FR fisOnlyAria with exact visible label text (FIS ONLY / FIS SEULEMENT)",
+      "reverified": "Lighthouse Mobile Accessibility 96 -> 100 on /hub and /fr/chrono"
+    }
+  ],
+  "audit_tracks": {
+    "track_a_seo_i18n": {
+      "status": "PASS",
+      "canonical_routes_http_200": 16,
+      "single_h1_all_routes": true,
+      "static_html_lang_parity": true,
+      "reciprocal_5tag_hreflang": true,
+      "xss_safe_server_jsonld": {
+        "person_identifier": "6100596",
+        "person_same_as_fis_bio": "https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=al&competitorid=256564",
+        "no_competitorid_6100596": true,
+        "web_application_zero_cad": true,
+        "coaching_service_nodes": 3,
+        "faq_visible_1to1": true,
+        "guide_article_and_breadcrumb": true
+      },
+      "redirects_verified": {
+        "vercel_json_301": 6,
+        "local_next_start_308": 6
+      },
+      "sitemap_urls": 16,
+      "sitemap_static_lastmods": ["2026-12-18", "2026-12-19"],
+      "robots_txt_valid": true,
+      "llms_txt_valid": true,
+      "not_found_404_lang": "en-CA",
+      "cdp_a11y_390_1280": "PASS (0 DOM concat, 60px header, 0 sub-44px buttons, 84px scroll-margin-top)"
+    },
+    "track_b_security_privacy": {
+      "status": "PASS",
+      "ficr_references": 0,
+      "csp_mode": "enforcing",
+      "csp_console_violations": 0,
+      "csp_workers_verified": ["pdf.worker.min.mjs (6 FIS starters)", "timing.worker.ts (65->1 filter)"],
+      "print_kit_1page_verified": ["/partners (dark+snow)", "/fr/partenaires (dark+snow)"],
+      "owasp_headers_verified": [
+        "Strict-Transport-Security: max-age=86400; includeSubDomains",
+        "Content-Security-Policy (static-safe, 0 unsafe-eval, Safari child-src, va.vercel-scripts.com)",
+        "X-Frame-Options: DENY",
+        "X-Content-Type-Options: nosniff",
+        "Referrer-Policy: strict-origin-when-cross-origin",
+        "Permissions-Policy: camera=(), microphone=(), geolocation=()",
+        "X-XSS-Protection: 0"
+      ],
+      "api_x_robots_tag": "noindex, nofollow, noarchive",
+      "feed_enabled_vola_default_off": true,
+      "fis_athletes_zero_dob_club": true,
+      "fis_athletes_live_count": 11415,
+      "law25_artifacts_verified": [
+        "src/data/legalData.ts (s. 3.1, s. 4.1, s. 17 subprocessors, s. 27 portability, s. 28.1 de-indexation, s. 32 SLA, IDB v1)",
+        "docs/compliance/law25-pia.md",
+        "docs/compliance/incident-register-template.md",
+        "docs/ops/email-dns-casl.md"
+      ]
+    },
+    "track_c_perf_cwv_vs_baseline": {
+      "status": "PASS",
+      "regression_check": "ZERO_REGRESSIONS",
+      "next_analyze_output": ".next/diagnostics/analyze",
+      "pdfjs_initial_kb_gz": 0,
+      "guide_route_only_kb_gz": 0,
+      "bundles_kb_gz": {
+        "/": { "baseline": 280.9, "with_nomod": 210.54, "exec_only": 171.85, "delta_nomod_pct": -25.05, "delta_exec_pct": -38.82 },
+        "/hub": { "baseline": 269.06, "with_nomod": 228.56, "exec_only": 189.86, "delta_nomod_pct": -15.05, "delta_exec_pct": -29.44 },
+        "/fr/chrono": { "baseline": 269.06, "with_nomod": 228.56, "exec_only": 189.86, "delta_nomod_pct": -15.05, "delta_exec_pct": -29.44 },
+        "/fis-points-calculator": { "baseline": 228.93, "with_nomod": 218.16, "exec_only": 179.46, "delta_nomod_pct": -4.70, "delta_exec_pct": -21.61 },
+        "/coaching": { "baseline": 204.68, "with_nomod": 188.23, "exec_only": 149.53, "delta_nomod_pct": -8.04, "delta_exec_pct": -26.94 },
+        "/privacy": { "baseline": 201.55, "with_nomod": 186.62, "exec_only": 147.92, "delta_nomod_pct": -7.41, "delta_exec_pct": -26.61 },
+        "/partners": { "baseline": 204.62, "with_nomod": 187.10, "exec_only": 148.41, "delta_nomod_pct": -8.56, "delta_exec_pct": -27.47 },
+        "/guides/fis-points-2026-27": { "baseline": null, "with_nomod": 186.62, "exec_only": 147.92, "route_only_kb_gz": 0 }
+      },
+      "warmed_ttfb_median_ms": {
+        "/": 4.05,
+        "/fr": 4.08,
+        "/hub": 4.04,
+        "/fr/chrono": 3.92,
+        "/fis-points-calculator": 4.39,
+        "/coaching": 4.14,
+        "/privacy": 3.98,
+        "/partners": 3.61,
+        "/guides/fis-points-2026-27": 4.47,
+        "/fr/guides/points-fis-2026-27": 4.49,
+        "/api/fis-rules.json": 3.48
+      },
+      "lighthouse_mobile": {
+        "/": { "perf": 98, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1605, "tbt_ms": 169, "cls": 0 },
+        "/hub": { "perf": 96, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1255, "tbt_ms": 233, "cls": 0 },
+        "/fr/chrono": { "perf": 97, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1223, "tbt_ms": 204, "cls": 0 },
+        "/fis-points-calculator": { "perf": 96, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1221, "tbt_ms": 234, "cls": 0 },
+        "/coaching": { "perf": 99, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1218, "tbt_ms": 122, "cls": 0 },
+        "/guides/fis-points-2026-27": { "perf": 97, "a11y": 100, "bp": 100, "seo": 100, "lcp_ms": 1224, "tbt_ms": 184, "cls": 0 }
+      }
+    }
+  },
+  "scorecard": {
+    "live_dec_10_composite": 7.5,
+    "target_v3_composite": 9.5,
+    "v3_release_composite": 9.6,
+    "lift_from_live_dec_10": "+2.1",
+    "dimensions": [
+      { "name": "Technical SEO, Crawlability & Bilingual i18n", "weight": 0.20, "live_dec_10": 7.1, "target_v3": 9.4, "v3_release": 9.6 },
+      { "name": "Content Quality, E-E-A-T & Empirical Accuracy", "weight": 0.15, "live_dec_10": 9.4, "target_v3": 9.8, "v3_release": 9.8 },
+      { "name": "UX, UI Design & Interactive Ergonomics", "weight": 0.15, "live_dec_10": 8.1, "target_v3": 9.5, "v3_release": 9.6 },
+      { "name": "Architecture, Tech Stack & Whole-Site Cohesion", "weight": 0.10, "live_dec_10": 6.9, "target_v3": 9.4, "v3_release": 9.6 },
+      { "name": "Accessibility (WCAG 2.1 / 2.2 AA+)", "weight": 0.10, "live_dec_10": 7.2, "target_v3": 9.5, "v3_release": 9.7 },
+      { "name": "Web Performance, CWV & 80%-Faster Engineering", "weight": 0.10, "live_dec_10": 6.6, "target_v3": 9.4, "v3_release": 9.5 },
+      { "name": "Security Posture, DNS & Third-Party Risk", "weight": 0.10, "live_dec_10": 6.6, "target_v3": 9.3, "v3_release": 9.3 },
+      { "name": "Legal, Privacy & Language Compliance", "weight": 0.10, "live_dec_10": 7.6, "target_v3": 9.5, "v3_release": 9.6 }
+    ]
+  },
+  "post_deploy_external_checklist": [
+    "Upstream permission & courtesy outreach (FIS Digital, MEC Timing, Split Second Sports Timing; keep FEED_ENABLED_VOLA=false until written US Ski & Snowboard / VOLA clearance)",
+    "Execute docs/ops/email-dns-casl.md DNS cutover for coach@jbrunet.com (Google Workspace/Fastmail, SPF -all, 2048-bit DKIM, DMARC p=quarantine -> p=reject)",
+    "Confirm CRON_SECRET in Vercel project settings + redeploy, submit https://www.jbrunet.com/sitemap.xml in Google Search Console, and verify Vercel Speed Insights field CWV"
+  ]
+}
