@@ -1,7 +1,13 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { GET as getHealth } from '@/app/api/hub/health/route';
+import { GET as getFisRulesJson } from '@/app/api/fis-rules.json/route';
 import { GET as getRaces } from '@/app/api/hub/races/route';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_DISCIPLINES,
+  DEFAULT_HEADER,
+} from '@/lib/fis/math';
 import { GET as getLatestDate } from '@/app/api/hub/races/latest-date/route';
 import { GET as getFeedRoute } from '@/app/api/hub/feeds/[provider]/[...raceId]/route';
 import { GET as getFisRaceRoute } from '@/app/api/hub/fis/race/[raceId]/route';
@@ -358,6 +364,60 @@ describe('Migrated Next.js TypeScript /api/hub/* Route Handlers', () => {
     const raw = JSON.stringify(body.athletes);
     expect(raw).not.toContain('birth_year');
     expect(raw).not.toContain('"club"');
+  });
+
+  it('serves read-only zero-PII /api/fis-rules.json matching src/lib/fis/math.ts constants', async () => {
+    const res = await getFisRulesJson();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(
+      'public, s-maxage=86400, stale-while-revalidate=604800'
+    );
+    expect(res.headers.get('x-robots-tag')).toBe(
+      'noindex, nofollow, noarchive'
+    );
+
+    const body = await res.json();
+    expect(body.season).toBe(DEFAULT_HEADER.season);
+    expect(body.rules_edition).toBe(DEFAULT_HEADER.rules_edition);
+    expect(body.z_value).toBe(0);
+    expect(body.default_adder).toBe(8);
+    expect(body.zero_pii).toBe(true);
+    expect(body.rounding.method).toBe('ROUND_HALF_UP');
+    expect(body.formulas.adder_order).toBe('applied_before_category_floor');
+    expect(body.sync_cadence.points_sync_cron_utc).toBe('0 6 * * 3');
+    expect(body.sync_cadence.calendar_sync_cron_utc).toBe('0 4 * * *');
+
+    for (const [code, disc] of Object.entries(DEFAULT_DISCIPLINES)) {
+      expect(body.disciplines[code].f_value).toBe(disc.f_value);
+      expect(body.disciplines[code].max_points).toBe(disc.max_points);
+      expect(body.disciplines[code].double_max).toBe(disc.double_max);
+    }
+
+    const tiers = Object.fromEntries(
+      body.category_tiers.map((t: { tier: string; min_penalty: number; adder_2027: number }) => [
+        t.tier,
+        t,
+      ])
+    );
+    expect(tiers.L0.min_penalty).toBe(0);
+    expect(tiers.L0.adder_2027).toBe(0);
+    expect(tiers.L1.min_penalty).toBe(15);
+    expect(tiers.L1.adder_2027).toBe(0);
+    expect(tiers['L1-EQUA'].min_penalty).toBe(23);
+    expect(tiers['L1-EQUA'].adder_2027).toBe(0);
+    expect(tiers.L2.min_penalty).toBe(20);
+    expect(tiers.L2.adder_2027).toBe(8);
+    expect(tiers.L3.min_penalty).toBe(23);
+    expect(tiers.L3.adder_2027).toBe(8);
+    expect(tiers['L3-CHL'].min_penalty).toBe(40);
+    expect(tiers['L3-CHL'].adder_2027).toBe(8);
+    expect(tiers.L4.min_penalty).toBe(60);
+    expect(tiers.L4.adder_2027).toBe(8);
+
+    expect(body.categories).toEqual(DEFAULT_CATEGORIES);
+
+    const raw = JSON.stringify(body);
+    expect(raw).not.toMatch(/birth_?year|birth_?date|6100596|Julian|\bclub\b|\bficr\b/i);
   });
 });
 

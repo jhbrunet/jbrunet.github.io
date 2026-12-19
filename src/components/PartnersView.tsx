@@ -1,9 +1,10 @@
-'use client';
-
-import { useState } from 'react';
 import Link from 'next/link';
-import { useRunStore, type Locale } from '@/data/runStore';
+import type { Locale } from '@/data/runStore';
 import { CONTACT_EMAIL, SOCIAL_CHANNELS } from '@/data/shopData';
+import {
+  PartnersCopyEmailButton,
+  PartnersPrintButton,
+} from './PartnersInteractiveLeaves';
 
 const PARTNERS_COPY = {
   en: {
@@ -31,13 +32,18 @@ const PARTNERS_COPY = {
     ctaEmail: 'CONTACT · COACH@JBRUNET.COM →',
     ctaCopy: 'COPY EMAIL',
     ctaCopied: 'COPIED ✓',
+    copiedAnnounce: 'Email address coach@jbrunet.com copied to clipboard.',
     ctaDossier: 'PRINT DOSSIER',
     socialsHeading: 'SOCIALS',
     recordsHeading: 'LINKS & TOOLS',
     fisBioLabel: 'FIS BIO · ID 256564 →',
     hubLabel: 'TIMING ROOM →',
     calcLabel: 'FIS POINTS CALCULATOR →',
+    guideLabel: '2026/27 FIS GUIDE →',
     interestLabel: 'COACHING & LAB →',
+    printFooterLeft: 'VERIFIED DOSSIER · HTTPS://WWW.JBRUNET.COM/PARTNERS',
+    printFooterRight:
+      'FIS CODE 6100596 · COMPETITOR ID 256564 · FIS-SKI.COM',
   },
   fr: {
     tag: 'AIRE D’ARRIVÉE / PARTENAIRES',
@@ -64,13 +70,18 @@ const PARTNERS_COPY = {
     ctaEmail: 'CONTACT · COACH@JBRUNET.COM →',
     ctaCopy: 'COPIER COURRIEL',
     ctaCopied: 'COPIÉ ✓',
+    copiedAnnounce: 'Adresse courriel coach@jbrunet.com copiée.',
     ctaDossier: 'IMPRIMER DOSSIER',
     socialsHeading: 'RÉSEAUX',
     recordsHeading: 'LIENS & OUTILS',
     fisBioLabel: 'FICHE FIS · ID 256564 →',
     hubLabel: 'SALLE DE CHRONO →',
     calcLabel: 'CALCULATEUR POINTS FIS →',
+    guideLabel: 'GUIDE POINTS FIS 2026/27 →',
     interestLabel: 'COACHING & LABO →',
+    printFooterLeft: 'DOSSIER VÉRIFIÉ · HTTPS://WWW.JBRUNET.COM/FR/PARTENAIRES',
+    printFooterRight:
+      'CODE FIS 6100596 · ID COMPÉTITEUR 256564 · FIS-SKI.COM',
   },
 } as const;
 
@@ -78,21 +89,9 @@ interface PartnersViewProps {
   routeLocale?: Locale;
 }
 
-export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
-  const storeLocale = useRunStore((s) => s.locale);
-  const locale: Locale = routeLocale ?? storeLocale;
+export function PartnersView({ routeLocale = 'en' }: PartnersViewProps = {}) {
+  const locale: Locale = routeLocale;
   const t = PARTNERS_COPY[locale];
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(CONTACT_EMAIL);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Ignore clipboard restriction
-    }
-  };
 
   return (
     <div className="finish-container">
@@ -103,13 +102,7 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
             <h1 className="finish-title">{t.title}</h1>{' '}
             <p className="finish-lead">{t.lead}</p>
           </div>{' '}
-          <button
-            type="button"
-            className="hub-btn hub-btn-secondary finish-print-btn"
-            onClick={() => window.print()}
-          >
-            {t.ctaDossier}
-          </button>
+          <PartnersPrintButton label={t.ctaDossier} />
         </div>
       </header>
 
@@ -167,6 +160,16 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
               {t.calcLabel}
             </Link>{' '}
             <Link
+              href={
+                locale === 'fr'
+                  ? '/fr/guides/points-fis-2026-27'
+                  : '/guides/fis-points-2026-27'
+              }
+              className="finish-channel-link"
+            >
+              {t.guideLabel}
+            </Link>{' '}
+            <Link
               href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
               className="finish-channel-link"
             >
@@ -191,13 +194,11 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
             >
               {t.ctaEmail}
             </a>{' '}
-            <button
-              type="button"
-              className="hub-btn hub-btn-secondary"
-              onClick={() => void handleCopy()}
-            >
-              {copied ? t.ctaCopied : t.ctaCopy}
-            </button>
+            <PartnersCopyEmailButton
+              copyLabel={t.ctaCopy}
+              copiedLabel={t.ctaCopied}
+              copiedAnnounce={t.copiedAnnounce}
+            />
           </div>
 
           <div className="finish-channels partners-socials-section">
@@ -217,6 +218,11 @@ export function PartnersView({ routeLocale }: PartnersViewProps = {}) {
           </div>
         </aside>
       </section>
+
+      <div className="partners-print-footer">
+        <span>{t.printFooterLeft}</span>
+        <span>{t.printFooterRight}</span>
+      </div>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { buildLegalJsonLd } from '@/data/legalData';
 import {
   buildCalculatorJsonLd,
   buildCoachingJsonLd,
+  buildGuideJsonLd,
   buildHomeJsonLd,
   buildHubJsonLd,
   buildPartnersJsonLd,
@@ -40,12 +41,12 @@ function walkFiles(dir: string, exts: string[], out: string[] = []): string[] {
   return out;
 }
 
-describe('C10 Central Routes & Reciprocal hreflang', () => {
-  it('registers exactly 7 core route clusters (14 canonical EN/FR-CA routes)', () => {
-    expect(CANONICAL_ROUTE_CLUSTERS).toHaveLength(7);
-    expect(CANONICAL_ROUTES).toHaveLength(14);
-    expect(CANONICAL_PATHS).toHaveLength(14);
-    expect(new Set(CANONICAL_PATHS).size).toBe(14);
+describe('C10/C11 Central Routes & Reciprocal hreflang', () => {
+  it('registers exactly 8 route clusters (16 canonical EN/FR-CA routes: 14 core + 2 pillar guides)', () => {
+    expect(CANONICAL_ROUTE_CLUSTERS).toHaveLength(8);
+    expect(CANONICAL_ROUTES).toHaveLength(16);
+    expect(CANONICAL_PATHS).toHaveLength(16);
+    expect(new Set(CANONICAL_PATHS).size).toBe(16);
   });
 
   it('emits self-canonical URL and symmetrical 5-tag reciprocal hreflang for every route', () => {
@@ -70,9 +71,9 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
     }
   });
 
-  it('sitemap() emits all 14 routes with static ISO lastModified and 5-tag alternates', () => {
+  it('sitemap() emits all 16 routes with static ISO lastModified and 5-tag alternates', () => {
     const entries = sitemap();
-    expect(entries).toHaveLength(14);
+    expect(entries).toHaveLength(16);
 
     for (const entry of entries) {
       expect(typeof entry.lastModified).toBe('string');
@@ -92,7 +93,7 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
     }
   });
 
-  it('robots() allows all 14 canonical paths and disallows /api/, /sig, /sig/', () => {
+  it('robots() allows all 16 canonical paths and disallows /api/, /sig, /sig/', () => {
     const cfg = robots();
     const rules = Array.isArray(cfg.rules) ? cfg.rules : [cfg.rules];
     expect(rules[0]?.userAgent).toBe('*');
@@ -102,7 +103,7 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
     expect(cfg.host).toBe(SITE_URL);
   });
 
-  it('public/llms.txt includes all 14 canonical URLs, canonical FIS bio, and reconciled 2026/27 FIS rules', () => {
+  it('public/llms.txt includes all 16 canonical URLs, /api/fis-rules.json, canonical FIS bio, and reconciled 2026/27 FIS rules', () => {
     const llms = readFileSync(join(process.cwd(), 'public/llms.txt'), 'utf8');
 
     for (const route of CANONICAL_ROUTES) {
@@ -110,6 +111,9 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
     }
     expect(llms).toContain('/fr/confidentialite');
     expect(llms).toContain('/fr/conditions');
+    expect(llms).toContain('/guides/fis-points-2026-27');
+    expect(llms).toContain('/fr/guides/points-fis-2026-27');
+    expect(llms).toContain('/api/fis-rules.json');
     expect(llms).toContain('6100596');
     expect(llms).toContain(
       'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=al&competitorid=256564'
@@ -123,7 +127,7 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
     expect(llms).not.toContain('competitorid=6100596');
   });
 
-  it('keeps zero client imports of routes/seoData/legalData (0 KB client JS impact)', () => {
+  it('keeps zero client imports of routes/seoData/legalData/guideData (0 KB client JS impact)', () => {
     const clientFiles = walkFiles(join(process.cwd(), 'src'), ['.ts', '.tsx']).filter(
       (file) => {
         const content = readFileSync(file, 'utf8').trimStart();
@@ -136,6 +140,7 @@ describe('C10 Central Routes & Reciprocal hreflang', () => {
       expect(content).not.toMatch(/from\s+['"]@\/lib\/routes['"]/);
       expect(content).not.toMatch(/from\s+['"]@\/data\/seoData['"]/);
       expect(content).not.toMatch(/from\s+['"]@\/data\/legalData['"]/);
+      expect(content).not.toMatch(/from\s+['"]@\/data\/guideData['"]/);
     }
   });
 });
@@ -310,6 +315,32 @@ describe('C10 Server JSON-LD (schema-dts & XSS-safe)', () => {
     }
   });
 
+  it('pillar guides emit Article + BreadcrumbList referencing canonical Person & WebSite', () => {
+    const graphNodes = (g: { '@graph': readonly unknown[] }) =>
+      g['@graph'] as unknown as Array<Record<string, unknown>>;
+
+    for (const locale of ['en', 'fr'] as const) {
+      const nodes = graphNodes(buildGuideJsonLd(locale));
+      expect(nodes.map((n) => n['@type'])).toEqual([
+        'Article',
+        'BreadcrumbList',
+      ]);
+      const article = nodes[0];
+      expect(article.inLanguage).toBe(locale === 'fr' ? 'fr-CA' : 'en-CA');
+      expect((article.author as Record<string, unknown>)['@id']).toBe(
+        `${SITE_URL}/#person`
+      );
+      expect((article.publisher as Record<string, unknown>)['@id']).toBe(
+        `${SITE_URL}/#person`
+      );
+      expect((article.isPartOf as Record<string, unknown>)['@id']).toBe(
+        `${SITE_URL}/#website`
+      );
+      expect(article.datePublished).toBe('2026-12-19');
+      expect(article.aggregateRating).toBeUndefined();
+    }
+  });
+
   it('never emits aggregateRating or raw < across any JSON-LD builder', () => {
     const graphs = [
       buildRootGraphJsonLd('en'),
@@ -328,6 +359,8 @@ describe('C10 Server JSON-LD (schema-dts & XSS-safe)', () => {
       buildLegalJsonLd('privacy', 'fr'),
       buildLegalJsonLd('terms', 'en'),
       buildLegalJsonLd('terms', 'fr'),
+      buildGuideJsonLd('en'),
+      buildGuideJsonLd('fr'),
     ];
 
     for (const g of graphs) {

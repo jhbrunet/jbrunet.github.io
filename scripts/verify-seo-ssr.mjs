@@ -20,6 +20,12 @@ const CLUSTERS = [
   { id: 'partners', en: '/partners', fr: '/fr/partenaires', kind: 'partners' },
   { id: 'privacy', en: '/privacy', fr: '/fr/confidentialite', kind: 'legal' },
   { id: 'terms', en: '/terms', fr: '/fr/conditions', kind: 'legal' },
+  {
+    id: 'guides',
+    en: '/guides/fis-points-2026-27',
+    fr: '/fr/guides/points-fis-2026-27',
+    kind: 'article',
+  },
 ];
 
 const BUNDLE_BENCHMARK_ROUTES = {
@@ -28,6 +34,9 @@ const BUNDLE_BENCHMARK_ROUTES = {
   calc: '/fis-points-calculator',
   coaching: '/coaching',
   legal: '/privacy',
+  partners: '/partners',
+  guides: '/guides/fis-points-2026-27',
+  guides_fr: '/fr/guides/points-fis-2026-27',
 };
 
 const failures = [];
@@ -269,6 +278,14 @@ for (const cluster of CLUSTERS) {
       assert(types.has('ContactPage'), `ContactPage node on ${routePath}`);
     } else if (cluster.kind === 'legal') {
       assert(types.has('WebPage'), `WebPage node on ${routePath}`);
+    } else if (cluster.kind === 'article') {
+      const articleNode = allNodes.find((n) => n['@type'] === 'Article');
+      assert(
+        Boolean(articleNode) &&
+          articleNode.author?.['@id'] === `${SITE_URL}/#person` &&
+          articleNode.inLanguage === expectedLang,
+        `Article node on ${routePath}`
+      );
     }
   }
 
@@ -309,8 +326,8 @@ for (const cluster of CLUSTERS) {
   }
 }
 assert(
-  (smXml.match(/hreflang="x-default"/g) || []).length === 14,
-  'sitemap.xml includes 14 x-default alternates'
+  (smXml.match(/hreflang="x-default"/g) || []).length === 16,
+  'sitemap.xml includes 16 x-default alternates'
 );
 
 // /robots.txt check
@@ -336,33 +353,40 @@ assert(llmsRes.status === 200, 'HTTP 200 on /llms.txt');
 assert(
   llmsTxt.includes('/fr/confidentialite') &&
     llmsTxt.includes('/fr/conditions') &&
+    llmsTxt.includes('/guides/fis-points-2026-27') &&
+    llmsTxt.includes('/fr/guides/points-fis-2026-27') &&
+    llmsTxt.includes('/api/fis-rules.json') &&
     llmsTxt.includes(
       'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=al&competitorid=256564'
     ) &&
     llmsTxt.includes('+8.00') &&
     !/\bficr\b/i.test(llmsTxt) &&
     !llmsTxt.includes('competitorid=6100596'),
-  '/llms.txt synced with canonical routes, FIS bio & 2026/27 rules'
+  '/llms.txt synced with 16 canonical routes, /api/fis-rules.json, FIS bio & 2026/27 rules'
 );
 
-// Client JS bundle zero-regression check vs C09.json
-const c09 = JSON.parse(
-  readFileSync(join(process.cwd(), '.agents/handoffs/C09.json'), 'utf8')
+// Client JS bundle zero-regression check vs C10.json
+const c10 = JSON.parse(
+  readFileSync(join(process.cwd(), '.agents/handoffs/C10.json'), 'utf8')
 );
 const measuredBundles = { with_nomod: {}, exec_only: {} };
+const chunkSets = {};
 for (const [key, routePath] of Object.entries(BUNDLE_BENCHMARK_ROUTES)) {
   const html = routeHtmlCache.get(routePath);
   const measured = measureRouteBundle(html);
   measuredBundles.with_nomod[key] = measured.with_nomod;
   measuredBundles.exec_only[key] = measured.exec_only;
+  chunkSets[key] = new Set(measured.chunks);
 
-  const c09Nomod = c09.perf_delta.bundles_kb_gz_with_nomod[key];
-  const c09Exec = c09.perf_delta.bundles_kb_gz_exec_only[key];
-  assert(
-    measured.with_nomod <= c09Nomod + 0.05 && measured.exec_only <= c09Exec + 0.05,
-    `Bundle ${key} (${routePath}) <= C09`,
-    `with_nomod=${measured.with_nomod} (C09=${c09Nomod}), exec_only=${measured.exec_only} (C09=${c09Exec})`
-  );
+  const c10Nomod = c10.perf_delta.bundles_kb_gz_with_nomod[key];
+  const c10Exec = c10.perf_delta.bundles_kb_gz_exec_only[key];
+  if (typeof c10Nomod === 'number' && typeof c10Exec === 'number') {
+    assert(
+      measured.with_nomod <= c10Nomod + 0.05 && measured.exec_only <= c10Exec + 0.05,
+      `Bundle ${key} (${routePath}) <= C10`,
+      `with_nomod=${measured.with_nomod} (C10=${c10Nomod}), exec_only=${measured.exec_only} (C10=${c10Exec})`
+    );
+  }
   const hasPdfjsRuntime = measured.chunks.some((rel) => {
     const content = readFileSync(join(process.cwd(), '.next', rel), 'utf8');
     return /pdfjs|PDFDocumentProxy|GlobalWorkerOptions|pdf\.worker\.min/i.test(content);
@@ -373,7 +397,26 @@ for (const [key, routePath] of Object.entries(BUNDLE_BENCHMARK_ROUTES)) {
   );
 }
 
-console.log('\nMeasured C10 client bundles (KB gz):', JSON.stringify(measuredBundles));
+// Route-only client JS check for pure Server Component pillar guides (<= 12 KB gz above shared shell)
+const legalChunks = chunkSets.legal;
+const routeOnlyGuidesKb = {};
+for (const key of ['guides', 'guides_fr']) {
+  const extraChunks = [...chunkSets[key]].filter((rel) => !legalChunks.has(rel));
+  let extraBytes = 0;
+  for (const rel of extraChunks) {
+    extraBytes += gzipSync(readFileSync(join(process.cwd(), '.next', rel))).length;
+  }
+  const extraKb = Number((extraBytes / 1024).toFixed(2));
+  routeOnlyGuidesKb[key] = extraKb;
+  assert(
+    extraKb <= 12,
+    `Route-only client JS <= 12 KB gz on ${BUNDLE_BENCHMARK_ROUTES[key]}`,
+    `got ${extraKb} KB gz (${extraChunks.length} extra chunk(s))`
+  );
+}
+
+console.log('\nMeasured C11 client bundles (KB gz):', JSON.stringify(measuredBundles));
+console.log('Measured C11 route-only guide client JS (KB gz):', JSON.stringify(routeOnlyGuidesKb));
 
 if (failures.length > 0) {
   console.error(`\nSEO SSR AUDIT FAILED (${failures.length} issue(s))`);

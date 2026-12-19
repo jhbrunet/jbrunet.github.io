@@ -6051,6 +6051,198 @@
   gap: var(--space-2);
 }
 
+.partners-print-footer {
+  display: none;
+}
 
+@media print {
+  .skip-link,
+  .site-header,
+  .mobile-gate-drawer,
+  .course-mobile-bar,
+  .finish-print-btn,
+  .finish-actions {
+    display: none;
+  }
 
+  .finish-container {
+    max-width: 100%;
+    padding: 0;
+    color: var(--color-print-ink);
+    background-color: var(--color-print-bg);
+  }
 
+  .finish-header {
+    padding-bottom: 8pt;
+    margin-bottom: 10pt;
+    border-bottom: 1.5pt solid var(--color-print-line-strong);
+  }
+
+  .finish-header-row {
+    display: block;
+  }
+
+  .finish-header-copy {
+    max-width: 100%;
+  }
+
+  .finish-title {
+    font-size: 26pt;
+    line-height: 1.05;
+    margin-top: 2pt;
+    color: var(--color-print-ink);
+  }
+
+  .finish-lead {
+    margin-top: 5pt;
+    max-width: 100%;
+    font-size: 9.5pt;
+    line-height: 1.38;
+    color: var(--color-print-ink-muted);
+  }
+
+  .finish-focal-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 18pt;
+    padding-bottom: 10pt;
+    margin-bottom: 10pt;
+    border-bottom: 1pt solid var(--color-print-line);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .finish-focal-anchor.is-secondary {
+    border-left: 1pt solid var(--color-print-line);
+    padding-left: 18pt;
+  }
+
+  .finish-focal-num {
+    font-size: 32pt;
+    line-height: 0.96;
+    color: var(--color-print-accent);
+  }
+
+  .finish-focal-num.is-ink {
+    color: var(--color-print-ink);
+  }
+
+  .finish-focal-sub {
+    margin-top: 2pt;
+    font-size: 8.5pt;
+    color: var(--color-print-ink-muted);
+  }
+
+  .finish-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+    gap: 18pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .finish-stats-col,
+  .finish-inquiry-col {
+    border-top: 1pt solid var(--color-print-line-strong);
+    padding-top: 9pt;
+    gap: 7pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .finish-dl-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8pt;
+    padding: 3.5pt 0;
+    border-bottom: 0.75pt solid var(--color-print-line);
+  }
+
+  .finish-dl-row .hub-field-label,
+  .finish-dl-row .hub-mono {
+    font-size: 8.5pt;
+  }
+
+  .finish-body {
+    font-size: 9pt;
+    line-height: 1.38;
+    max-width: 100%;
+    color: var(--color-print-ink-muted);
+  }
+
+  .partners-email-plate {
+    padding: 7pt 10pt;
+    border: 1pt solid var(--color-print-line-strong);
+    background-color: var(--color-print-surface);
+  }
+
+  .partners-email-address {
+    font-size: 11pt;
+    color: var(--color-print-ink);
+  }
+
+  .finish-channels {
+    border-top: 0.75pt solid var(--color-print-line);
+    padding-top: 6pt;
+  }
+
+  .finish-channel-link {
+    min-height: 0;
+    padding: 3pt 0;
+    border-bottom: 0.5pt solid var(--color-print-line);
+    font-size: 8.5pt;
+    color: var(--color-print-ink);
+  }
+
+  .partners-socials-section {
+    margin-top: 3pt;
+  }
+
+  .partners-print-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8pt;
+    margin-top: 12pt;
+    padding-top: 7pt;
+    border-top: 1pt solid var(--color-print-line-strong);
+    font-family: var(--font-mono);
+    font-size: 7.5pt;
+    letter-spacing: 0.05em;
+    color: var(--color-print-ink-muted);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .site-legal-footer {
+    margin-top: 10pt;
+    padding: 7pt 0 0;
+    border-top: 0.75pt solid var(--color-print-line);
+    background-color: var(--color-print-bg);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .site-legal-footer-inner {
+    padding: 0;
+    gap: 4pt;
+    max-width: 100%;
+  }
+
+  .site-legal-badge,
+  .site-legal-text,
+  .site-legal-links,
+  .site-legal-officer {
+    font-size: 7.5pt;
+    line-height: 1.32;
+    color: var(--color-print-ink-muted);
+  }
+
+  .site-legal-link {
+    min-height: 0;
+    padding: 0;
+  }
+}

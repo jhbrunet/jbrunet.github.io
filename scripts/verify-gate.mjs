@@ -181,6 +181,30 @@ async function runHttpChecks() {
     } else {
       console.log("PASS  API X-Robots-Tag noindex");
     }
+
+    const rulesRes = await fetch(`${BASE_URL}/api/fis-rules.json`);
+    const rulesRobots = rulesRes.headers.get("x-robots-tag") || "";
+    const rulesCache = rulesRes.headers.get("cache-control") || "";
+    let rulesOk = false;
+    try {
+      const rulesJson = await rulesRes.json();
+      rulesOk =
+        rulesRes.status === 200 &&
+        rulesRobots.includes("noindex") &&
+        rulesCache.includes("s-maxage=86400") &&
+        rulesJson.rules_edition === "2026/27" &&
+        rulesJson.z_value === 0;
+    } catch {
+      rulesOk = false;
+    }
+    if (!rulesOk) {
+      failures.push({
+        name: "Open Data /api/fis-rules.json",
+        error: `status=${rulesRes.status}, x-robots-tag="${rulesRobots}", cache-control="${rulesCache}"`,
+      });
+    } else {
+      console.log("PASS  /api/fis-rules.json (200, noindex, s-maxage=86400, 2026/27, Z=0)");
+    }
   }
 
   for (const route of routesToCheck) {
@@ -212,8 +236,21 @@ async function runHttpChecks() {
       if (!res.headers.get("x-content-type-options")?.includes("nosniff") || !hasCsp) {
         failures.push({ name: `OWASP headers on ${route}`, error: "Missing nosniff or enforcing CSP header" });
       }
-      if (!html.includes('rel="canonical"') || !html.includes('hreflang="x-default"')) {
+      if (!html.includes('rel="canonical"') || !/hreflang="x-default"/i.test(html)) {
         failures.push({ name: `SEO canonical/hreflang on ${route}`, error: "Missing canonical or x-default hreflang in SSR HTML" });
+      }
+      if (
+        route === "/guides/fis-points-2026-27" ||
+        route === "/fr/guides/points-fis-2026-27"
+      ) {
+        const hasArticle = html.includes('"@type":"Article"');
+        const hasBreadcrumb = html.includes('"@type":"BreadcrumbList"');
+        if (!hasArticle || !hasBreadcrumb) {
+          failures.push({
+            name: `Guide JSON-LD on ${route}`,
+            error: `hasArticle=${hasArticle}, hasBreadcrumb=${hasBreadcrumb}`,
+          });
+        }
       }
       if (ttfbMs > 120) {
         failures.push({ name: `TTFB budget on ${route}`, error: `${ttfbMs}ms exceeded 120ms local budget` });
@@ -229,6 +266,9 @@ if (RUN_HTTP) {
 
 if (failures.length > 0) {
   console.error(`\nGATE FAILED (${failures.length} issues)`);
+  for (const f of failures) {
+    console.error(`  FAIL  ${f.name}: ${f.error}`);
+  }
   process.exit(1);
 }
 console.log("\nALL AUTOMATED VERIFICATION GATES PASSED.");

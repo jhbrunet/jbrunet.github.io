@@ -18,7 +18,8 @@ export type CanonicalClusterId =
   | 'coaching'
   | 'partners'
   | 'privacy'
-  | 'terms';
+  | 'terms'
+  | 'guides';
 
 export type SitemapChangeFrequency =
   | 'always'
@@ -40,9 +41,8 @@ export interface RouteCluster {
 }
 
 /**
- * Single source of truth for all 14 core canonical EN/FR-CA routes (7 clusters).
+ * Single source of truth for all 16 canonical EN/FR-CA routes (8 clusters: 7 core + 1 guides).
  * Static ISO `lastModified` dates preserve Next.js 16 Cache Components static prerendering.
- * C11 appends the 8th `guides` cluster (`/guides/fis-points-2026-27` & `/fr/guides/points-fis-2026-27`).
  */
 export const CANONICAL_ROUTE_CLUSTERS: readonly RouteCluster[] = [
   {
@@ -108,6 +108,15 @@ export const CANONICAL_ROUTE_CLUSTERS: readonly RouteCluster[] = [
     changeFrequency: 'yearly',
     priority: { en: 0.4, fr: 0.4 },
   },
+  {
+    id: 'guides',
+    en: '/guides/fis-points-2026-27',
+    fr: '/fr/guides/points-fis-2026-27',
+    xDefaultLocale: 'en',
+    lastModified: '2026-12-19',
+    changeFrequency: 'monthly',
+    priority: { en: 0.92, fr: 0.9 },
+  },
 ] as const;
 
 export const ROUTE_CLUSTERS_BY_ID: Record<CanonicalClusterId, RouteCluster> = {
@@ -118,6 +127,7 @@ export const ROUTE_CLUSTERS_BY_ID: Record<CanonicalClusterId, RouteCluster> = {
   partners: CANONICAL_ROUTE_CLUSTERS[4],
   privacy: CANONICAL_ROUTE_CLUSTERS[5],
   terms: CANONICAL_ROUTE_CLUSTERS[6],
+  guides: CANONICAL_ROUTE_CLUSTERS[7],
 };
 
 export interface CanonicalRouteEntry {

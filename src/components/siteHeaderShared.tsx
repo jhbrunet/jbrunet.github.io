@@ -25,7 +25,8 @@ export function inferLocaleFromPath(
     pathname.startsWith('/fis-points-calculator') ||
     pathname.startsWith('/privacy') ||
     pathname.startsWith('/terms') ||
-    pathname.startsWith('/shop')
+    pathname.startsWith('/shop') ||
+    pathname.startsWith('/guides')
   ) {
     return 'en';
   }

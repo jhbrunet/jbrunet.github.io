@@ -1,4 +1,5 @@
 import type {
+  Article,
   BreadcrumbList,
   ContactPage,
   FAQPage,
@@ -238,6 +239,7 @@ export const CALC_GUIDE_COPY = {
     authorLinks: [
       { href: '/', label: 'Julian Brunet — Career & Coaching Profile →' },
       { href: '/hub', label: 'Live FIS Timing & Athlete Lookup →' },
+      { href: '/guides/fis-points-2026-27', label: '2026/27 FIS Rules & U18 Guide →' },
       { href: '/calculateur-points-fis', label: 'Version française : Calculateur de points FIS →' },
       { href: '/coaching', label: 'Private Coaching & Alpine Lab →' },
       { href: '/partners', label: 'Verified FIS Dossier & Contact →' },
@@ -331,6 +333,7 @@ export const CALC_GUIDE_COPY = {
     authorLinks: [
       { href: '/fr', label: 'Julian Brunet — Parcours & Coaching →' },
       { href: '/fr/chrono', label: 'Chronométrage FIS en direct & Recherche d’athlètes →' },
+      { href: '/fr/guides/points-fis-2026-27', label: 'Guide des points FIS 2026/27 & Transition U18 →' },
       { href: '/fis-points-calculator', label: 'English version: FIS Points Calculator →' },
       { href: '/fr/coaching', label: 'Coaching ski alpin & Labo Alpin →' },
       { href: '/fr/partenaires', label: 'Dossier FIS vérifié & Contact →' },
@@ -347,6 +350,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     navAria: 'FIS tools and profile links',
     links: [
       { href: '/fis-points-calculator', label: 'FIS Points Calculator (2026/27 EN) →' },
+      { href: '/guides/fis-points-2026-27', label: '2026/27 FIS Rules & U18 Guide →' },
       { href: '/calculateur-points-fis', label: 'Calculateur de points FIS (2026/27 FR) →' },
       { href: '/fr/chrono', label: 'Version française : Salle de Chrono →' },
       { href: '/', label: 'Julian Brunet — Alpine Career & Coaching →' },
@@ -372,6 +376,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     navAria: 'Outils FIS et liens du profil',
     links: [
       { href: '/calculateur-points-fis', label: 'Calculateur de points FIS (2026/27 FR) →' },
+      { href: '/fr/guides/points-fis-2026-27', label: 'Guide des points FIS 2026/27 & Transition U18 →' },
       { href: '/fis-points-calculator', label: 'FIS Points Calculator (2026/27 EN) →' },
       { href: '/hub', label: 'English version: Timing Room →' },
       { href: '/fr', label: 'Julian Brunet — Parcours & Coaching →' },
@@ -783,3 +788,67 @@ export function buildCoachingJsonLd(locale: Locale = 'en'): Graph {
 }
 
 export const buildShopJsonLd = buildCoachingJsonLd;
+
+export function buildGuideJsonLd(locale: Locale = 'en'): Graph {
+  const isFr = locale === 'fr';
+  const path = isFr
+    ? '/fr/guides/points-fis-2026-27'
+    : '/guides/fis-points-2026-27';
+  const pageUrl = toAbsoluteUrl(path);
+
+  const articleNode: Article = {
+    '@type': 'Article',
+    '@id': toFragmentId(path, 'article'),
+    headline: isFr
+      ? 'Guide des points FIS 2026/27 et transition U18 (Québec et Canada)'
+      : '2026/27 FIS Points Rules & U18 Transition Guide (Québec & Canada)',
+    description: isFr
+      ? 'Référence complète 2026/27 : règle des 3 meilleurs résultats techniques (+20 %/+44 %), vitesse sur 2 résultats, additionneur +8,00 avant plancher (L0–L4), Z = 0,00, guide parents U18 et sites FIS de l’Est du Canada.'
+      : 'Complete 2026/27 alpine FIS points reference: Best-3 tech list surcharges (+20%/+44%), Speed Best-2, +8.00 adder applied before category floors (L0–L4), Z = 0.00, first-year U18 Québec/Canada parent guide, and Eastern Canadian venues.',
+    url: pageUrl,
+    inLanguage: isFr ? 'fr-CA' : 'en-CA',
+    datePublished: '2026-12-19',
+    dateModified: '2026-12-19',
+    author: { '@id': `${SITE_URL}/#person` },
+    publisher: { '@id': `${SITE_URL}/#person` },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': pageUrl,
+    },
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    image: `${SITE_URL}/media/og/og-hub.png`,
+    keywords: isFr
+      ? [
+          'points FIS 2026/27',
+          '3 meilleurs résultats FIS',
+          'additionneur +8,00',
+          'transition U18 Québec',
+          'planchers pénalité FIS',
+        ]
+      : [
+          '2026/27 FIS points rules',
+          'Best-3 tech rule',
+          '+8.00 adder before floor',
+          'U18 FIS transition Canada',
+          'Eastern Canadian FIS venues',
+        ],
+  };
+
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
+      {
+        name: isFr
+          ? 'Guide des points FIS 2026/27'
+          : '2026/27 FIS Points Guide',
+        path,
+      },
+    ],
+    toFragmentId(path, 'breadcrumb')
+  );
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [articleNode, breadcrumb],
+  };
+}

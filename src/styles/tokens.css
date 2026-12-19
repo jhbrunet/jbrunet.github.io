@@ -186,3 +186,14 @@ html[data-theme='snow'] {
 
   --color-bg-glass: var(--color-bg);
 }
+
+:root {
+  /* Paper Print Dossier Tokens (used by @media print without hardcoded colors elsewhere) */
+  --color-print-bg: #ffffff;
+  --color-print-surface: #f5f5f5;
+  --color-print-ink: #0a0a0a;
+  --color-print-ink-muted: #262626;
+  --color-print-accent: #8a3200;
+  --color-print-line: #c4c4c4;
+  --color-print-line-strong: #141414;
+}

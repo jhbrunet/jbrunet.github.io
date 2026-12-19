@@ -6,7 +6,7 @@ const SECURITY_HEADERS = [
     value: 'max-age=86400; includeSubDomains',
   },
   {
-    key: 'Content-Security-Policy-Report-Only',
+    key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",

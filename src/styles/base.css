@@ -144,6 +144,39 @@ summary,
 }
 
 @media print {
+  @page {
+    size: letter portrait;
+    margin: 0.45in 0.5in;
+  }
+
+  :root,
+  html,
+  html[data-theme='snow'],
+  body {
+    --color-bg: var(--color-print-bg);
+    --color-surface-deep: var(--color-print-surface);
+    --color-surface: var(--color-print-surface);
+    --color-surface-elevated: var(--color-print-surface);
+    --color-surface-active: var(--color-print-surface);
+    --color-ink: var(--color-print-ink);
+    --color-ink-muted: var(--color-print-ink-muted);
+    --color-ink-faint: var(--color-print-ink-muted);
+    --color-ink-subtle: var(--color-print-ink-muted);
+    --color-accent: var(--color-print-accent);
+    --color-line-subtle: var(--color-print-line);
+    --color-line: var(--color-print-line);
+    --color-line-strong: var(--color-print-line-strong);
+    --color-line-emphasis: var(--color-print-line-strong);
+    background-color: var(--color-print-bg);
+    color: var(--color-print-ink);
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: visible;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .skip-link,
   .site-header,
   .mobile-gate-drawer,
   .course-mobile-bar,
@@ -154,10 +187,13 @@ summary,
 
   .course-shell {
     display: block;
+    min-height: 0;
+    background-color: var(--color-print-bg);
   }
 
   .course-main {
     padding: 0;
+    min-height: 0;
   }
 }
 
