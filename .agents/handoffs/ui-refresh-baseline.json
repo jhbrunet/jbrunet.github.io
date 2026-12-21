@@ -1,0 +1,38 @@
+{
+  "baseBranch": "v3-upgrade",
+  "baseSha": "7f0995d452e75e69aa291a45a525e044f812e254",
+  "routeFiles": [
+    "src/app/(en)/coaching/page.tsx",
+    "src/app/(en)/fis-points-calculator/page.tsx",
+    "src/app/(en)/guides/fis-points-2026-27/page.tsx",
+    "src/app/(en)/hub/page.tsx",
+    "src/app/(en)/layout.tsx",
+    "src/app/(en)/page.tsx",
+    "src/app/(en)/partners/page.tsx",
+    "src/app/(en)/privacy/page.tsx",
+    "src/app/(en)/sig/page.tsx",
+    "src/app/(en)/terms/page.tsx",
+    "src/app/(fr)/calculateur-points-fis/page.tsx",
+    "src/app/(fr)/fr/chrono/page.tsx",
+    "src/app/(fr)/fr/coaching/page.tsx",
+    "src/app/(fr)/fr/conditions/page.tsx",
+    "src/app/(fr)/fr/confidentialite/page.tsx",
+    "src/app/(fr)/fr/guides/points-fis-2026-27/page.tsx",
+    "src/app/(fr)/fr/page.tsx",
+    "src/app/(fr)/fr/partenaires/page.tsx",
+    "src/app/(fr)/layout.tsx"
+  ],
+  "frozenPaths": [
+    "src/lib/",
+    "src/data/",
+    "src/app/api/",
+    "sql/",
+    "public/workers/",
+    "tests/",
+    "next.config.ts",
+    "vercel.json",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
+    "src/app/manifest.ts"
+  ]
+}
