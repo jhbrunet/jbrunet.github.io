@@ -16,6 +16,7 @@ export function SiteLegalFooter({
   return (
     <footer
       className={`site-legal-footer ${isToolRoute ? 'is-tool-route' : ''}`}
+      data-site-legal-footer="true"
       aria-label={copy.ariaLabel}
     >
       <div className="site-legal-footer-inner">

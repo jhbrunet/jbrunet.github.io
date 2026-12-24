@@ -130,14 +130,14 @@ export async function runTier1(ctx) {
     await waitForCondition(
       cdp,
       () => {
-        const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
         return Boolean(aside && Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70).length >= 2);
       },
       3000,
       50
     );
     const gate1 = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
       const svgs = Array.from((aside || document).querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
       const ctxSvg = svgs[svgs.length - 1];
       if (!ctxSvg) return null;
@@ -172,14 +172,14 @@ export async function runTier1(ctx) {
     await waitForCondition(
       cdp,
       () => {
-        const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
         return Boolean(aside && /83\.5|53\.5|56\.60|36\.12|3-SEASON/i.test(aside.innerText));
       },
       3000,
       50
     );
     const bay = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
       if (!aside) return null;
       const svgs = Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
       const ctxSvg = svgs[svgs.length - 1];
@@ -204,14 +204,14 @@ export async function runTier1(ctx) {
     await waitForCondition(
       cdp,
       () => {
-        const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
         return Boolean(aside && /46\.35/.test(aside.innerText) && /34\.95/.test(aside.innerText));
       },
       3000,
       50
     );
     const bay = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
+      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
       if (!aside) return null;
       const svgs = Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
       const ctxSvg = svgs[svgs.length - 1];
@@ -260,7 +260,7 @@ export async function runTier1(ctx) {
         (patSrc, gateNum) => {
           const bay =
             document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') ||
-            document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside');
+            document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
           if (!bay) return false;
           const activeGate = bay.getAttribute('data-active-gate');
           return (!activeGate || activeGate === gateNum) && new RegExp(patSrc, 'i').test(bay.innerText || '');
@@ -270,14 +270,45 @@ export async function runTier1(ctx) {
         item.expect.source,
         item.num
       ).catch(() => {});
-      const bayText = await cdp.evaluate(`(document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') || document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`);
+      const bayText = await cdp.evaluate(`(document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') || document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`);
       assert(item.expect.test(bayText), `Gate ${item.gate} telemetry bay did not match ${item.expect}: ${bayText.slice(0, 120)}`);
     }
     return 'all 5 structured telemetry gates updated';
   });
 
-  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders inline D3 charts inside Gate 01 and Gate 07', async () => {
+  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders D3 charts cleanly inside telemetry stage (or inline chapters on mock)', async () => {
     await cdp.setViewport(390, 844);
+    const hasStage = await cdp.evaluate(`Boolean(document.querySelector('#course-telemetry-stage'))`);
+    if (hasStage) {
+      let g1 = [];
+      let g7 = [];
+      try {
+        const checkStageChart = async (gateNum) => {
+          await cdp.callFn((n) => {
+            const pip = document.querySelector(`[data-gate-pip="${n}"]`);
+            if (pip) pip.click();
+          }, gateNum);
+          await waitForCondition(
+            cdp,
+            `document.querySelector('#contextual-bay')?.getAttribute('data-active-gate') === ${JSON.stringify(gateNum)}`,
+            3000,
+            50
+          );
+          return cdp.evaluate(`(() => {
+            const stage = document.querySelector('#course-telemetry-stage');
+            const svgs = Array.from(stage?.querySelectorAll('svg') || []).filter(s => s.getBoundingClientRect().height >= 70);
+            return svgs.map(s => { const r = s.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+          })()`);
+        };
+        g1 = await checkStageChart('01');
+        g7 = await checkStageChart('07');
+      } finally {
+        await cdp.setViewport(1440, 900);
+      }
+      assert(g1.length >= 2 && g1.every((s) => s.w >= 180 && s.h >= 70), `Mobile stage Gate 01 SVGs invalid: ${JSON.stringify(g1)}`);
+      assert(g7.length >= 2 && g7.every((s) => s.w >= 180 && s.h >= 70), `Mobile stage Gate 07 SVGs invalid: ${JSON.stringify(g7)}`);
+      return { stageMode: true, g1, g7 };
+    }
     const res = await cdp.evaluate(`(() => {
       const g1 = document.querySelector('#gate-01, [data-gate="01"]') ||
         Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01/i.test(e.innerText));
@@ -533,10 +564,22 @@ export async function runTier1(ctx) {
 
   await check('T1-F05-04', '#5 UX & Fonts', 'EN/FR toggle translates / labels and reverts cleanly', async () => {
     await setLocale(cdp, 'FR');
+    await waitForCondition(
+      cdp,
+      () => /147\s+INSCRIPTIONS/i.test(document.body.innerText) && /33\s+inscriptions/i.test(document.body.innerText),
+      3000,
+      50
+    ).catch(() => {});
     const frText = await getBodyText(cdp);
     assert(/147\s+INSCRIPTIONS/i.test(frText) && /33\s+inscriptions/i.test(frText), 'FR translation missing INSCRIPTIONS');
     assert(!/\b147\s+DÉPARTS\b/i.test(frText), 'FR must not say 147 DÉPARTS');
     await setLocale(cdp, 'EN');
+    await waitForCondition(
+      cdp,
+      () => /\b147\s+ENTRIES\b/i.test(document.body.innerText) && Boolean(document.querySelector('#split-curve-svg [role="button"]')),
+      3000,
+      50
+    ).catch(() => {});
     const enText = await getBodyText(cdp);
     assert(/\b147\s+ENTRIES\b/i.test(enText), 'Reverting FR -> EN failed');
     return 'EN <-> FR verified';
@@ -556,14 +599,14 @@ export async function runTier1(ctx) {
 
     const getReadout = () =>
       cdp.evaluate(
-        `(document.querySelector('#curve-readout') || document.querySelector('aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`
+        `(document.querySelector('#curve-readout') || document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`
       );
     const before = await getReadout();
     await cdp.evaluate(`(() => {
       const primary = Array.from(document.querySelectorAll('#split-curve-svg [role="button"]'));
       const nodes = primary.length
         ? primary
-        : Array.from(document.querySelectorAll('aside.split-board-col svg [role="button"], aside.split-board svg [role="button"], aside svg [tabindex="0"]'));
+        : Array.from(document.querySelectorAll('#course-telemetry-stage svg [role="button"], aside.split-board-col svg [role="button"], aside.split-board svg [role="button"], aside svg [tabindex="0"]'));
       if (nodes[0]) nodes[0].focus();
     })()`);
     await cdp.pressKey('Enter');
@@ -572,7 +615,7 @@ export async function runTier1(ctx) {
       const primary = Array.from(document.querySelectorAll('#split-curve-svg [role="button"]'));
       const nodes = primary.length
         ? primary
-        : Array.from(document.querySelectorAll('aside.split-board-col svg [role="button"], aside.split-board svg [role="button"], aside svg [tabindex="0"]'));
+        : Array.from(document.querySelectorAll('#course-telemetry-stage svg [role="button"], aside.split-board-col svg [role="button"], aside.split-board svg [role="button"], aside svg [tabindex="0"]'));
       const last = nodes[nodes.length - 1];
       if (last) last.focus();
     })()`);

@@ -250,6 +250,9 @@ summary,
   .site-header,
   .mobile-gate-drawer,
   .course-mobile-bar,
+  .course-float-dock,
+  .telemetry-drawer,
+  .telemetry-drawer-backdrop,
   .finish-print-btn,
   .finish-actions {
     display: none;

@@ -21,6 +21,7 @@ interface SplitCurveD3Props {
   activeGate: string;
   reducedMotion: boolean;
   compact?: boolean;
+  idPrefix?: string;
 }
 
 const SVG_WIDTH = 440;
@@ -33,6 +34,7 @@ export function SplitCurveD3({
   activeGate,
   reducedMotion,
   compact = false,
+  idPrefix = '',
 }: SplitCurveD3Props) {
   const clipId = useId();
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -203,7 +205,7 @@ export function SplitCurveD3({
     <div className={`split-curve-wrap ${compact ? 'is-compact' : ''}`}>
       <svg
         ref={svgRef}
-        id={compact ? undefined : 'split-curve-svg'}
+        id={idPrefix ? `${idPrefix}split-curve-svg` : compact ? undefined : 'split-curve-svg'}
         viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
         className="split-curve-svg"
         role="img"
@@ -376,7 +378,7 @@ export function SplitCurveD3({
 
       {/* Live / Inspected Split Readout Strip Directly Below Chart */}
       <div
-        id={compact ? undefined : 'curve-readout'}
+        id={idPrefix ? `${idPrefix}curve-readout` : compact ? undefined : 'curve-readout'}
         className="split-active-readout"
         aria-live="polite"
       >

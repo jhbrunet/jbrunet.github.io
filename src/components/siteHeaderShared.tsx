@@ -125,6 +125,7 @@ export function SiteHeaderStaticBar({
   const fallbackPath = currentPath ?? homeHref;
   const altHref = getAlternateLocaleHref(fallbackPath, routeLocale);
   const altLang = routeLocale === 'en' ? 'fr-CA' : 'en-CA';
+  const isHome = fallbackPath === '/' || fallbackPath === '/fr';
 
   return (
     <header className="site-header vt-site-header" aria-label={copy.topbarAria}>
@@ -165,12 +166,24 @@ export function SiteHeaderStaticBar({
           </ul>
         </nav>{' '}
         <div className="site-header-controls">
+          {isHome && (
+            <>
+              <span
+                className="topbar-clock run-clock tabular-nums"
+                aria-label={copy.runTimeLabel}
+                aria-live="off"
+              >
+                00:00.00
+              </span>{' '}
+            </>
+          )}
           <button
             type="button"
             className="site-header-theme-btn"
             data-theme-toggle="true"
             aria-pressed={false}
             aria-label={copy.snowModeAria}
+            title={copy.snowModeAria}
           >
             <svg
               className="topbar-theme-icon"
@@ -219,10 +232,16 @@ export function SiteHeaderStaticBar({
             }
           >
             <span aria-hidden="true">≡</span>{' '}
-            <span>{copy.menuLabel}</span>
+            <span className="site-header-menu-label">{copy.menuLabel}</span>
           </button>
         </div>
       </div>
+
+      {isHome && (
+        <div className="topbar-progress-track" aria-hidden="true">
+          <span className="topbar-progress-fill" />
+        </div>
+      )}
     </header>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -41,12 +41,10 @@ import { CourseGateConnector } from './CourseGateConnector';
 import { CourseTelemetryDeck } from './CourseTelemetryDeck';
 
 const SplitCurveD3 = dynamic(
-  () => import('./SplitCurveD3').then((m) => m.SplitCurveD3),
-  { ssr: false }
+  () => import('./SplitCurveD3').then((m) => m.SplitCurveD3)
 );
 const TelemetryContextBay = dynamic(
-  () => import('./TelemetryContextBay').then((m) => m.TelemetryContextBay),
-  { ssr: false }
+  () => import('./TelemetryContextBay').then((m) => m.TelemetryContextBay)
 );
 
 interface LenisLike {
@@ -190,62 +188,6 @@ function GateMediaFigure({
   );
 }
 
-function DeferredMobileBay({
-  gate,
-  locale,
-  isDesktop,
-  reducedMotion,
-  engaged,
-}: {
-  gate: '01' | '04' | '07';
-  locale: Locale;
-  isDesktop: boolean;
-  reducedMotion: boolean;
-  engaged: boolean;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-  const activeGate = useRunStore((s) => (visible ? s.activeGate : gate));
-
-  useEffect(() => {
-    if (!engaged || isDesktop || visible) return;
-    const el = ref.current;
-    if (!el || !('IntersectionObserver' in window)) {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '120px' }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [engaged, isDesktop, visible]);
-
-  if (isDesktop) {
-    return null;
-  }
-
-  return (
-    <div ref={ref} className="gate-mobile-bay">
-      {visible ? (
-        <TelemetryContextBay
-          activeGate={activeGate}
-          forcedGate={gate}
-          locale={locale}
-          reducedMotion={reducedMotion}
-          compact
-        />
-      ) : null}
-    </div>
-  );
-}
-
 interface TheCourseProps {
   routeLocale?: Locale;
 }
@@ -257,12 +199,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const activeGate = useRunStore((s) => s.activeGate);
   const mobileNavOpen = useRunStore((s) => s.mobileNavOpen);
   const mobileCurveOpen = useRunStore((s) => s.mobileCurveOpen);
+  const soundEnabled = useRunStore((s) => s.soundEnabled);
   const shortcutsEnabled = useRunStore((s) => s.shortcutsEnabled);
   const visitedGates = useRunStore((s) => s.visitedGates);
   const runFinishSec = useRunStore((s) => s.runFinishSec);
   const hoveredDlsSeason = useRunStore((s) => s.hoveredDlsSeason);
   const setActiveGate = useRunStore((s) => s.setActiveGate);
   const setMobileCurveOpen = useRunStore((s) => s.setMobileCurveOpen);
+  const toggleSound = useRunStore((s) => s.toggleSound);
   const toggleShortcuts = useRunStore((s) => s.toggleShortcuts);
   const markGateVisited = useRunStore((s) => s.markGateVisited);
   const recordRunStart = useRunStore((s) => s.recordRunStart);
@@ -271,39 +215,114 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const setHoveredDlsSeason = useRunStore((s) => s.setHoveredDlsSeason);
 
   const courseRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
   const lenisRef = useRef<LenisLike | null>(null);
   const pbCounterRef = useRef<HTMLDivElement | null>(null);
   const gapCounterRef = useRef<HTMLDivElement | null>(null);
-  const mobileBarClockRef = useRef<HTMLSpanElement | null>(null);
+  const floatClockRef = useRef<HTMLSpanElement | null>(null);
+  const floatCurveBtnRef = useRef<HTMLButtonElement | null>(null);
   const pbChimedRef = useRef<boolean>(false);
   const finishChimedRef = useRef<boolean>(false);
   const rerunningRef = useRef<boolean>(false);
   const rerunTimerRef = useRef<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(false);
   const [courseEngaged, setCourseEngaged] = useState(false);
+  const [pastStage, setPastStage] = useState(false);
+  const [footerInView, setFooterInView] = useState(false);
+  const pastStageRef = useRef(false);
+  const footerInViewRef = useRef(false);
+  const [inspectedGate, setInspectedGate] = useState<string | null>(null);
+
+  const syncDockVisibility = useCallback(() => {
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const nextPast = Boolean(
+      stageRect && stageRect.bottom <= 0 && window.scrollY > 120
+    );
+    const footerEl = document.querySelector('[data-site-legal-footer="true"]');
+    const footerRect = footerEl?.getBoundingClientRect();
+    const nextFooter = Boolean(
+      footerRect && footerRect.top <= (window.innerHeight || 900) + 80
+    );
+    if (nextPast !== pastStageRef.current) {
+      pastStageRef.current = nextPast;
+      setPastStage(nextPast);
+    }
+    if (nextFooter !== footerInViewRef.current) {
+      footerInViewRef.current = nextFooter;
+      setFooterInView(nextFooter);
+    }
+  }, []);
 
   const copy = COURSE_COPY[locale];
   const heroCopy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
 
+  const effectiveGate = inspectedGate ?? activeGate;
+  const activeGateStatus =
+    COURSE_GATE_STATUSES.find((g) => g.gate === effectiveGate) ??
+    COURSE_GATE_STATUSES[0];
+  const floatDockVisible =
+    pastStage && !footerInView && !mobileNavOpen && !mobileCurveOpen;
+
   useEffect(() => {
     return subscribeRunTelemetry(({ elapsedSeconds }) => {
-      if (mobileBarClockRef.current) {
-        mobileBarClockRef.current.textContent = formatRunClock(elapsedSeconds);
+      if (floatClockRef.current) {
+        floatClockRef.current.textContent = formatRunClock(elapsedSeconds);
       }
     });
   }, []);
 
+  // Show floating frosted scrubber pill once past Telemetry Stage; auto-hide over Law 25 footer
   useEffect(() => {
-    const desktopMq = window.matchMedia('(min-width: 960px)');
-    if (desktopMq.matches) {
-      setIsDesktop(true);
+    syncDockVisibility();
+    if (!('IntersectionObserver' in window)) return;
+    const stageEl = stageRef.current;
+    const footerEl = document.querySelector('[data-site-legal-footer="true"]');
+
+    const stageObserver = stageEl
+      ? new IntersectionObserver(
+          (entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            const nextPast =
+              !entry.isIntersecting &&
+              entry.boundingClientRect.bottom <= 0 &&
+              window.scrollY > 120;
+            if (nextPast !== pastStageRef.current) {
+              pastStageRef.current = nextPast;
+              setPastStage(nextPast);
+            }
+          },
+          { threshold: 0 }
+        )
+      : null;
+
+    if (stageEl && stageObserver) {
+      stageObserver.observe(stageEl);
     }
-    const onDesktopChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    desktopMq.addEventListener('change', onDesktopChange);
-    return () => desktopMq.removeEventListener('change', onDesktopChange);
-  }, []);
+
+    const footerObserver = footerEl
+      ? new IntersectionObserver(
+          (entries) => {
+            const nextFooter = entries.some((e) => e.isIntersecting);
+            if (nextFooter !== footerInViewRef.current) {
+              footerInViewRef.current = nextFooter;
+              setFooterInView(nextFooter);
+            }
+          },
+          { rootMargin: '0px 0px 80px 0px', threshold: 0 }
+        )
+      : null;
+
+    if (footerEl && footerObserver) {
+      footerObserver.observe(footerEl);
+    }
+
+    return () => {
+      stageObserver?.disconnect();
+      footerObserver?.disconnect();
+    };
+  }, [syncDockVisibility]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -319,6 +338,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
 
     const onGateActivated = (id: string) => {
       if (rerunningRef.current) return;
+      setInspectedGate(null);
       setActiveGate(id);
       markGateVisited(id);
       if (id === '01') {
@@ -375,6 +395,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         }
       };
       window.addEventListener('run:scroll-to', handleReducedScrollTo);
+      window.addEventListener('scroll', syncDockVisibility, { passive: true });
+      syncDockVisibility();
 
       if (window.location.hash && window.location.hash.startsWith('#')) {
         const initialTarget = document.querySelector(window.location.hash);
@@ -389,6 +411,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         mediaQuery.removeEventListener('change', onMediaChange);
         observer.disconnect();
         window.removeEventListener('run:scroll-to', handleReducedScrollTo);
+        window.removeEventListener('scroll', syncDockVisibility);
       };
     }
 
@@ -449,6 +472,30 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       }, 85);
     };
 
+    const syncActiveGateFromScroll = () => {
+      if (rerunningRef.current) return;
+      if (window.scrollY <= 120) {
+        if (useRunStore.getState().activeGate !== '00') {
+          setActiveGate('00');
+        }
+        return;
+      }
+      const gateEls = document.querySelectorAll<HTMLElement>('[data-gate-id]');
+      const markerY = (window.innerHeight || 900) * 0.56;
+      let matchedId: string | null = null;
+      for (let i = 0; i < gateEls.length; i += 1) {
+        const el = gateEls[i];
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= markerY) {
+          matchedId = el.dataset.gateId ?? null;
+          if (rect.bottom >= markerY) break;
+        }
+      }
+      if (matchedId && matchedId !== useRunStore.getState().activeGate) {
+        onGateActivated(matchedId);
+      }
+    };
+
     const onNativeScroll = () => {
       const now = performance.now();
       const dy = Math.abs(window.scrollY - lastScrollY);
@@ -473,6 +520,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         );
       }
       scheduleVelocityDecay();
+      syncDockVisibility();
+      syncActiveGateFromScroll();
       triggerUpdate?.();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
@@ -719,6 +768,8 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         }
       }, courseRef);
 
+      syncActiveGateFromScroll();
+
       cleanupAnimations = () => {
         triggerUpdate = null;
         ctx.revert();
@@ -780,7 +831,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       window.removeEventListener('scroll', onNativeScroll);
       cleanupAnimations?.();
     };
-  }, [setActiveGate, markGateVisited, recordRunStart, recordRunFinish]);
+  }, [setActiveGate, markGateVisited, recordRunStart, recordRunFinish, syncDockVisibility]);
 
   // Keyboard Race Controls: press 0–8 to carve straight to a gate, or [ / ] to step gate-by-gate
   useEffect(() => {
@@ -826,27 +877,33 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileCurveOpen(false);
-      }
-    };
-    const desktopMedia = window.matchMedia('(min-width: 960px)');
-    const onViewportChange = (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        setMobileCurveOpen(false);
+        requestAnimationFrame(() => floatCurveBtnRef.current?.focus());
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    desktopMedia.addEventListener('change', onViewportChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      desktopMedia.removeEventListener('change', onViewportChange);
     };
   }, [mobileCurveOpen, setMobileCurveOpen]);
 
   const handleQuickJump = (gateId: string) => {
+    setInspectedGate(null);
     setMobileCurveOpen(false);
-    const hash = `#gate-${gateId}`;
+    const hash = gateId === '00' ? '#start-gate' : `#gate-${gateId}`;
     playSplitTick(useRunStore.getState().soundEnabled);
     window.dispatchEvent(new CustomEvent('run:scroll-to', { detail: hash }));
+  };
+
+  const handleInspectGate = (gateId: string) => {
+    setInspectedGate(gateId);
+    playSplitTick(useRunStore.getState().soundEnabled);
+  };
+
+  const handleStepGate = (delta: -1 | 1) => {
+    const gateOrder = ['00', '01', '02', '03', '04', '05', '06', '07', '08'];
+    const curIdx = gateOrder.indexOf(effectiveGate);
+    const nextIdx = Math.min(gateOrder.length - 1, Math.max(0, (curIdx < 0 ? 0 : curIdx) + delta));
+    handleQuickJump(gateOrder[nextIdx]);
   };
 
   const handleRerunCourse = () => {
@@ -856,6 +913,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
     }
     pbChimedRef.current = false;
     finishChimedRef.current = false;
+    setInspectedGate(null);
     resetCourseRun();
     playStartWand(useRunStore.getState().soundEnabled);
     window.dispatchEvent(
@@ -874,6 +932,15 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       ? runCopy.paceRace
       : runCopy.paceInspect;
 
+  const jumpGateLabel =
+    effectiveGate === '00'
+      ? locale === 'fr'
+        ? 'ALLER À LA PORTE 01 ↓'
+        : 'JUMP TO GATE 01 ↓'
+      : locale === 'fr'
+      ? `ALLER À LA PORTE ${effectiveGate} ↓`
+      : `JUMP TO GATE ${effectiveGate} ↓`;
+
   return (
     <section
       id="course-gates"
@@ -881,102 +948,174 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
       className="course-section"
       aria-label={copy.boardTitle}
     >
-      {/* Mobile-only Master Split Curve & Gate Scrubber Sheet */}
+      {/* Slide-Over Frosted Telemetry Drawer — mounted ONLY when open, zero duplicate DOM IDs */}
       {mobileCurveOpen && (
-        <div
-          id="mobile-telemetry-drawer"
-          className="mobile-curve-sheet"
-          role="dialog"
-          aria-label={copy.boardTitle}
-          data-lenis-prevent
-        >
-          <div className="mobile-drawer-curve-head">
-            <span className="mobile-drawer-curve-title">{copy.boardTitle}</span>{' '}
-            <div className="split-legend-inline">
-              <span className="legend-item legend-gs">
-                <span className="legend-swatch-gs" aria-hidden="true" />{' '}
-                {copy.curveLegendGs}
-              </span>{' '}
-              <span className="legend-item legend-sl">
-                <span className="legend-swatch-sl" aria-hidden="true" />{' '}
-                {copy.curveLegendSl}
-              </span>
-            </div>
-          </div>
-
-          <SplitCurveD3
-            locale={locale}
-            activeGate={activeGate}
-            reducedMotion={reducedMotion}
-            compact
+        <>
+          <button
+            type="button"
+            className="telemetry-drawer-backdrop"
+            aria-label={heroCopy.closeLabel}
+            onClick={() => {
+              setMobileCurveOpen(false);
+              requestAnimationFrame(() => floatCurveBtnRef.current?.focus());
+            }}
           />
-
-          <div className="mobile-curve-scrubber">
-            <p className="mobile-drawer-scrubber-label">
-              {heroCopy.scrubberTitle}
-            </p>{' '}
-            <div className="mobile-scrubber-grid">
-              {COURSE_GATE_STATUSES.slice(1).map((g) => (
-                <button
-                  key={g.gate}
-                  type="button"
-                  className={`mobile-scrubber-chip ${
-                    activeGate === g.gate ? 'is-active' : ''
-                  }`}
-                  onClick={() => handleQuickJump(g.gate)}
-                >
-                  <span className="scrubber-chip-num">G{g.gate}</span>{' '}
-                  <span className="scrubber-chip-sub">
-                    {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
+          <div
+            id="telemetry-drawer"
+            className="telemetry-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={copy.boardTitle}
+            data-lenis-prevent
+          >
+            <div className="telemetry-drawer-head">
+              <div className="telemetry-drawer-title-group">
+                <span className="mobile-drawer-curve-title">{copy.boardTitle}</span>
+                <div className="split-legend-inline">
+                  <span className="legend-item legend-gs">
+                    <span className="legend-swatch-gs" aria-hidden="true" />{' '}
+                    {copy.curveLegendGs}
+                  </span>{' '}
+                  <span className="legend-item legend-sl">
+                    <span className="legend-swatch-sl" aria-hidden="true" />{' '}
+                    {copy.curveLegendSl}
                   </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mobile-drawer-close-btn"
+                onClick={() => {
+                  setMobileCurveOpen(false);
+                  requestAnimationFrame(() => floatCurveBtnRef.current?.focus());
+                }}
+              >
+                {heroCopy.closeLabel} ×
+              </button>
+            </div>
+
+            <div className="telemetry-drawer-body">
+              <SplitCurveD3
+                locale={locale}
+                activeGate={effectiveGate}
+                reducedMotion={reducedMotion}
+                compact
+                idPrefix="drawer-"
+              />
+
+              <div className="telemetry-drawer-bay">
+                <TelemetryContextBay
+                  activeGate={effectiveGate}
+                  locale={locale}
+                  reducedMotion={reducedMotion}
+                  compact
+                  idPrefix="drawer-"
+                />
+              </div>
+
+              <div className="mobile-curve-scrubber">
+                <p className="mobile-drawer-scrubber-label">
+                  {heroCopy.scrubberTitle}
+                </p>
+                <div className="mobile-scrubber-grid">
+                  {COURSE_GATE_STATUSES.slice(1).map((g) => (
+                    <button
+                      key={g.gate}
+                      type="button"
+                      className={`mobile-scrubber-chip ${
+                        effectiveGate === g.gate ? 'is-active' : ''
+                      }`}
+                      onClick={() => handleQuickJump(g.gate)}
+                    >
+                      <span className="scrubber-chip-num tabular-nums">G{g.gate}</span>{' '}
+                      <span className="scrubber-chip-sub">
+                        {g.mobileShort[locale].replace(/^[GP]\d{2}\s*·\s*/, '')}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="telemetry-drawer-actions">
+                <button
+                  type="button"
+                  className={`rail-sfx-btn ${soundEnabled ? 'is-sound-on' : ''}`}
+                  aria-pressed={soundEnabled}
+                  onClick={() => {
+                    const next = toggleSound();
+                    if (next) playStartWand(true);
+                  }}
+                >
+                  <span className="audio-dot" aria-hidden="true" />{' '}
+                  {soundEnabled ? runCopy.sfxOn : runCopy.sfxOff}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className={`rail-keys-btn ${shortcutsEnabled ? 'is-on' : 'is-off'}`}
+                  aria-pressed={shortcutsEnabled}
+                  aria-label={`${
+                    shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint
+                  } — ${runCopy.keysToggleAria}`}
+                  onClick={() => toggleShortcuts()}
+                >
+                  {shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
-      {/* Mobile-only Compact Telemetry Controls Bar (< 960px, non-sticky) */}
-      <div className="course-mobile-bar">
-        <div className="course-mobile-bib">
-          <span>{BIB_IDENTITY.nation}</span>{' '}
-          <span aria-hidden="true">·</span>{' '}
-          <span translate="no">FIS {BIB_IDENTITY.fisCode}</span>{' '}
-          <span aria-hidden="true">·</span>{' '}
-          <span
-            ref={mobileBarClockRef}
-            className="course-mobile-clock run-clock tabular-nums"
-            aria-label={heroCopy.runTimeLabel}
-            aria-live="off"
-          >
-            00:00.00
-          </span>{' '}
-          <span className="course-mobile-role">
-            {BIB_IDENTITY.disciplineRole[locale]}
-          </span>
-        </div>{' '}
-        <div className="course-mobile-actions">
+      {/* Floating Frosted Bottom Scrubber Pill (visible past Stage, auto-hides over Law 25 footer) */}
+      <div
+        className={`course-float-dock ${floatDockVisible ? 'is-visible' : ''}`}
+        aria-label={heroCopy.scrubberTitle}
+        aria-hidden={!floatDockVisible}
+      >
+        <div className="float-dock-inner">
+          <div className="float-dock-meta tabular-nums">
+            <span className="float-dock-gate">
+              {locale === 'fr' ? 'P' : 'G'}
+              {effectiveGate}
+            </span>
+            <span
+              ref={floatClockRef}
+              className="float-dock-clock run-clock"
+              aria-live="off"
+            >
+              00:00.00
+            </span>
+            <span className="float-dock-delta">{activeGateStatus.splitDelta[locale]}</span>
+          </div>
+
+          <div className="float-dock-steps">
+            <button
+              type="button"
+              className="float-dock-step-btn"
+              tabIndex={floatDockVisible ? 0 : -1}
+              aria-label={locale === 'fr' ? 'Porte précédente' : 'Previous gate'}
+              onClick={() => handleStepGate(-1)}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="float-dock-step-btn"
+              tabIndex={floatDockVisible ? 0 : -1}
+              aria-label={locale === 'fr' ? 'Porte suivante' : 'Next gate'}
+              onClick={() => handleStepGate(1)}
+            >
+              →
+            </button>
+          </div>
+
           <button
+            ref={floatCurveBtnRef}
             type="button"
-            data-shortcuts-toggle="true"
-            className={`rail-keys-btn ${shortcutsEnabled ? 'is-on' : 'is-off'}`}
-            aria-pressed={shortcutsEnabled}
-            aria-label={`${
-              shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint
-            } — ${runCopy.keysToggleAria}`}
-            onClick={() => toggleShortcuts()}
-          >
-            {shortcutsEnabled ? runCopy.keysHint : runCopy.keysOffHint}
-          </button>{' '}
-          <button
-            type="button"
-            className={`topbar-curve-btn ${
-              mobileCurveOpen ? 'is-active' : ''
-            }`}
+            className={`float-dock-curve-btn ${mobileCurveOpen ? 'is-active' : ''}`}
+            tabIndex={floatDockVisible ? 0 : -1}
             aria-pressed={mobileCurveOpen}
-            aria-controls={
-              mobileCurveOpen ? 'mobile-telemetry-drawer' : undefined
-            }
+            aria-controls={mobileCurveOpen ? 'telemetry-drawer' : undefined}
             onClick={() => setMobileCurveOpen(!mobileCurveOpen)}
           >
             {mobileCurveOpen ? heroCopy.curveCloseLabel : heroCopy.curveLabel}
@@ -984,55 +1123,69 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         </div>
       </div>
 
-      {/* LEFT COLUMN / DESKTOP STICKY SPLIT STATION */}
+      {/* FULL-WIDTH CAREER TELEMETRY STAGE + UNOBSTRUCTED EDITORIAL GATES 01–08 */}
       <div className="course-layout">
-        <aside className="split-board-col" aria-label={copy.boardTitle}>
-          <div className="split-board">
-            {isDesktop ? (
-              <>
-                <CourseTelemetryDeck
-                  locale={locale}
-                  activeGate={activeGate}
-                  visitedGates={visitedGates}
-                  onJumpGate={handleQuickJump}
-                />
+        <aside
+          ref={stageRef}
+          id="course-telemetry-stage"
+          className="telemetry-stage"
+          aria-label={copy.boardTitle}
+        >
+          <CourseTelemetryDeck
+            locale={locale}
+            activeGate={effectiveGate}
+            visitedGates={visitedGates}
+            onJumpGate={handleQuickJump}
+            onInspectGate={handleInspectGate}
+          />
 
-                <div className="split-board-header">
-                  <div id="course-heading" className="split-board-title">
-                    {copy.boardTitle}
-                  </div>{' '}
-                  <div className="split-legend-inline">
-                    <span className="legend-item legend-gs">
-                      <span className="legend-swatch-gs" aria-hidden="true" />{' '}
-                      {copy.curveLegendGs}
-                    </span>{' '}
-                    <span className="legend-item legend-sl">
-                      <span className="legend-swatch-sl" aria-hidden="true" />{' '}
-                      {copy.curveLegendSl}
-                    </span>
-                  </div>
-                </div>
+          <div className="telemetry-stage-head">
+            <div className="telemetry-stage-title-wrap">
+              <div id="course-heading" className="split-board-title">
+                {copy.boardTitle}
+              </div>
+              <div className="split-legend-inline">
+                <span className="legend-item legend-gs">
+                  <span className="legend-swatch-gs" aria-hidden="true" />{' '}
+                  {copy.curveLegendGs}
+                </span>{' '}
+                <span className="legend-item legend-sl">
+                  <span className="legend-swatch-sl" aria-hidden="true" />{' '}
+                  {copy.curveLegendSl}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="stage-jump-btn"
+              onClick={() =>
+                handleQuickJump(effectiveGate === '00' ? '01' : effectiveGate)
+              }
+            >
+              {jumpGateLabel}
+            </button>
+          </div>
 
-                <SplitCurveD3
-                  locale={locale}
-                  activeGate={activeGate}
-                  reducedMotion={reducedMotion}
-                />
+          <div className="telemetry-stage-grid">
+            <div className="telemetry-stage-curve-pane">
+              <SplitCurveD3
+                locale={locale}
+                activeGate={effectiveGate}
+                reducedMotion={reducedMotion}
+              />
+            </div>
 
-                {/* Desktop Contextual Telemetry Bay directly under curve readout */}
-                <div className="split-board-bay-desktop">
-                  <TelemetryContextBay
-                    activeGate={activeGate}
-                    locale={locale}
-                    reducedMotion={reducedMotion}
-                  />
-                </div>
-              </>
-            ) : null}
+            <div className="telemetry-stage-bay-pane">
+              <TelemetryContextBay
+                activeGate={effectiveGate}
+                locale={locale}
+                reducedMotion={reducedMotion}
+              />
+            </div>
           </div>
         </aside>
 
-        {/* RIGHT COLUMN (Desktop Cols 5-10 Stepped Asymmetric Gates 01-08) */}
+        {/* FULL-WIDTH EDITORIAL CHAPTERS 01–08 (zero duplicate inline D3 charts) */}
         <div className="gates-track">
           <CourseGateConnector
             fromGate="00"
@@ -1059,14 +1212,6 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
 
             <h2 className="gate-title">{copy.gates.g01.title}</h2>
             <p className="gate-copy">{copy.gates.g01.copy}</p>
-
-            <DeferredMobileBay
-              gate="01"
-              locale={locale}
-              isDesktop={isDesktop}
-              reducedMotion={reducedMotion}
-              engaged={courseEngaged}
-            />
 
             {/* Mobile Horizontal Snap-Scroll Telemetry Track (Slashes mobile scroll fatigue) */}
             <div className="mobile-snap-section">
@@ -1279,14 +1424,6 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               ))}
             </ul>
 
-            <DeferredMobileBay
-              gate="04"
-              locale={locale}
-              isDesktop={isDesktop}
-              reducedMotion={reducedMotion}
-              engaged={courseEngaged}
-            />
-
             <details
               className="gate-log-disclosure"
               onToggle={(e) =>
@@ -1469,14 +1606,6 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
                 </Link>
               </div>
             </div>
-
-            <DeferredMobileBay
-              gate="07"
-              locale={locale}
-              isDesktop={isDesktop}
-              reducedMotion={reducedMotion}
-              engaged={courseEngaged}
-            />
 
             <details
               className="gate-log-disclosure"

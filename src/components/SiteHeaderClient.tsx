@@ -394,7 +394,9 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
               onClick={() => setMobileNavOpen(!mobileNavOpen)}
             >
               <span aria-hidden="true">{mobileNavOpen ? '×' : '≡'}</span>{' '}
-              <span>{mobileNavOpen ? copy.closeLabel : copy.menuLabel}</span>
+              <span className="site-header-menu-label">
+                {mobileNavOpen ? copy.closeLabel : copy.menuLabel}
+              </span>
             </button>
           </div>
         </div>

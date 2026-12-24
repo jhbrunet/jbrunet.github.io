@@ -20,6 +20,7 @@ interface TelemetryContextBayProps {
   reducedMotion?: boolean;
   forcedGate?: string;
   compact?: boolean;
+  idPrefix?: string;
 }
 
 function renderWithNoWrap(text: string) {
@@ -53,6 +54,7 @@ export function TelemetryContextBay({
   reducedMotion = false,
   forcedGate,
   compact = false,
+  idPrefix = '',
 }: TelemetryContextBayProps) {
   const gate = forcedGate ?? (activeGate || '00');
   const copy = TELEMETRY_BAY_COPY[locale];
@@ -209,6 +211,7 @@ export function TelemetryContextBay({
 
   return (
     <div
+      id={idPrefix ? `${idPrefix}contextual-bay` : compact ? undefined : 'contextual-bay'}
       className={`telemetry-bay ${compact ? 'is-compact' : ''} ${
         reducedMotion ? 'is-reduced-motion' : ''
       }`}

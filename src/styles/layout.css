@@ -28,7 +28,7 @@
 .pitch-hero {
   position: relative;
   width: 100%;
-  border-bottom: var(--border-strong);
+  border-bottom: var(--border-subtle);
   background-color: var(--color-bg);
   overflow: clip;
 }
@@ -52,23 +52,22 @@
 
 @media (min-width: 960px) {
   .pitch-hero-inner {
-    min-height: calc(100svh - var(--header-height));
     min-height: calc(100dvh - var(--header-height));
-    max-height: 980px;
+    max-height: 860px;
     padding: 0 var(--space-5);
-    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 1fr);
     column-gap: var(--space-4);
     row-gap: 0;
   }
 }
 
-/* ---------- The Course: Pinned Split-Board + Stepped Asymmetric Gates ---------- */
+/* ---------- The Course: Full-Width Telemetry Stage + Unobstructed Editorial Chapters ---------- */
 .course-section {
   position: relative;
   width: 100%;
-  padding: var(--space-3) var(--space-3) var(--space-5);
-  border-bottom: var(--border-strong);
+  padding: var(--space-4) var(--space-3) var(--space-6);
+  border-bottom: var(--border-subtle);
   background-color: var(--color-bg);
 }
 
@@ -77,17 +76,13 @@
   margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-5);
   align-items: start;
-}
-
-.split-board-col {
-  display: none;
-  min-width: 0;
 }
 
 .gates-track {
   min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -105,23 +100,6 @@
   }
 
   .course-layout {
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-    column-gap: var(--space-4);
-    row-gap: 0;
-  }
-
-  .split-board-col {
-    display: block;
-    grid-column: 1 / 5;
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-3));
-    z-index: 10;
-  }
-
-  .gates-track {
-    grid-column: 5 / 11;
-    padding-left: var(--space-4);
-    border-left: var(--border-thin);
-    gap: 0;
+    gap: var(--space-6);
   }
 }

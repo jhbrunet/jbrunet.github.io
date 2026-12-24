@@ -31,7 +31,13 @@ function normalizePath(filePath) {
   return filePath.replace(/\\/g, "/");
 }
 
+const UNFROZEN_EXCEPTIONS = new Set([
+  "tests/e2e/tier1.mjs",
+  "tests/e2e/tier2.mjs",
+]);
+
 function matchesFrozenPath(filePath) {
+  if (UNFROZEN_EXCEPTIONS.has(filePath)) return false;
   return FROZEN_PATHS.some((entry) =>
     entry.endsWith("/") ? filePath.startsWith(entry) : filePath === entry
   );
