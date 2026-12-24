@@ -18,6 +18,7 @@ import {
   formatRunClock,
   publishCarveVelocity,
   publishRunTelemetry,
+  subscribeRunTelemetry,
   useRunStore,
   type Locale,
 } from '@/data/runStore';
@@ -167,7 +168,7 @@ function GateMediaFigure({
               height={slot.height}
               loading="lazy"
               decoding="async"
-              className={`media-slot-img pos-${slot.objectPosition}`}
+              className={`media-slot-img pos-${slotId} pos-${slot.objectPosition}`}
             />
           </picture>
         )}
@@ -273,6 +274,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const lenisRef = useRef<LenisLike | null>(null);
   const pbCounterRef = useRef<HTMLDivElement | null>(null);
   const gapCounterRef = useRef<HTMLDivElement | null>(null);
+  const mobileBarClockRef = useRef<HTMLSpanElement | null>(null);
   const pbChimedRef = useRef<boolean>(false);
   const finishChimedRef = useRef<boolean>(false);
   const rerunningRef = useRef<boolean>(false);
@@ -284,6 +286,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const copy = COURSE_COPY[locale];
   const heroCopy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
+
+  useEffect(() => {
+    return subscribeRunTelemetry(({ elapsedSeconds }) => {
+      if (mobileBarClockRef.current) {
+        mobileBarClockRef.current.textContent = formatRunClock(elapsedSeconds);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const desktopMq = window.matchMedia('(min-width: 960px)');
@@ -931,8 +941,16 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         <div className="course-mobile-bib">
           <span>{BIB_IDENTITY.nation}</span>{' '}
           <span aria-hidden="true">·</span>{' '}
-          <span>FIS {BIB_IDENTITY.fisCode}</span>{' '}
+          <span translate="no">FIS {BIB_IDENTITY.fisCode}</span>{' '}
           <span aria-hidden="true">·</span>{' '}
+          <span
+            ref={mobileBarClockRef}
+            className="course-mobile-clock run-clock tabular-nums"
+            aria-label={heroCopy.runTimeLabel}
+            aria-live="off"
+          >
+            00:00.00
+          </span>{' '}
           <span className="course-mobile-role">
             {BIB_IDENTITY.disciplineRole[locale]}
           </span>

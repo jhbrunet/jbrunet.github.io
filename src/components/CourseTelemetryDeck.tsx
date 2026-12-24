@@ -118,7 +118,7 @@ export function CourseTelemetryDeck({
       </div>
 
       <ul
-        className="rail-gate-pips"
+        className="rail-gate-pips is-compact-row"
         aria-label={heroCopy.scrubberTitle}
       >
         {COURSE_GATE_STATUSES.slice(1).map((g) => {

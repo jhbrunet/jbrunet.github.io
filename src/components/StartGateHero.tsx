@@ -26,124 +26,178 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
       className="pitch-hero"
       aria-labelledby="hero-athlete-name"
     >
-      {/* Subtle Full-Bleed Alpine Carve Atmospheric Layer (CSS background, zero extra <img>) */}
+      {/* Subtle Alpine Topographic Elevation Contours (CSS var(--color-topo-stroke), zero inline styles) */}
+      <svg
+        className="pitch-topo-field"
+        viewBox="0 0 1440 840"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          className="pitch-topo-path"
+          d="M 0 185 C 180 95, 340 225, 520 145 C 700 65, 860 12, 1080 112 C 1220 176, 1330 122, 1440 142"
+        />
+        <path
+          className="pitch-topo-path"
+          d="M 0 312 C 165 215, 310 355, 500 255 C 710 148, 880 105, 1110 224 C 1255 300, 1355 240, 1440 262"
+        />
+        <path
+          className="pitch-topo-path is-major"
+          d="M 0 448 C 190 340, 360 486, 580 368 C 800 252, 970 225, 1170 338 C 1295 408, 1375 358, 1440 390"
+        />
+        <path
+          className="pitch-topo-path"
+          d="M 0 590 C 210 480, 385 616, 625 504 C 845 402, 1020 362, 1215 472 C 1320 532, 1390 492, 1440 520"
+        />
+        <path
+          className="pitch-topo-path"
+          d="M 0 726 C 235 618, 420 742, 685 636 C 905 550, 1080 518, 1280 622 C 1365 668, 1405 642, 1440 660"
+        />
+        <path
+          className="pitch-topo-path is-ridge"
+          d="M 885 0 C 860 155, 970 270, 1148 274 C 1295 278, 1380 185, 1440 85"
+        />
+        <path
+          className="pitch-topo-path"
+          d="M 970 0 C 950 112, 1030 206, 1165 212 C 1285 216, 1365 142, 1440 32"
+        />
+        <path
+          className="pitch-topo-path"
+          d="M 1055 0 C 1040 72, 1095 142, 1185 146 C 1265 148, 1330 98, 1400 0"
+        />
+      </svg>
+
+      {/* Subtle Full-Bleed Atmospheric Layer */}
       <div className="pitch-hero-atmosphere" aria-hidden="true" />
 
-      {/* Registration Corner Marks in Dedicated Perimeter Margins */}
-      <div className="pitch-grid-trace" aria-hidden="true">
-        <span className="reg-mark reg-mark-bl">+</span>{' '}
-        <span className="reg-mark reg-mark-br">+</span>
+      <div className="pitch-hero-inner">
+        {/* Top Metadata Strip: Single-line on Mobile, 4-Column Swiss Proof Index on PC */}
+        <div className="pitch-meta-top">
+          <div className="pitch-meta-cell">
+            <span className="pitch-meta-k">{copy.specLeft}</span>
+            <span className="pitch-meta-v pitch-meta-bib is-desktop-only tabular-nums" translate="no">
+              <span>{BIB_IDENTITY.nation}</span>
+              <span aria-hidden="true">·</span>
+              <span>FIS {BIB_IDENTITY.fisCode}</span>
+            </span>
+          </div>
+          <div className="pitch-meta-cell is-desktop-only">
+            <span className="pitch-meta-k">{locale === 'fr' ? 'RECORD PERSO' : 'PERSONAL BEST'}</span>
+            <span className="pitch-meta-v is-accent tabular-nums">
+              {copy.bestGsLabel}
+            </span>
+          </div>
+          <div className="pitch-meta-cell is-desktop-only">
+            <span className="pitch-meta-k">{locale === 'fr' ? 'SOMMET MONDIAL' : 'WORLD PEAK'}</span>
+            <span className="pitch-meta-v tabular-nums">{copy.worldPeakLabel}</span>
+          </div>
+          <div className="pitch-meta-cell is-right">
+            <span className="pitch-meta-k is-desktop-only">{copy.coachRoleShort}</span>
+            <span className="pitch-meta-v tabular-nums">{copy.specRight}</span>
+          </div>
+        </div>
+
+        {/* Mobile Left Telemetry Column (generous ~164px width beside 44vw portrait) */}
+        <div className="pitch-mobile-side-stats tabular-nums" aria-hidden="true">
+          <div className="mobile-side-stat">
+            <span className="mobile-side-k">{locale === 'fr' ? 'RECORD GS' : 'GS PB'}</span>
+            <span className="mobile-side-v is-accent">
+              {locale === 'fr' ? '34,95' : '34.95'}
+            </span>
+          </div>
+          <div className="mobile-side-stat">
+            <span className="mobile-side-k">{locale === 'fr' ? 'MONDIAL' : 'WORLD'}</span>
+            <span className="mobile-side-v">#459</span>
+          </div>
+          <div className="mobile-side-stat">
+            <span className="mobile-side-k">{locale === 'fr' ? 'RÔLE' : 'ROLE'}</span>
+            <span className="mobile-side-v">{locale === 'fr' ? 'U18 EC' : 'U18 HC'}</span>
+          </div>
+          <div className="mobile-side-stat">
+            <span className="mobile-side-k">FIS</span>
+            <span className="mobile-side-v" translate="no">
+              {BIB_IDENTITY.fisCode}
+            </span>
+          </div>
+        </div>
+
+        {/* 4:5 Fog-Free Architectural Portrait Plate */}
+        <figure
+          className={`pitch-portrait-frame ${
+            heroMedia.available ? 'has-media' : ''
+          }`}
+          aria-label={
+            heroMedia.available
+              ? heroMedia.caption[locale]
+              : copy.placeholderLabel
+          }
+        >
+          {heroMedia.available && (heroMedia.webpSrc || heroMedia.src) ? (
+            <>
+              <Image
+                src={heroMedia.webpSrc ?? heroMedia.src ?? ''}
+                alt={heroMedia.alt[locale]}
+                width={heroMedia.width}
+                height={heroMedia.height}
+                preload
+                fetchPriority="high"
+                decoding="sync"
+                quality={85}
+                sizes="(max-width: 767px) 48vw, (max-width: 1200px) 38vw, 460px"
+                className={`media-slot-img pos-hero pos-${heroMedia.objectPosition}`}
+              />
+              <figcaption className="media-slot-caption">
+                {heroMedia.caption[locale]}
+              </figcaption>
+            </>
+          ) : (
+            <>
+              <div className="portrait-crosshair" aria-hidden="true" />
+              <figcaption className="portrait-frame-tag">
+                {copy.placeholderLabel}
+              </figcaption>
+            </>
+          )}
+        </figure>
+
+        {/* Left Editorial Stage: Monumental H1 + Compact Credential Line + Statement + CTAs */}
+        <div className="pitch-stage-copy">
+          <div className="pitch-title-block">
+            <h1 id="hero-athlete-name" className="pitch-h1">
+              <span className="pitch-h1-line">{copy.h1First}</span>{' '}
+              <span className="pitch-h1-line pitch-h1-italic">{copy.h1Last}</span>
+            </h1>
+
+            <div className="pitch-telemetry-strip tabular-nums">
+              <div className="pitch-best-gs">
+                <span className="pitch-best-gs-value">{copy.bestGsLabel}</span>
+              </div>{' '}
+              <span className="pitch-cred-sep" aria-hidden="true">
+                /
+              </span>{' '}
+              <span className="pitch-cred-item">{copy.worldPeakLabel}</span>{' '}
+              <span className="pitch-cred-sep is-desktop-sep" aria-hidden="true">
+                /
+              </span>{' '}
+              <span className="pitch-cred-item is-desktop-sep">
+                {BIB_IDENTITY.disciplineRole[locale]}
+              </span>
+            </div>
+          </div>
+
+          <StartGateHeroActions
+            locale={locale}
+            statement={copy.statement}
+            fallLineCta={copy.fallLineCta}
+            toolsCta={copy.toolsCta}
+            sfxHeroOn={runCopy.sfxHeroOn}
+            sfxHeroOff={runCopy.sfxHeroOff}
+          />
+        </div>
       </div>
 
-      {/* Horizontal Bisecting Timing Hairline */}
+      {/* Desktop Bottom Horizon Rule */}
       <div className="pitch-horizon-rule" aria-hidden="true" />
-
-      {/* Top Metadata Strip */}
-      <div className="pitch-meta-top">
-        <div className="meta-slash-group">
-          <span>{copy.specLeft}</span>{' '}
-          <span className="meta-slash-divider" aria-hidden="true">
-            /
-          </span>{' '}
-          <span className="meta-bib-inline">
-            {BIB_IDENTITY.nation}{' '}
-            <span aria-hidden="true">·</span>{' '}
-            FIS {BIB_IDENTITY.fisCode}
-          </span>
-        </div>{' '}
-        <div className="meta-location">{copy.specRight}</div>
-      </div>
-
-      {/* Mobile Left Editorial Telemetry Column */}
-      <div className="pitch-mobile-side-stats tabular-nums" aria-hidden="true">
-        <div className="mobile-side-stat">
-          <span className="mobile-side-k">GS PB</span>{' '}
-          <span className="mobile-side-v is-accent">
-            {locale === 'fr' ? '34,95' : '34.95'}
-          </span>
-        </div>{' '}
-        <div className="mobile-side-stat">
-          <span className="mobile-side-k">{locale === 'fr' ? 'MONDIAL' : 'WORLD'}</span>{' '}
-          <span className="mobile-side-v">#459</span>
-        </div>{' '}
-        <div className="mobile-side-stat">
-          <span className="mobile-side-k">{locale === 'fr' ? 'RÔLE' : 'ROLE'}</span>{' '}
-          <span className="mobile-side-v">{locale === 'fr' ? 'U18 EC' : 'U18 HC'}</span>
-        </div>
-      </div>
-
-      {/* 4:5 Graded Borderless Portrait Slot (Melts seamlessly into obsidian) */}
-      <figure
-        className={`pitch-portrait-frame ${
-          heroMedia.available ? 'has-media' : ''
-        }`}
-        aria-label={
-          heroMedia.available
-            ? heroMedia.caption[locale]
-            : copy.placeholderLabel
-        }
-      >
-        {heroMedia.available && (heroMedia.webpSrc || heroMedia.src) ? (
-          <>
-            <Image
-              src={heroMedia.webpSrc ?? heroMedia.src ?? ''}
-              alt={heroMedia.alt[locale]}
-              width={heroMedia.width}
-              height={heroMedia.height}
-              preload
-              fetchPriority="high"
-              decoding="sync"
-              quality={75}
-              sizes="(max-width: 767px) 60vw, (max-width: 1200px) 42vw, 480px"
-              className={`media-slot-img pos-${heroMedia.objectPosition}`}
-            />
-            <figcaption className="sr-only">
-              {heroMedia.caption[locale]}
-            </figcaption>
-          </>
-        ) : (
-          <>
-            <div className="portrait-crosshair" aria-hidden="true" />
-            <figcaption className="portrait-frame-tag">
-              {copy.placeholderLabel}
-            </figcaption>
-          </>
-        )}
-      </figure>
-
-      {/* Oversized H1 Display Statement + Swiss Tabular Credential Callout */}
-      <div className="pitch-title-block">
-        <h1 id="hero-athlete-name" className="pitch-h1">
-          <span className="pitch-h1-line">{copy.h1First}</span>{' '}
-          <span className="pitch-h1-line pitch-h1-italic">{copy.h1Last}</span>
-        </h1>
-
-        <div className="pitch-telemetry-strip tabular-nums">
-          <div className="pitch-best-gs">
-            <span className="pitch-best-gs-value">{copy.bestGsLabel}</span>
-          </div>{' '}
-          <span className="pitch-cred-sep" aria-hidden="true">
-            /
-          </span>{' '}
-          <span className="pitch-cred-item">{copy.worldPeakLabel}</span>{' '}
-          <span className="pitch-cred-sep is-desktop-sep" aria-hidden="true">
-            /
-          </span>{' '}
-          <span className="pitch-cred-item is-desktop-sep">
-            {copy.coachRoleShort}
-          </span>
-        </div>
-      </div>
-
-      {/* Bottom Row: Statement + Direct Tools CTA + Clickable Vertical Fall Line */}
-      <StartGateHeroActions
-        locale={locale}
-        statement={copy.statement}
-        fallLineCta={copy.fallLineCta}
-        toolsCta={copy.toolsCta}
-        sfxHeroOn={runCopy.sfxHeroOn}
-        sfxHeroOff={runCopy.sfxHeroOff}
-      />
     </section>
   );
 }

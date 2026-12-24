@@ -127,7 +127,7 @@ export function SiteHeaderStaticBar({
   const altLang = routeLocale === 'en' ? 'fr-CA' : 'en-CA';
 
   return (
-    <header className="site-header" aria-label={copy.topbarAria}>
+    <header className="site-header vt-site-header" aria-label={copy.topbarAria}>
       <div className="site-header-inner">
         <div className="site-header-left">
           <Link
@@ -137,7 +137,9 @@ export function SiteHeaderStaticBar({
             aria-label={`JBRUNET.COM — ${copy.homeAria}`}
           >
             <BrandLogoMark variant="nav" />{' '}
-            <span className="site-header-domain">JBRUNET.COM</span>
+            <span className="site-header-domain" translate="no">
+              JBRUNET.COM
+            </span>
           </Link>
         </div>{' '}
         <nav className="site-header-nav" aria-label={copy.railNavAria}>

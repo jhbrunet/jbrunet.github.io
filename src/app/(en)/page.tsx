@@ -20,7 +20,7 @@ export default function HomePage() {
         dangerouslySetInnerHTML={{ __html: HOME_JSONLD }}
       />
       <SiteHeader routeLocale="en" currentPath="/" />
-      <main className="course-main">
+      <main className="course-main vt-page-main">
         <StartGateHero routeLocale="en" />
         <TheCourse routeLocale="en" />
         <SiteLegalFooter routeLocale="en" />

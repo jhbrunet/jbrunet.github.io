@@ -13,6 +13,7 @@ import {
 } from '@/data/siteChromeData';
 import {
   formatRunClock,
+  getRunTelemetry,
   subscribeRunTelemetry,
   useRunStore,
   type Locale,
@@ -34,6 +35,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   const pathname = usePathname() || '/';
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const mobileClockRef = useRef<HTMLSpanElement | null>(null);
+  const drawerClockRef = useRef<HTMLSpanElement | null>(null);
   const hasSyncedThemeRef = useRef(false);
 
   const inferredRouteLocale = inferLocaleFromPath(pathname, routeLocale);
@@ -73,6 +75,12 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
   const altHref = getAlternateLocaleHref(pathname, locale);
   const altLocale: Locale = locale === 'en' ? 'fr' : 'en';
   const altLang = altLocale === 'fr' ? 'fr-CA' : 'en-CA';
+
+  useEffect(() => {
+    if (document.documentElement.dataset.theme === 'snow') {
+      hydrateHubTheme();
+    }
+  }, [hydrateHubTheme]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,14 +135,21 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
     }
   }, [hubTheme]);
 
-  // Update mobile topbar clock directly via ref without triggering React re-renders
+  // Update mobile topbar and drawer clocks directly via refs without triggering React re-renders
   useEffect(() => {
+    const formatted = formatRunClock(getRunTelemetry().elapsedSeconds);
+    if (mobileClockRef.current) mobileClockRef.current.textContent = formatted;
+    if (drawerClockRef.current) drawerClockRef.current.textContent = formatted;
     return subscribeRunTelemetry(({ elapsedSeconds }) => {
+      const next = formatRunClock(elapsedSeconds);
       if (mobileClockRef.current) {
-        mobileClockRef.current.textContent = formatRunClock(elapsedSeconds);
+        mobileClockRef.current.textContent = next;
+      }
+      if (drawerClockRef.current) {
+        drawerClockRef.current.textContent = next;
       }
     });
-  }, [isHome]);
+  }, [isHome, mobileNavOpen]);
 
   useEffect(() => {
     const st = useRunStore.getState();
@@ -239,7 +254,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
 
   return (
     <>
-      <header className="site-header" aria-label={copy.topbarAria}>
+      <header className="site-header vt-site-header" aria-label={copy.topbarAria}>
         <div className="site-header-inner">
           <div className="site-header-left">
             <Link
@@ -258,7 +273,9 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
               }}
             >
               <BrandLogoMark variant="nav" />{' '}
-              <span className="site-header-domain">JBRUNET.COM</span>
+              <span className="site-header-domain" translate="no">
+                JBRUNET.COM
+              </span>
             </Link>
           </div>{' '}
           <nav className="site-header-nav" aria-label={copy.railNavAria}>
@@ -403,7 +420,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
             <div className="mobile-drawer-brand">
               <BrandLogoMark variant="nav" />{' '}
               <div className="mobile-drawer-bib-text">
-                <div className="rail-bib-code">
+                <div className="rail-bib-code" translate="no">
                   {BIB_IDENTITY.nation}{' '}
                   <span aria-hidden="true">·</span>{' '}
                   FIS {BIB_IDENTITY.fisCode}
@@ -426,9 +443,22 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
           </div>
 
           <div className="mobile-drawer-scroll">
+            {isHome && (
+              <div className="mobile-drawer-clock-strip tabular-nums">
+                <span className="mobile-drawer-clock-label">{copy.runTimeLabel}</span>
+                <span
+                  ref={drawerClockRef}
+                  className="mobile-drawer-clock-digits run-clock"
+                  aria-live="off"
+                >
+                  00:00.00
+                </span>
+              </div>
+            )}
+
             <nav aria-label={copy.primaryGatesAria}>
               <ul className="mobile-gate-list">
-                {COURSE_NAV_ITEMS.map((item) => {
+                {COURSE_NAV_ITEMS.map((item, idx) => {
                   const isActive = isNavItemActive(item, pathname);
                   const resolvedHref = resolveNavHref(item, locale);
                   const tagText = item.gateTag
@@ -436,6 +466,7 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
                     : locale === 'fr'
                     ? 'ACCUEIL'
                     : 'HOME';
+                  const indexNum = String(idx + 1).padStart(2, '0');
                   return (
                     <li key={item.gate} className="mobile-gate-li">
                       <Link
@@ -445,7 +476,12 @@ export function SiteHeaderClient({ routeLocale }: SiteHeaderClientProps) {
                         className={`mobile-gate-item ${isActive ? 'is-active' : ''}`}
                         onClick={() => setMobileNavOpen(false)}
                       >
-                        <span>{item.label[locale]}</span>{' '}
+                        <span className="mobile-gate-lead">
+                          <span className="mobile-gate-index tabular-nums" aria-hidden="true">
+                            {indexNum}
+                          </span>{' '}
+                          <span className="mobile-gate-title">{item.label[locale]}</span>
+                        </span>{' '}
                         <span className="rail-nav-gate-num">{tagText}</span>
                       </Link>{' '}
                     </li>

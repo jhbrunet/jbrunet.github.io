@@ -13,6 +13,7 @@ import {
   type Locale,
 } from '@/data/runStore';
 import { playSplitTick } from '@/lib/alpineAudio';
+import { formatDecimal } from '@/lib/formatLocale';
 import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 
 interface SplitCurveD3Props {
@@ -23,8 +24,8 @@ interface SplitCurveD3Props {
 }
 
 const SVG_WIDTH = 440;
-const SVG_HEIGHT = 228;
-const MARGIN = { top: 20, right: 38, bottom: 32, left: 46 };
+const SVG_HEIGHT = 168;
+const MARGIN = { top: 14, right: 34, bottom: 24, left: 40 };
 const Y_TICKS = [120, 90, 60, 35];
 
 export function SplitCurveD3({
@@ -209,7 +210,7 @@ export function SplitCurveD3({
         aria-label={
           locale === 'en'
             ? 'FIS GS and SL list-points progression curve from 127.09 down to 36.84 (#459 world rank) and 34.95 personal best race score.'
-            : 'Courbe de progression des points FIS en GS et SL de 127.09 jusqu’à 36.84 (#459 mondial) et record à 34.95.'
+            : 'Courbe de progression des points FIS en GS et SL de 127,09 jusqu’à 36,84 (#459 mondial) et record à 34,95.'
         }
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -369,7 +370,7 @@ export function SplitCurveD3({
           textAnchor="end"
           className={`curve-apex-tag ${reducedMotion ? 'is-visible' : ''}`}
         >
-          {locale === 'en' ? '34.95 PB' : '34.95 REC'}
+          {locale === 'en' ? '34.95 PB' : '34,95 REC'}
         </text>
       </svg>
 
@@ -385,7 +386,7 @@ export function SplitCurveD3({
         </div>
         <div className="readout-row-metrics tabular-nums">
           <span className="readout-gs">
-            GS {activeDatum.gsPoints.toFixed(2)} (
+            GS {formatDecimal(activeDatum.gsPoints, locale, 2)} (
             {activeDatum.gsRank === '12th' && locale === 'fr'
               ? '12e'
               : activeDatum.gsRank}
@@ -393,7 +394,7 @@ export function SplitCurveD3({
           </span>{' '}
           {activeDatum.slPoints !== null && (
             <span className="readout-sl">
-              SL {activeDatum.slPoints.toFixed(2)} ({activeDatum.slRank})
+              SL {formatDecimal(activeDatum.slPoints, locale, 2)} ({activeDatum.slRank})
             </span>
           )}
         </div>

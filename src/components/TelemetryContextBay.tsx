@@ -11,7 +11,7 @@ import {
 } from '@/data/careerData';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { playSplitTick } from '@/lib/alpineAudio';
-import { formatNumericToken } from '@/lib/formatLocale';
+import { formatDecimal, formatNumericToken } from '@/lib/formatLocale';
 import { buildPolylinePath, createLinearScale } from '@/lib/svgChartMath';
 
 interface TelemetryContextBayProps {
@@ -36,16 +36,16 @@ function renderWithNoWrap(text: string) {
 }
 
 const LADDER_W = 400;
-const LADDER_H = 124;
-const LADDER_MARGIN = { top: 32, right: 20, bottom: 20, left: 32 };
+const LADDER_H = 100;
+const LADDER_MARGIN = { top: 24, right: 18, bottom: 18, left: 30 };
 
 const CONS_W = 380;
-const CONS_H = 124;
-const CONS_MARGIN = { top: 22, right: 26, bottom: 28, left: 36 };
+const CONS_H = 100;
+const CONS_MARGIN = { top: 18, right: 24, bottom: 24, left: 34 };
 
 const COMEBACK_W = 380;
-const COMEBACK_H = 120;
-const COMEBACK_MARGIN = { top: 20, right: 26, bottom: 22, left: 38 };
+const COMEBACK_H = 98;
+const COMEBACK_MARGIN = { top: 16, right: 24, bottom: 20, left: 36 };
 
 export function TelemetryContextBay({
   activeGate,
@@ -509,7 +509,7 @@ export function TelemetryContextBay({
             aria-label={
               locale === 'en'
                 ? 'Three-season consistency chart comparing season average FIS points from 83.5 down to 53.5 and race best from 56.60 down to 36.12.'
-                : 'Graphique sur trois saisons comparant la moyenne de points FIS de 83.5 à 53.5 et le meilleur résultat en course de 56.60 à 36.12.'
+                : 'Graphique sur trois saisons comparant la moyenne de points FIS de 83,5 à 53,5 et le meilleur résultat en course de 56,60 à 36,12.'
             }
           >
             {consGeom.yTicks.map((tick) => {
@@ -564,7 +564,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className="bay-point-val"
                   >
-                    {item.avgPts.toFixed(1)}{' '}
+                    {formatDecimal(item.avgPts, locale, 1)}{' '}
                   </text>
 
                   <rect
@@ -580,7 +580,7 @@ export function TelemetryContextBay({
                     textAnchor="middle"
                     className="bay-node-tag"
                   >
-                    {item.bestPts.toFixed(2)}{' '}
+                    {formatDecimal(item.bestPts, locale, 2)}{' '}
                   </text>
 
                   <rect
@@ -591,7 +591,7 @@ export function TelemetryContextBay({
                     tabIndex={0}
                     role="button"
                     aria-pressed={isSelected}
-                    aria-label={`${item.season}: avg ${item.avgPts.toFixed(1)}, best ${item.bestPts.toFixed(2)}, ${item.top10} top-10`}
+                    aria-label={`${item.season}: avg ${formatDecimal(item.avgPts, locale, 1)}, best ${formatDecimal(item.bestPts, locale, 2)}, ${item.top10} top-10`}
                     className="curve-hit-zone"
                     onMouseEnter={() => pickCons(item.id)}
                     onFocus={() => pickCons(item.id)}
@@ -615,7 +615,7 @@ export function TelemetryContextBay({
               {inspectedCons.season} · {inspectedCons.finishes}/{inspectedCons.entries} {copy.g04.finWord} · {inspectedCons.top10} T10
             </span>{' '}
             <span className="bay-inspect-metrics">
-              {copy.g04.avgWord} {inspectedCons.avgPts.toFixed(1)} · {copy.g04.bestWord} {inspectedCons.bestPts.toFixed(2)} · {inspectedCons.note[locale]}
+              {copy.g04.avgWord} {formatDecimal(inspectedCons.avgPts, locale, 1)} · {copy.g04.bestWord} {formatDecimal(inspectedCons.bestPts, locale, 2)} · {inspectedCons.note[locale]}
             </span>
           </div>
           <div className="bay-footer-line">{copy.g04.footer}</div>
@@ -675,7 +675,7 @@ export function TelemetryContextBay({
             aria-label={
               locale === 'en'
                 ? '11-week comeback giant slalom trace from Jan 22 DNF2 and Jan 23 46.35 down to Apr 11 34.95 PB, beating the 36.12 prior personal best.'
-                : 'Courbe du retour en slalom géant sur 11 semaines : DNF2 le 22 jan, 46.35 le 23 jan puis record personnel 34.95 le 11 avr sous la barre de 36.12.'
+                : 'Courbe du retour en slalom géant sur 11 semaines : DNF2 le 22 jan, 46,35 le 23 jan puis record personnel 34,95 le 11 avr sous la barre de 36,12.'
             }
           >
             {comebackGeom.yTicks.map((tick) => {
@@ -771,7 +771,7 @@ export function TelemetryContextBay({
                         textAnchor="middle"
                         className={item.isPb ? 'bay-node-tag' : 'bay-point-val'}
                       >
-                        {item.gsPoints?.toFixed(2)}{' '}
+                        {formatDecimal(item.gsPoints, locale, 2)}{' '}
                       </text>
                     </>
                   )}

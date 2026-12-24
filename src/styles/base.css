@@ -38,6 +38,60 @@
   navigation: auto;
 }
 
+/* Native View Transition classes — zero inline style={} in TSX */
+.vt-site-header {
+  view-transition-name: site-header;
+}
+
+.vt-page-main {
+  view-transition-name: page-main;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+@keyframes vtFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vtFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+::view-transition-old(page-main) {
+  animation: var(--vt-dur-exit) var(--ease-physical) both vtFadeOut;
+}
+
+::view-transition-new(page-main) {
+  animation: var(--vt-dur-enter) var(--ease-physical) both vtFadeInUp;
+}
+
 *,
 *::before,
 *::after {
@@ -58,6 +112,22 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 [id],
@@ -200,10 +270,14 @@ summary,
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important; /* Overrides motion per reduced-motion accessibility rule */
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }

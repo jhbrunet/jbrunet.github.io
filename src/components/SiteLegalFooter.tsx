@@ -19,9 +19,17 @@ export function SiteLegalFooter({
       aria-label={copy.ariaLabel}
     >
       <div className="site-legal-footer-inner">
-        <div className="site-legal-disclaimer">
-          <span className="site-legal-badge">{copy.disclaimerBadge}</span>{' '}
-          <p className="site-legal-text">{copy.disclaimerText}</p>
+        <div className="site-legal-top-grid">
+          <div className="site-legal-disclaimer">
+            <span className="site-legal-badge">{copy.disclaimerBadge}</span>
+            <p className="site-legal-text">{copy.disclaimerText}</p>
+          </div>
+          <div className="site-legal-officer">
+            <span className="site-legal-officer-label">{copy.officerLabel}</span>
+            <a href={`mailto:${copy.email}`} className="site-legal-link is-email">
+              {copy.email}
+            </a>
+          </div>
         </div>
 
         <div className="site-legal-bar">
@@ -30,13 +38,13 @@ export function SiteLegalFooter({
               {copy.privacyLabel}
             </Link>{' '}
             <span className="site-legal-sep" aria-hidden="true">
-              ·
+              /
             </span>{' '}
             <Link href={copy.termsHref} prefetch={false} className="site-legal-link">
               {copy.termsLabel}
             </Link>{' '}
             <span className="site-legal-sep" aria-hidden="true">
-              ·
+              /
             </span>{' '}
             <a
               href={copy.fisOfficialUrl}
@@ -47,16 +55,9 @@ export function SiteLegalFooter({
               fis-ski.com ↗
             </a>
           </nav>
-
-          <div className="site-legal-officer">
-            <span>{copy.officerLabel}</span>{' '}
-            <span className="site-legal-sep" aria-hidden="true">
-              ·
-            </span>{' '}
-            <a href={`mailto:${copy.email}`} className="site-legal-link is-email">
-              {copy.email}
-            </a>
-          </div>
+          <span className="site-legal-stamp tabular-nums" translate="no">
+            JBRUNET.COM · FIS 6100596
+          </span>
         </div>
       </div>
     </footer>
