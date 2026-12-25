@@ -4,6 +4,7 @@ import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
 import { TheCourse } from '@/components/TheCourse';
+import { U12ToU18ProgressionSection } from '@/components/U12ToU18ProgressionSection';
 import { buildHomeJsonLd, serializeJsonLd } from '@/data/seoData';
 import { buildClusterAlternates } from '@/lib/routes';
 
@@ -24,6 +25,7 @@ export default function HomePage() {
       <main className="course-main vt-page-main">
         <StartGateHero routeLocale="en" />
         <EditorialDualityBand routeLocale="en" />
+        <U12ToU18ProgressionSection routeLocale="en" />
         <TheCourse routeLocale="en" />
         <SiteLegalFooter routeLocale="en" />
       </main>

@@ -4,6 +4,7 @@ import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
 import { TheCourse } from '@/components/TheCourse';
+import { U12ToU18ProgressionSection } from '@/components/U12ToU18ProgressionSection';
 import {
   buildHomeJsonLd,
   serializeJsonLd,
@@ -69,6 +70,7 @@ export default function FrenchHomePage() {
       <main className="course-main vt-page-main">
         <StartGateHero routeLocale="fr" />
         <EditorialDualityBand routeLocale="fr" />
+        <U12ToU18ProgressionSection routeLocale="fr" />
         <TheCourse routeLocale="fr" />
         <SiteLegalFooter routeLocale="fr" />
       </main>
