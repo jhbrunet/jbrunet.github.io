@@ -16,18 +16,24 @@ import {
   BRACKET_OFFICIAL_RULES,
   PROGRESSION_SECTION_COPY,
   U12_TO_U18_SEASONS,
-  type ProgressionSeasonNode,
   type ZoomDetailTier,
 } from './u12ToU18ProgressionData';
+import {
+  getHighResAlpineTerrain,
+  SEASON_X_START,
+  SEASON_X_STEP,
+  seasonWorldPos,
+  type HighResAlpineTerrain,
+  type Vec3,
+} from './u12ToU18MountainTerrain';
+import { AlpineWebGLRenderer } from './u12ToU18WebGLRenderer';
+import {
+  getAlpineWorldGeometry,
+  type MountainTriangle,
+} from './u12ToU18MountainMesh';
 
 interface U12ToU18ProgressionStageProps {
   routeLocale: Locale;
-}
-
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
 }
 
 interface ProjectedPoint {
@@ -40,16 +46,14 @@ interface ProjectedPoint {
 
 interface ThemePalette {
   isSnow: boolean;
-  bg: string;
-  surface: string;
-  ink: string;
-  inkMuted: string;
-  inkFaint: string;
-  accent: string;
-  gold: string;
-  danger: string;
-  line: string;
-  lineStrong: string;
+  bg: [number, number, number];
+  surface: [number, number, number];
+  ink: [number, number, number];
+  inkMuted: [number, number, number];
+  inkFaint: [number, number, number];
+  accent: [number, number, number];
+  gold: [number, number, number];
+  danger: [number, number, number];
 }
 
 interface CameraState {
@@ -69,36 +73,46 @@ interface HitNode {
 }
 
 const DEFAULT_CAMERA: CameraState = {
-  yaw: -0.46,
-  pitch: 0.34,
+  yaw: 0.14,
+  pitch: 0.21,
   zoom: 1.0,
   panX: 0,
   panY: 0,
 };
 
-const ZOOM_MIN = 0.85;
-const ZOOM_MAX = 3.25;
-const TIER1_THRESHOLD = 1.38;
-const TIER2_THRESHOLD = 2.2;
-const SEASON_X_START = -3.85;
-const SEASON_X_STEP = 1.1;
-const MAX_PILLAR_HEIGHT = 2.45;
+const ENTRY_PANORAMA_ZOOM = 0.38;
+const ENTRY_PANORAMA_PITCH = 0.36;
+const ENTRY_PANORAMA_YAW = 0.22;
 
-// Deterministic 3D alpine atmospheric motes (reproducible, zero hydration mismatch)
-const ALPINE_MOTES: ReadonlyArray<{ x: number; y: number; z: number; size: number; speed: number; phase: number }> =
-  Array.from({ length: 34 }, (_, idx) => {
-    const a = ((idx * 73 + 19) % 100) / 100;
-    const b = ((idx * 41 + 7) % 100) / 100;
-    const c = ((idx * 89 + 31) % 100) / 100;
-    return {
-      x: (a - 0.5) * 10.6,
-      y: 0.15 + b * 3.1,
-      z: (c - 0.5) * 4.8,
-      size: 0.9 + (idx % 3) * 0.55,
-      speed: 0.15 + (idx % 5) * 0.05,
-      phase: idx * 0.72,
-    };
-  });
+const ZOOM_MIN = 0.38;
+const ZOOM_MAX = 3.25;
+// Drag-exploration boost reaches ~1.28x, staying cleanly below Tier 1 HUD reveal
+const DRAG_ZOOM_BOOST = 0.28;
+const TIER1_THRESHOLD = 1.48;
+const TIER2_THRESHOLD = 2.24;
+const RELEASE_HOLD_MS = 500;
+
+// Deterministic 3D drifting alpine snow particles (zero hydration mismatch)
+const ALPINE_SNOW_FLURRY: ReadonlyArray<{
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  speed: number;
+  phase: number;
+}> = Array.from({ length: 42 }, (_, idx) => {
+  const a = ((idx * 73 + 19) % 100) / 100;
+  const b = ((idx * 41 + 7) % 100) / 100;
+  const c = ((idx * 89 + 31) % 100) / 100;
+  return {
+    x: (a - 0.5) * 16.5,
+    y: 0.3 + b * 3.9,
+    z: (c - 0.5) * 8.2,
+    size: 0.9 + (idx % 3) * 0.55,
+    speed: 0.15 + (idx % 5) * 0.045,
+    phase: idx * 0.72,
+  };
+});
 
 function getZoomTier(zoom: number): ZoomDetailTier {
   if (zoom >= TIER2_THRESHOLD) return 2;
@@ -110,33 +124,32 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 function easeOutCubic(t: number): number {
-  const clamped = clamp(t, 0, 1);
-  return 1 - Math.pow(1 - clamped, 3);
-}
-
-function easeOutBack(t: number): number {
   const c = clamp(t, 0, 1);
-  const c1 = 1.18;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+  return 1 - Math.pow(1 - c, 3);
 }
 
-function seasonWorldPos(season: ProgressionSeasonNode): Vec3 {
-  const x = SEASON_X_START + season.index * SEASON_X_STEP;
-  const y = season.elevation * MAX_PILLAR_HEIGHT;
-  const z = season.isYr2Crest ? 0.34 : season.isCovidGap ? 0.0 : -0.08;
-  return { x, y, z };
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  const k = clamp(t, 0, 1);
+  return [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ];
 }
 
-function cohortWorldPos(season: ProgressionSeasonNode): Vec3 | null {
-  if (season.cohortElevation === null) return null;
-  const x = SEASON_X_START + season.index * SEASON_X_STEP;
-  const y = season.cohortElevation * MAX_PILLAR_HEIGHT;
-  return { x, y, z: -0.78 };
-}
-
-function parseColorToRgb(colorStr: string, fallback: [number, number, number]): [number, number, number] {
+function parseColorToRgb(
+  colorStr: string,
+  fallback: [number, number, number]
+): [number, number, number] {
   const hex = colorStr.trim();
   if (hex.startsWith('#')) {
     const clean = hex.slice(1);
@@ -163,64 +176,120 @@ function parseColorToRgb(colorStr: string, fallback: [number, number, number]): 
 }
 
 function withAlpha(rgb: [number, number, number], alpha: number): string {
-  return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${clamp(alpha, 0, 1).toFixed(3)})`;
+  return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(
+    rgb[2]
+  )}, ${clamp(alpha, 0, 1).toFixed(3)})`;
 }
 
 function readThemePalette(): ThemePalette {
   const root = document.documentElement;
   const isSnow = root.dataset.theme === 'snow';
   const cs = getComputedStyle(root);
-  const pick = (prop: string, fallback: string) => cs.getPropertyValue(prop).trim() || fallback;
+  const pick = (prop: string, fallback: string) =>
+    cs.getPropertyValue(prop).trim() || fallback;
+
   return {
     isSnow,
-    bg: pick('--color-bg', isSnow ? '#ffffff' : '#08090b'),
-    surface: pick('--color-surface', isSnow ? '#f6f8fa' : '#151920'),
-    ink: pick('--color-ink', isSnow ? '#0a0c0e' : '#f5f3ee'),
-    inkMuted: pick('--color-ink-muted', isSnow ? '#15191e' : '#d5d2cc'),
-    inkFaint: pick('--color-ink-faint', isSnow ? '#2c333c' : '#a8a6a0'),
-    accent: pick('--color-accent', isSnow ? '#8c2f00' : '#f06d22'),
-    gold: pick('--color-accent-secondary', isSnow ? '#633b00' : '#d4a64a'),
-    danger: pick('--color-signal-danger', isSnow ? '#941111' : '#f57373'),
-    line: pick('--color-line', isSnow ? '#b8bec6' : '#3a3d42'),
-    lineStrong: pick('--color-line-strong', isSnow ? '#737a84' : '#676b72'),
+    bg: parseColorToRgb(
+      pick('--color-bg', isSnow ? '#ffffff' : '#08090b'),
+      isSnow ? [255, 255, 255] : [8, 9, 11]
+    ),
+    surface: parseColorToRgb(
+      pick('--color-surface', isSnow ? '#f6f8fa' : '#151920'),
+      isSnow ? [246, 248, 250] : [21, 25, 32]
+    ),
+    ink: parseColorToRgb(
+      pick('--color-ink', isSnow ? '#0a0c0e' : '#f5f3ee'),
+      isSnow ? [10, 12, 14] : [245, 243, 238]
+    ),
+    inkMuted: parseColorToRgb(
+      pick('--color-ink-muted', isSnow ? '#15191e' : '#d5d2cc'),
+      isSnow ? [21, 25, 30] : [213, 210, 204]
+    ),
+    inkFaint: parseColorToRgb(
+      pick('--color-ink-faint', isSnow ? '#2c333c' : '#a8a6a0'),
+      isSnow ? [44, 51, 60] : [168, 166, 160]
+    ),
+    accent: parseColorToRgb(
+      pick('--color-accent', isSnow ? '#8c2f00' : '#f06d22'),
+      isSnow ? [140, 47, 0] : [240, 109, 34]
+    ),
+    gold: parseColorToRgb(
+      pick('--color-accent-secondary', isSnow ? '#633b00' : '#d4a64a'),
+      isSnow ? [99, 59, 0] : [212, 166, 74]
+    ),
+    danger: parseColorToRgb(
+      pick('--color-signal-danger', isSnow ? '#941111' : '#f57373'),
+      isSnow ? [148, 17, 17] : [245, 115, 115]
+    ),
   };
 }
 
-function catmullRom3D(points: Vec3[], segmentsPerSpan: number): Vec3[] {
-  if (points.length < 2) return points;
-  const result: Vec3[] = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-    for (let s = 0; s < segmentsPerSpan; s += 1) {
-      const t = s / segmentsPerSpan;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const x =
-        0.5 *
-        (2 * p1.x +
-          (-p0.x + p2.x) * t +
-          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
-          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
-      const y =
-        0.5 *
-        (2 * p1.y +
-          (-p0.y + p2.y) * t +
-          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
-          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
-      const z =
-        0.5 *
-        (2 * p1.z +
-          (-p0.z + p2.z) * t +
-          (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 +
-          (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3);
-      result.push({ x, y: Math.max(0.06, y), z });
+/** Fallback 2D mountain shading ONLY if WebGL context is disabled by browser */
+function drawFallback2DTerrain(
+  ctx: CanvasRenderingContext2D,
+  project: (pt: Vec3, scaleY?: number) => ProjectedPoint,
+  terrainGrow: number,
+  palette: ThemePalette,
+  width: number,
+  height: number
+) {
+  const world = getAlpineWorldGeometry();
+  const tris: Array<{
+    tri: MountainTriangle;
+    pa: ProjectedPoint;
+    pb: ProjectedPoint;
+    pc: ProjectedPoint;
+    depth: number;
+  }> = [];
+
+  const collect = (list: MountainTriangle[]) => {
+    for (let i = 0; i < list.length; i += 1) {
+      const tri = list[i];
+      const pa = project(tri.a, terrainGrow);
+      const pb = project(tri.b, terrainGrow);
+      const pc = project(tri.c, terrainGrow);
+      if (!pa.visible || !pb.visible || !pc.visible) continue;
+      if (
+        Math.max(pa.sx, pb.sx, pc.sx) < -120 ||
+        Math.min(pa.sx, pb.sx, pc.sx) > width + 120 ||
+        Math.max(pa.sy, pb.sy, pc.sy) < -120 ||
+        Math.min(pa.sy, pb.sy, pc.sy) > height + 120
+      ) {
+        continue;
+      }
+      tris.push({ tri, pa, pb, pc, depth: (pa.depth + pb.depth + pc.depth) / 3 });
     }
+  };
+
+  for (const grp of world.surroundingGroups) collect(grp.triangles);
+  collect(world.heroGroup.triangles);
+  tris.sort((a, b) => a.depth - b.depth);
+
+  for (const item of tris) {
+    const n = item.tri.normal;
+    const sun = clamp(-0.58 * n.x + 0.72 * n.y + 0.38 * n.z, 0, 1);
+    const isSnowCap = item.tri.altitude > 0.42 && n.y > 0.56;
+    const base = item.tri.rangeBand === 'hero'
+      ? isSnowCap
+        ? mixRgb(palette.surface, palette.ink, palette.isSnow ? 0.08 : 0.78)
+        : mixRgb(palette.bg, palette.surface, 0.7 + sun * 0.3)
+      : mixRgb(palette.bg, palette.surface, 0.35 + sun * 0.25);
+
+    const tinted = item.tri.isCrestPeak
+      ? mixRgb(base, palette.accent, 0.22 * sun)
+      : item.tri.isCovidPeak
+      ? mixRgb(base, palette.danger, 0.22)
+      : base;
+
+    ctx.beginPath();
+    ctx.moveTo(item.pa.sx, item.pa.sy);
+    ctx.lineTo(item.pb.sx, item.pb.sy);
+    ctx.lineTo(item.pc.sx, item.pc.sy);
+    ctx.closePath();
+    ctx.fillStyle = withAlpha(tinted, 0.96);
+    ctx.fill();
   }
-  result.push(points[points.length - 1]);
-  return result;
 }
 
 export function U12ToU18ProgressionStage({
@@ -232,7 +301,8 @@ export function U12ToU18ProgressionStage({
 
   const runwayRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hudCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomTrackFillRef = useRef<HTMLDivElement | null>(null);
   const scrollBarFillRef = useRef<HTMLDivElement | null>(null);
 
@@ -246,19 +316,40 @@ export function U12ToU18ProgressionStage({
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
 
-  // Mutable animation & camera refs (60fps render loop with zero React re-renders)
-  const currentCamRef = useRef<CameraState>({ ...DEFAULT_CAMERA });
-  const targetCamRef = useRef<CameraState>({ ...DEFAULT_CAMERA });
+  // 60fps mutable camera & scroll refs (zero React re-renders during scroll/animation)
+  const currentCamRef = useRef<CameraState>({
+    yaw: ENTRY_PANORAMA_YAW,
+    pitch: ENTRY_PANORAMA_PITCH,
+    zoom: ENTRY_PANORAMA_ZOOM,
+    panX: 0,
+    panY: 0,
+  });
+  const targetCamRef = useRef<CameraState>({
+    yaw: ENTRY_PANORAMA_YAW,
+    pitch: ENTRY_PANORAMA_PITCH,
+    zoom: ENTRY_PANORAMA_ZOOM,
+    panX: 0,
+    panY: 0,
+  });
   const parallaxRef = useRef<{ x: number; y: number; tx: number; ty: number }>({
     x: 0,
     y: 0,
     tx: 0,
     ty: 0,
   });
-  const scrollProgressRef = useRef<number>(0);
-  const userEngagedCamRef = useRef<boolean>(false);
+
+  // Scroll entry (0->1 zoom-in from Proof of Work) & pinned runway progress (0->1)
+  const entryProgressRef = useRef<number>(1);
+  const pinProgressRef = useRef<number>(0);
+
+  // Exploration & dynamic zoom-glide-return state
+  const manualInspectRef = useRef<boolean>(false);
+  const dragExploreActiveRef = useRef<boolean>(false);
+  const isReturningToDefaultRef = useRef<boolean>(false);
+  const releaseResetTimerRef = useRef<number | null>(null);
   const autoOrbitRef = useRef<boolean>(false);
   const reducedMotionRef = useRef<boolean>(false);
+
   const selectedIndexRef = useRef<number>(7);
   const hoveredIndexRef = useRef<number | null>(null);
   const detailTierRef = useRef<ZoomDetailTier>(0);
@@ -270,7 +361,7 @@ export function U12ToU18ProgressionStage({
   const assemblyStartRef = useRef<number | null>(null);
   const localeRef = useRef<Locale>(locale);
 
-  // Pointer & pinch gesture tracking refs
+  // Pointer & touch gesture tracking
   const dragStateRef = useRef<{
     active: boolean;
     pointerId: number | null;
@@ -332,6 +423,78 @@ export function U12ToU18ProgressionStage({
   const focusedSeason = U12_TO_U18_SEASONS[selectedIndex] ?? U12_TO_U18_SEASONS[7];
   const focusedRules = BRACKET_OFFICIAL_RULES[focusedSeason.bracket];
 
+  const clearReleaseTimer = useCallback(() => {
+    if (releaseResetTimerRef.current !== null) {
+      window.clearTimeout(releaseResetTimerRef.current);
+      releaseResetTimerRef.current = null;
+    }
+  }, []);
+
+  /** Computes the natural scroll-driven panoramic / full-range camera pose */
+  const computeNaturalScrollCamera = useCallback((): CameraState => {
+    if (reducedMotionRef.current) {
+      return { ...DEFAULT_CAMERA };
+    }
+    const p = clamp(entryProgressRef.current, 0, 1);
+    const entrySmooth = p * p * (3 - 2 * p);
+    const zoomCurve = Math.pow(entrySmooth, 1.15);
+    const pin = pinProgressRef.current;
+
+    // Phase 1: Scroll-in from Proof of Work zooms in from vast panoramic alpine range (0.36x -> 1.0x)
+    const baseZoom = lerp(ENTRY_PANORAMA_ZOOM, 1.0, zoomCurve);
+    const entryPitch = lerp(ENTRY_PANORAMA_PITCH, DEFAULT_CAMERA.pitch, entrySmooth);
+    const entryYaw = lerp(ENTRY_PANORAMA_YAW, 0.16, entrySmooth);
+
+    // Phase 2: Opposite scroll rotation arc across pinned full-screen runway (+0.16 -> -0.36)
+    const pinnedYaw = entryYaw - pin * 0.52;
+    const pinnedPitch = entryPitch - Math.sin(pin * Math.PI) * 0.055;
+    const pinnedPanY = (0.5 - pin) * 0.14 * entrySmooth;
+
+    return {
+      yaw: pinnedYaw,
+      pitch: pinnedPitch,
+      zoom: baseZoom,
+      panX: 0,
+      panY: pinnedPanY,
+    };
+  }, []);
+
+  /** Schedules the ~0.5s hold after drag release, then smoothly glides back to the full mountain range */
+  const scheduleReturnToDefault = useCallback(() => {
+    clearReleaseTimer();
+    if (manualInspectRef.current || autoOrbitRef.current) return;
+    releaseResetTimerRef.current = window.setTimeout(() => {
+      releaseResetTimerRef.current = null;
+      if (manualInspectRef.current || autoOrbitRef.current) return;
+      dragExploreActiveRef.current = false;
+      isReturningToDefaultRef.current = true;
+      targetCamRef.current = computeNaturalScrollCamera();
+    }, RELEASE_HOLD_MS);
+  }, [clearReleaseTimer, computeNaturalScrollCamera]);
+
+  /** Applies left-to-right dynamic slight zoom & peak-following glide while dragging in Overview */
+  const applyDynamicPeakGlide = useCallback(
+    (yawVal: number, dragBlend: number) => {
+      const natural = computeNaturalScrollCamera();
+      const blend = clamp(dragBlend, 0, 1);
+      // Sweep factor from -1 (facing U12 left) to +1 (facing U18 right)
+      const sweep = clamp(Math.sin(yawVal) / 0.58, -1, 1);
+      const exploreZoom = lerp(
+        Math.max(1.0, natural.zoom),
+        clamp(Math.max(1.0, natural.zoom) + DRAG_ZOOM_BOOST, 1.14, 1.3),
+        blend
+      );
+      const explorePanX = -sweep * 3.1 * blend;
+      const u01 = (sweep + 1) * 0.5;
+      const explorePanY = lerp(natural.panY, lerp(0.05, -0.22, u01), blend);
+
+      targetCamRef.current.zoom = exploreZoom;
+      targetCamRef.current.panX = explorePanX;
+      targetCamRef.current.panY = explorePanY;
+    },
+    [computeNaturalScrollCamera]
+  );
+
   const syncZoomIndicator = useCallback((zoomValue: number) => {
     const ratio = clamp((zoomValue - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN), 0.04, 1);
     if (zoomTrackFillRef.current) {
@@ -352,10 +515,13 @@ export function U12ToU18ProgressionStage({
 
   const focusSeason = useCallback(
     (idx: number, minZoom?: number) => {
+      clearReleaseTimer();
       const clamped = clamp(idx, 0, U12_TO_U18_SEASONS.length - 1);
       const season = U12_TO_U18_SEASONS[clamped];
       setSelectedIndex(clamped);
-      userEngagedCamRef.current = true;
+      manualInspectRef.current = true;
+      dragExploreActiveRef.current = false;
+      isReturningToDefaultRef.current = false;
       setAutoOrbit(false);
       playSplitTick(useRunStore.getState().soundEnabled);
 
@@ -363,74 +529,105 @@ export function U12ToU18ProgressionStage({
       const nextZoom =
         minZoom !== undefined
           ? Math.max(targetCamRef.current.zoom, minZoom)
-          : targetCamRef.current.zoom;
+          : Math.max(targetCamRef.current.zoom, 1.0);
       targetCamRef.current = {
         ...targetCamRef.current,
         zoom: clamp(nextZoom, ZOOM_MIN, ZOOM_MAX),
-        panX: clamp(-pos.x * 0.78, -3.9, 3.9),
-        panY: clamp(-(pos.y - 1.15) * 0.34, -1.25, 1.25),
+        panX: clamp(-pos.x * 0.8, -5.2, 5.2),
+        panY: clamp(-(pos.y - 0.96) * 0.34, -1.35, 1.25),
       };
     },
-    []
+    [clearReleaseTimer]
   );
 
-  const setTierZoom = useCallback((tier: ZoomDetailTier) => {
-    userEngagedCamRef.current = true;
-    const tierSpec = PROGRESSION_SECTION_COPY.en.tiers.find((t) => t.id === tier);
-    const targetZoom = tierSpec ? tierSpec.zoomTarget : 1.0;
-    const season = U12_TO_U18_SEASONS[selectedIndexRef.current] ?? U12_TO_U18_SEASONS[7];
-    const pos = seasonWorldPos(season);
+  const setTierZoom = useCallback(
+    (tier: ZoomDetailTier) => {
+      clearReleaseTimer();
+      dragExploreActiveRef.current = false;
+      isReturningToDefaultRef.current = false;
 
-    if (tier === 0) {
-      targetCamRef.current = {
-        ...targetCamRef.current,
-        zoom: 1.0,
-        panX: 0,
-        panY: 0,
-      };
-    } else {
+      if (tier === 0) {
+        manualInspectRef.current = false;
+        setAutoOrbit(false);
+        targetCamRef.current = computeNaturalScrollCamera();
+        playSplitTick(useRunStore.getState().soundEnabled);
+        return;
+      }
+
+      manualInspectRef.current = true;
+      const tierSpec = PROGRESSION_SECTION_COPY.en.tiers.find((t) => t.id === tier);
+      const targetZoom = tierSpec ? tierSpec.zoomTarget : 1.76;
+      const season = U12_TO_U18_SEASONS[selectedIndexRef.current] ?? U12_TO_U18_SEASONS[7];
+      const pos = seasonWorldPos(season);
+
       targetCamRef.current = {
         ...targetCamRef.current,
         zoom: targetZoom,
-        panX: clamp(-pos.x * (tier === 2 ? 0.86 : 0.72), -3.9, 3.9),
-        panY: clamp(-(pos.y - 1.2) * 0.3, -1.2, 1.2),
+        panX: clamp(-pos.x * (tier === 2 ? 0.86 : 0.74), -5.2, 5.2),
+        panY: clamp(-(pos.y - 0.96) * 0.32, -1.35, 1.25),
       };
-    }
-    playSplitTick(useRunStore.getState().soundEnabled);
-  }, []);
+      playSplitTick(useRunStore.getState().soundEnabled);
+    },
+    [clearReleaseTimer, computeNaturalScrollCamera]
+  );
 
-  const adjustZoom = useCallback((delta: number) => {
-    userEngagedCamRef.current = true;
-    const nextZoom = clamp(targetCamRef.current.zoom + delta, ZOOM_MIN, ZOOM_MAX);
-    const season = U12_TO_U18_SEASONS[selectedIndexRef.current] ?? U12_TO_U18_SEASONS[7];
-    const pos = seasonWorldPos(season);
-    const focusWeight = clamp((nextZoom - 1.15) / 1.35, 0, 1);
+  const adjustZoom = useCallback(
+    (delta: number) => {
+      clearReleaseTimer();
+      dragExploreActiveRef.current = false;
+      isReturningToDefaultRef.current = false;
 
-    targetCamRef.current = {
-      ...targetCamRef.current,
-      zoom: nextZoom,
-      panX: clamp(-pos.x * 0.82 * focusWeight, -3.9, 3.9),
-      panY: clamp(-(pos.y - 1.2) * 0.28 * focusWeight, -1.2, 1.2),
-    };
-  }, []);
+      const nextZoom = clamp(targetCamRef.current.zoom + delta, ZOOM_MIN, ZOOM_MAX);
+      if (nextZoom <= 1.08 && delta < 0) {
+        manualInspectRef.current = false;
+        const natural = computeNaturalScrollCamera();
+        targetCamRef.current = { ...natural, zoom: clamp(nextZoom, ZOOM_MIN, 1.08) };
+        return;
+      }
 
-  const adjustElevation = useCallback((deltaY: number) => {
-    userEngagedCamRef.current = true;
-    targetCamRef.current = {
-      ...targetCamRef.current,
-      panY: clamp(targetCamRef.current.panY + deltaY, -1.55, 1.55),
-    };
-  }, []);
+      manualInspectRef.current = true;
+      const season = U12_TO_U18_SEASONS[selectedIndexRef.current] ?? U12_TO_U18_SEASONS[7];
+      const pos = seasonWorldPos(season);
+      const focusWeight = clamp((nextZoom - 1.15) / 1.35, 0, 1);
+
+      targetCamRef.current = {
+        ...targetCamRef.current,
+        zoom: nextZoom,
+        panX: clamp(-pos.x * 0.84 * focusWeight, -5.2, 5.2),
+        panY: clamp(-(pos.y - 0.96) * 0.3 * focusWeight, -1.35, 1.25),
+      };
+    },
+    [clearReleaseTimer, computeNaturalScrollCamera]
+  );
+
+  const adjustElevation = useCallback(
+    (deltaY: number) => {
+      clearReleaseTimer();
+      manualInspectRef.current = true;
+      targetCamRef.current = {
+        ...targetCamRef.current,
+        panY: clamp(targetCamRef.current.panY + deltaY, -1.65, 1.55),
+      };
+    },
+    [clearReleaseTimer]
+  );
 
   const resetCamera = useCallback(() => {
-    userEngagedCamRef.current = false;
+    clearReleaseTimer();
+    manualInspectRef.current = false;
+    dragExploreActiveRef.current = false;
+    isReturningToDefaultRef.current = true;
     setAutoOrbit(false);
     setTouchOrbitLocked(false);
-    targetCamRef.current = { ...DEFAULT_CAMERA };
+    targetCamRef.current = computeNaturalScrollCamera();
     playSplitTick(useRunStore.getState().soundEnabled);
-  }, []);
+  }, [clearReleaseTimer, computeNaturalScrollCamera]);
 
-  // Track prefers-reduced-motion & theme palette changes
+  useEffect(() => {
+    return () => clearReleaseTimer();
+  }, [clearReleaseTimer]);
+
+  // Track prefers-reduced-motion & live Dark/Snow theme palette
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const syncRm = (matches: boolean) => {
@@ -438,7 +635,10 @@ export function U12ToU18ProgressionStage({
       setReducedMotion(matches);
       if (matches) {
         hasAssembledRef.current = true;
+        isLoadedRef.current = true;
         setIsLoaded(true);
+        currentCamRef.current = { ...DEFAULT_CAMERA };
+        targetCamRef.current = { ...DEFAULT_CAMERA };
       }
     };
     syncRm(mq.matches);
@@ -464,7 +664,7 @@ export function U12ToU18ProgressionStage({
     };
   }, []);
 
-  // Observe section visibility (triggers smooth 3D assembly animation & pauses rAF offscreen)
+  // Observe section visibility (triggers smooth terrain rise right as range approaches viewport)
   useEffect(() => {
     const runway = runwayRef.current;
     if (!runway) return;
@@ -478,19 +678,20 @@ export function U12ToU18ProgressionStage({
         if (visible && !hasAssembledRef.current) {
           if (reducedMotionRef.current) {
             hasAssembledRef.current = true;
+            isLoadedRef.current = true;
             setIsLoaded(true);
           } else if (assemblyStartRef.current === null) {
             assemblyStartRef.current = performance.now();
           }
         }
       },
-      { rootMargin: '120px 0px 120px 0px', threshold: 0.02 }
+      { rootMargin: '260px 0px 260px 0px', threshold: 0.01 }
     );
     io.observe(runway);
     return () => io.disconnect();
   }, []);
 
-  // Passive scroll progress through the sticky full-viewport runway (zero React re-renders!)
+  // Passive scroll listener: drives zoomed-out panorama -> full-screen U12-U18 fly-in + opposite pinned sweep
   useEffect(() => {
     const updateScroll = () => {
       const runway = runwayRef.current;
@@ -498,15 +699,19 @@ export function U12ToU18ProgressionStage({
       const rect = runway.getBoundingClientRect();
       const vh = window.innerHeight || 900;
       const headerH = 60;
+
+      const entrySpan = Math.max(1, vh - headerH);
+      const entryProgress = clamp((vh - rect.top) / entrySpan, 0, 1);
+      entryProgressRef.current = entryProgress;
+
       const usableRunway = Math.max(1, rect.height - (vh - headerH));
-      const raw = (-rect.top + headerH) / usableRunway;
-      const progress = clamp(raw, 0, 1);
-      scrollProgressRef.current = progress;
+      const pinProgress = clamp((-rect.top + headerH) / usableRunway, 0, 1);
+      pinProgressRef.current = pinProgress;
 
       if (scrollBarFillRef.current) {
         scrollBarFillRef.current.style.setProperty(
           '--u18-scroll-scale',
-          progress.toFixed(3)
+          pinProgress.toFixed(3)
         );
       }
       if (stageRef.current) {
@@ -514,14 +719,13 @@ export function U12ToU18ProgressionStage({
         stageRef.current.dataset.pinned = isPinned ? 'true' : 'false';
       }
 
-      // Subtle scroll-choreographed camera arc while user hasn't manually overridden camera
-      if (!userEngagedCamRef.current && !reducedMotionRef.current && !autoOrbitRef.current) {
-        const arcYaw = -0.52 + progress * 0.88;
-        const arcPitch = 0.36 - Math.sin(progress * Math.PI) * 0.08;
-        const arcPanY = (0.5 - progress) * 0.24;
-        targetCamRef.current.yaw = arcYaw;
-        targetCamRef.current.pitch = arcPitch;
-        targetCamRef.current.panY = arcPanY;
+      if (
+        !manualInspectRef.current &&
+        !dragExploreActiveRef.current &&
+        !autoOrbitRef.current &&
+        !reducedMotionRef.current
+      ) {
+        targetCamRef.current = computeNaturalScrollCamera();
       }
     };
 
@@ -532,11 +736,11 @@ export function U12ToU18ProgressionStage({
       window.removeEventListener('scroll', updateScroll);
       window.removeEventListener('resize', updateScroll);
     };
-  }, []);
+  }, [computeNaturalScrollCamera]);
 
-  // Handle Ctrl/Trackpad pinch-to-zoom on canvas without hijacking normal page scroll
+  // Ctrl / Trackpad pinch-to-zoom without hijacking normal page scroll
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const canvas = hudCanvasRef.current;
     if (!canvas) return;
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
@@ -551,79 +755,90 @@ export function U12ToU18ProgressionStage({
     };
   }, [adjustZoom]);
 
-  // Main 60fps 3D Canvas Render Engine
+  // Main 60fps Dual-Canvas Engine: WebGL High-Res Snow-Capped Mountain Range + Synchronized 2D HUD Overlay
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const glCanvas = glCanvasRef.current;
+    const hudCanvas = hudCanvasRef.current;
+    if (!glCanvas || !hudCanvas) return;
+    const hudCtx = hudCanvas.getContext('2d');
+    if (!hudCtx) return;
 
+    let terrain: HighResAlpineTerrain | null = null;
+    let glRenderer: AlpineWebGLRenderer | null = null;
+    let disposed = false;
     let rafId = 0;
     let width = 0;
     let height = 0;
     let dpr = 1;
+    let glDpr = 1;
+    let lastDrawTime = 0;
+    let minFrameGapMs = 0;
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = hudCanvas.getBoundingClientRect();
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      glDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const pw = Math.round(width * dpr);
+      const ph = Math.round(height * dpr);
+      const gpw = Math.round(width * glDpr);
+      const gph = Math.round(height * glDpr);
+      if (hudCanvas.width !== pw || hudCanvas.height !== ph) {
+        hudCanvas.width = pw;
+        hudCanvas.height = ph;
+      }
+      if (glCanvas.width !== gpw || glCanvas.height !== gph) {
+        glCanvas.width = gpw;
+        glCanvas.height = gph;
+      }
     };
     resize();
 
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    ro.observe(hudCanvas);
 
-    // Precompute spline samples in 3D world space
-    const dlsControlPts = U12_TO_U18_SEASONS.slice(0, 6).map(seasonWorldPos);
-    const dlsSpline = catmullRom3D(dlsControlPts, 10);
-
-    const crestControlPts = U12_TO_U18_SEASONS.filter((s) => s.isYr2Crest).map(seasonWorldPos);
-    const crestSpline = catmullRom3D(crestControlPts, 14);
-
-    const cohortControlPts = U12_TO_U18_SEASONS.slice(0, 6)
-      .map(cohortWorldPos)
-      .filter((p): p is Vec3 => p !== null);
-    const cohortSpline = catmullRom3D(cohortControlPts, 8);
-
-    const covidBridgePts = [
-      seasonWorldPos(U12_TO_U18_SEASONS[5]),
-      seasonWorldPos(U12_TO_U18_SEASONS[6]),
-      seasonWorldPos(U12_TO_U18_SEASONS[7]),
-    ];
-
-    const u18CohortPos = cohortWorldPos(U12_TO_U18_SEASONS[7]);
+    // Initialize high-resolution ~80,800-triangle geological alpine terrain & WebGL GPU buffers
+    const ensureEngine = () => {
+      if (terrain || disposed) return;
+      terrain = getHighResAlpineTerrain();
+      glRenderer = AlpineWebGLRenderer.create(glCanvas, terrain);
+    };
 
     const renderFrame = (now: number) => {
       rafId = requestAnimationFrame(renderFrame);
       if (!inViewRef.current && hasAssembledRef.current) return;
       if (width <= 1 || height <= 1) return;
+      if (minFrameGapMs > 0 && now - lastDrawTime < minFrameGapMs && !dragStateRef.current.active) {
+        return;
+      }
+      lastDrawTime = now;
+
+      ensureEngine();
+      if (!terrain) return;
 
       const palette = paletteRef.current ?? readThemePalette();
-      const rgbInk = parseColorToRgb(palette.ink, palette.isSnow ? [10, 12, 14] : [245, 243, 238]);
-      const rgbFaint = parseColorToRgb(palette.inkFaint, palette.isSnow ? [44, 51, 60] : [168, 166, 160]);
-      const rgbAccent = parseColorToRgb(palette.accent, palette.isSnow ? [140, 47, 0] : [240, 109, 34]);
-      const rgbGold = parseColorToRgb(palette.gold, palette.isSnow ? [99, 59, 0] : [212, 166, 74]);
-      const rgbDanger = parseColorToRgb(palette.danger, palette.isSnow ? [148, 17, 17] : [245, 115, 115]);
-      const rgbBg = parseColorToRgb(palette.bg, palette.isSnow ? [255, 255, 255] : [8, 9, 11]);
-      const rgbSurface = parseColorToRgb(palette.surface, palette.isSnow ? [246, 248, 250] : [21, 25, 32]);
+      const rgbInk = palette.ink;
+      const rgbFaint = palette.inkFaint;
+      const rgbAccent = palette.accent;
+      const rgbGold = palette.gold;
+      const rgbDanger = palette.danger;
 
-      // Assembly loading progress (0 -> 1 over 1450ms)
+      // Fast sleek mountain terrain unfurl (~880ms)
       let assembly = 1;
       if (!hasAssembledRef.current) {
         if (reducedMotionRef.current) {
           assembly = 1;
           hasAssembledRef.current = true;
+          isLoadedRef.current = true;
           setIsLoaded(true);
         } else {
           if (assemblyStartRef.current === null) {
             assemblyStartRef.current = now;
           }
           const elapsed = now - assemblyStartRef.current;
-          assembly = clamp(elapsed / 1450, 0, 1);
-          if (assembly >= 0.42 && !isLoadedRef.current) {
+          assembly = clamp(elapsed / 880, 0, 1);
+          if (assembly >= 0.35 && !isLoadedRef.current) {
             isLoadedRef.current = true;
             setIsLoaded(true);
           }
@@ -637,43 +852,86 @@ export function U12ToU18ProgressionStage({
         }
       }
 
-      // Auto 360° gentle rotation
       if (autoOrbitRef.current && !dragStateRef.current.active && !reducedMotionRef.current) {
-        targetCamRef.current.yaw += 0.0042;
+        targetCamRef.current.yaw -= 0.0042;
       }
 
-      // Smooth critically-damped camera interpolation
-      const lerpAmt = reducedMotionRef.current ? 1 : 0.11;
       const cam = currentCamRef.current;
       const tgt = targetCamRef.current;
+      const lerpAmt = reducedMotionRef.current
+        ? 1
+        : dragStateRef.current.active || touchGestureRef.current.mode === 'single-orbit'
+        ? 0.17
+        : isReturningToDefaultRef.current
+        ? 0.092
+        : 0.13;
+
       cam.yaw += (tgt.yaw - cam.yaw) * lerpAmt;
       cam.pitch += (tgt.pitch - cam.pitch) * lerpAmt;
       cam.zoom += (tgt.zoom - cam.zoom) * lerpAmt;
       cam.panX += (tgt.panX - cam.panX) * lerpAmt;
       cam.panY += (tgt.panY - cam.panY) * lerpAmt;
 
-      // Subtle pointer parallax sway
+      if (
+        isReturningToDefaultRef.current &&
+        Math.abs(tgt.zoom - cam.zoom) < 0.01 &&
+        Math.abs(tgt.yaw - cam.yaw) < 0.01 &&
+        Math.abs(tgt.panX - cam.panX) < 0.02
+      ) {
+        isReturningToDefaultRef.current = false;
+      }
+
       const plx = parallaxRef.current;
-      plx.x += (plx.tx - plx.x) * 0.08;
-      plx.y += (plx.ty - plx.y) * 0.08;
+      plx.x += (plx.tx - plx.x) * 0.075;
+      plx.y += (plx.ty - plx.y) * 0.075;
 
       syncZoomIndicator(cam.zoom);
 
-      const effectiveYaw = cam.yaw + (reducedMotionRef.current ? 0 : plx.x * 0.065);
+      // Serene "soaring bird" floating camera motion
+      const tSec = now * 0.001;
+      const birdAmp = reducedMotionRef.current
+        ? 0
+        : detailTierRef.current === 2
+        ? 0.22
+        : detailTierRef.current === 1
+        ? 0.45
+        : 1.0;
+
+      const birdYaw =
+        (Math.sin(tSec * 0.29 + 0.3) * 0.044 + Math.cos(tSec * 0.14) * 0.022) * birdAmp;
+      const birdPitch =
+        (Math.sin(tSec * 0.37 + 1.6) * 0.024 + Math.cos(tSec * 0.19 + 0.5) * 0.012) * birdAmp;
+      const birdPanX =
+        (Math.sin(tSec * 0.23 + 0.9) * 0.14 + Math.cos(tSec * 0.11) * 0.075) * birdAmp;
+      const birdPanY =
+        (Math.sin(tSec * 0.41 + 0.4) * 0.088 + Math.cos(tSec * 0.21 + 2.1) * 0.042) * birdAmp;
+      const birdRoll =
+        (Math.sin(tSec * 0.29 + 0.3) * 0.011 + Math.cos(tSec * 0.17) * 0.005) * birdAmp;
+
+      const effectiveYaw =
+        cam.yaw + birdYaw + (reducedMotionRef.current ? 0 : -plx.x * 0.055);
       const effectivePitch = clamp(
-        cam.pitch + (reducedMotionRef.current ? 0 : plx.y * 0.045),
-        -0.42,
-        1.12
+        cam.pitch + birdPitch + (reducedMotionRef.current ? 0 : plx.y * 0.04),
+        -0.36,
+        1.08
       );
+      const effectivePanX = cam.panX + birdPanX;
+      const effectivePanY = cam.panY + birdPanY;
 
       const cosY = Math.cos(effectiveYaw);
       const sinY = Math.sin(effectiveYaw);
       const cosP = Math.cos(effectivePitch);
       const sinP = Math.sin(effectivePitch);
+      const cosR = Math.cos(birdRoll);
+      const sinR = Math.sin(birdRoll);
 
       const isCompact = width < 720;
-      const baseScale = Math.min(width * (isCompact ? 0.105 : 0.095), height * (isCompact ? 0.18 : 0.205));
-      const fovDist = 11.4;
+      const baseScale = Math.min(
+        width * (isCompact ? 0.077 : 0.075),
+        height * (isCompact ? 0.165 : 0.178)
+      );
+      const fovDist = 16.4;
+      const kScale = fovDist * baseScale * cam.zoom;
       const centerShiftX =
         detailTierRef.current === 2 && !isCompact
           ? -width * 0.19
@@ -683,21 +941,25 @@ export function U12ToU18ProgressionStage({
       const originX = width * 0.5 + centerShiftX;
       const originY = isCompact
         ? detailTierRef.current >= 1
-          ? height * 0.29
-          : height * 0.55
-        : height * 0.58;
-      const camLiftY = 1.02;
+          ? height * 0.34
+          : height * 0.62
+        : height * 0.67;
+      const camLiftY = 0.88;
+      const terrainGrow = easeOutCubic(assembly);
 
-      const project = (pt: Vec3): ProjectedPoint => {
-        const tx = pt.x + cam.panX;
-        const ty = pt.y - camLiftY + cam.panY;
+      // Refined telephoto optical Depth-of-Field blur radius: 0 in zoomed-out panorama, painterly subtle blur on surrounding ranges!
+      const dofNorm = clamp((cam.zoom - 0.54) / 1.25, 0, 1);
+      const dofStrength = dofNorm * 2.15;
+
+      // Exact shared projection function matching TERRAIN_VERTEX_SHADER bit-for-bit
+      const project = (pt: Vec3, scaleY = 1): ProjectedPoint => {
+        const tx = pt.x + effectivePanX;
+        const ty = pt.y * scaleY - camLiftY + effectivePanY;
         const tz = pt.z;
 
-        // Rotate around Y (360° yaw)
         const rx = tx * cosY - tz * sinY;
         const rz1 = tx * sinY + tz * cosY;
 
-        // Rotate around X (pitch)
         const ry = ty * cosP - rz1 * sinP;
         const rz = ty * sinP + rz1 * cosP;
 
@@ -705,555 +967,363 @@ export function U12ToU18ProgressionStage({
         if (zCam <= 1.2) {
           return { sx: originX, sy: originY, depth: rz, scale: 0, visible: false };
         }
-        const scale = (fovDist / zCam) * baseScale * cam.zoom;
-        return {
-          sx: originX + rx * scale,
-          sy: originY - ry * scale,
-          depth: rz,
-          scale,
-          visible: true,
-        };
+        const scale = kScale / zCam;
+        const px = rx * scale;
+        const py = -ry * scale;
+
+        const sx = originX + (px * cosR - py * sinR);
+        const sy = originY + (px * sinR + py * cosR);
+
+        return { sx, sy, depth: rz, scale, visible: true };
       };
 
-      ctx.save();
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, width, height);
-
-      // Soft architectural radial depth glow behind the 3D model
-      const glow = ctx.createRadialGradient(
-        originX,
-        originY - height * 0.04,
-        10,
-        originX,
-        originY,
-        Math.max(width, height) * 0.54
-      );
-      glow.addColorStop(
-        0,
-        palette.isSnow ? withAlpha(rgbAccent, 0.055) : withAlpha(rgbAccent, 0.09)
-      );
-      glow.addColorStop(
-        0.48,
-        palette.isSnow ? withAlpha(rgbInk, 0.025) : withAlpha(rgbSurface, 0.35)
-      );
-      glow.addColorStop(1, withAlpha(rgbBg, 0));
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
-
-      // 1. Subtle 3D Atmospheric Alpine Motes (Parallax Depth)
-      const moteAlphaBase = easeOutCubic(assembly) * (palette.isSnow ? 0.22 : 0.32);
-      for (let i = 0; i < ALPINE_MOTES.length; i += 1) {
-        const m = ALPINE_MOTES[i];
-        const driftY = reducedMotionRef.current
-          ? 0
-          : Math.sin(now * 0.00055 * m.speed + m.phase) * 0.14;
-        const p = project({ x: m.x, y: m.y + driftY, z: m.z });
-        if (!p.visible) continue;
-        const depthFade = clamp((p.depth + 4.5) / 8.5, 0.15, 1);
-        ctx.fillStyle = withAlpha(rgbInk, moteAlphaBase * depthFade * 0.75);
-        ctx.fillRect(p.sx, p.sy, m.size, m.size);
-      }
-
-      // 2. Alpine Coordinate Floor & Topographic Grid (Unfurls radially during loading)
-      const gridReveal = easeOutCubic(assembly / 0.42);
-      if (gridReveal > 0.01) {
-        const floorMinX = -4.65 * gridReveal;
-        const floorMaxX = 4.65 * gridReveal;
-        const floorMinZ = -1.65 * gridReveal;
-        const floorMaxZ = 1.35 * gridReveal;
-
-        // Subtle translucent snow/obsidian ground plate
-        const plateCorners = [
-          project({ x: floorMinX, y: 0, z: floorMinZ }),
-          project({ x: floorMaxX, y: 0, z: floorMinZ }),
-          project({ x: floorMaxX, y: 0, z: floorMaxZ }),
-          project({ x: floorMinX, y: 0, z: floorMaxZ }),
-        ];
-        if (plateCorners.every((c) => c.visible)) {
-          ctx.beginPath();
-          ctx.moveTo(plateCorners[0].sx, plateCorners[0].sy);
-          for (let i = 1; i < 4; i += 1) {
-            ctx.lineTo(plateCorners[i].sx, plateCorners[i].sy);
-          }
-          ctx.closePath();
-          ctx.fillStyle = palette.isSnow
-            ? withAlpha(rgbInk, 0.025)
-            : withAlpha(rgbInk, 0.024);
-          ctx.fill();
-          ctx.strokeStyle = withAlpha(rgbInk, palette.isSnow ? 0.18 : 0.14);
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-
-        // Longitudinal grid hairlines (Z slices)
-        const zSlices = [-1.4, -0.78, -0.08, 0.34, 1.05];
-        for (const zLine of zSlices) {
-          if (Math.abs(zLine) > Math.max(Math.abs(floorMinZ), Math.abs(floorMaxZ))) continue;
-          const a = project({ x: floorMinX, y: 0, z: zLine });
-          const b = project({ x: floorMaxX, y: 0, z: zLine });
-          if (!a.visible || !b.visible) continue;
-          ctx.beginPath();
-          ctx.moveTo(a.sx, a.sy);
-          ctx.lineTo(b.sx, b.sy);
-          ctx.strokeStyle =
-            zLine === 0.34
-              ? withAlpha(rgbAccent, palette.isSnow ? 0.28 : 0.24)
-              : withAlpha(rgbInk, palette.isSnow ? 0.12 : 0.085);
-          ctx.lineWidth = zLine === 0.34 ? 1.1 : 0.75;
-          ctx.stroke();
-        }
-
-        // Cross-section season tick lines (X slices)
-        for (let i = 0; i < U12_TO_U18_SEASONS.length; i += 1) {
-          const xLine = SEASON_X_START + i * SEASON_X_STEP;
-          if (Math.abs(xLine) > floorMaxX) continue;
-          const a = project({ x: xLine, y: 0, z: floorMinZ });
-          const b = project({ x: xLine, y: 0, z: floorMaxZ });
-          if (!a.visible || !b.visible) continue;
-          const isFocusedCol = i === selectedIndexRef.current;
-          ctx.beginPath();
-          ctx.moveTo(a.sx, a.sy);
-          ctx.lineTo(b.sx, b.sy);
-          ctx.strokeStyle = isFocusedCol
-            ? withAlpha(rgbAccent, palette.isSnow ? 0.42 : 0.34)
-            : withAlpha(rgbInk, palette.isSnow ? 0.12 : 0.085);
-          ctx.lineWidth = isFocusedCol ? 1.2 : 0.75;
-          ctx.stroke();
-        }
-
-        // Subtle Alpine Topographic Back Ridge Contour Waves (sculptural architectural context)
-        const ridgeAlpha = gridReveal * (palette.isSnow ? 0.14 : 0.12);
-        for (let r = 0; r < 3; r += 1) {
-          const zBack = -1.65 - r * 0.48;
-          ctx.beginPath();
-          let started = false;
-          for (let step = 0; step <= 26; step += 1) {
-            const u = step / 26;
-            const wx = -4.65 + u * 9.3;
-            const wy =
-              (0.18 + r * 0.24) *
-              (0.55 +
-                0.45 * Math.sin(u * Math.PI * 2.1 + r * 1.1) +
-                0.28 * Math.cos(u * Math.PI * 4.4 - r)) *
-              gridReveal;
-            const p = project({ x: wx, y: Math.max(0, wy), z: zBack });
-            if (!p.visible) continue;
-            if (!started) {
-              ctx.moveTo(p.sx, p.sy);
-              started = true;
-            } else {
-              ctx.lineTo(p.sx, p.sy);
-            }
-          }
-          ctx.strokeStyle = withAlpha(rgbInk, ridgeAlpha * (1 - r * 0.24));
-          ctx.lineWidth = 0.85;
-          ctx.stroke();
-        }
-
-        // Age-Bracket Floor Terraces (U12, U14, U16, U18) + Minimalist Floor Labels
-        const brackets: Array<{ code: 'U12' | 'U14' | 'U16' | 'U18'; i0: number; i1: number }> = [
-          { code: 'U12', i0: 0, i1: 1 },
-          { code: 'U14', i0: 2, i1: 3 },
-          { code: 'U16', i0: 4, i1: 5 },
-          { code: 'U18', i0: 6, i1: 7 },
-        ];
-        const focusedBracket = U12_TO_U18_SEASONS[selectedIndexRef.current]?.bracket;
-        for (const br of brackets) {
-          const x0 = SEASON_X_START + br.i0 * SEASON_X_STEP - 0.42;
-          const x1 = SEASON_X_START + br.i1 * SEASON_X_STEP + 0.42;
-          const isCurrentBracket = br.code === focusedBracket && detailTierRef.current >= 1;
-          const q = [
-            project({ x: x0, y: 0.01, z: -0.35 }),
-            project({ x: x1, y: 0.01, z: -0.35 }),
-            project({ x: x1, y: 0.01, z: 0.72 }),
-            project({ x: x0, y: 0.01, z: 0.72 }),
-          ];
-          if (q.every((c) => c.visible)) {
-            ctx.beginPath();
-            ctx.moveTo(q[0].sx, q[0].sy);
-            for (let k = 1; k < 4; k += 1) ctx.lineTo(q[k].sx, q[k].sy);
-            ctx.closePath();
-            ctx.fillStyle = isCurrentBracket
-              ? withAlpha(rgbAccent, palette.isSnow ? 0.11 : 0.1)
-              : withAlpha(rgbInk, palette.isSnow ? 0.03 : 0.025);
-            ctx.fill();
-            ctx.strokeStyle = isCurrentBracket
-              ? withAlpha(rgbAccent, palette.isSnow ? 0.55 : 0.5)
-              : withAlpha(rgbInk, palette.isSnow ? 0.16 : 0.11);
-            ctx.lineWidth = isCurrentBracket ? 1.2 : 0.75;
-            ctx.stroke();
-          }
-
-          // At Tier 2 (Official Rules zoom), draw miniature official gate-rhythm markers on the active terrace
-          if (isCurrentBracket && detailTierRef.current === 2) {
-            const gateCount = br.code === 'U18' ? 7 : br.code === 'U16' ? 6 : 5;
-            for (let g = 0; g < gateCount; g += 1) {
-              const gx = x0 + 0.16 + (g / Math.max(1, gateCount - 1)) * (x1 - x0 - 0.32);
-              const gz = g % 2 === 0 ? 0.58 : 0.82;
-              const gBase = project({ x: gx, y: 0.01, z: gz });
-              const gTop = project({ x: gx, y: 0.24, z: gz });
-              if (gBase.visible && gTop.visible) {
-                ctx.beginPath();
-                ctx.moveTo(gBase.sx, gBase.sy);
-                ctx.lineTo(gTop.sx, gTop.sy);
-                ctx.strokeStyle =
-                  g % 2 === 0
-                    ? withAlpha(rgbAccent, 0.78)
-                    : withAlpha(rgbGold, 0.75);
-                ctx.lineWidth = 1.6;
-                ctx.stroke();
-              }
-            }
-          }
-
-          // Bracket floor label (Always legible, intentional minimalism)
-          const labelPt = project({ x: (x0 + x1) * 0.5, y: 0.02, z: 1.02 });
-          if (labelPt.visible) {
-            ctx.font = `700 ${Math.round(clamp(10.5 * Math.sqrt(cam.zoom), 10, 15))}px "IBM Plex Mono", monospace`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle =
-              br.code === 'U18' || isCurrentBracket
-                ? withAlpha(rgbAccent, 0.96 * gridReveal)
-                : withAlpha(rgbInk, (palette.isSnow ? 0.82 : 0.72) * gridReveal);
-            ctx.fillText(br.code === 'U18' ? 'U18 FIS' : br.code, labelPt.sx, labelPt.sy);
-          }
-        }
-
-        // Translucent Vertical Boundary Plane: DLS Laurentians | FIS U18
-        const boundaryX = SEASON_X_START + 5.5 * SEASON_X_STEP;
-        const bCorners = [
-          project({ x: boundaryX, y: 0, z: -1.15 }),
-          project({ x: boundaryX, y: 0, z: 0.95 }),
-          project({ x: boundaryX, y: 2.55 * gridReveal, z: 0.95 }),
-          project({ x: boundaryX, y: 2.55 * gridReveal, z: -1.15 }),
-        ];
-        if (bCorners.every((c) => c.visible)) {
-          ctx.beginPath();
-          ctx.moveTo(bCorners[0].sx, bCorners[0].sy);
-          for (let k = 1; k < 4; k += 1) ctx.lineTo(bCorners[k].sx, bCorners[k].sy);
-          ctx.closePath();
-          ctx.fillStyle = withAlpha(rgbAccent, palette.isSnow ? 0.05 : 0.045);
-          ctx.fill();
-
-          ctx.save();
-          ctx.setLineDash([4, 5]);
-          ctx.beginPath();
-          ctx.moveTo(bCorners[1].sx, bCorners[1].sy);
-          ctx.lineTo(bCorners[2].sx, bCorners[2].sy);
-          ctx.strokeStyle = withAlpha(rgbAccent, palette.isSnow ? 0.52 : 0.45);
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.restore();
-
-          if (detailTierRef.current >= 1 || !isCompact) {
-            const topMid = project({ x: boundaryX, y: 2.66 * gridReveal, z: 0.1 });
-            if (topMid.visible) {
-              ctx.font = `600 9.5px "IBM Plex Mono", monospace`;
-              ctx.textAlign = 'center';
-              ctx.fillStyle = withAlpha(rgbAccent, 0.78 * gridReveal);
-              ctx.fillText('FIS U18', topMid.sx, topMid.sy);
-            }
-          }
+      // LAYER A: WebGL GPU ~80,800-Triangle Snow-Capped Alpine Mountain Range + Optical DOF Bokeh
+      if (glRenderer) {
+        const glStart = performance.now();
+        glRenderer.render({
+          width,
+          height,
+          dpr: glDpr,
+          cosY,
+          sinY,
+          cosP,
+          sinP,
+          cosR,
+          sinR,
+          panX: effectivePanX,
+          panY: effectivePanY,
+          camLiftY,
+          fovDist,
+          kScale,
+          originX,
+          originY,
+          terrainGrow,
+          dofStrength,
+          selectedIndex: selectedIndexRef.current,
+          hoveredIndex: hoveredIndexRef.current ?? -99,
+          isSnow: palette.isSnow,
+          bgRgb: palette.bg,
+          surfaceRgb: palette.surface,
+          inkRgb: palette.ink,
+          accentRgb: palette.accent,
+          dangerRgb: palette.danger,
+        });
+        const glElapsed = performance.now() - glStart;
+        if (glElapsed > 22) {
+          minFrameGapMs = 45;
+        } else if (glElapsed < 8 && minFrameGapMs > 0) {
+          minFrameGapMs = 0;
         }
       }
 
-      // 3. Back Depth Layer: 2004 Birth-Year Cohort Spine (z = -0.78)
-      const splineReveal = easeOutCubic((assembly - 0.36) / 0.48);
-      if (splineReveal > 0.02) {
-        const cohortOpacity =
-          (detailTierRef.current >= 1 ? 0.72 : 0.28) * splineReveal;
-        const maxCohortIdx = Math.max(1, Math.floor((cohortSpline.length - 1) * splineReveal));
-        ctx.beginPath();
+      // LAYER B: Synchronized Crisp 2D Swiss Telemetry HUD Overlay (Trails, Summit Beacons, Labels, Snow Flurries)
+      hudCtx.save();
+      hudCtx.scale(dpr, dpr);
+      hudCtx.clearRect(0, 0, width, height);
+
+      if (!glRenderer) {
+        drawFallback2DTerrain(hudCtx, project, terrainGrow, palette, width, height);
+      }
+
+      const gridAlpha = clamp((cam.zoom - 0.56) / 0.42, 0.0, 1) * terrainGrow;
+      const brackets: Array<{ code: 'U12' | 'U14' | 'U16' | 'U18'; i0: number; i1: number }> = [
+        { code: 'U12', i0: 0, i1: 1 },
+        { code: 'U14', i0: 2, i1: 3 },
+        { code: 'U16', i0: 4, i1: 5 },
+        { code: 'U18', i0: 6, i1: 7 },
+      ];
+      const focusedBracket = U12_TO_U18_SEASONS[selectedIndexRef.current]?.bracket;
+
+      // 1. Subtle FIS U18 Boundary Hairline
+      const boundaryX = SEASON_X_START + 5.5 * SEASON_X_STEP;
+      const bBot = project({ x: boundaryX, y: 0.04, z: 2.05 }, terrainGrow);
+      const bTop = project({ x: boundaryX, y: 2.45, z: 0.2 }, terrainGrow);
+      if (bBot.visible && bTop.visible && gridAlpha > 0.35) {
+        hudCtx.save();
+        hudCtx.setLineDash([4, 5]);
+        hudCtx.beginPath();
+        hudCtx.moveTo(bBot.sx, bBot.sy);
+        hudCtx.lineTo(bTop.sx, bTop.sy);
+        hudCtx.strokeStyle = withAlpha(rgbAccent, (palette.isSnow ? 0.52 : 0.44) * gridAlpha);
+        hudCtx.lineWidth = 1;
+        hudCtx.stroke();
+        hudCtx.restore();
+
+        if (detailTierRef.current >= 1 || (!isCompact && cam.zoom >= 0.85)) {
+          hudCtx.font = `600 9.5px "IBM Plex Mono", monospace`;
+          hudCtx.textAlign = 'center';
+          hudCtx.lineWidth = 2.8;
+          hudCtx.strokeStyle = withAlpha(palette.bg, 0.72 * gridAlpha);
+          hudCtx.strokeText('FIS U18', bTop.sx, bTop.sy - 8);
+          hudCtx.fillStyle = withAlpha(rgbAccent, 0.9 * gridAlpha);
+          hudCtx.fillText('FIS U18', bTop.sx, bTop.sy - 8);
+        }
+      }
+
+      // 2. Rear 2004 Cohort Consistency Contour Spine (revealed cleanly at Tier 1+)
+      const cohortAlpha = (detailTierRef.current >= 1 ? 0.8 : 0.0) * gridAlpha;
+      if (cohortAlpha > 0.04) {
+        hudCtx.beginPath();
         let started = false;
-        for (let i = 0; i <= maxCohortIdx; i += 1) {
-          const p = project(cohortSpline[i]);
+        for (let i = 0; i < terrain.cohortSpine.length; i += 1) {
+          const p = project(terrain.cohortSpine[i], terrainGrow);
           if (!p.visible) continue;
           if (!started) {
-            ctx.moveTo(p.sx, p.sy);
+            hudCtx.moveTo(p.sx, p.sy);
             started = true;
           } else {
-            ctx.lineTo(p.sx, p.sy);
+            hudCtx.lineTo(p.sx, p.sy);
           }
         }
-        ctx.strokeStyle = withAlpha(rgbGold, cohortOpacity);
-        ctx.lineWidth = detailTierRef.current >= 1 ? 1.7 : 1.1;
-        ctx.stroke();
+        hudCtx.strokeStyle = withAlpha(rgbGold, cohortAlpha);
+        hudCtx.lineWidth = detailTierRef.current >= 1 ? 1.65 : 1.0;
+        hudCtx.stroke();
 
-        // Bridge cohort across COVID gap to U18 #1
-        if (splineReveal > 0.85 && u18CohortPos) {
-          const cLast = project(cohortControlPts[cohortControlPts.length - 1]);
-          const cEnd = project(u18CohortPos);
+        if (terrain.u18CohortSummit && terrain.cohortSpine.length > 0) {
+          const cLast = project(
+            terrain.cohortSpine[terrain.cohortSpine.length - 1],
+            terrainGrow
+          );
+          const cEnd = project(terrain.u18CohortSummit, terrainGrow);
           if (cLast.visible && cEnd.visible) {
-            ctx.save();
-            ctx.setLineDash([3, 4]);
-            ctx.beginPath();
-            ctx.moveTo(cLast.sx, cLast.sy);
-            ctx.lineTo(cEnd.sx, cEnd.sy);
-            ctx.strokeStyle = withAlpha(rgbGold, cohortOpacity * 0.85);
-            ctx.lineWidth = 1.25;
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-
-        // Cohort small gold nodes
-        if (detailTierRef.current >= 1) {
-          for (const season of U12_TO_U18_SEASONS) {
-            const cPos = cohortWorldPos(season);
-            if (!cPos) continue;
-            const p = project(cPos);
-            const floorP = project({ x: cPos.x, y: 0, z: cPos.z });
-            if (!p.visible || !floorP.visible) continue;
-            ctx.beginPath();
-            ctx.moveTo(floorP.sx, floorP.sy);
-            ctx.lineTo(p.sx, p.sy);
-            ctx.strokeStyle = withAlpha(rgbGold, 0.16 * splineReveal);
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-
-            ctx.fillStyle = withAlpha(rgbGold, 0.85 * splineReveal);
-            ctx.fillRect(p.sx - 2.2, p.sy - 2.2, 4.4, 4.4);
+            hudCtx.save();
+            hudCtx.setLineDash([3, 4]);
+            hudCtx.beginPath();
+            hudCtx.moveTo(cLast.sx, cLast.sy);
+            hudCtx.lineTo(cEnd.sx, cEnd.sy);
+            hudCtx.strokeStyle = withAlpha(rgbGold, cohortAlpha * 0.85);
+            hudCtx.lineWidth = 1.15;
+            hudCtx.stroke();
+            hudCtx.restore();
           }
         }
       }
 
-      // 4. Volumetric Curtain Under Primary DLS Trajectory (gives unmistakable 3D spatial solidity)
-      if (splineReveal > 0.05) {
-        const maxDlsIdx = Math.max(1, Math.floor((dlsSpline.length - 1) * splineReveal));
-        const topPts: ProjectedPoint[] = [];
-        const basePts: ProjectedPoint[] = [];
-        for (let i = 0; i <= maxDlsIdx; i += 1) {
-          const pt = dlsSpline[i];
-          const pTop = project(pt);
-          const pBase = project({ x: pt.x, y: 0, z: pt.z });
-          if (pTop.visible && pBase.visible) {
-            topPts.push(pTop);
-            basePts.push(pBase);
-          }
-        }
-        if (topPts.length >= 2) {
-          ctx.beginPath();
-          ctx.moveTo(topPts[0].sx, topPts[0].sy);
-          for (let i = 1; i < topPts.length; i += 1) {
-            ctx.lineTo(topPts[i].sx, topPts[i].sy);
-          }
-          for (let i = basePts.length - 1; i >= 0; i -= 1) {
-            ctx.lineTo(basePts[i].sx, basePts[i].sy);
-          }
-          ctx.closePath();
-          const curtainGrad = ctx.createLinearGradient(0, originY - height * 0.35, 0, originY + height * 0.25);
-          curtainGrad.addColorStop(0, withAlpha(rgbInk, palette.isSnow ? 0.11 : 0.13));
-          curtainGrad.addColorStop(1, withAlpha(rgbInk, 0.01));
-          ctx.fillStyle = curtainGrad;
-          ctx.fill();
-
-          // Primary DLS Spine Line
-          ctx.beginPath();
-          ctx.moveTo(topPts[0].sx, topPts[0].sy);
-          for (let i = 1; i < topPts.length; i += 1) {
-            ctx.lineTo(topPts[i].sx, topPts[i].sy);
-          }
-          ctx.strokeStyle = withAlpha(rgbInk, palette.isSnow ? 0.56 : 0.48);
-          ctx.lineWidth = 1.65;
-          ctx.stroke();
-        }
-
-        // Dashed bridge across 2020-21 COVID chasm to 2021-22 #1 U18
-        if (splineReveal > 0.72) {
-          const p5 = project(covidBridgePts[0]);
-          const p6 = project(covidBridgePts[1]);
-          const p7 = project(covidBridgePts[2]);
-          if (p5.visible && p6.visible && p7.visible) {
-            ctx.save();
-            ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(p5.sx, p5.sy);
-            ctx.lineTo(p6.sx, p6.sy);
-            ctx.lineTo(p7.sx, p7.sy);
-            ctx.strokeStyle = withAlpha(rgbDanger, palette.isSnow ? 0.65 : 0.6);
-            ctx.lineWidth = 1.35;
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-      }
-
-      // 5. Depth-Sorted 3D Elevation Pillars (Painter's Algorithm per Pillar)
-      const pillarOrder = U12_TO_U18_SEASONS.map((season) => {
-        const pos = seasonWorldPos(season);
-        const centerProj = project({ x: pos.x, y: pos.y * 0.5, z: pos.z });
-        return { season, pos, depth: centerProj.depth };
-      }).sort((a, b) => a.depth - b.depth);
-
-      const nextHitNodes: HitNode[] = [];
-
-      for (const entry of pillarOrder) {
-        const { season, pos } = entry;
-        const staggerStart = 0.14 + season.index * 0.055;
-        const pillarAnim = easeOutBack((assembly - staggerStart) / 0.44);
-        if (pillarAnim <= 0.01) continue;
-
-        const curHeight = pos.y * clamp(pillarAnim, 0, 1.03);
-        const isSelected = season.index === selectedIndexRef.current;
-        const isHovered = season.index === hoveredIndexRef.current;
-        const halfW = season.isYr2Crest ? 0.145 : season.isCovidGap ? 0.12 : 0.105;
-
-        const drawPrism = (h: number) => {
-          const b0 = project({ x: pos.x - halfW, y: 0, z: pos.z - halfW });
-          const b1 = project({ x: pos.x + halfW, y: 0, z: pos.z - halfW });
-          const b2 = project({ x: pos.x + halfW, y: 0, z: pos.z + halfW });
-          const b3 = project({ x: pos.x - halfW, y: 0, z: pos.z + halfW });
-          const t0 = project({ x: pos.x - halfW, y: h, z: pos.z - halfW });
-          const t1 = project({ x: pos.x + halfW, y: h, z: pos.z - halfW });
-          const t2 = project({ x: pos.x + halfW, y: h, z: pos.z + halfW });
-          const t3 = project({ x: pos.x - halfW, y: h, z: pos.z + halfW });
-
-          const verts = [b0, b1, b2, b3, t0, t1, t2, t3];
-          if (!verts.every((v) => v.visible)) return;
-
-          const faces = [
-            { pts: [b0, b1, t1, t0], shade: 0.72 },
-            { pts: [b1, b2, t2, t1], shade: 0.86 },
-            { pts: [b2, b3, t3, t2], shade: 1.0 },
-            { pts: [b3, b0, t0, t3], shade: 0.78 },
-            { pts: [t0, t1, t2, t3], shade: 1.15 },
-          ]
-            .map((face) => ({
-              ...face,
-              avgDepth:
-                (face.pts[0].depth +
-                  face.pts[1].depth +
-                  face.pts[2].depth +
-                  face.pts[3].depth) *
-                0.25,
-            }))
-            .sort((a, b) => a.avgDepth - b.avgDepth);
-
-          const baseRgb = season.isCovidGap
-            ? rgbDanger
-            : season.isYr2Crest
-            ? rgbAccent
-            : rgbInk;
-
-          for (const face of faces) {
-            ctx.beginPath();
-            ctx.moveTo(face.pts[0].sx, face.pts[0].sy);
-            ctx.lineTo(face.pts[1].sx, face.pts[1].sy);
-            ctx.lineTo(face.pts[2].sx, face.pts[2].sy);
-            ctx.lineTo(face.pts[3].sx, face.pts[3].sy);
-            ctx.closePath();
-
-            if (season.isCovidGap) {
-              ctx.fillStyle = withAlpha(baseRgb, isSelected ? 0.16 : 0.08);
-              ctx.fill();
-              ctx.save();
-              ctx.setLineDash([3, 3]);
-              ctx.strokeStyle = withAlpha(baseRgb, isSelected || isHovered ? 0.92 : 0.58);
-              ctx.lineWidth = isSelected ? 1.4 : 1;
-              ctx.stroke();
-              ctx.restore();
-            } else {
-              const fillAlpha = season.isYr2Crest
-                ? (isSelected ? 0.42 : isHovered ? 0.34 : 0.24) * face.shade
-                : (isSelected ? 0.26 : isHovered ? 0.2 : 0.12) * face.shade;
-              ctx.fillStyle = withAlpha(baseRgb, clamp(fillAlpha, 0.05, 0.65));
-              ctx.fill();
-
-              const strokeAlpha = season.isYr2Crest
-                ? isSelected || isHovered
-                  ? 0.95
-                  : 0.62
-                : isSelected || isHovered
-                ? 0.85
-                : palette.isSnow
-                ? 0.36
-                : 0.28;
-              ctx.strokeStyle = withAlpha(baseRgb, strokeAlpha);
-              ctx.lineWidth = isSelected ? 1.4 : 0.9;
-              ctx.stroke();
+      // 3. Tier 2 Official Rules Miniature Race Gates on Active Bracket Slope
+      if (detailTierRef.current === 2) {
+        const activeBr = brackets.find((b) => b.code === focusedBracket);
+        if (activeBr) {
+          const x0 = SEASON_X_START + activeBr.i0 * SEASON_X_STEP - 0.32;
+          const x1 = SEASON_X_START + activeBr.i1 * SEASON_X_STEP + 0.32;
+          const gateCount = activeBr.code === 'U18' ? 7 : activeBr.code === 'U16' ? 6 : 5;
+          for (let g = 0; g < gateCount; g += 1) {
+            const gx = lerp(x0, x1, g / Math.max(1, gateCount - 1));
+            const gz = g % 2 === 0 ? 1.38 : 1.72;
+            const gBase = project({ x: gx, y: 0.14, z: gz }, terrainGrow);
+            const gTop = project({ x: gx, y: 0.42, z: gz }, terrainGrow);
+            if (gBase.visible && gTop.visible) {
+              hudCtx.beginPath();
+              hudCtx.moveTo(gBase.sx, gBase.sy);
+              hudCtx.lineTo(gTop.sx, gTop.sy);
+              hudCtx.strokeStyle =
+                g % 2 === 0 ? withAlpha(rgbAccent, 0.9) : withAlpha(rgbGold, 0.86);
+              hudCtx.lineWidth = 1.85;
+              hudCtx.stroke();
             }
           }
-        };
+        }
+      }
 
-        drawPrism(curHeight);
-
-        // Apex Swiss Timing Beacon & Interactive Hit Node
-        const apex = project({ x: pos.x, y: curHeight, z: pos.z });
-        if (apex.visible) {
-          const hitR = clamp(18 * Math.sqrt(cam.zoom), 16, 30);
-          nextHitNodes.push({
-            seasonIndex: season.index,
-            sx: apex.sx,
-            sy: apex.sy,
-            radius: hitR,
-            depth: apex.depth,
-          });
-
-          // Soft beacon halo on crests & selected season
-          if (season.isYr2Crest || isSelected || isHovered) {
-            const pulse = reducedMotionRef.current
-              ? 1
-              : 1 + Math.sin(now * 0.0032 + season.index) * 0.14;
-            const ringR = (isSelected ? 13 : season.isYr2Crest ? 8.5 : 7) * pulse;
-            ctx.beginPath();
-            ctx.arc(apex.sx, apex.sy, ringR, 0, Math.PI * 2);
-            ctx.strokeStyle = withAlpha(
-              season.isCovidGap ? rgbDanger : rgbAccent,
-              isSelected ? 0.82 : 0.42
-            );
-            ctx.lineWidth = isSelected ? 1.5 : 1;
-            ctx.stroke();
+      // 4. U12->U18 Telemetry Ridgeline (Tier 1+), Dashed COVID Bridge & Luminous Yr-2 Summit Arc (#4 -> #3 -> #2 -> #1)
+      const pathAlpha = clamp((cam.zoom - 0.5) / 0.4, 0, 1) * clamp((terrainGrow - 0.35) / 0.5, 0, 1);
+      if (pathAlpha > 0.04) {
+        // Show fine surface contour trail only during deep Telemetry / Rules zoom so Overview stays pure alpine photography
+        if (detailTierRef.current >= 1) {
+          const dlsEndIdx = 5 * 8;
+          hudCtx.beginPath();
+          let started = false;
+          for (let i = 0; i <= dlsEndIdx && i < terrain.heroRidgeline.length; i += 1) {
+            const p = project(terrain.heroRidgeline[i], terrainGrow);
+            if (!p.visible) continue;
+            if (!started) {
+              hudCtx.moveTo(p.sx, p.sy);
+              started = true;
+            } else {
+              hudCtx.lineTo(p.sx, p.sy);
+            }
           }
+          hudCtx.strokeStyle = withAlpha(rgbInk, (palette.isSnow ? 0.48 : 0.38) * pathAlpha);
+          hudCtx.lineWidth = 1.15;
+          hudCtx.stroke();
+        }
 
-          // Crisp diamond/square marker
-          const sz = isSelected ? 5.2 : season.isYr2Crest ? 4.2 : 3.0;
-          ctx.fillStyle = season.isCovidGap
-            ? withAlpha(rgbDanger, 0.95)
-            : season.isYr2Crest
-            ? withAlpha(rgbAccent, 1)
-            : withAlpha(rgbInk, isSelected ? 1 : 0.82);
-          ctx.fillRect(apex.sx - sz, apex.sy - sz, sz * 2, sz * 2);
+        // Dashed bridge dipping across the 2020-21 COVID 0 peak up to #1 U18
+        const p5 = project(terrain.covidBridge[0], terrainGrow);
+        const p6 = project(terrain.covidBridge[1], terrainGrow);
+        const p7 = project(terrain.covidBridge[2], terrainGrow);
+        if (p5.visible && p6.visible && p7.visible) {
+          hudCtx.save();
+          hudCtx.setLineDash([4, 4]);
+          hudCtx.beginPath();
+          hudCtx.moveTo(p5.sx, p5.sy);
+          hudCtx.lineTo(p6.sx, p6.sy);
+          hudCtx.lineTo(p7.sx, p7.sy);
+          hudCtx.strokeStyle = withAlpha(rgbDanger, (palette.isSnow ? 0.78 : 0.72) * pathAlpha);
+          hudCtx.lineWidth = 1.3;
+          hudCtx.stroke();
+          hudCtx.restore();
+        }
 
-          // INTENTIONAL MINIMALISM LABELING:
-          // Tier 0 (Overview): Show ONLY the 4 iconic Yr-2 crest numbers (#4, #3, #2, #1) & COVID 0 + hovered/selected
-          // Tier 1+ (Zoomed in): Show ALL season ranks + season codes cleanly
-          const showNum =
-            detailTierRef.current >= 1 ||
-            season.isYr2Crest ||
-            season.isCovidGap ||
-            isSelected ||
-            isHovered;
+        // Luminous copper Yr-2 summit ascent arc (#4 -> #3 -> #2 -> #1)
+        const projCrest: ProjectedPoint[] = [];
+        hudCtx.beginPath();
+        let started = false;
+        for (let i = 0; i < terrain.crestRibbon.length; i += 1) {
+          const p = project(terrain.crestRibbon[i], terrainGrow);
+          if (!p.visible) continue;
+          projCrest.push(p);
+          if (!started) {
+            hudCtx.moveTo(p.sx, p.sy);
+            started = true;
+          } else {
+            hudCtx.lineTo(p.sx, p.sy);
+          }
+        }
+        hudCtx.strokeStyle = withAlpha(rgbAccent, (palette.isSnow ? 0.22 : 0.3) * pathAlpha);
+        hudCtx.lineWidth = 5.5;
+        hudCtx.lineCap = 'round';
+        hudCtx.stroke();
 
-          if (showNum && assembly > 0.72) {
-            const labelAlpha = clamp((assembly - 0.72) / 0.25, 0, 1);
-            const rankStr = season.isCovidGap
-              ? '0'
-              : `#${season.overallRank}`;
+        hudCtx.strokeStyle = withAlpha(rgbAccent, 0.96 * pathAlpha);
+        hudCtx.lineWidth = 1.9;
+        hudCtx.stroke();
+
+        if (!reducedMotionRef.current && projCrest.length > 4 && assembly >= 0.96) {
+          const pulseT = (now * 0.00024) % 1;
+          const pulseIdx = Math.min(
+            projCrest.length - 1,
+            Math.floor(pulseT * (projCrest.length - 1))
+          );
+          const pulsePt = projCrest[pulseIdx];
+          hudCtx.beginPath();
+          hudCtx.arc(pulsePt.sx, pulsePt.sy, 3.4, 0, Math.PI * 2);
+          hudCtx.fillStyle = palette.isSnow
+            ? withAlpha(rgbAccent, 0.96)
+            : withAlpha(rgbInk, 0.96);
+          hudCtx.fill();
+        }
+      }
+
+      // 5. Interactive Summit Beacons & Intentional-Minimalist Peak Labels (with collision guard & crisp legibility)
+      const nextHitNodes: HitNode[] = [];
+      const placedLabels: Array<{ x: number; y: number }> = [];
+      const labelVisibility =
+        clamp((cam.zoom - 0.56) / 0.34, 0, 1) * clamp((assembly - 0.45) / 0.45, 0, 1);
+
+      const labelDrawOrder = [...U12_TO_U18_SEASONS].sort((a, b) => {
+        const prio = (s: (typeof U12_TO_U18_SEASONS)[number]) =>
+          s.index === selectedIndexRef.current
+            ? 3
+            : s.isYr2Crest
+            ? 2
+            : s.isCovidGap
+            ? 1
+            : 0;
+        return prio(b) - prio(a);
+      });
+
+      for (let idx = 0; idx < labelDrawOrder.length; idx += 1) {
+        const season = labelDrawOrder[idx];
+        const i = season.index;
+        const summit = terrain.seasonSummits[i];
+        const apex = project(summit, terrainGrow);
+        if (!apex.visible) continue;
+
+        const isSelected = i === selectedIndexRef.current;
+        const isHovered = i === hoveredIndexRef.current;
+        const hitR = clamp(20 * Math.sqrt(Math.max(0.6, cam.zoom)), 16, 32);
+
+        nextHitNodes.push({
+          seasonIndex: i,
+          sx: apex.sx,
+          sy: apex.sy,
+          radius: hitR,
+          depth: apex.depth,
+        });
+
+        if ((season.isYr2Crest || isSelected || isHovered) && labelVisibility > 0.15) {
+          const pulse = reducedMotionRef.current
+            ? 1
+            : 1 + Math.sin(now * 0.003 + i) * 0.14;
+          const ringR = (isSelected ? 12.5 : season.isYr2Crest ? 8.2 : 6.8) * pulse;
+          hudCtx.beginPath();
+          hudCtx.arc(apex.sx, apex.sy, ringR, 0, Math.PI * 2);
+          hudCtx.strokeStyle = withAlpha(
+            season.isCovidGap ? rgbDanger : rgbAccent,
+            (isSelected ? 0.86 : 0.46) * labelVisibility
+          );
+          hudCtx.lineWidth = isSelected ? 1.5 : 1;
+          hudCtx.stroke();
+        }
+
+        const sz = isSelected ? 4.8 : season.isYr2Crest ? 3.8 : 2.8;
+        hudCtx.save();
+        hudCtx.translate(apex.sx, apex.sy);
+        hudCtx.rotate(Math.PI / 4);
+        hudCtx.fillStyle = season.isCovidGap
+          ? withAlpha(rgbDanger, 0.96)
+          : season.isYr2Crest
+          ? withAlpha(rgbAccent, 1)
+          : withAlpha(rgbInk, isSelected ? 1 : 0.9);
+        hudCtx.fillRect(-sz, -sz, sz * 2, sz * 2);
+        hudCtx.restore();
+
+        const isDragZoomed = dragExploreActiveRef.current && cam.zoom >= 1.14;
+        const showRank =
+          detailTierRef.current >= 1 ||
+          isDragZoomed ||
+          season.isYr2Crest ||
+          season.isCovidGap ||
+          season.index === 0 ||
+          isSelected ||
+          isHovered;
+
+        if (showRank && labelVisibility > 0.08) {
+          const labelY = apex.sy - (isSelected ? 15 : 10);
+          const isMajor = season.isYr2Crest || isSelected || isHovered || season.isCovidGap;
+          const collides =
+            !isMajor &&
+            placedLabels.some(
+              (pl) => Math.abs(pl.x - apex.sx) < 54 && Math.abs(pl.y - labelY) < 34
+            );
+          if (!collides) {
+            placedLabels.push({ x: apex.sx, y: labelY });
+            const rankStr = season.isCovidGap ? '0' : `#${season.overallRank}`;
             const fontSize = Math.round(
               clamp(
-                (season.isYr2Crest || isSelected ? 13 : 11) * Math.pow(cam.zoom, 0.25),
-                11,
+                (season.isYr2Crest || isSelected ? 13 : 10.5) *
+                  Math.pow(Math.max(0.85, cam.zoom), 0.22),
+                10.5,
                 16
               )
             );
-            ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'bottom';
+            hudCtx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+            hudCtx.textAlign = 'center';
+            hudCtx.textBaseline = 'bottom';
 
-            const labelY = apex.sy - (isSelected ? 16 : 11);
-            ctx.fillStyle = season.isCovidGap
-              ? withAlpha(rgbDanger, 0.95 * labelAlpha)
+            // Subtle halo stroke behind text so numbers stay tack-sharp over bright snow summits
+            hudCtx.lineWidth = 3.2;
+            hudCtx.strokeStyle = withAlpha(palette.bg, 0.78 * labelVisibility);
+            hudCtx.strokeText(rankStr, apex.sx, labelY);
+
+            hudCtx.fillStyle = season.isCovidGap
+              ? withAlpha(rgbDanger, 0.98 * labelVisibility)
               : season.isYr2Crest || isSelected
-              ? withAlpha(rgbAccent, 0.98 * labelAlpha)
-              : withAlpha(rgbInk, 0.84 * labelAlpha);
-            ctx.fillText(rankStr, apex.sx, labelY);
+              ? withAlpha(rgbAccent, 1.0 * labelVisibility)
+              : withAlpha(
+                  rgbInk,
+                  (season.index === 0 && !isSelected && !isHovered && detailTierRef.current === 0
+                    ? 0.78
+                    : 0.94) * labelVisibility
+                );
+            hudCtx.fillText(rankStr, apex.sx, labelY);
 
-            // Secondary season micro-tag only when zoomed in (Tier 1+) or hovered/selected
-            if (detailTierRef.current >= 1 || isSelected || isHovered) {
-              ctx.font = `500 9.5px "IBM Plex Mono", monospace`;
-              ctx.fillStyle = withAlpha(rgbFaint, 0.9 * labelAlpha);
-              ctx.fillText(season.seasonShort, apex.sx, labelY - fontSize - 1);
+            if (detailTierRef.current >= 1 || isDragZoomed || isSelected || isHovered) {
+              hudCtx.font = `500 9.5px "IBM Plex Mono", monospace`;
+              hudCtx.lineWidth = 2.6;
+              hudCtx.strokeText(season.seasonShort, apex.sx, labelY - fontSize - 1);
+              hudCtx.fillStyle = withAlpha(rgbFaint, 0.95 * labelVisibility);
+              hudCtx.fillText(season.seasonShort, apex.sx, labelY - fontSize - 1);
             }
           }
         }
@@ -1261,63 +1331,79 @@ export function U12ToU18ProgressionStage({
 
       hitNodesRef.current = nextHitNodes;
 
-      // 6. Luminous Second-Year Crest Envelope Ribbon (#4 -> #3 -> #2 -> #1)
-      const crestReveal = easeOutCubic((assembly - 0.45) / 0.48);
-      if (crestReveal > 0.02) {
-        const maxCrestIdx = Math.max(1, Math.floor((crestSpline.length - 1) * crestReveal));
-        ctx.beginPath();
-        let started = false;
-        const projCrest: ProjectedPoint[] = [];
-        for (let i = 0; i <= maxCrestIdx; i += 1) {
-          const p = project(crestSpline[i]);
-          if (!p.visible) continue;
-          projCrest.push(p);
-          if (!started) {
-            ctx.moveTo(p.sx, p.sy);
-            started = true;
-          } else {
-            ctx.lineTo(p.sx, p.sy);
+      // 6. Crisp Unoccluded Foreground Age-Bracket Labels (U12, U14, U16, U18 FIS)
+      if (gridAlpha > 0.24) {
+        for (const br of brackets) {
+          const x0 = SEASON_X_START + br.i0 * SEASON_X_STEP - 0.56;
+          const x1 = SEASON_X_START + br.i1 * SEASON_X_STEP + 0.56;
+          const isCurrentBracket = br.code === focusedBracket && detailTierRef.current >= 1;
+
+          const tL = project({ x: x0, y: 0.02, z: 2.38 });
+          const tR = project({ x: x1, y: 0.02, z: 2.38 });
+          if (tL.visible && tR.visible) {
+            hudCtx.beginPath();
+            hudCtx.moveTo(tL.sx, clamp(tL.sy, 24, height - 24));
+            hudCtx.lineTo(tR.sx, clamp(tR.sy, 24, height - 24));
+            hudCtx.strokeStyle = isCurrentBracket
+              ? withAlpha(rgbAccent, 0.9 * gridAlpha)
+              : withAlpha(rgbInk, (palette.isSnow ? 0.38 : 0.3) * gridAlpha);
+            hudCtx.lineWidth = isCurrentBracket ? 2.0 : 1.0;
+            hudCtx.stroke();
           }
-        }
-        // Soft glow pass
-        ctx.strokeStyle = withAlpha(rgbAccent, palette.isSnow ? 0.24 : 0.34);
-        ctx.lineWidth = 7;
-        ctx.lineCap = 'round';
-        ctx.stroke();
 
-        // Crisp core spline
-        ctx.strokeStyle = withAlpha(rgbAccent, 0.98);
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-
-        // Subtle traveling telemetry pulse along crest ribbon
-        if (!reducedMotionRef.current && projCrest.length > 4 && assembly >= 0.98) {
-          const pulseT = (now * 0.00028) % 1;
-          const pulseIdx = Math.min(
-            projCrest.length - 1,
-            Math.floor(pulseT * (projCrest.length - 1))
-          );
-          const pulsePt = projCrest[pulseIdx];
-          ctx.beginPath();
-          ctx.arc(pulsePt.sx, pulsePt.sy, 3.6, 0, Math.PI * 2);
-          ctx.fillStyle = palette.isSnow ? withAlpha(rgbAccent, 0.95) : withAlpha(rgbInk, 0.95);
-          ctx.fill();
+          const labelPt = project({ x: (x0 + x1) * 0.5, y: 0.02, z: 2.74 });
+          if (labelPt.visible && labelPt.sx > -12 && labelPt.sx < width + 12) {
+            const clampedX = clamp(labelPt.sx, isCompact ? 22 : 18, width - (isCompact ? 26 : 18));
+            const clampedY = clamp(labelPt.sy, 32, height - 13);
+            const fSize = Math.round(clamp(10.5 * Math.sqrt(Math.max(0.7, cam.zoom)), 9.5, 14.5));
+            hudCtx.font = `700 ${fSize}px "IBM Plex Mono", monospace`;
+            hudCtx.textAlign = 'center';
+            hudCtx.textBaseline = 'middle';
+            const text = br.code === 'U18' ? 'U18 FIS' : br.code;
+            hudCtx.lineWidth = 3.0;
+            hudCtx.strokeStyle = withAlpha(palette.bg, 0.72 * gridAlpha);
+            hudCtx.strokeText(text, clampedX, clampedY);
+            hudCtx.fillStyle =
+              br.code === 'U18' || isCurrentBracket
+                ? withAlpha(rgbAccent, 0.98 * gridAlpha)
+                : withAlpha(rgbInk, (palette.isSnow ? 0.9 : 0.88) * gridAlpha);
+            hudCtx.fillText(text, clampedX, clampedY);
+          }
         }
       }
 
-      ctx.restore();
+      // 7. Whisper-Soft Drifting 3D Alpine Snow Flurries (Parallax Depth)
+      const flurryAlpha = terrainGrow * (palette.isSnow ? 0.24 : 0.36);
+      for (let i = 0; i < ALPINE_SNOW_FLURRY.length; i += 1) {
+        const m = ALPINE_SNOW_FLURRY[i];
+        const driftX = reducedMotionRef.current
+          ? 0
+          : Math.sin(tSec * 0.25 * m.speed + m.phase) * 0.28;
+        const driftY = reducedMotionRef.current
+          ? 0
+          : Math.cos(tSec * 0.34 * m.speed + m.phase) * 0.16;
+        const p = project({ x: m.x + driftX, y: m.y + driftY, z: m.z });
+        if (!p.visible) continue;
+        const depthFade = clamp((p.depth + 6.5) / 11.5, 0.15, 1);
+        hudCtx.fillStyle = withAlpha(rgbInk, flurryAlpha * depthFade * 0.72);
+        hudCtx.fillRect(p.sx, p.sy, m.size, m.size);
+      }
+
+      hudCtx.restore();
     };
 
     rafId = requestAnimationFrame(renderFrame);
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      glRenderer?.dispose();
     };
   }, [syncZoomIndicator]);
 
   // Hit-testing helper in canvas coordinates
   const findHitSeason = useCallback((clientX: number, clientY: number): number | null => {
-    const canvas = canvasRef.current;
+    const canvas = hudCanvasRef.current;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     const x = clientX - rect.left;
@@ -1335,11 +1421,12 @@ export function U12ToU18ProgressionStage({
     return bestIdx;
   }, []);
 
-  // Desktop / Mouse Pointer Handlers (360° orbit + Shift/Right vertical pan + node click)
+  // Desktop / Mouse Pointer Handlers
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (e.pointerType === 'touch') return; // Handled by dedicated touch gesture controller
+    if (e.pointerType === 'touch') return;
     if (e.button !== 0 && e.button !== 2) return;
-    userEngagedCamRef.current = true;
+    clearReleaseTimer();
+    isReturningToDefaultRef.current = false;
     setAutoOrbit(false);
     setIsDragging(true);
     dragStateRef.current = {
@@ -1361,7 +1448,7 @@ export function U12ToU18ProgressionStage({
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === 'touch') return;
-    const canvas = canvasRef.current;
+    const canvas = hudCanvasRef.current;
     if (canvas) {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -1381,20 +1468,27 @@ export function U12ToU18ProgressionStage({
     const dy = e.clientY - drag.lastY;
     drag.lastX = e.clientX;
     drag.lastY = e.clientY;
-    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4) {
+    const dragDist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+    if (dragDist > 4) {
       drag.moved = true;
     }
 
     if (drag.mode === 'pan') {
-      targetCamRef.current.panX = clamp(targetCamRef.current.panX + dx * 0.008, -2.5, 2.5);
-      targetCamRef.current.panY = clamp(targetCamRef.current.panY - dy * 0.008, -1.6, 1.6);
+      manualInspectRef.current = true;
+      targetCamRef.current.panX = clamp(targetCamRef.current.panX + dx * 0.0085, -3.5, 3.5);
+      targetCamRef.current.panY = clamp(targetCamRef.current.panY - dy * 0.0085, -1.65, 1.65);
     } else {
-      targetCamRef.current.yaw += dx * 0.0085;
+      targetCamRef.current.yaw -= dx * 0.0085;
       targetCamRef.current.pitch = clamp(
-        targetCamRef.current.pitch + dy * 0.0068,
-        -0.38,
-        1.08
+        targetCamRef.current.pitch + dy * 0.0065,
+        -0.34,
+        1.05
       );
+
+      if (!manualInspectRef.current && drag.moved) {
+        dragExploreActiveRef.current = true;
+        applyDynamicPeakGlide(targetCamRef.current.yaw, clamp(dragDist / 48, 0.15, 1));
+      }
     }
   };
 
@@ -1402,6 +1496,7 @@ export function U12ToU18ProgressionStage({
     if (e.pointerType === 'touch') return;
     const drag = dragStateRef.current;
     const wasTap = drag.active && !drag.moved;
+    const hadMoved = drag.active && drag.moved;
     drag.active = false;
     drag.pointerId = null;
     setIsDragging(false);
@@ -1415,10 +1510,11 @@ export function U12ToU18ProgressionStage({
     if (wasTap) {
       const hit = findHitSeason(e.clientX, e.clientY);
       if (hit !== null) {
-        // Clicking a pillar smoothly focuses & zooms into Telemetry if currently at Overview
-        const targetZoom = detailTierRef.current === 0 ? 1.72 : undefined;
+        const targetZoom = detailTierRef.current === 0 ? 1.76 : undefined;
         focusSeason(hit, targetZoom);
       }
+    } else if (hadMoved && !manualInspectRef.current) {
+      scheduleReturnToDefault();
     }
   };
 
@@ -1440,9 +1536,12 @@ export function U12ToU18ProgressionStage({
     }
   };
 
-  // Mobile Touch Gesture Controller (360° orbit + 2-finger pinch zoom + scroll-safe vertical pass-through)
+  // Mobile Touch Gesture Controller
   const handleTouchStart = (e: TouchEvent<HTMLCanvasElement>) => {
+    clearReleaseTimer();
+    isReturningToDefaultRef.current = false;
     const g = touchGestureRef.current;
+
     if (e.touches.length === 2) {
       const t0 = e.touches[0];
       const t1 = e.touches[1];
@@ -1452,7 +1551,8 @@ export function U12ToU18ProgressionStage({
       g.startZoom = targetCamRef.current.zoom;
       g.lastMidY = (t0.clientY + t1.clientY) * 0.5;
       g.moved = true;
-      userEngagedCamRef.current = true;
+      manualInspectRef.current = true;
+      dragExploreActiveRef.current = false;
       setAutoOrbit(false);
     } else if (e.touches.length === 1) {
       const t = e.touches[0];
@@ -1473,7 +1573,11 @@ export function U12ToU18ProgressionStage({
       const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
       const midY = (t0.clientY + t1.clientY) * 0.5;
       const ratio = dist / g.startDist;
-      targetCamRef.current.zoom = clamp(g.startZoom * ratio, ZOOM_MIN, ZOOM_MAX);
+      const nextZoom = clamp(g.startZoom * ratio, ZOOM_MIN, ZOOM_MAX);
+      targetCamRef.current.zoom = nextZoom;
+      if (nextZoom <= 1.08) {
+        manualInspectRef.current = false;
+      }
       const dyMid = midY - g.lastMidY;
       g.lastMidY = midY;
       targetCamRef.current.panY = clamp(targetCamRef.current.panY - dyMid * 0.006, -1.5, 1.5);
@@ -1489,44 +1593,51 @@ export function U12ToU18ProgressionStage({
       g.lastX = t.clientX;
       g.lastY = t.clientY;
 
-      if (Math.hypot(totalDx, totalDy) > 6) {
+      const touchDist = Math.hypot(totalDx, totalDy);
+      if (touchDist > 6) {
         g.moved = true;
       }
 
-      if (g.mode === 'single-pending' && Math.hypot(totalDx, totalDy) > 8) {
+      if (g.mode === 'single-pending' && touchDist > 8) {
         if (Math.abs(totalDx) >= Math.abs(totalDy) * 0.85) {
           g.mode = 'single-orbit';
-          userEngagedCamRef.current = true;
           setAutoOrbit(false);
         } else {
-          // Let native vertical page scroll carry the user cleanly past the section
           g.mode = 'single-scroll';
         }
       }
 
       if (g.mode === 'single-orbit') {
-        targetCamRef.current.yaw += dx * 0.011;
+        targetCamRef.current.yaw -= dx * 0.011;
         targetCamRef.current.pitch = clamp(
-          targetCamRef.current.pitch + dy * 0.0085,
-          -0.38,
-          1.08
+          targetCamRef.current.pitch + dy * 0.008,
+          -0.34,
+          1.05
         );
+        if (!manualInspectRef.current) {
+          dragExploreActiveRef.current = true;
+          applyDynamicPeakGlide(targetCamRef.current.yaw, clamp(touchDist / 42, 0.2, 1));
+        }
       }
     }
   };
 
   const handleTouchEnd = (e: TouchEvent<HTMLCanvasElement>) => {
     const g = touchGestureRef.current;
+    const wasOrbit = g.mode === 'single-orbit' && g.moved;
     if (!g.moved && e.changedTouches.length === 1) {
       const t = e.changedTouches[0];
       const hit = findHitSeason(t.clientX, t.clientY);
       if (hit !== null) {
-        const targetZoom = detailTierRef.current === 0 ? 1.72 : undefined;
+        const targetZoom = detailTierRef.current === 0 ? 1.76 : undefined;
         focusSeason(hit, targetZoom);
       }
     }
     if (e.touches.length === 0) {
       g.mode = 'none';
+      if (wasOrbit && !manualInspectRef.current) {
+        scheduleReturnToDefault();
+      }
     }
   };
 
@@ -1603,10 +1714,15 @@ export function U12ToU18ProgressionStage({
           </div>
         </header>
 
-        {/* Full-Bleed Centered 3D Canvas Viewport */}
+        {/* Full-Bleed Centered Dual-Canvas 3D Snow-Capped Mountain Range Viewport */}
         <div className="u18-prog-viewport">
           <canvas
-            ref={canvasRef}
+            ref={glCanvasRef}
+            className="u18-prog-gl-canvas"
+            aria-hidden="true"
+          />
+          <canvas
+            ref={hudCanvasRef}
             className={`u18-prog-canvas ${isDragging ? 'is-dragging' : ''} ${
               hoveredIndex !== null ? 'is-hover-node' : ''
             } ${touchOrbitLocked ? 'is-touch-locked' : ''}`}
@@ -1626,7 +1742,7 @@ export function U12ToU18ProgressionStage({
             onKeyDown={handleCanvasKeyDown}
           />
 
-          {/* Subtle Assembly Loading Cue (fades out cleanly once 3D columns rise) */}
+          {/* Fast-Fading Alpine Range Calibration Pill */}
           <div className="u18-prog-loader" aria-hidden={isLoaded}>
             <span className="u18-prog-loader-pulse" aria-hidden="true" />
             <span className="u18-prog-loader-text">{copy.loadingLabel}</span>
@@ -1641,7 +1757,7 @@ export function U12ToU18ProgressionStage({
             </div>
           )}
 
-          {/* Progressive Detail HUD Panel (Reveals smoothly at Tier 1 Telemetry & expands at Tier 2 Official Rules) */}
+          {/* Progressive Detail HUD Panel (Tier 1 Telemetry -> Tier 2 Official Rules) */}
           <aside
             className={`u18-prog-inspector ${detailTier >= 1 ? 'is-open' : ''} ${
               detailTier === 2 ? 'is-deep-rules' : ''
@@ -1748,7 +1864,6 @@ export function U12ToU18ProgressionStage({
                   </div>
                 </div>
 
-                {/* Compact Season Benchmark Recap below Official Rules */}
                 <dl className="u18-insp-metrics is-compact-recap tabular-nums">
                   <div className="u18-insp-metric">
                     <dt>{copy.labels.overall}</dt>
@@ -1768,7 +1883,6 @@ export function U12ToU18ProgressionStage({
               <>
                 <p className="u18-insp-headline">{focusedSeason.headline[locale]}</p>
 
-                {/* Tier 1 Core Metrics Grid */}
                 <dl className="u18-insp-metrics tabular-nums">
                   <div className="u18-insp-metric">
                     <dt>{copy.labels.overall}</dt>
@@ -1789,7 +1903,6 @@ export function U12ToU18ProgressionStage({
                   </div>
                 </dl>
 
-                {/* Tier 1 Competitive Context: Against Who, Best Benchmark & Regulation Note */}
                 <div className="u18-insp-context">
                   <div className="u18-insp-row">
                     <span className="u18-insp-k">{copy.labels.againstWho}</span>
@@ -1819,9 +1932,8 @@ export function U12ToU18ProgressionStage({
           </aside>
         </div>
 
-        {/* Bottom Architectural Control Bar (Zoom Tiers, Season Scrubber, 360° & Vertical Lift) */}
+        {/* Bottom Architectural Control Bar */}
         <div className="u18-prog-dock">
-          {/* Season Selector Strip */}
           <div
             className="u18-prog-seasons tabular-nums"
             role="tablist"
@@ -1838,7 +1950,7 @@ export function U12ToU18ProgressionStage({
                   className={`u18-season-chip ${active ? 'is-active' : ''} ${
                     s.isYr2Crest ? 'is-crest' : ''
                   } ${s.isCovidGap ? 'is-gap' : ''}`}
-                  onClick={() => focusSeason(s.index, detailTier === 0 ? 1.72 : undefined)}
+                  onClick={() => focusSeason(s.index, detailTier === 0 ? 1.76 : undefined)}
                 >
                   <span className="u18-chip-bracket">{s.bracket}</span>
                   <span className="u18-chip-yr">{s.seasonShort}</span>
@@ -1847,7 +1959,6 @@ export function U12ToU18ProgressionStage({
             })}
           </div>
 
-          {/* Progressive Detail Depth Tiers + Camera Controls */}
           <div className="u18-prog-controls-row">
             <div className="u18-tier-pills" role="group" aria-label={copy.tierHints[detailTier]}>
               {copy.tiers.map((t) => (
@@ -1913,8 +2024,16 @@ export function U12ToU18ProgressionStage({
                 aria-pressed={autoOrbit}
                 aria-label={copy.controls.orbitAutoAria}
                 onClick={() => {
-                  userEngagedCamRef.current = true;
-                  setAutoOrbit((prev) => !prev);
+                  clearReleaseTimer();
+                  setAutoOrbit((prev) => {
+                    const next = !prev;
+                    manualInspectRef.current = next;
+                    if (!next) {
+                      isReturningToDefaultRef.current = true;
+                      targetCamRef.current = computeNaturalScrollCamera();
+                    }
+                    return next;
+                  });
                 }}
               >
                 {copy.controls.orbitAuto}
@@ -1952,7 +2071,7 @@ export function U12ToU18ProgressionStage({
         </div>
       </div>
 
-      {/* Accessible SEO & Screen-Reader Semantic Ledger (Zero visual clutter) */}
+      {/* Accessible SEO & Screen-Reader Semantic Ledger */}
       <table className="sr-only">
         <caption>{copy.srSummaryCaption}</caption>
         <thead>
