@@ -39,7 +39,7 @@
   max-width: 1440px;
   margin-inline: auto;
   min-height: calc(100vh - var(--header-height));
-  min-height: calc(100dvh - var(--header-height));
+  min-height: calc(100svh - var(--header-height));
   padding: 0 var(--space-3) var(--space-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -54,7 +54,7 @@
 
 @media (min-width: 960px) {
   .pitch-hero-inner {
-    min-height: min(calc(100dvh - var(--header-height)), 840px);
+    min-height: min(calc(100svh - var(--header-height)), 840px);
     padding: 0 var(--space-5);
     grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-template-rows: auto minmax(0, 1fr) auto;

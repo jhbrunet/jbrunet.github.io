@@ -7030,7 +7030,7 @@
   align-items: center;
   justify-content: space-between;
   border-bottom: var(--border-subtle);
-  padding: clamp(10px, 1.5dvh, 16px) 0;
+  padding: clamp(10px, 1.5svh, 16px) 0;
 }
 
 .pitch-role-eyebrow {
@@ -7042,22 +7042,22 @@
   margin-bottom: var(--space-2);
 }
 
-/* Mobile-First Poster Grid (dynamically fits full viewport height across display sizes) */
+/* Mobile-First Poster Grid (fits initial viewport height cleanly without scroll stretch on URL-bar collapse) */
 .pitch-hero-inner {
-  --hero-portrait-w: clamp(144px, min(48vw, 31dvh), 336px);
+  --hero-portrait-w: clamp(144px, min(48vw, 31svh), 336px);
   min-height: calc(100vh - var(--header-height));
-  min-height: calc(100dvh - var(--header-height));
+  min-height: calc(100svh - var(--header-height));
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   column-gap: clamp(var(--space-3), 4vw, var(--space-5));
-  row-gap: clamp(var(--space-2), 2.1dvh, var(--space-4));
+  row-gap: clamp(var(--space-2), 2.1svh, var(--space-4));
   padding: 0 clamp(var(--space-3), 4vw, var(--space-5))
-    calc(clamp(var(--space-3), 3.2dvh, var(--space-5)) + env(safe-area-inset-bottom, 0px));
+    calc(clamp(var(--space-3), 3.2svh, var(--space-5)) + env(safe-area-inset-bottom, 0px));
 }
 
 @media (max-width: 359px) {
   .pitch-hero-inner {
-    --hero-portrait-w: clamp(128px, min(44vw, 28dvh), 152px);
+    --hero-portrait-w: clamp(128px, min(44vw, 28svh), 152px);
     column-gap: var(--space-2);
     padding-inline: var(--space-2);
   }
@@ -7066,7 +7066,7 @@
 .pitch-title-block {
   grid-column: 1 / -1;
   grid-row: 2;
-  padding-top: clamp(var(--space-1), 1.2dvh, var(--space-3));
+  padding-top: clamp(var(--space-1), 1.2svh, var(--space-3));
 }
 
 .pitch-h1 {
@@ -7115,7 +7115,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 1px;
-  padding: clamp(6px, 0.9dvh, 12px) 0;
+  padding: clamp(6px, 0.9svh, 12px) 0;
   min-width: 0;
   flex: 1 1 0;
 }
@@ -7126,7 +7126,7 @@
 
 .mobile-side-k {
   font-family: var(--font-mono);
-  font-size: clamp(10px, 1.3dvh, 12px);
+  font-size: clamp(10px, 1.3svh, 12px);
   letter-spacing: 0.1em;
   color: var(--color-ink-faint);
   white-space: nowrap;
@@ -7136,7 +7136,7 @@
 
 .mobile-side-v {
   font-family: var(--font-poster);
-  font-size: clamp(24px, min(7vw, 3.8dvh), 44px);
+  font-size: clamp(24px, min(7vw, 3.8svh), 44px);
   font-weight: 800;
   color: var(--color-ink);
   line-height: 0.94;
@@ -7204,7 +7204,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-top: clamp(var(--space-1), 1.4dvh, var(--space-3));
+  padding-top: clamp(var(--space-1), 1.4svh, var(--space-3));
 }
 
 .pitch-bottom-band {
@@ -7216,13 +7216,13 @@
 }
 
 .pitch-statement-wrap {
-  gap: clamp(var(--space-3), 2.4dvh, var(--space-4));
+  gap: clamp(var(--space-3), 2.4svh, var(--space-4));
 }
 
 .pitch-statement {
   max-width: 52ch;
   font-family: var(--font-body);
-  font-size: clamp(14px, min(3.8vw, 2dvh), 18px);
+  font-size: clamp(14px, min(3.8vw, 2svh), 18px);
   line-height: 1.44;
   color: var(--color-ink-muted);
   text-wrap: pretty;
@@ -7244,7 +7244,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: clamp(48px, 6dvh, 56px);
+  min-height: clamp(48px, 6svh, 56px);
   min-width: 44px;
   padding: 0 var(--space-3);
   border-radius: 0;
@@ -7313,7 +7313,7 @@
     column-gap: var(--space-5);
     row-gap: 0;
     padding: 0 var(--space-5);
-    min-height: calc(100dvh - var(--header-height));
+    min-height: calc(100svh - var(--header-height));
     max-height: 840px;
   }
 
@@ -7353,8 +7353,8 @@
     grid-row: 2 / 4;
     justify-self: end;
     align-self: end;
-    height: clamp(460px, 62dvh, 576px);
-    max-height: clamp(460px, 62dvh, 576px);
+    height: clamp(460px, 62svh, 576px);
+    max-height: clamp(460px, 62svh, 576px);
     width: auto;
     aspect-ratio: 4 / 5;
     margin: var(--space-3) 0 var(--space-4);
