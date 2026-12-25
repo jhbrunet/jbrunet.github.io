@@ -122,7 +122,7 @@
   --text-apex: clamp(84px, 12.5vw, 188px);
   --text-watermark-hero: clamp(110px, 18vw, 270px);
   --text-hero-desktop: clamp(92px, 11.4vw, 176px);
-  --text-hero-mobile: clamp(50px, 14.5vw, 68px);
+  --text-hero-mobile: clamp(46px, min(15.2vw, 9.2dvh), 104px);
 
   /* Borders & Shape (Base --radius stays strictly 0px) */
   --radius: 0px;
