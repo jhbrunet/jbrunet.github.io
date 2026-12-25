@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { Barlow_Condensed, IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import { WebVitalsReporter } from '@/components/WebVitalsReporter';
 import type { Locale } from '@/data/runStore';
 import {
@@ -12,6 +12,14 @@ import '@/styles/base.css';
 import '@/styles/layout.css';
 import '@/styles/components.css';
 import '@/styles/utilities.css';
+
+const barlowCondensed = Barlow_Condensed({
+  subsets: ['latin'],
+  weight: ['700', '800'],
+  variable: '--font-barlow-condensed',
+  display: 'swap',
+  adjustFontFallback: false,
+});
 
 const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin'],
@@ -34,7 +42,7 @@ export const ROOT_VIEWPORT: Viewport = {
   viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e1012' },
+    { media: '(prefers-color-scheme: dark)', color: '#08090b' },
   ],
 };
 
@@ -164,7 +172,7 @@ export function RootShellLayout({ lang, children }: RootShellLayoutProps) {
     <html
       lang={htmlLang}
       suppressHydrationWarning
-      className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
+      className={`${barlowCondensed.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_PREPAINT_SCRIPT }} />

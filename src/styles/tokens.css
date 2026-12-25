@@ -6,16 +6,35 @@
 :root {
   color-scheme: dark;
 
-  /* Palette — Alpine Carbon-Obsidian Dark Mode (#0e1012 / #f4f5f6) */
-  --color-bg: #0e1012;
-  --color-surface-deep: #131619;
-  --color-surface-card: #14171b;
-  --color-surface: #181b1f;
-  --color-surface-elevated: #21252b;
-  --color-surface-active: #2a2f37;
-  --color-ink: #f4f5f6;
-  --color-accent: #f28228;
+  /* Palette — Filmic Alpine Obsidian Dark Mode (#08090b / #f5f3ee) */
+  --color-bg: #08090b;
+  --color-surface-deep: #0d0f13;
+  --color-surface-card: #111419;
+  --color-surface: #151920;
+  --color-surface-elevated: #1d222b;
+  --color-surface-active: #252c38;
+  --color-ink: #f5f3ee;
+  --color-accent: #f06d22;
   --color-accent-secondary: #d4a64a;
+
+  /* Inverted Editorial Contrast Band — Warm Alpine Bone Gallery Surface */
+  --color-contrast-bg: #f2efe8;
+  --color-contrast-surface: #e7e2d7;
+  --color-contrast-ink: #0a0c0f;
+  --color-contrast-ink-muted: #22272f;
+  --color-contrast-ink-faint: #3a414c;
+  --color-contrast-line: color-mix(in srgb, #0a0c0f 15%, #f2efe8);
+  --color-contrast-line-strong: color-mix(in srgb, #0a0c0f 36%, #f2efe8);
+  --color-contrast-accent: #963200;
+  --color-contrast-accent-dim: color-mix(in srgb, #963200 10%, #f2efe8);
+  --color-contrast-watermark: color-mix(in srgb, #0a0c0f 10%, #f2efe8);
+
+  /* Architectural Watermarks & Photo Overlays */
+  --color-watermark: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
+  --color-hero-watermark: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));
+  --color-scrim-photo: color-mix(in srgb, #08090b 74%, transparent);
+  --color-photo-fade: color-mix(in srgb, #08090b 76%, transparent);
+  --color-photo-ink: #f5f3ee;
 
   /* Calibrated Swiss Instrument Semantic Signals (WCAG AA+ outdoor chairlift contrast) */
   --color-signal-positive: #52d193;
@@ -25,7 +44,7 @@
   /* Podium Accent Tokens (Gold / Silver / Bronze — clearly distinct in both Dark & Snow themes) */
   --color-podium-gold: #ebb546;
   --color-podium-silver: #d4d8df;
-  --color-podium-bronze: #f28228;
+  --color-podium-bronze: #f06d22;
 
   /* Timing Hub Time-Gap Gradient Anchors (OKLCH-designed tiers; see getTimeGapLevel)
      leader 0.00 | 0.01 tail | 0.30 striking | 0.50 cliff | 1.00 far | 1.50 out | 2.00 plum | 5.00+ abyss */
@@ -38,15 +57,15 @@
   --color-gap-s5: #ed6cd5;
   --color-gap-s6: #cdaef2;
 
-  /* Ink & Hairline Hierarchy (WCAG AA+ across all Alpine Carbon-Obsidian surfaces) */
+  /* Ink & Hairline Hierarchy (WCAG AA+ across all Alpine Obsidian surfaces) */
   --color-ink-muted: color-mix(in srgb, var(--color-ink) 86%, var(--color-bg));
   --color-ink-faint: color-mix(in srgb, var(--color-ink) 76%, var(--color-bg));
   --color-ink-subtle: color-mix(in srgb, var(--color-ink) 62%, var(--color-bg));
-  --color-line-subtle: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
-  --color-line: color-mix(in srgb, var(--color-ink) 17%, var(--color-bg));
-  --color-line-strong: color-mix(in srgb, var(--color-ink) 32%, var(--color-bg));
-  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 54%, var(--color-bg));
-  --color-topo-stroke: color-mix(in srgb, var(--color-ink) 11%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 20%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 36%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 58%, var(--color-bg));
+  --color-topo-stroke: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
 
   /* Semantic Surface Tints & Borders */
   --color-accent-dim: color-mix(in srgb, var(--color-accent) 16%, var(--color-bg));
@@ -65,9 +84,9 @@
   --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 9%, var(--color-bg));
   --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 56%, var(--color-bg));
 
-  --color-bg-glass: color-mix(in srgb, var(--color-bg) 78%, transparent);
-  --color-surface-glass: color-mix(in srgb, var(--color-surface) 86%, transparent);
-  --color-bg-scrim-strong: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  --color-bg-glass: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  --color-bg-scrim-strong: color-mix(in srgb, var(--color-bg) 90%, transparent);
   --color-bg-scrim-mid: color-mix(in srgb, var(--color-bg) 56%, transparent);
   --color-bg-scrim-soft: color-mix(in srgb, var(--color-bg) 24%, transparent);
 
@@ -76,6 +95,7 @@
 
   /* Typography (next/font/google self-hosted variables + exact fallback names) */
   --font-display: 'Libron', Georgia, 'Times New Roman', serif;
+  --font-poster: var(--font-barlow-condensed), 'Barlow Condensed', 'Helvetica Neue', sans-serif;
   --font-body: var(--font-plex-sans), 'IBM Plex Sans', 'Helvetica Neue', sans-serif;
   --font-mono: var(--font-plex-mono), 'IBM Plex Mono', 'Courier New', monospace;
 
@@ -88,22 +108,23 @@
   --space-6: 72px;
   --space-7: 120px;
 
-  /* Type Scale (Refined micro metadata + editorial lead + telemetry KPI + display apex) */
+  /* Type Scale (Monograph poster scale + editorial lead + telemetry KPI) */
   --text-micro: 11px;
   --text-small: 13px;
   --text-body: 17px;
   --text-lead: clamp(18px, 1.45vw, 22px);
   --text-kpi-ribbon: clamp(17px, 2.8vw, 28px);
-  --text-kpi-hero: clamp(30px, 4.2vw, 46px);
+  --text-kpi-hero: clamp(32px, 4.4vw, 52px);
   --text-h3: clamp(24px, 2.5vw, 34px);
   --text-clock: 32px;
   --text-h2: clamp(34px, 4.2vw, 52px);
-  --text-chapter-num: clamp(44px, 5.4vw, 84px);
-  --text-apex: clamp(64px, 7.6vw, 118px);
-  --text-hero-desktop: clamp(88px, 10.6vw, 168px);
-  --text-hero-mobile: clamp(48px, 14vw, 68px);
+  --text-chapter-num: clamp(56px, 7.5vw, 118px);
+  --text-apex: clamp(84px, 12.5vw, 188px);
+  --text-watermark-hero: clamp(110px, 18vw, 270px);
+  --text-hero-desktop: clamp(92px, 11.4vw, 176px);
+  --text-hero-mobile: clamp(50px, 14.5vw, 68px);
 
-  /* Borders & Shape (Base --radius stays 0px for untouched routes; opt-in tokenized studio radii) */
+  /* Borders & Shape (Base --radius stays strictly 0px) */
   --radius: 0px;
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -142,7 +163,7 @@
 
 /* ==========================================================================
    HIGH-GLARE SNOW LIGHT MODE — WCAG 1.4.6 AAA (>= 7:1 CONTRAST ON SNOW)
-   Pure #ffffff canvas · #0a0c0e ink · AAA darkened semantic & split ramp
+   Pure #ffffff canvas · #0a0c0e ink · Inverted #0a0c0f contrast bands (AAA)
    ========================================================================== */
 html[data-theme='snow'] {
   color-scheme: light;
@@ -156,6 +177,21 @@ html[data-theme='snow'] {
   --color-ink: #0a0c0e;
   --color-accent: #8c2f00;
   --color-accent-secondary: #633b00;
+
+  /* Inverted Editorial Contrast Band — Deep Alpine Obsidian (AAA >= 7:1) */
+  --color-contrast-bg: #0a0c0f;
+  --color-contrast-surface: #14181f;
+  --color-contrast-ink: #ffffff;
+  --color-contrast-ink-muted: #e4e7ec;
+  --color-contrast-ink-faint: #c6ccd4;
+  --color-contrast-line: color-mix(in srgb, #ffffff 18%, #0a0c0f);
+  --color-contrast-line-strong: color-mix(in srgb, #ffffff 42%, #0a0c0f);
+  --color-contrast-accent: #ffb067;
+  --color-contrast-accent-dim: color-mix(in srgb, #ffb067 14%, #0a0c0f);
+  --color-contrast-watermark: color-mix(in srgb, #ffffff 11%, #0a0c0f);
+
+  --color-watermark: color-mix(in srgb, var(--color-ink) 11%, var(--color-bg));
+  --color-hero-watermark: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));
 
   /* Daylight-Safe Darkened Semantic Signals (>= 7.0:1 AAA across all Snow surfaces) */
   --color-signal-positive: #085933;
@@ -202,8 +238,8 @@ html[data-theme='snow'] {
   --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 8%, var(--color-bg));
   --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 58%, var(--color-bg));
 
-  --color-bg-glass: color-mix(in srgb, var(--color-bg) 90%, transparent);
-  --color-surface-glass: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  --color-bg-glass: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 95%, transparent);
 }
 
 :root {

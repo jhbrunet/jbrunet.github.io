@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LAYOUT — UNIFIED 60PX STICKY HEADER + 1440PX SWISS EDITORIAL COURSE
+   LAYOUT — UNIFIED 60PX HEADER + FULL-BLEED EDITORIAL BANDS (1440PX INNER)
    ========================================================================== */
 
 .course-shell {
@@ -24,7 +24,7 @@
   padding-bottom: 0;
 }
 
-/* Mobile-First Editorial Hero (fits clean inside 390x720 with dual 48px CTAs) */
+/* Full-Bleed Poster Hero Container */
 .pitch-hero {
   position: relative;
   width: 100%;
@@ -38,7 +38,7 @@
   z-index: 3;
   max-width: 1440px;
   margin-inline: auto;
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--space-2);
@@ -52,32 +52,31 @@
 
 @media (min-width: 960px) {
   .pitch-hero-inner {
-    min-height: calc(100dvh - var(--header-height));
-    max-height: 860px;
+    min-height: min(calc(100dvh - var(--header-height)), 840px);
     padding: 0 var(--space-5);
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     column-gap: var(--space-4);
     row-gap: 0;
   }
 }
 
-/* ---------- The Course: Full-Width Telemetry Stage + Unobstructed Editorial Chapters ---------- */
+/* Full-Bleed Course Wrapper — inner chapters constrain to 1440px while contrast bands span 100% */
 .course-section {
   position: relative;
   width: 100%;
-  padding: var(--space-4) var(--space-3) var(--space-6);
+  padding: 0;
   border-bottom: var(--border-subtle);
   background-color: var(--color-bg);
 }
 
 .course-layout {
-  max-width: 1440px;
+  width: 100%;
   margin-inline: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
 }
 
 .gates-track {
@@ -86,20 +85,4 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-}
-
-@media (max-width: 359px) {
-  .course-section {
-    padding-inline: var(--space-2);
-  }
-}
-
-@media (min-width: 960px) {
-  .course-section {
-    padding: var(--space-5) var(--space-5) var(--space-7);
-  }
-
-  .course-layout {
-    gap: var(--space-6);
-  }
 }

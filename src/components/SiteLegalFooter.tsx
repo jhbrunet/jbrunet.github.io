@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { LEGAL_FOOTER_COPY } from '@/data/legalData';
 import type { Locale } from '@/data/runStore';
+import { FOOTER_EDITORIAL_NAV } from './homeEditorialData';
 
 interface SiteLegalFooterProps {
   routeLocale?: Locale;
@@ -12,15 +13,31 @@ export function SiteLegalFooter({
   isToolRoute = false,
 }: SiteLegalFooterProps) {
   const copy = LEGAL_FOOTER_COPY[routeLocale];
+  const editorialNav = FOOTER_EDITORIAL_NAV[routeLocale];
 
   return (
     <footer
-      className={`site-legal-footer ${isToolRoute ? 'is-tool-route' : ''}`}
+      className={`site-legal-footer ${isToolRoute ? 'is-tool-route' : 'is-monograph-footer'}`}
       data-site-legal-footer="true"
       aria-label={copy.ariaLabel}
     >
       <div className="site-legal-footer-inner">
-        <div className="site-legal-top-grid">
+        {!isToolRoute && (
+          <div className="footer-monograph-masthead">
+            <span className="footer-masthead-wordmark" translate="no">
+              {editorialNav.brandLine}
+            </span>
+            <span className="footer-masthead-meta tabular-nums">
+              {editorialNav.subLine}
+            </span>
+          </div>
+        )}
+
+        <div
+          className={`site-legal-top-grid ${
+            isToolRoute ? '' : 'has-route-col'
+          }`}
+        >
           <div className="site-legal-disclaimer">
             <span className="site-legal-badge">{copy.disclaimerBadge}</span>
             <p className="site-legal-text">{copy.disclaimerText}</p>
@@ -31,6 +48,29 @@ export function SiteLegalFooter({
               {copy.email}
             </a>
           </div>
+          {!isToolRoute && (
+            <nav
+              className="footer-platform-nav"
+              aria-label={editorialNav.routesHeading}
+            >
+              <span className="footer-col-label">
+                {editorialNav.routesHeading}
+              </span>
+              <ul className="footer-platform-list">
+                {editorialNav.links.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      prefetch={false}
+                      className="footer-platform-link"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
 
         <div className="site-legal-bar">

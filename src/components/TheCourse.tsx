@@ -39,6 +39,7 @@ import { isEditableTarget } from '@/lib/keyboardGuards';
 import { formatDecimal } from '@/lib/formatLocale';
 import { CourseGateConnector } from './CourseGateConnector';
 import { CourseTelemetryDeck } from './CourseTelemetryDeck';
+import { GATE_08_EDITORIAL } from './homeEditorialData';
 
 const SplitCurveD3 = dynamic(
   () => import('./SplitCurveD3').then((m) => m.SplitCurveD3)
@@ -95,6 +96,7 @@ function GateMediaFigure({
   const ambientClip = useMotionLoop && !reducedMotion ? MOTION_CLIPS[0] : null;
   const figRef = useRef<HTMLElement | null>(null);
   const [videoReady, setVideoReady] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const hasVideo = Boolean(ambientClip || (slot.mediaType === 'video' && slot.src));
 
   useEffect(() => {
@@ -124,51 +126,53 @@ function GateMediaFigure({
         aria-label={slot.caption[locale]}
         data-parallax-frame
       >
-        {ambientClip && videoReady && !reducedMotion ? (
+        <picture className="media-slot-picture">
+          {slot.avifSrc && (
+            <source srcSet={slot.avifSrc} type="image/avif" />
+          )}
+          <img
+            src={posterImageSrc}
+            alt={slot.alt[locale]}
+            width={slot.width}
+            height={slot.height}
+            loading="lazy"
+            decoding="async"
+            className={`media-slot-img pos-${slotId} pos-${slot.objectPosition}`}
+          />
+        </picture>
+        {ambientClip && videoReady && !reducedMotion && (
           <video
             autoPlay
             muted
             loop
             playsInline
-            preload="none"
+            preload="metadata"
             poster={slot.webpSrc ?? ambientClip.posterSrc}
             width={slot.width}
             height={slot.height}
             aria-label={slot.alt[locale]}
-            className="media-slot-video"
+            onPlaying={() => setVideoPlaying(true)}
+            className={`media-slot-video ${videoPlaying ? 'is-playing' : ''}`}
           >
             <source src={ambientClip.src} type="video/mp4" />
           </video>
-        ) : slot.mediaType === 'video' && slot.src && videoReady && !reducedMotion ? (
+        )}
+        {!ambientClip && slot.mediaType === 'video' && slot.src && videoReady && !reducedMotion && (
           <video
             autoPlay
             muted
             loop
             playsInline
-            preload="none"
+            preload="metadata"
             poster={slot.posterSrc ?? undefined}
             width={slot.width}
             height={slot.height}
             aria-label={slot.alt[locale]}
-            className="media-slot-video"
+            onPlaying={() => setVideoPlaying(true)}
+            className={`media-slot-video ${videoPlaying ? 'is-playing' : ''}`}
           >
             <source src={slot.src} type="video/mp4" />
           </video>
-        ) : (
-          <picture>
-            {slot.avifSrc && (
-              <source srcSet={slot.avifSrc} type="image/avif" />
-            )}
-            <img
-              src={posterImageSrc}
-              alt={slot.alt[locale]}
-              width={slot.width}
-              height={slot.height}
-              loading="lazy"
-              decoding="async"
-              className={`media-slot-img pos-${slotId} pos-${slot.objectPosition}`}
-            />
-          </picture>
         )}
         <figcaption className="media-slot-caption">
           {slot.caption[locale]}
@@ -256,6 +260,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
   const copy = COURSE_COPY[locale];
   const heroCopy = HERO_COPY[locale];
   const runCopy = RUN_EXPERIENCE_COPY[locale];
+  const g08Editorial = GATE_08_EDITORIAL[locale];
 
   const effectiveGate = inspectedGate ?? activeGate;
   const activeGateStatus =
@@ -1123,77 +1128,81 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
         </div>
       </div>
 
-      {/* FULL-WIDTH CAREER TELEMETRY STAGE + UNOBSTRUCTED EDITORIAL GATES 01–08 */}
+      {/* FULL-WIDTH SWISS TELEMETRY BENCH + EDITORIAL MONOGRAPH CHAPTERS 01–08 */}
       <div className="course-layout">
-        <aside
-          ref={stageRef}
-          id="course-telemetry-stage"
-          className="telemetry-stage"
-          aria-label={copy.boardTitle}
-        >
-          <CourseTelemetryDeck
-            locale={locale}
-            activeGate={effectiveGate}
-            visitedGates={visitedGates}
-            onJumpGate={handleQuickJump}
-            onInspectGate={handleInspectGate}
-          />
+        <div className="telemetry-stage-band">
+          <aside
+            ref={stageRef}
+            id="course-telemetry-stage"
+            className="telemetry-stage"
+            aria-label={copy.boardTitle}
+          >
+            <CourseTelemetryDeck
+              locale={locale}
+              activeGate={effectiveGate}
+              visitedGates={visitedGates}
+              onJumpGate={handleQuickJump}
+              onInspectGate={handleInspectGate}
+            />
 
-          <div className="telemetry-stage-head">
-            <div className="telemetry-stage-title-wrap">
-              <div id="course-heading" className="split-board-title">
-                {copy.boardTitle}
+            <div className="telemetry-stage-head">
+              <div className="telemetry-stage-title-wrap">
+                <div id="course-heading" className="split-board-title">
+                  {copy.boardTitle}
+                </div>
+                <div className="split-legend-inline">
+                  <span className="legend-item legend-gs">
+                    <span className="legend-swatch-gs" aria-hidden="true" />{' '}
+                    {copy.curveLegendGs}
+                  </span>{' '}
+                  <span className="legend-item legend-sl">
+                    <span className="legend-swatch-sl" aria-hidden="true" />{' '}
+                    {copy.curveLegendSl}
+                  </span>
+                </div>
               </div>
-              <div className="split-legend-inline">
-                <span className="legend-item legend-gs">
-                  <span className="legend-swatch-gs" aria-hidden="true" />{' '}
-                  {copy.curveLegendGs}
-                </span>{' '}
-                <span className="legend-item legend-sl">
-                  <span className="legend-swatch-sl" aria-hidden="true" />{' '}
-                  {copy.curveLegendSl}
-                </span>
+              <button
+                type="button"
+                className="stage-jump-btn"
+                onClick={() =>
+                  handleQuickJump(effectiveGate === '00' ? '01' : effectiveGate)
+                }
+              >
+                {jumpGateLabel}
+              </button>
+            </div>
+
+            <div className="telemetry-stage-grid">
+              <div className="telemetry-stage-curve-pane">
+                <SplitCurveD3
+                  locale={locale}
+                  activeGate={effectiveGate}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+
+              <div className="telemetry-stage-bay-pane">
+                <TelemetryContextBay
+                  activeGate={effectiveGate}
+                  locale={locale}
+                  reducedMotion={reducedMotion}
+                />
               </div>
             </div>
-            <button
-              type="button"
-              className="stage-jump-btn"
-              onClick={() =>
-                handleQuickJump(effectiveGate === '00' ? '01' : effectiveGate)
-              }
-            >
-              {jumpGateLabel}
-            </button>
-          </div>
+          </aside>
+        </div>
 
-          <div className="telemetry-stage-grid">
-            <div className="telemetry-stage-curve-pane">
-              <SplitCurveD3
-                locale={locale}
-                activeGate={effectiveGate}
-                reducedMotion={reducedMotion}
-              />
-            </div>
-
-            <div className="telemetry-stage-bay-pane">
-              <TelemetryContextBay
-                activeGate={effectiveGate}
-                locale={locale}
-                reducedMotion={reducedMotion}
-              />
-            </div>
-          </div>
-        </aside>
-
-        {/* FULL-WIDTH EDITORIAL CHAPTERS 01–08 (zero duplicate inline D3 charts) */}
+        {/* FULL-WIDTH EDITORIAL CHAPTERS 01–08 */}
         <div className="gates-track">
-          <CourseGateConnector
-            fromGate="00"
-            toGate="01"
-            activeGate={activeGate}
-            variant="start"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="00"
+              toGate="01"
+              activeGate={activeGate}
+              variant="start"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
           {/* GATE 01 — U12 to U16 DLS CIRCUIT */}
           <article
@@ -1204,90 +1213,103 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g01.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g01.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g01.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g01.years}</span>
             </header>
 
-            <h2 className="gate-title">{copy.gates.g01.title}</h2>
-            <p className="gate-copy">{copy.gates.g01.copy}</p>
+            <div className="gate-01-split">
+              <div className="gate-01-intro">
+                <h2 className="gate-title">{copy.gates.g01.title}</h2>
+                <p className="gate-copy">{copy.gates.g01.copy}</p>
+              </div>
 
-            {/* Mobile Horizontal Snap-Scroll Telemetry Track (Slashes mobile scroll fatigue) */}
-            <div className="mobile-snap-section">
-              <div className="mobile-snap-hint">{copy.swipeLedgerHint}</div>
-              <div className="dls-snap-track tabular-nums">
-                {DLS_SEASONS.map((s) => (
-                  <div key={s.season} className="dls-snap-card">
-                    <div className="dls-snap-top">
-                      <span className="dls-season-yr">{s.season}</span>{' '}
-                      <span className="dls-rank">{s.overallRank}</span>
-                    </div>
-                    <div className="dls-season-sub">{s.bracket[locale]}</div>
-                    <div className="dls-snap-stats">
-                      <span>2004: {s.cohortRank}</span>{' '}
-                      <span>{s.points} PTS</span>
-                    </div>
-                    <div className="dls-snap-note">{s.meta[locale]}</div>
+              <div className="gate-01-table-wrap">
+                {/* Mobile Horizontal Snap-Scroll Telemetry Track */}
+                <div className="mobile-snap-section">
+                  <div className="mobile-snap-hint">{copy.swipeLedgerHint}</div>
+                  <div className="dls-snap-track tabular-nums">
+                    {DLS_SEASONS.map((s) => (
+                      <div key={s.season} className="dls-snap-card">
+                        <div className="dls-snap-top">
+                          <span className="dls-season-yr">{s.season}</span>{' '}
+                          <span className="dls-rank">{s.overallRank}</span>
+                        </div>
+                        <div className="dls-season-sub">{s.bracket[locale]}</div>
+                        <div className="dls-snap-stats">
+                          <span>2004: {s.cohortRank}</span>{' '}
+                          <span>{s.points} PTS</span>
+                        </div>
+                        <div className="dls-snap-note">{s.meta[locale]}</div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
+
+                {/* Desktop Full Architectural Ledger Table */}
+                <table className="dls-table tabular-nums">
+                  <thead>
+                    <tr>
+                      {copy.gates.g01.cols.map((col, idx) => (
+                        <th
+                          key={col}
+                          scope="col"
+                          className={idx === 4 ? 'dls-col-notes-th' : ''}
+                        >
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody onMouseLeave={() => setHoveredDlsSeason(null)}>
+                    {DLS_SEASONS.map((s) => {
+                      const isSynced = hoveredDlsSeason === s.ladderId;
+                      return (
+                        <tr
+                          key={s.season}
+                          className={`dls-interactive-row ${
+                            isSynced ? 'is-synced' : ''
+                          }`}
+                          onMouseEnter={() => {
+                            setHoveredDlsSeason(s.ladderId);
+                            playSplitTick(useRunStore.getState().soundEnabled);
+                          }}
+                        >
+                          <td>
+                            <div className="dls-season-yr">{s.season}</div>
+                            <div className="dls-season-sub">
+                              {s.bracket[locale]}
+                            </div>
+                            <div className="dls-mobile-note">{s.meta[locale]}</div>
+                          </td>
+                          <td className="dls-rank">{s.overallRank}</td>
+                          <td>{s.cohortRank}</td>
+                          <td>{s.points}</td>
+                          <td className="dls-meta">{s.meta[locale]}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
-
-            {/* Desktop Full Architectural Ledger Table */}
-            <table className="dls-table tabular-nums">
-              <thead>
-                <tr>
-                  {copy.gates.g01.cols.map((col, idx) => (
-                    <th
-                      key={col}
-                      scope="col"
-                      className={idx === 4 ? 'dls-col-notes-th' : ''}
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody onMouseLeave={() => setHoveredDlsSeason(null)}>
-                {DLS_SEASONS.map((s) => {
-                  const isSynced = hoveredDlsSeason === s.ladderId;
-                  return (
-                    <tr
-                      key={s.season}
-                      className={`dls-interactive-row ${
-                        isSynced ? 'is-synced' : ''
-                      }`}
-                      onMouseEnter={() => {
-                        setHoveredDlsSeason(s.ladderId);
-                        playSplitTick(useRunStore.getState().soundEnabled);
-                      }}
-                    >
-                      <td>
-                        <div className="dls-season-yr">{s.season}</div>
-                        <div className="dls-season-sub">
-                          {s.bracket[locale]}
-                        </div>
-                        <div className="dls-mobile-note">{s.meta[locale]}</div>
-                      </td>
-                      <td className="dls-rank">{s.overallRank}</td>
-                      <td>{s.cohortRank}</td>
-                      <td>{s.points}</td>
-                      <td className="dls-meta">{s.meta[locale]}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </article>
 
-          <CourseGateConnector
-            fromGate="01"
-            toGate="02"
-            activeGate={activeGate}
-            variant="bypass"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="01"
+              toGate="02"
+              activeGate={activeGate}
+              variant="bypass"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
           {/* GATE 02 — 2020-2021 COVID ZERO STARTS */}
           <article
@@ -1298,9 +1320,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g02.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g02.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g02.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g02.years}</span>
             </header>
 
@@ -1318,15 +1345,17 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </div>
           </article>
 
-          <CourseGateConnector
-            fromGate="02"
-            toGate="03"
-            activeGate={activeGate}
-            variant="standard"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="02"
+              toGate="03"
+              activeGate={activeGate}
+              variant="standard"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
-          {/* GATE 03 — 2021-2022 U18 SUPER SERIES CHAMPION + 3:2 SLOT */}
+          {/* GATE 03 — 2021-2022 U18 SUPER SERIES CHAMPION + 3:2 ACTION SPREAD */}
           <article
             id="gate-03"
             data-gate-id="03"
@@ -1335,9 +1364,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g03.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g03.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g03.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g03.years}</span>
             </header>
 
@@ -1390,13 +1424,15 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </div>
           </article>
 
-          <CourseGateConnector
-            fromGate="03"
-            toGate="04"
-            activeGate={activeGate}
-            variant="standard"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="03"
+              toGate="04"
+              activeGate={activeGate}
+              variant="standard"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
           {/* GATE 04 — 2022-2024 S1 RACING / EUROPE / 3 PODIUMS */}
           <article
@@ -1407,22 +1443,31 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g04.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g04.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g04.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g04.years}</span>
             </header>
 
-            <h2 className="gate-title">{copy.gates.g04.title}</h2>
-            <p className="gate-copy">{copy.gates.g04.copy}</p>
+            <div className="gate-04-split">
+              <div className="gate-04-intro">
+                <h2 className="gate-title">{copy.gates.g04.title}</h2>
+                <p className="gate-copy">{copy.gates.g04.copy}</p>
+              </div>
 
-            <ul className="gate-stat-ribbon tabular-nums">
-              {copy.gates.g04.highlights.map((chip) => (
-                <li key={chip} className="gate-stat-pill">
-                  {chip}{' '}
-                </li>
-              ))}
-            </ul>
+              <ul className="gate-stat-ribbon tabular-nums">
+                {copy.gates.g04.highlights.map((chip) => (
+                  <li key={chip} className="gate-stat-pill">
+                    {chip}{' '}
+                  </li>
+                ))}
+              </ul>
+            </div>
 
             <details
               className="gate-log-disclosure"
@@ -1466,15 +1511,17 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </details>
           </article>
 
-          <CourseGateConnector
-            fromGate="04"
-            toGate="05"
-            activeGate={activeGate}
-            variant="standard"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="04"
+              toGate="05"
+              activeGate={activeGate}
+              variant="standard"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
-          {/* GATE 05 — 2024-2025 EQUIPE DU QUEBEC / #459 / NOR-AM & ADSTOCK CRASH + 16:9 MOTION */}
+          {/* GATE 05 — FULL-WIDTH CINEMA-SCALE 16:9 GLACIER SPREAD */}
           <article
             id="gate-05"
             data-gate-id="05"
@@ -1482,47 +1529,58 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               activeGate === '05' ? 'is-active-gate' : ''
             }`}
           >
-            <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g05.num}
-              </span>{' '}
-              <span className="gate-years">{copy.gates.g05.years}</span>
-            </header>
-
-            <h2 className="gate-title">
-              {renderWithNorAmNowrap(copy.gates.g05.title)}
-            </h2>
-            <p className="gate-copy">
-              {renderWithNorAmNowrap(copy.gates.g05.copy)}
-            </p>
-
-            <GateMediaFigure
-              slotId="gate05EquipeQuebec"
-              ratioClass="ratio-16-9"
-              locale={locale}
-              reducedMotion={reducedMotion}
-              engaged={courseEngaged}
-              placeholderLabel={copy.gates.g05.placeholderLabel}
-              useMotionLoop
-            />
-
-            <dl className="gate-05-micro-strip tabular-nums">
-              {copy.gates.g05.blocks.map((b) => (
-                <div key={b.k} className="gate-05-micro-cell">
-                  <dt>{b.k}</dt>{' '}
-                  <dd>{renderWithNorAmNowrap(b.v)}</dd>{' '}
+            <div className="gate-05-inner">
+              <header className="gate-header">
+                <div className="gate-header-left">
+                  <span className="gate-chapter-giant" aria-hidden="true">
+                    {copy.gates.g05.num}
+                  </span>
+                  <span className="gate-badge">
+                    {copy.gatePrefix} {copy.gates.g05.num}
+                  </span>
                 </div>
-              ))}
-            </dl>
+                <span className="gate-years">{copy.gates.g05.years}</span>
+              </header>
+
+              <div className="gate-05-header-row">
+                <h2 className="gate-title">
+                  {renderWithNorAmNowrap(copy.gates.g05.title)}
+                </h2>
+                <p className="gate-copy">
+                  {renderWithNorAmNowrap(copy.gates.g05.copy)}
+                </p>
+              </div>
+
+              <GateMediaFigure
+                slotId="gate05EquipeQuebec"
+                ratioClass="ratio-16-9"
+                locale={locale}
+                reducedMotion={reducedMotion}
+                engaged={courseEngaged}
+                placeholderLabel={copy.gates.g05.placeholderLabel}
+                useMotionLoop
+              />
+
+              <dl className="gate-05-micro-strip tabular-nums">
+                {copy.gates.g05.blocks.map((b) => (
+                  <div key={b.k} className="gate-05-micro-cell">
+                    <dt>{b.k}</dt>{' '}
+                    <dd>{renderWithNorAmNowrap(b.v)}</dd>{' '}
+                  </div>
+                ))}
+              </dl>
+            </div>
           </article>
 
-          <CourseGateConnector
-            fromGate="05"
-            toGate="06"
-            activeGate={activeGate}
-            variant="bypass"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="05"
+              toGate="06"
+              activeGate={activeGate}
+              variant="bypass"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
           {/* GATE 06 — NINE MONTHS OFF GATES */}
           <article
@@ -1533,9 +1591,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g06.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g06.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g06.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g06.years}</span>
             </header>
 
@@ -1554,131 +1617,142 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </div>
           </article>
 
-          <CourseGateConnector
-            fromGate="06"
-            toGate="07"
-            activeGate={activeGate}
-            variant="apex"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="06"
+              toGate="07"
+              activeGate={activeGate}
+              variant="apex"
+              reducedMotion={reducedMotion}
+            />
+          </div>
 
-          {/* GATE 07 — 34.95 COMEBACK SPLIT + DEEP LINK TO VERIFIED CODEX 0484 RACE */}
-          <article
-            id="gate-07"
-            data-gate-id="07"
-            className={`gate-block gate-07-comeback ${
-              activeGate === '07' ? 'is-active-gate' : ''
-            }`}
-          >
-            <header className="gate-header">
-              <span className="gate-badge is-accent">
-                {copy.gatePrefix} {copy.gates.g07.num}
-              </span>{' '}
-              <span className="gate-years">{copy.gates.g07.years}</span>
-            </header>
-
-            <div className="gate-07-apex-row">
-              <div className="gate-07-pb-col">
-                <div
-                  ref={pbCounterRef}
-                  data-pb-counter="true"
-                  className="gate-07-pb-display tabular-nums"
-                >
-                  {locale === 'fr' ? '34,95' : '34.95'}
-                </div>{' '}
-                <div className="gate-07-pb-sub tabular-nums">
-                  {copy.gates.g07.pbSubLine}
-                </div>
-              </div>{' '}
-              <div>
-                <h2 className="gate-title">{copy.gates.g07.title}</h2>
-                <p className="gate-copy">{copy.gates.g07.copy}</p>
-                <Link
-                  href={
-                    locale === 'fr'
-                      ? '/fr/chrono?mode=race&lt=309223&season=2026'
-                      : '/hub?mode=race&lt=309223&season=2026'
-                  }
-                  prefetch={false}
-                  className="gate-07-telemetry-bridge"
-                >
-                  {copy.gates.g07.ctaInspectRace}
-                </Link>
-              </div>
-            </div>
-
-            <details
-              className="gate-log-disclosure"
-              onToggle={(e) =>
-                playLatchClick(
-                  useRunStore.getState().soundEnabled,
-                  e.currentTarget.open
-                )
-              }
+          {/* GATE 07 — FULL-BLEED INVERTED CONTRAST CLIMAX (34.95 PB) */}
+          <div className="gate-07-band contrast-band">
+            <article
+              id="gate-07"
+              data-gate-id="07"
+              className={`gate-block gate-07-comeback ${
+                activeGate === '07' ? 'is-active-gate' : ''
+              }`}
             >
-              <summary className="gate-log-summary">
-                {copy.gates.g07.logToggle}
-              </summary>{' '}
-              <div className="gate-log-body">
-                <table className="comeback-table tabular-nums">
-                  <thead>
-                    <tr>
-                      {copy.gates.g07.cols.map((col, idx) => (
-                        <th
-                          key={col}
-                          scope="col"
-                          className={idx === 2 ? 'comeback-col-event' : ''}
-                        >
-                          {col}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {COMEBACK_LOG_2026.map((race) => (
-                      <tr
-                        key={race.date.en + race.venue + race.points.en}
-                        className={race.isBest ? 'is-best-row' : ''}
-                      >
-                        <td>{race.date[locale]}</td>
-                        <td>
-                          <div>{race.venue}</div>
-                          <div className="comeback-mobile-event">
-                            {race.event[locale]}
-                          </div>
-                        </td>
-                        <td className="comeback-col-event">
-                          {race.event[locale]}
-                        </td>
-                        <td>{race.result[locale]}</td>
-                        <td className={race.isBest ? 'cell-best' : ''}>
-                          {race.points[locale]}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <header className="gate-header">
+                <div className="gate-header-left">
+                  <span className="gate-chapter-giant" aria-hidden="true">
+                    {copy.gates.g07.num}
+                  </span>
+                  <span className="gate-badge is-accent">
+                    {copy.gatePrefix} {copy.gates.g07.num}
+                  </span>
+                </div>
+                <span className="gate-years">{copy.gates.g07.years}</span>
+              </header>
+
+              <div className="gate-07-apex-row">
+                <div className="gate-07-pb-col">
+                  <div
+                    ref={pbCounterRef}
+                    data-pb-counter="true"
+                    className="gate-07-pb-display tabular-nums"
+                  >
+                    {locale === 'fr' ? '34,95' : '34.95'}
+                  </div>{' '}
+                  <div className="gate-07-pb-sub tabular-nums">
+                    {copy.gates.g07.pbSubLine}
+                  </div>
+                </div>{' '}
+                <div>
+                  <h2 className="gate-title">{copy.gates.g07.title}</h2>
+                  <p className="gate-copy">{copy.gates.g07.copy}</p>
+                  <Link
+                    href={
+                      locale === 'fr'
+                        ? '/fr/chrono?mode=race&lt=309223&season=2026'
+                        : '/hub?mode=race&lt=309223&season=2026'
+                    }
+                    prefetch={false}
+                    className="gate-07-telemetry-bridge"
+                  >
+                    {copy.gates.g07.ctaInspectRace}
+                  </Link>
+                </div>
               </div>
-            </details>
 
-            <div className="gate-07-totals tabular-nums">
-              {copy.gates.g07.totalsCells.map((cell) => (
-                <span key={cell} className="gate-07-total-cell">
-                  {cell}{' '}
-                </span>
-              ))}
-            </div>
-          </article>
+              <details
+                className="gate-log-disclosure"
+                onToggle={(e) =>
+                  playLatchClick(
+                    useRunStore.getState().soundEnabled,
+                    e.currentTarget.open
+                  )
+                }
+              >
+                <summary className="gate-log-summary">
+                  {copy.gates.g07.logToggle}
+                </summary>{' '}
+                <div className="gate-log-body">
+                  <table className="comeback-table tabular-nums">
+                    <thead>
+                      <tr>
+                        {copy.gates.g07.cols.map((col, idx) => (
+                          <th
+                            key={col}
+                            scope="col"
+                            className={idx === 2 ? 'comeback-col-event' : ''}
+                          >
+                            {col}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {COMEBACK_LOG_2026.map((race) => (
+                        <tr
+                          key={race.date.en + race.venue + race.points.en}
+                          className={race.isBest ? 'is-best-row' : ''}
+                        >
+                          <td>{race.date[locale]}</td>
+                          <td>
+                            <div>{race.venue}</div>
+                            <div className="comeback-mobile-event">
+                              {race.event[locale]}
+                            </div>
+                          </td>
+                          <td className="comeback-col-event">
+                            {race.event[locale]}
+                          </td>
+                          <td>{race.result[locale]}</td>
+                          <td className={race.isBest ? 'cell-best' : ''}>
+                            {race.points[locale]}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
 
-          <CourseGateConnector
-            fromGate="07"
-            toGate="08"
-            activeGate={activeGate}
-            variant="standard"
-            reducedMotion={reducedMotion}
-          />
+              <div className="gate-07-totals tabular-nums">
+                {copy.gates.g07.totalsCells.map((cell) => (
+                  <span key={cell} className="gate-07-total-cell">
+                    {cell}{' '}
+                  </span>
+                ))}
+              </div>
+            </article>
+          </div>
 
-          {/* GATE 08 — 2026-2027 HEAD COACH U18 FIS MEN + WAX BENCH 1:1 + ECOSYSTEM HANDOFF */}
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="07"
+              toGate="08"
+              activeGate={activeGate}
+              variant="standard"
+              reducedMotion={reducedMotion}
+            />
+          </div>
+
+          {/* GATE 08 — HEAD COACH U18 FIS MEN + ALPINE LAB + DENNIS INDEX + CONTACT ROUTER */}
           <article
             id="gate-08"
             data-gate-id="08"
@@ -1687,9 +1761,14 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             }`}
           >
             <header className="gate-header">
-              <span className="gate-badge">
-                {copy.gatePrefix} {copy.gates.g08.num}
-              </span>{' '}
+              <div className="gate-header-left">
+                <span className="gate-chapter-giant" aria-hidden="true">
+                  {copy.gates.g08.num}
+                </span>
+                <span className="gate-badge">
+                  {copy.gatePrefix} {copy.gates.g08.num}
+                </span>
+              </div>
               <span className="gate-years">{copy.gates.g08.years}</span>
             </header>
 
@@ -1697,6 +1776,13 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               <div>
                 <h2 className="gate-title">{copy.gates.g08.title}</h2>
                 <p className="gate-copy">{copy.gates.g08.copy}</p>
+                <p className="gate-08-coach-extra">{g08Editorial.coachExtra}</p>
+                <div className="gate-08-lab-note">
+                  <span className="gate-08-lab-badge">
+                    {g08Editorial.labBadge}
+                  </span>
+                  <p className="gate-08-lab-text">{g08Editorial.labNote}</p>
+                </div>
               </div>
 
               <GateMediaFigure
@@ -1709,7 +1795,7 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               />
             </div>
 
-            {/* Earned FIS Finish Beam Run Telemetry Payoff + Instant Re-Run Loop */}
+            {/* Finish Beam Telemetry Strip + Instant Re-Run */}
             <div
               className={`gate-08-finish-strip tabular-nums ${
                 visitedGates.length >= 8 ? 'is-clean-sweep' : ''
@@ -1738,39 +1824,58 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
               </button>
             </div>
 
-            <div className="gate-08-handoff">
-              <Link
-                href={locale === 'fr' ? '/fr/chrono' : '/hub'}
-                prefetch={false}
-                className="course-handoff-link is-primary"
-              >
-                {copy.gates.g08.ctaHub}
-              </Link>{' '}
-              <Link
-                href={
-                  locale === 'fr'
-                    ? '/calculateur-points-fis'
-                    : '/fis-points-calculator'
-                }
-                prefetch={false}
-                className="course-handoff-link"
-              >
-                {copy.gates.g08.ctaCalc}
-              </Link>{' '}
-              <Link
-                href={locale === 'fr' ? '/fr/coaching' : '/coaching'}
-                prefetch={false}
-                className="course-handoff-link"
-              >
-                {copy.gates.g08.ctaShop}
-              </Link>{' '}
-              <Link
-                href={locale === 'fr' ? '/fr/partenaires' : '/partners'}
-                prefetch={false}
-                className="course-handoff-link"
-              >
-                {copy.gates.g08.ctaPartners}
-              </Link>
+            {/* Dennis Snellenberg-Style Flat Editorial Ecosystem Index */}
+            <div className="gate-08-handoff-wrap">
+              <div className="gate-08-section-label">
+                {g08Editorial.handoffHeading}
+              </div>
+              <div className="gate-08-handoff">
+                {g08Editorial.handoffRows.map((row) => (
+                  <Link
+                    key={row.href}
+                    href={row.href}
+                    prefetch={false}
+                    className={`course-handoff-link ${
+                      row.primary ? 'is-primary' : ''
+                    }`}
+                  >
+                    <span className="handoff-idx tabular-nums">
+                      {row.index}
+                    </span>
+                    <span className="handoff-body">
+                      <span className="handoff-title">{row.title}</span>
+                      <span className="handoff-desc">{row.desc}</span>
+                    </span>
+                    <span className="handoff-tag">{row.tag}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Segmented Contact Router (Law 25 clean, zero contact forms) */}
+            <div id="contact" className="gate-08-contact-router">
+              <div className="contact-router-head">
+                <span className="gate-08-section-label">
+                  {g08Editorial.contactHeading}
+                </span>
+                <span className="contact-router-note">
+                  {g08Editorial.contactNote}
+                </span>
+              </div>
+              <div className="contact-router-grid">
+                {g08Editorial.contactRoutes.map((route) => (
+                  <div key={route.email} className="contact-route-cell">
+                    <span className="contact-route-label">{route.label}</span>
+                    <a
+                      href={`mailto:${route.email}`}
+                      className="contact-route-email"
+                    >
+                      {route.email}
+                    </a>
+                    <span className="contact-route-detail">{route.detail}</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <footer
@@ -1847,13 +1952,15 @@ export function TheCourse({ routeLocale }: TheCourseProps = {}) {
             </footer>
           </article>
 
-          <CourseGateConnector
-            fromGate="08"
-            toGate="FINISH"
-            activeGate={activeGate}
-            variant="finish"
-            reducedMotion={reducedMotion}
-          />
+          <div className="connector-band-inner">
+            <CourseGateConnector
+              fromGate="08"
+              toGate="FINISH"
+              activeGate={activeGate}
+              variant="finish"
+              reducedMotion={reducedMotion}
+            />
+          </div>
         </div>
       </div>
     </section>

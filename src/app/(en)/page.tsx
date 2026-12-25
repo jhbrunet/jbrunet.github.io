@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { EditorialDualityBand } from '@/components/EditorialDualityBand';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';
 import { StartGateHero } from '@/components/StartGateHero';
@@ -22,6 +23,7 @@ export default function HomePage() {
       <SiteHeader routeLocale="en" currentPath="/" />
       <main className="course-main vt-page-main">
         <StartGateHero routeLocale="en" />
+        <EditorialDualityBand routeLocale="en" />
         <TheCourse routeLocale="en" />
         <SiteLegalFooter routeLocale="en" />
       </main>

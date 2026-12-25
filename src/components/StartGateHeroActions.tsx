@@ -9,6 +9,8 @@ interface StartGateHeroActionsProps {
   statement: string;
   fallLineCta: string;
   toolsCta: string;
+  calcCta: string;
+  calcHref: string;
   sfxHeroOn: string;
   sfxHeroOff: string;
 }
@@ -18,6 +20,8 @@ export function StartGateHeroActions({
   statement,
   fallLineCta,
   toolsCta,
+  calcCta,
+  calcHref,
   sfxHeroOn,
   sfxHeroOff,
 }: StartGateHeroActionsProps) {
@@ -60,6 +64,13 @@ export function StartGateHeroActions({
             className="pitch-cta-btn is-secondary"
           >
             {toolsCta}
+          </Link>{' '}
+          <Link
+            href={calcHref}
+            prefetch={false}
+            className="pitch-cta-btn is-ghost is-desktop-only-cta"
+          >
+            {calcCta}
           </Link>{' '}
           <button
             type="button"
