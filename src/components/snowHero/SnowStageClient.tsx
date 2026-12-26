@@ -24,6 +24,12 @@ export function SnowStageClient() {
       const day = stage.getBoundingClientRect().bottom > 180;
       setLight(day ? 'day' : section.getBoundingClientRect().bottom > 70 ? 'bio' : 'off');
     };
+    // The rendered snow is a nicety: a device without a GPU only fetches it once someone is there.
+    const wake = ['scroll', 'pointerdown', 'keydown'] as const;
+    const lay = () => {
+      section.dataset.plate = '1';
+      wake.forEach((type) => window.removeEventListener(type, lay));
+    };
     const goStatic = () => {
       if (gone) return;
       section.dataset.state = 'static';
@@ -34,6 +40,7 @@ export function SnowStageClient() {
       stage.querySelector<HTMLElement>('.snow-tagline')?.style.removeProperty('opacity');
       syncStaticLight();
       window.addEventListener('scroll', syncStaticLight, { passive: true });
+      wake.forEach((type) => window.addEventListener(type, lay, { passive: true }));
     };
 
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -50,6 +57,7 @@ export function SnowStageClient() {
       gone = true;
       stop?.();
       window.removeEventListener('scroll', syncStaticLight);
+      wake.forEach((type) => window.removeEventListener(type, lay));
     };
   }, []);
 

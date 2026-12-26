@@ -86,8 +86,14 @@ function leaveAt(t: number): [number, number] {
   while (i < LEAVE.length - 1 && t > LEAVE[i][0]) i += 1;
   const a = LEAVE[i - 1];
   const b = LEAVE[i];
+  const p = LEAVE[Math.max(0, i - 2)];
+  const q = LEAVE[Math.min(LEAVE.length - 1, i + 1)];
   const k = clamp((t - a[0]) / (b[0] - a[0]));
-  return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const at = (n: 1 | 2) =>
+    0.5 *
+    (2 * a[n] + (b[n] - p[n]) * k + (2 * p[n] - 5 * a[n] + 4 * b[n] - q[n]) * k * k +
+      (3 * a[n] - p[n] - 3 * b[n] + q[n]) * k * k * k);
+  return [at(1), at(2)];
 }
 
 export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') => boolean) {
@@ -97,6 +103,7 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
   let season = 0;
   let filmed = false;
   let marked = false;
+  let rested = 0;
   const drawn = SQUAD.map(() => 0);
 
   const wipe = () => {
@@ -133,7 +140,7 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
           const next = Math.min(to, s + 0.014);
           const a = squadAt(n, s);
           const b = squadAt(n, next);
-          engine.carve(a[0], a[1], b[0], b[1], (0.7 + (n % 3) * 0.09) * (0.8 + 0.2 * Math.sin(s * 13 + n * 2.3)), 3.4 + (n % 3) * 0.5);
+          engine.carve(a[0], a[1], b[0], b[1], (0.62 + (n % 3) * 0.1) * (0.8 + 0.2 * Math.sin(s * 13 + n * 2.3)), 3.4 + (n % 3) * 0.5);
           s = next;
         }
         drawn[n] = Math.max(drawn[n], to);
@@ -142,7 +149,10 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
 
     let ski = HOME;
     let show = 1;
-    let spray = 1;
+    // By day the snow hangs at the edges; once the light is back it settles.
+    if (state === 'home' && dawn > 0) rested = Math.min(1, rested + dt / 0.9);
+    else if (state !== 'home' || day) rested = 0;
+    let spray = 1 - 0.82 * rested;
     if (state === 'leaving') {
       const from = t;
       // Real footage of the end of the turn; without it, the dark simply closes in.
@@ -153,12 +163,12 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
           const next = Math.min(t, s + 0.03);
           const a = leaveAt(s);
           const b = leaveAt(next);
-          engine.carve(a[0], a[1], b[0], b[1], 0.85 * smooth(0.12, 0.45, s) * smooth(1.34, 0.85, s), 4.4);
+          engine.carve(a[0], a[1], b[0], b[1], 0.5 * smooth(0.2, 0.6, s) * smooth(1.34, 0.85, s), 4.4);
           s = next;
         }
       }
-      show = 1 - smooth(0.9, 1.36, t);
-      spray = (1 - 0.4 * smooth(0.2, 1, t)) * show;
+      show = 1 - smooth(0.82, 1.36, t);
+      spray = show;
       if (t >= 1.38 || clipDone) state = 'away';
     }
     if (state === 'away') {
@@ -167,6 +177,8 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     }
     if (state === 'returning') {
       if (filmed && clip !== null) {
+        // The first frames are boots under the panel and nothing else: wait for the racer.
+        show = smooth(0.14, 0.36, clip);
         spray = clamp((clip - 0.45) / 0.7);
         if (clipDone) state = 'home';
       } else {

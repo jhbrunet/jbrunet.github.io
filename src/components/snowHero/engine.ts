@@ -39,6 +39,8 @@ export interface SceneState {
   /** How visible the drawn tracks are. */
   tracks: number;
   wind: number;
+  /** How much of the skyline is in: it is fetched late. */
+  range: number;
   /** 1 = the light has gone and the page takes over. */
   out: number;
 }
@@ -67,6 +69,8 @@ export interface SnowEngine {
   heal(dt: number): void;
   /** Fresh snow: every drawn track goes, the racer’s own groove stays. */
   clear(): void;
+  /** The skyline, once it has arrived. */
+  setRange(img: HTMLImageElement): Promise<void>;
   render(s: SceneState): void;
   destroy(): void;
 }
@@ -88,9 +92,9 @@ export function openSnow(canvas: HTMLCanvasElement): WebGL2RenderingContext | nu
 const breathe = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 /** Decodes off the main thread; older browsers fall back to the image element. */
-async function decoded(img: HTMLImageElement): Promise<TexImageSource> {
+async function decoded(img: HTMLImageElement, alpha: PremultiplyAlpha = 'premultiply'): Promise<TexImageSource> {
   try {
-    return await createImageBitmap(img, { premultiplyAlpha: 'premultiply' });
+    return await createImageBitmap(img, { premultiplyAlpha: alpha });
   } catch {
     return img;
   }
@@ -218,9 +222,9 @@ export async function createSnowEngine(
   gl.clear(gl.COLOR_BUFFER_BIT);
   target(null, 1, 1);
 
-  const upload = (t: WebGLTexture, src: TexImageSource, mip: boolean) => {
+  const upload = (t: WebGLTexture, src: TexImageSource, mip: boolean, premultiply = true) => {
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
@@ -239,6 +243,10 @@ export async function createSnowEngine(
   gl.generateMipmap(gl.TEXTURE_2D);
   const video = texture(gl.LINEAR, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+
+  const far = texture(gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.generateMipmap(gl.TEXTURE_2D);
 
   await caughtUp();
 
@@ -343,6 +351,12 @@ export async function createSnowEngine(
       gl.colorMask(true, true, true, true);
       stirred = true;
     },
+    async setRange(img) {
+      const bits = await decoded(img, 'none');
+      gl.activeTexture(gl.TEXTURE0);
+      upload(far, bits, true, false);
+      if ('close' in bits) bits.close();
+    },
     render(s) {
       // Seen along the ground the tracks need smaller copies, or they break into dots.
       const flat = s.cam.tilt > 0.15;
@@ -386,7 +400,7 @@ export async function createSnowEngine(
       rect4(u.uStR, STILL);
       rect4(u.uGaR, GATE);
       rect4(u.uViR, videoRect);
-      [tile, trail, text, still, gate, video].forEach((t, i) => {
+      [tile, trail, text, still, gate, video, far].forEach((t, i) => {
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, t);
       });
@@ -397,6 +411,8 @@ export async function createSnowEngine(
       gl.uniform1i(u.uStill, 3);
       gl.uniform1i(u.uGate, 4);
       gl.uniform1i(u.uVideo, 5);
+      gl.uniform1i(u.uFar, 6);
+      gl.uniform1f(u.uFarOn, s.range);
       draw();
       gl.activeTexture(gl.TEXTURE0);
     },

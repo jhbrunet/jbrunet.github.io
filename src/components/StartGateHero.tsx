@@ -15,7 +15,7 @@ interface StartGateHeroProps {
 
 /* Runs before first paint: the full intro plays once per visit, never for reduced motion. */
 const INTRO_GATE_SCRIPT =
-  "try{var s=document.getElementById('start-gate');if(matchMedia('(prefers-reduced-motion: reduce)').matches)s.dataset.state='static';else if(sessionStorage.getItem('jb_run_seen')||location.hash)s.dataset.state='return';}catch(e){}";
+  "try{var s=document.getElementById('start-gate');if(matchMedia('(prefers-reduced-motion: reduce)').matches){s.dataset.state='static';s.dataset.plate='1'}else if(sessionStorage.getItem('jb_run_seen')||location.hash)s.dataset.state='return';}catch(e){}";
 
 export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
   preload('/fonts/Libron-Italic.woff2', {

@@ -140,6 +140,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   let season: ReturnType<typeof createSeason> | null = null;
   let away: HTMLVideoElement | null = null;
   let clip: HTMLVideoElement | null = null;
+  let range = 0;
+  let rangeIn = false;
 
   const cam = { cx: 0, cy: 0, u: 1, zoom: 1, tilt: 0, shift: 0 };
 
@@ -283,16 +285,15 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (!live) {
       zoom = Math.exp(Math.log(MARK_ZOOM) * (1 - glide(clock / 1.25)));
       ink = smooth(0.5, 1.95, clock);
-      if (!videoOn && clock > 0.48 && video) {
+      if (!videoOn && clock > 0.38 && video) {
         videoOn = true;
-        show = 1;
         video.playbackRate = Math.min(rush * PACE, 3);
         video.play().catch(() => {
           videoDone = true;
         });
       }
       if (videoOn && video && rush > 1 && video.playbackRate < 3) video.playbackRate = 3;
-      if (clock > 0.8) section.dataset.state = 'arrive';
+      if (clock > 1.1) section.dataset.state = 'arrive';
       if (clock > 1.35 && mark) mark.hidden = true;
       if (clock > 2.2 && (videoDone || clock > 4)) {
         videoDone = true;
@@ -302,6 +303,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
         ink = 1;
       }
     }
+    if (!live && videoOn) show = Math.min(1, show + dt / 0.15);
     if (videoOn && !videoDone && video) {
       engine.pushVideoFrame();
       const t = video.currentTime;
@@ -324,7 +326,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     cam.u = layout.u;
     cam.zoom = zoom * (1 + (tall ? -0.13 : 0.05) * e);
     cam.tilt = 1.33 * e;
-    cam.shift = (tall ? 440 : 200) * e;
+    cam.shift = (tall ? 330 : 200) * e;
     cam.cx = layout.cx + parallax.x * 9 + (tall ? 40 : -110) * e;
     cam.cy = layout.cy + parallax.y * 5;
     if (zoom > 1.0005) {
@@ -367,6 +369,15 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (live && p > 0.02 && !away) {
       away = loadClip('/media/hero/run-away.mp4');
       video ??= loadClip(runSrc());
+      const img = new Image();
+      img.src = '/media/hero/run-range.webp';
+      loaded(img)
+        .then(() => engine?.setRange(img))
+        .then(() => {
+          rangeIn = true;
+          queue();
+        })
+        .catch(() => {});
     }
     let spray: number;
     let ski: readonly [number, number] = skiAt(2.2);
@@ -396,7 +407,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       ski = skiAt(runT);
       spray = show * smooth(0.45, 1.15, runT);
     }
-    if (videoDone && !clip && settle < 1) settle = clamp(settle + dt / 0.3);
+    if (videoDone && !clip && settle < 1) settle = clamp(settle + dt / 0.45);
+    if (rangeIn && range < 1) range = Math.min(1, range + dt / 0.5);
     engine.render({
       cam,
       dusk: smooth(0.02, 0.98, p),
@@ -412,7 +424,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       // Your tracks close over at dusk; the squad's are the only ones the night keeps.
       tracks: p < 0.4 ? 1 - smooth(0.05, 0.22, p) : 0.9 - 0.4 * dawn,
       wind: gust,
-      out: smooth(1.1, 0.62, bioTop / vh),
+      range,
+      out: smooth(1.18, 0.74, bioTop / vh),
     });
     setLight(rect.bottom < 70 ? 'off' : bioTop < 0 ? 'bio' : p > 0.58 ? 'dusk' : 'day');
 

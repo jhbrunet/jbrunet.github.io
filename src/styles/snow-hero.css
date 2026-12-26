@@ -134,7 +134,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 
 /* Lands with the last letters of the name. */
 .snow-hero[data-state='arrive'] .snow-tagline {
-  transition: opacity 520ms var(--ease-physical) 800ms, transform 620ms var(--ease-physical) 760ms;
+  transition: opacity 520ms var(--ease-physical) 500ms, transform 620ms var(--ease-physical) 460ms;
 }
 
 /* There is more hill below: one hairline, gone at the first scroll. */
@@ -151,12 +151,14 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   transform-origin: 50% 0;
 }
 
+.snow-hero[data-state='arrive'] .snow-cue,
 .snow-hero[data-state='live'] .snow-cue,
 .snow-hero[data-state='static'] .snow-cue {
   opacity: 1;
   transform: none;
 }
 
+.snow-hero[data-state='arrive'] .snow-cue,
 .snow-hero[data-state='live'] .snow-cue {
   transition: transform 900ms var(--ease-physical) 500ms;
 }
@@ -260,10 +262,10 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   gap: var(--space-1) 2.2em;
   margin-top: 2.2em;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: clamp(13px, 1.05vw, 18px);
   font-weight: 400;
   line-height: 1.5;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
 }
 
 /* The result is the headline; the sentence only introduces it. */
@@ -604,7 +606,7 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
 
 /* ---------- No motion wanted: one finished frame, then the page ---------- */
 /* The same hill, rendered once: real snow, tracks and spray, fetched only here. */
-.snow-hero[data-state='static'] .snow-stage::before {
+.snow-hero[data-state='static'][data-plate] .snow-stage::before {
   content: '';
   position: absolute;
   z-index: 1;

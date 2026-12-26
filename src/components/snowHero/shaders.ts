@@ -42,13 +42,13 @@ export const SCENE_FS = `#version 300 es
 precision highp float;out vec4 o;
 uniform vec3 uSpray;uniform float uTrk,uFoot;uniform vec2 uRes,uC;uniform float uSun,uWind,uOut,uU,uTh,uF,uShift,uTime,uDusk,uInk,uVid,uShow,uZoom,uDawn;
 uniform vec4 uTrR,uTxR,uStR,uGaR,uViR;uniform vec2 uTrP;
-uniform sampler2D uTile,uTrail,uText,uStill,uGate,uVideo;
+uniform sampler2D uTile,uTrail,uText,uStill,uGate,uVideo,uFar;uniform float uFarOn;
 const float YP=862.;
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 vec2 cv,cs;float cy;
 float tf=1.;
-vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u)*vec4(tf,tf,tf,1.);}
+vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u)*vec4(tf,tf,tf,1.-.85*smoothstep(.45,.8,uDusk)*(1.-uDawn));}
 float th(vec4 t){return -max(4.0*t.r,6.2*t.a)+2.4*t.g;}
 float hill(float x,float s){float a=texture(uTile,vec2(x*.031+s,.13+s)).a,b=texture(uTile,vec2(x*.11+s*1.7,.57)).a,c=texture(uTile,vec2(x*.47+s,.29)).b;return (a-.5)*1.1+(b-.5)*.42+(c-.5)*.05;}
 vec2 bill(vec2 d,float t0,float sn,float co){float q=YP-t0,z=uF+q*sn;return vec2(uC.x+d.x*z/uF,t0+uC.y+d.y*z/uF-(YP-q*co));}
@@ -71,33 +71,34 @@ void main(){
  vec3 top=mix(lin(vec3(.70,.79,.89)),lin(vec3(.031,.045,.085)),smoothstep(.15,1.,dusk));
  vec3 mid=mix(top,lin(mix(vec3(.20,.27,.40),vec3(.22,.29,.38),uDawn)),.55*dusk);
  float side=exp(-pow((d.x+260.)/900.,2.));
- vec3 sky=mix(mid,top,smoothstep(.05,.9,up));sky=mix(sky,glow,exp(-max(up,0.)*mix(5.,9.,dusk))*(.30+.62*side)*(1.-.55*late));
- sky+=uDawn*(dawnC*exp(-max(up,0.)*8.5)*(.22+.95*exp(-pow((d.x-uSun)/560.,2.)))+lin(vec3(.34,.43,.56))*exp(-max(up,0.)*1.25)*.62);
+ float us=max(up-.24*uFarOn,0.);
+ vec3 sky=mix(mid,top,smoothstep(.05,.9,up));sky=mix(sky,glow,exp(-us*mix(5.,7.,dusk))*(.30+.62*side)*(1.-.992*late));
+ sky+=uDawn*(dawnC*exp(-us*7.)*(.16+.95*exp(-pow((d.x-uSun)/470.,2.)))+lin(vec3(.34,.43,.56))*exp(-us*1.5)*.62);
  float aa=1.4/(520.*uU);
- vec3 haze=mix(flat_,mid,.45)*mix(.96,.62,dusk);haze=mix(haze,glow,.10*(1.-late))+uDawn*dawnC*mix(.02,.06,side)+uDawn*lin(vec3(.17,.21,.27));
- // the sun comes back, low, between the racer and the gate
- vec3 mist=mix(sky,haze,.5)+uDawn*dawnC*.30*exp(-pow((d.x-uSun)/380.,2.));
- vec2 sd=vec2(d.x-uSun,(up-mix(.03,.142,uDawn))*520.);float sr=length(sd);
- sky+=uDawn*uDawn*(vec3(2.4,1.75,1.05)*exp(-pow(sr/13.,2.))+vec3(1.,.66,.36)*.75*exp(-sr/26.)+dawnC*.85*exp(-sr/95.)+dawnC*.16*exp(-sr/300.));
- // one long, low Laurentian ridge, far off
- {float hh=.052+.050*exp(-pow((d.x-520.)/430.,2.))+.030*exp(-pow((d.x+420.)/380.,2.))+.016*hill(d.x*.0042,.11);
-  hh+=(texture(uTile,vec2(d.x*.021,.4)).b-.56)*.006;
-  vec3 c=lin(mix(vec3(.62,.70,.80),vec3(.088,.112,.185),smoothstep(.1,.9,dusk)));c+=uDawn*dawnC*.16*exp(-pow((d.x-uSun)/420.,2.));
-  c=mix(c,mist,clamp((hh-up)/.12,0.,1.)*.62);
-  sky=mix(sky,c,smoothstep(hh+aa,hh-aa,up));}
+ vec3 haze=mix(flat_,mid,.45)*mix(.96,.62,dusk);haze=mix(haze,glow,.10*(1.-smoothstep(.25,.6,dusk)));haze=mix(haze,flat_*vec3(.86,.92,1.06),.30*smoothstep(.3,.7,dusk)*(1.-late))+uDawn*dawnC*mix(.02,.06,side)+uDawn*lin(vec3(.17,.21,.27));
+ // the sun comes back behind the range: a bloom on the skyline, never a disc
+ vec3 mist=mix(sky,haze,.62)+uDawn*dawnC*.22*exp(-pow((d.x-uSun)/360.,2.));
+ vec2 sd=vec2(d.x-uSun,(up-.292)*520.);float sr=length(sd*vec2(.82,1.));
+ vec3 blaze=uDawn*uDawn*(vec3(1.9,1.55,1.12)*exp(-pow(sr/26.,2.))+vec3(1.,.64,.36)*.55*exp(-sr/52.)+dawnC*.30*exp(-sr/190.));
+ sky+=blaze;
+ // a real valley, from the training footage: near face on the left, the high range far behind
+ if(uFarOn>0.&&up>-.05){vec2 fu=vec2((d.x+800.)/1580.,1.-(up*520.+104.)/410.);vec2 fx=vec2(1./1580.,1./410.);
+  // past either end the same rock turns back at another scale, so it never reads as a mirror
+  float o_=max(-fu.x,fu.x-1.);if(o_>0.){fu.y-=o_*.55;fu.x=fu.x<0.?o_*.58:1.-o_*.58;}
+  if(fu.y>0.){vec4 F=texture(uFar,fu);float A_=F.a;
+   vec3 rk=mix(vec3(.40,.47,.57),vec3(.040,.058,.100),smoothstep(.1,.85,dusk)),sw=mix(vec3(.86,.89,.94),vec3(.205,.265,.385),smoothstep(.1,.85,dusk));
+   vec3 c=lin(mix(rk,sw,smoothstep(.10,.92,F.r)));
+   c=mix(c,mix(glow,vec3(1.),.2)*(.25+.75*F.r),.34*smoothstep(.12,.45,dusk)*(1.-smoothstep(.5,.8,dusk))*smoothstep(-900.,700.,d.x));
+   // air: the far range takes on the colour of the sky behind it
+   c=mix(c,mix(mist,sky,.3),F.g*mix(.62,.34,late)+.10*uDawn*F.g);
+   c+=uDawn*dawnC*(.02+.18*F.r)*F.g*exp(-pow((d.x-uSun)/420.,2.));
+   float edge=clamp(A_-texture(uFar,fu+vec2(sign(d.x-uSun)*-1.6,-3.4)*fx).a,0.,1.);
+   c+=uDawn*edge*(vec3(1.5,.80,.36)*exp(-pow((d.x-uSun)/330.,2.))+dawnC*.10);
+   c=mix(c,mist,smoothstep(.17,-.02,up)*.78);
+   sky=mix(sky,c,A_*uFarOn);sky+=blaze*.42*A_*uFarOn;}}
  // our own slope: it falls from upper left to lower right, so this is a pitch and not a plain
- {float hh=.012+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.010*hill(d.x*.006,.73);
-  // the spruces along its far edge, in clumps, the way a cut run leaves them
-  float tr=0.;for(int i=0;i<2;i++){float k=float(i),cw=mix(15.,9.,k),x=d.x+k*211.;float c0=floor(x/cw);
-   for(int j=-1;j<2;j++){float c=c0+float(j);float a=hs(vec2(c,3.1+k*7.)),b=hs(vec2(c,9.7+k*5.));
-    float clump=smoothstep(.40,.62,texture(uTile,vec2((c*cw-k*211.)*.00085,.37)).a);
-    float ht=mix(40.,24.,k)*(.35+.65*a)*clump*(1.-.72*exp(-pow((c*cw-uSun-10.)/150.,2.)));
-    float dx=abs(x-(c+.5+.55*(b-.5))*cw);float y=(up-hh)*520.;
-    float t=clamp(y/max(ht,.01),0.,1.);float saw=.72+.28*abs(fract(t*(5.+3.*b))*2.-1.);
-    float wd=(1.-t)*ht*.21*saw+.35;tr=max(tr,step(1.,ht)*smoothstep(wd+.7/uU,wd-.7/uU,dx)*smoothstep(ht+.7,ht-.7,y));}}
-  vec3 tc=lin(mix(vec3(.23,.31,.38),vec3(.030,.043,.075),smoothstep(.1,.9,dusk)));
-  tc+=uDawn*dawnC*.10*exp(-pow((d.x-uSun)/330.,2.));tc=mix(tc,mist,.30*(1.-.55*late)+.16*smoothstep(26.,0.,(up-hh)*520.));
-  sky=mix(sky,tc,tr);
+ {float hh=.012+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.016*hill(d.x*.006,.73)+.0035*hill(d.x*.041,.21);float blow=smoothstep(.07,0.,up-hh)*(.30+.5*texture(uTile,vec2(d.x/1500.-uTime*.012,.19+up*.25)).a);
+  sky=mix(sky,mix(haze,mist,.45),blow*.8*uFarOn*step(hh,up));
   sky=mix(sky,haze*mix(1.,.90,smoothstep(0.,.14,up)*late),smoothstep(hh+aa,hh-aa,up));}
  vec3 col=sky;
  if(den>.004){
@@ -107,7 +108,7 @@ void main(){
   float far=1.-exp(-pow(max(q-250.,0.)/2100.,1.25));far*=smoothstep(.0,.5,uTh);
   mat2 R1=mat2(.985,-.17,.17,.985),R2=mat2(.93,.36,-.36,.93);
   vec4 A=texture(uTile,R1*p/760.),B=texture(uTile,R2*p/171.),D=texture(uTile,p/2900.+.37);
-  float mac=smoothstep(1.15,.22,px);vec2 g=(A.rg*R1)*mix(.17,.25,mac)+(B.rg*R2)*mix(.13,.21,mac);
+  float mac=smoothstep(1.15,.22,px);float near=smoothstep(1.35,3.6,uZoom);vec2 g=(A.rg*R1)*mix(.17,.25,mac)*(1.-.62*near)+(B.rg*R2)*mix(.13,.21,mac)*(1.-.45*near);
   // old lines through the same turn: scraped arcs, faint, all bending the same way
   vec2 e=(p-vec2(1250.,520.))*vec2(1.,1.9);float r=length(e);float an=atan(e.x,e.y);
   float band=exp(-pow((r-1000.)/190.,2.))*smoothstep(560.,800.,p.y);
@@ -136,7 +137,7 @@ void main(){
   L+=uDawn*dawnC*path*(1.7+rake*3.6)*smoothstep(-700.,900.,q)/max(flat_.b,.05)*.30;
  col=sn_*L*mix(vec3(1.),vec3(.80,.90,1.03),cut*.85);
   // by night a cut edge holds a little more of the sky than the snow round it
-  col*=1.+late*(1.-.45*uDawn)*vec3(1.95,2.,1.85)*max(t0.r,t0.a*.7);
+  col*=1.+late*(1.-.45*uDawn)*vec3(1.7,1.76,1.66)*max(t0.r,t0.a*.7);
   {float k=1.-smoothstep(.0,.5,dusk);float sd=0.;
    for(int i=0;i<2;i++){vec2 b=i==0?vec2(953.,1117.):vec2(1334.,1125.);vec2 r_=p-b;float x_=r_.x/560.;float y_=r_.y-r_.x*.045;
     float pan=smoothstep(.20,.26,x_)*smoothstep(.62,.55,x_);float wd=mix(3.2,8.5,pan)+x_*3.;
@@ -145,9 +146,9 @@ void main(){
   if(uDawn>0.){float m=uSun*sn/uF,s2=0.;
    float l=p.y-YP;vec2 b=vec2(p.x+m*l,YP-l*.8),u=(b-uStR.xy)/uStR.zw;if(l>0.&&u.x>0.&&u.x<1.&&u.y>0.)s2=textureLod(uStill,u,1.6+l*.008).a*smoothstep(0.,46.,l)*uShow*uVid;
    l=p.y-1122.;b=vec2(p.x+m*l,1122.-l*.8);u=(b-uGaR.xy)/uGaR.zw;if(l>0.&&u.x>0.&&u.x<1.&&u.y>0.)s2=max(s2,textureLod(uGate,u,1.6+l*.008).a);
-   col*=mix(vec3(1.),vec3(.30,.36,.60),s2*uDawn*.9);}
+   col*=mix(vec3(1.),vec3(.30,.36,.60),s2*uDawn*.62);}
   // weight on the snow once the day shadows are gone
-  if(late>0.){vec4 e4=vec4(exp(-dot((p-vec2(400.,862.))/vec2(74.,60.),(p-vec2(400.,862.))/vec2(74.,60.))),exp(-dot((p-vec2(560.,884.))/vec2(84.,60.),(p-vec2(560.,884.))/vec2(84.,60.))),exp(-dot((p-vec2(953.,1119.))/vec2(26.,40.),(p-vec2(953.,1119.))/vec2(26.,40.))),exp(-dot((p-vec2(1334.,1127.))/vec2(26.,40.),(p-vec2(1334.,1127.))/vec2(26.,40.))));
+  if(late>0.){vec4 e4=vec4(exp(-dot((p-(uSpray.xy+vec2(-26.,-2.)))/vec2(74.,60.),(p-(uSpray.xy+vec2(-26.,-2.)))/vec2(74.,60.))),exp(-dot((p-(uSpray.xy+vec2(134.,20.)))/vec2(84.,60.),(p-(uSpray.xy+vec2(134.,20.)))/vec2(84.,60.))),exp(-dot((p-vec2(953.,1119.))/vec2(26.,40.),(p-vec2(953.,1119.))/vec2(26.,40.))),exp(-dot((p-vec2(1334.,1127.))/vec2(26.,40.),(p-vec2(1334.,1127.))/vec2(26.,40.))));
    col*=1.-late*(.45*uShow*uVid*min(1.,e4.x+e4.y)+.28*(e4.z+e4.w));}
   // sparkle
   vec2 sp=p*mix(.9,2.2,smoothstep(1.,4.,uZoom));vec2 id=floor(sp);float rn=hs(id);float gl=step(.9965,rn)*smoothstep(.55,.0,length(fract(sp)-.5));
@@ -175,7 +176,10 @@ void main(){
  vec2 vu=(b-uViR.xy)/uViR.zw;vec4 V=vec4(0.);
  if(uVid<1.&&vu.x>0.&&vu.x<1.&&vu.y>.002&&vu.y<.998){V.rgb=max(texture(uVideo,vec2(vu.x,vu.y*.5)).rgb-.012,0.);V.a=clamp(1.02-1.03*texture(uVideo,vec2(vu.x,.5+vu.y*.5)).r,0.,1.);}
  S*=1.-late*smoothstep(.80,.70,S.a)*smoothstep(765.,800.,b.y)*smoothstep(535.,600.,b.x);
- S=mix(V,S,uVid);S*=smoothstep(0.,.55,uShow)*(1.-uSpray.z*smoothstep(70.,-10.,b.x-uSpray.x)*smoothstep(mix(-34.,-112.,uVid),mix(-6.,-60.,uVid),b.y-uSpray.y));
+ S=mix(V,S,uVid);S*=smoothstep(0.,.55,uShow)*(1.-uSpray.z*max(uVid,step(1000.,uViR.z))*smoothstep(70.,-10.,b.x-uSpray.x)*smoothstep(mix(-34.,-112.,uVid),mix(-6.,-60.,uVid),b.y-uSpray.y));
+ // the camera panned faster than the back leg: from there on the plume off the edges covers it
+ float gone=(1.-uVid)*step(uViR.z,1000.)*smoothstep(430.,500.,uSpray.x);
+ if(gone>0.&&S.a>0.){vec2 w_=b-uSpray.xy-vec2(38.,-46.);float n_=(texture(uTile,w_/420.+uTime*.2).a-.5)*120.+(texture(uTile,w_/170.-uTime*.3).b-.56)*70.;S*=1.-gone*smoothstep(70.,-20.,w_.x+n_)*smoothstep(-92.,-50.,w_.y+n_*.4);}
  vec3 sc=lin(S.rgb/max(S.a,.004))*S.a;
  float rim=0.;if(uDawn>0.&&S.a>.02&&uShow>0.){vec2 k=normalize(vec2(uSun-d.x,-150.));
   if(uVid>0.){vec2 e=k/uStR.zw;rim=(clamp(S.a-texture(uStill,uv+e*2.).a,0.,1.)+.22*clamp(S.a-texture(uStill,uv+e*7.).a,0.,1.))*uVid;}
@@ -183,7 +187,7 @@ void main(){
    rim+=clamp(V.a-clamp(max(a1,a2),0.,1.),0.,1.)*(1.-uVid)*.85;}
   rim*=smoothstep(uSun-330.,uSun-90.,d.x)*1.3;}
  // leaving the light: the racer goes dark first, and only then goes
- col=col*(1.-S.a)+sc*body*mix(.12,1.,smoothstep(0.,.9,uShow))+rim*uDawn*vec3(1.6,.74,.28)*smoothstep(YP-60.,YP-190.,b.y)*S.a;
+ col=col*(1.-S.a)+sc*body*mix(.03,1.,smoothstep(.1,.95,uShow))+rim*uDawn*vec3(1.6,.74,.28)*smoothstep(YP-60.,YP-190.,b.y)*S.a;
  // the snow the edges throw: it hides the skis here just as it does in the footage, and hangs in slow time
  if(uSpray.z>0.){
   vec2 v=(uSpray.xy-b)+vec2(96.,20.);float r=length(v),an=atan(v.y,abs(v.x)+18.);
@@ -196,10 +200,12 @@ void main(){
   float pw=body_*fall*(.98+2.3*g1+1.5*g3*smoothstep(60.,240.,r)+.9*g4);
   // powder boiling at the edges themselves
   vec2 bo=(b-uSpray.xy-vec2(38.,8.))/vec2(165.,34.);pw=max(pw,(.98+2.6*g3+1.2*g1*smoothstep(60.,150.,r)+.9*g4)*exp(-dot(bo,bo)*1.15));
+  if(gone>0.){vec2 pl=(b-uSpray.xy-vec2(24.,-42.))/vec2(180.,88.);float turn=pl.x*.35;pl.y+=turn;pw=max(pw,gone*(1.18+2.2*g3+1.5*g1+1.3*g4)*exp(-dot(pl,pl)*1.25)*smoothstep(170.,60.,b.x-uSpray.x));}
   pw=smoothstep(.04,.92,pw)*uSpray.z*(1.-.62*late*(1.-uDawn));
   float hi=clamp(an*1.1+.35+g1*2.6+g3*1.6,0.,1.);
   vec3 pc=mix(lin(vec3(.76,.83,.925)),lin(vec3(.985,.992,1.)),hi);
   pc*=mix(vec3(1.),vec3(1.02,.86,.82),smoothstep(.1,.5,dusk));pc=mix(pc,lin(mix(vec3(.13,.18,.30),vec3(.24,.31,.45),hi)),late);
+  pc*=1.+.55*gone;
   vec2 sv=(d-vec2(uSun,-70.))/vec2(600.,520.);
   pc+=uDawn*vec3(1.5,.70,.30)*(.10+1.15*exp(-dot(sv,sv)))*(.45+.9*hi)*(1.25-.75*pw);
   col=mix(col,pc,pw);}
