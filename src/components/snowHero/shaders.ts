@@ -40,14 +40,15 @@ precision mediump float;out vec4 o;uniform vec4 uK;void main(){o=uK;}`;
 
 export const SCENE_FS = `#version 300 es
 precision highp float;out vec4 o;
-uniform vec2 uRes,uC;uniform float uSun,uWind,uOut,uU,uTh,uF,uShift,uTime,uDusk,uInk,uVid,uShow,uZoom,uDawn;
+uniform vec3 uSpray;uniform vec2 uRes,uC;uniform float uSun,uWind,uOut,uU,uTh,uF,uShift,uTime,uDusk,uInk,uVid,uShow,uZoom,uDawn;
 uniform vec4 uTrR,uTxR,uStR,uGaR,uViR;uniform vec2 uTrP;
 uniform sampler2D uTile,uTrail,uText,uStill,uGate,uVideo;
 const float YP=862.;
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 vec2 cv,cs;float cy;
-vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u);}
+float tf=1.;
+vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u)*vec4(tf,tf,tf,1.);}
 float th(vec4 t){return -max(4.0*t.r,6.2*t.a)+2.4*t.g;}
 float hill(float x,float s){float a=texture(uTile,vec2(x*.031+s,.13+s)).a,b=texture(uTile,vec2(x*.11+s*1.7,.57)).a,c=texture(uTile,vec2(x*.47+s,.29)).b;return (a-.5)*1.1+(b-.5)*.42+(c-.5)*.05;}
 vec2 bill(vec2 d,float t0,float sn,float co){float q=YP-t0,z=uF+q*sn;return vec2(uC.x+d.x*z/uF,t0+uC.y+d.y*z/uF-(YP-q*co));}
@@ -85,20 +86,22 @@ void main(){
   float near=exp(-pow((d.x-uSun)/420.,2.));c+=uDawn*dawnC*(.30-.12*k)*near;
   float foot=clamp((hh-up)/(.13+.02*k),0.,1.);c=mix(c,mist,foot*(.74-.04*k));
   sky=mix(sky,c,smoothstep(hh+aa,hh-aa,up));}
- sky=mix(sky,haze,smoothstep(.02,-.004,up));
+ // our own slope: it falls from upper left to lower right, so this is a pitch and not a plain
+ {float hh=.012+.215*pow(smoothstep(760.,-1300.,d.x),1.35)+.012*hill(d.x*.006,.73);hh+=(texture(uTile,vec2(d.x*.03,.9)).b-.75)*.0015;
+  sky=mix(sky,haze*mix(1.,.90,smoothstep(0.,.14,up)*late),smoothstep(hh+aa,hh-aa,up));}
  vec3 col=sky;
  if(den>.004){
   float q=(YP-uC.y-d.y)/den,z=uF+q*sn;
   vec2 p=vec2(uC.x+d.x*z/uF,YP-q);
   float px=z/uF/uU; // world units per pixel
-  float far=1.-exp(-pow(max(q-250.,0.)/2100.,1.25));
+  float far=1.-exp(-pow(max(q-250.,0.)/2100.,1.25));far*=smoothstep(.0,.5,uTh);
   mat2 R1=mat2(.985,-.17,.17,.985),R2=mat2(.93,.36,-.36,.93);
   vec4 A=texture(uTile,R1*p/760.),B=texture(uTile,R2*p/171.),D=texture(uTile,p/2900.+.37);
-  float mac=smoothstep(1.15,.22,px);vec2 g=(A.rg*R1)*mix(.17,.34,mac)+(B.rg*R2)*mix(.13,.30,mac);
+  float mac=smoothstep(1.15,.22,px);vec2 g=(A.rg*R1)*mix(.17,.25,mac)+(B.rg*R2)*mix(.13,.21,mac);
   // old lines through the same turn: scraped arcs, faint, all bending with his
   vec2 e=(p-vec2(1250.,520.))*vec2(1.,1.9);float r=length(e);float an=atan(e.x,e.y);
   float band=exp(-pow((r-1000.)/190.,2.))*smoothstep(560.,800.,p.y);
-  float s1=texture(uTile,vec2(an*.21,r/300.)).b,s2=texture(uTile,vec2(an*.21,(r+2.2)/300.)).b;
+  float rr=r+(texture(uTile,vec2(an*.6,.31)).a-.5)*46.;float s1=texture(uTile,vec2(an*.21,rr/300.)).b,s2=texture(uTile,vec2(an*.21,(rr+2.2)/300.)).b;
   g+=normalize(e*vec2(1.,1.9))*(s2-s1)*1.7*band;
   // groomer corduroy, only resolvable up close
   float cp=p.x/6.2+.35*(D.a-.5);float cv_=smoothstep(3.4,1.1,px*1.6)*(1.-band*.85);
@@ -106,7 +109,7 @@ void main(){
   // terrain rolls
   g.y+=(texture(uTile,vec2(.31,p.y/1900.)).a-.5)*.10;
   // carved trails
-  vec4 t0=trail(p);float ep=max(1.1,px);
+  tf=1.-smoothstep(.06,.32,dusk);vec4 t0=trail(p);float ep=max(1.1,px);
   float h0=th(t0);vec2 tg=vec2(th(trail(p+vec2(ep,0.)))-h0,th(trail(p+vec2(0.,ep)))-h0)/ep;
   g+=tg*.60;
   float lit=max(0.,1.-dot(g,lxy)*min(1./tl,4.2)*.62)/sqrt(1.+dot(g,g));
@@ -128,9 +131,12 @@ void main(){
     sd=max(sd,smoothstep(-.004,.006,x_)*smoothstep(1.,.86,x_)*smoothstep(wd+2.,wd-2.,abs(y_))*mix(.8,1.,pan));}
    col*=mix(vec3(1.),vec3(.40,.50,.66),sd*k*.85);}
   if(uDawn>0.){float m=uSun*sn/uF,s2=0.;
-   float l=p.y-YP;vec2 b=vec2(p.x+m*l,YP-l*.8),u=(b-uStR.xy)/uStR.zw;if(l>0.&&u.x>0.&&u.x<1.&&u.y>0.)s2=textureLod(uStill,u,1.6+l*.008).a;
+   float l=p.y-YP;vec2 b=vec2(p.x+m*l,YP-l*.8),u=(b-uStR.xy)/uStR.zw;if(l>0.&&u.x>0.&&u.x<1.&&u.y>0.)s2=textureLod(uStill,u,1.6+l*.008).a*smoothstep(0.,46.,l);
    l=p.y-1122.;b=vec2(p.x+m*l,1122.-l*.8);u=(b-uGaR.xy)/uGaR.zw;if(l>0.&&u.x>0.&&u.x<1.&&u.y>0.)s2=max(s2,textureLod(uGate,u,1.6+l*.008).a);
    col*=mix(vec3(1.),vec3(.30,.36,.60),s2*uDawn*.9);}
+  // weight on the snow once the day shadows are gone
+  if(late>0.){vec4 e4=vec4(exp(-dot((p-vec2(400.,862.))/vec2(74.,60.),(p-vec2(400.,862.))/vec2(74.,60.))),exp(-dot((p-vec2(560.,884.))/vec2(84.,60.),(p-vec2(560.,884.))/vec2(84.,60.))),exp(-dot((p-vec2(953.,1119.))/vec2(26.,40.),(p-vec2(953.,1119.))/vec2(26.,40.))),exp(-dot((p-vec2(1334.,1127.))/vec2(26.,40.),(p-vec2(1334.,1127.))/vec2(26.,40.))));
+   col*=1.-late*(.45*min(1.,e4.x+e4.y)+.28*(e4.z+e4.w));}
   // sparkle
   vec2 sp=p*mix(.9,2.2,smoothstep(1.,4.,uZoom));vec2 id=floor(sp);float rn=hs(id);float gl=step(.9965,rn)*smoothstep(.55,.0,length(fract(sp)-.5));
   gl*=.5+.5*sin(uTime*1.3+rn*900.+uC.x*.05);col+=gl*(.30*sunT*w+.12*late)*lit*smoothstep(2.4,.6,px);
@@ -140,7 +146,7 @@ void main(){
    float n1=A.b-.75,n2=B.b-.75;vec2 wob=vec2(n1,n2)*1.5/uTxR.zw;
    float bi=.6;float c0=texture(uText,tu+wob,bi).r;float hal=textureLod(uText,tu,4.6).r;
    float core=smoothstep(.34,.66,c0+n2*.26);
-   float soak=smoothstep(0.,.34,uInk*1.7-(1.-tu.x)*.62-(1.-c0)*.35-(D.a*.55+A.a*.35));
+   float soak=smoothstep(0.,.34,uInk*1.7+.5*uInk*uInk*uInk*uInk-(1.-tu.x)*.62-(1.-c0)*.35-(D.a*.55+A.a*.35));
    float pool=.95+.34*(D.a-.5)+.24*n1+.20*n2;
    soak*=smoothstep(.0,.5,uInk);
    float dn=(core*pool+hal*.085)*soak;
@@ -150,17 +156,36 @@ void main(){
   col=mix(col,haze,far);
  }
  // cut-outs stand upright on the hill
- vec3 body=mix(vec3(1.),vec3(.92,.80,.74),smoothstep(.1,.5,dusk));body=mix(body,vec3(.085,.115,.20),late);body+=uDawn*vec3(.10,.05,.03);
+ vec3 body=mix(vec3(1.),vec3(.92,.80,.74),smoothstep(.1,.5,dusk));body=mix(body,vec3(.085,.115,.20)*mix(.55,1.,uDawn),late);body+=uDawn*vec3(.10,.05,.03);
  vec2 b=bill(d,YP,sn,co);
  vec2 uv=(b-uStR.xy)/uStR.zw;vec4 S=vec4(0.);
  if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.)S=texture(uStill,uv);
  vec2 vu=(b-uViR.xy)/uViR.zw;vec4 V=vec4(0.);
  if(uVid<1.&&vu.x>0.&&vu.x<1.&&vu.y>.002&&vu.y<.998){V.rgb=max(texture(uVideo,vec2(vu.x,vu.y*.5)).rgb-.012,0.);V.a=clamp(1.02-1.03*texture(uVideo,vec2(vu.x,.5+vu.y*.5)).r,0.,1.);}
- S*=1.-late*smoothstep(.80,.70,S.a)*step(790.,b.y)*step(565.,b.x);
- S=mix(V,S,uVid);S*=uShow;
+ S*=1.-late*smoothstep(.80,.70,S.a)*smoothstep(765.,800.,b.y)*smoothstep(535.,600.,b.x);
+ S=mix(V,S,uVid);S*=uShow*(1.-uSpray.z*smoothstep(70.,-10.,b.x-uSpray.x)*smoothstep(mix(-34.,-112.,uVid),mix(-6.,-60.,uVid),b.y-uSpray.y));
  vec3 sc=lin(S.rgb/max(S.a,.004))*S.a;
  float rim=0.;if(uDawn>0.&&S.a>.02){vec2 k=normalize(vec2(uSun-d.x,-190.))/uStR.zw;rim=clamp(S.a-texture(uStill,uv+k*2.4).a,0.,1.)+.30*clamp(S.a-texture(uStill,uv+k*7.).a,0.,1.);rim*=exp(-pow(length(d-vec2(uSun,-60.))/420.,2.))*1.25;}
  col=col*(1.-S.a)+sc*body+rim*uDawn*vec3(1.5,.66,.24)*smoothstep(YP-20.,YP-90.,b.y)*S.a;
+ // the snow his edges throw: it hides the skis here just as it does in the footage, and hangs in slow time
+ if(uSpray.z>0.){
+  vec2 v=(uSpray.xy-b)+vec2(96.,20.);float r=length(v),an=atan(v.y,v.x);
+  float fl=uTime*.045;
+  // sheets run along the throw, so the noise is long in r and fine in angle
+  float g1=texture(uTile,vec2(r/1900.-fl*.6,an*.17+.21)).b-.56,g2=texture(uTile,vec2(r/1500.-fl,an*.23+.63)).a-.5,g3=texture(uTile,v/310.+vec2(-fl*2.2,fl*.6)).b-.56,g4=texture(uTile,v/900.+vec2(-fl*.8,.4)).a-.5;
+  float reach=(330.+330.*g2+160.*g4+260.*g1)*(1.-.42*smoothstep(.2,1.,an));
+  float body_=smoothstep(-26.,20.,v.y+g2*46.+g1*34.)*smoothstep(4.,70.,v.x)*smoothstep(1.02,.12,an+g1*.7+g4*.5);
+  float fall=smoothstep(1.,.16,r/reach);
+  float pw=body_*fall*(.98+2.3*g1+1.5*g3*smoothstep(60.,240.,r)+.9*g4);
+  // powder boiling at the edges themselves
+  vec2 bo=(b-uSpray.xy-vec2(38.,8.))/vec2(165.,34.);pw=max(pw,(.98+2.6*g3+1.2*g1*smoothstep(60.,150.,r)+.9*g4)*exp(-dot(bo,bo)*1.15));
+  pw=smoothstep(.04,.92,pw)*uSpray.z*(1.-.34*late);
+  float hi=clamp(an*1.1+.35+g1*2.6+g3*1.6,0.,1.);
+  vec3 pc=mix(lin(vec3(.76,.83,.925)),lin(vec3(.985,.992,1.)),hi);
+  pc*=mix(vec3(1.),vec3(1.02,.86,.82),smoothstep(.1,.5,dusk));pc=mix(pc,lin(mix(vec3(.13,.18,.30),vec3(.24,.31,.45),hi)),late);
+  vec2 sv=(d-vec2(uSun,-70.))/vec2(600.,520.);
+  pc+=uDawn*vec3(1.5,.60,.21)*(.16+1.5*exp(-dot(sv,sv)))*(.45+.9*hi)*(1.25-.75*pw);
+  col=mix(col,pc,pw);}
  vec2 gb=bill(d,1128.,sn,co);vec2 gu=(gb-uGaR.xy)/uGaR.zw;
  // the gate's own soft shadow
  if(gu.x>0.&&gu.x<1.&&gu.y>0.&&gu.y<1.){
@@ -171,6 +196,6 @@ void main(){
   float gr=uDawn>0.?clamp(G.a-texture(uGate,gw+vec2(sign(uSun-d.x)*2.2/uGaR.z,-1.2/uGaR.w)).a,0.,1.):0.;
   vec3 gb_=body+uDawn*vec3(.16,.10,.10)*pn; // low sun through the cloth
   col=col*(1.-G.a)+gc*G.a*gb_+gr*uDawn*vec3(1.3,.56,.22)*G.a*exp(-pow((d.x-uSun)/430.,2.));}
- col*=1.-uOut;col=pow(max(col,0.),vec3(1./2.2));
+ col=mix(col,vec3(.00055,.00066,.00085),uOut);col=pow(max(col,0.),vec3(1./2.2));
  col+=(hs(gl_FragCoord.xy+fract(uTime)*91.7)-.5)*.017;
  o=vec4(col,1.);}`;

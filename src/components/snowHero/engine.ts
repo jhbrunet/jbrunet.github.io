@@ -32,6 +32,8 @@ export interface SceneState {
   time: number;
   /** Where the sun comes up, in units from the middle of the frame. */
   sun: number;
+  /** Snow thrown by the edges: where the boots are, and how much. */
+  spray: readonly [number, number, number];
   wind: number;
   /** 1 = the light has gone and the page takes over. */
   out: number;
@@ -345,6 +347,7 @@ export async function createSnowEngine(
       gl.uniform1i(u.uTile, 0);
       gl.uniform1i(u.uTrail, 1);
       gl.uniform1i(u.uText, 2);
+      gl.uniform3f(u.uSpray, s.spray[0], s.spray[1], s.spray[2]);
       gl.uniform1i(u.uStill, 3);
       gl.uniform1i(u.uGate, 4);
       gl.uniform1i(u.uVideo, 5);

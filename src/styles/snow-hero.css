@@ -9,7 +9,7 @@
   --u: min(calc(100vw / 1780), calc(100svh / 1060));
   position: relative;
   margin-top: calc(-1 * var(--header-height));
-  background-color: var(--color-bg);
+  background-color: var(--color-snow-night);
   color: var(--color-snow-night-ink);
 }
 
@@ -118,7 +118,7 @@
   font-size: clamp(20px, 1.75vw, 30px);
   line-height: 1.18;
   color: var(--color-snow-ink);
-  transition: opacity 700ms var(--ease-physical), transform 900ms var(--ease-physical);
+  transition: opacity 80ms linear;
 }
 
 .snow-tagline span {
@@ -127,10 +127,14 @@
 
 .snow-hero[data-state='boot'] .snow-tagline,
 .snow-hero[data-state='run'] .snow-tagline,
-.snow-hero[data-state='arrive'] .snow-tagline,
 html .snow-hero[data-light='dusk'] .snow-tagline {
   opacity: 0;
   transform: translate3d(0, 14px, 0);
+}
+
+/* Lands with the last letters of the name. */
+.snow-hero[data-state='arrive'] .snow-tagline {
+  transition: opacity 520ms var(--ease-physical) 800ms, transform 620ms var(--ease-physical) 760ms;
 }
 
 /* Loading: blank snow and the mark. It then turns out to have been on the hill all along. */
@@ -141,7 +145,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   background-color: var(--color-snow);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 420ms;
+  transition: opacity 700ms cubic-bezier(0.4, 0, 0.3, 1), visibility 0s linear 700ms;
 }
 
 .snow-hero[data-state='boot'] .snow-cover {
@@ -199,17 +203,21 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 }
 
 .snow-beat {
-  height: 105svh;
+  height: 118svh;
+}
+
+.snow-beat + .snow-beat {
+  height: 132svh;
 }
 
 .snow-beat p {
   position: sticky;
-  top: 13svh;
+  top: max(13svh, calc(var(--header-height) + var(--space-2)));
   margin: 0 auto;
   width: min(100% - var(--space-5) * 2, 1360px);
   max-width: none;
   font-family: var(--font-display);
-  font-size: min(clamp(34px, 4.9vw, 92px), 8.8svh);
+  font-size: min(clamp(34px, 4.6vw, 84px), 8.6svh);
   font-weight: 400;
   line-height: 1.04;
   letter-spacing: -0.015em;
@@ -218,7 +226,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 
 .snow-beat-line {
   display: block;
-  max-width: 11.5em;
+  max-width: 9.7em;
   text-wrap: balance;
 }
 
@@ -240,6 +248,13 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   font-size: 1em;
 }
 
+@media (min-aspect-ratio: 5/4) {
+  .snow-beat-stat small::before {
+    content: '·' / '';
+    margin-right: 0.5em;
+  }
+}
+
 /* ---------- Who that was ---------- */
 .snow-dossier {
   --edge: max(var(--space-5), calc((100vw - 1360px) / 2));
@@ -249,16 +264,29 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   column-gap: clamp(var(--space-4), 4vw, var(--space-6));
   row-gap: var(--space-6);
-  align-items: end;
-  padding: 34svh var(--edge) var(--space-6);
-  background: linear-gradient(180deg, transparent 4svh, var(--color-bg) 36svh);
+  align-items: center;
+  align-content: end;
+  min-height: 108svh;
+  padding: 14svh var(--edge) var(--space-5);
+  background: linear-gradient(180deg, transparent 0, var(--color-bg) 22svh);
+}
+
+/* The bright theme keeps the night here: the light has just gone out in the scene above. */
+html[data-theme='snow'] .snow-dossier {
+  --color-bg: var(--color-snow-night);
+  --color-ink: var(--color-snow-night-ink);
+  --color-ink-muted: var(--color-snow-night-ink-soft);
+  --color-ink-faint: var(--color-snow-night-ink-soft);
+  --color-line-strong: var(--color-snow-night-line);
+  --color-accent: var(--color-snow-night-accent);
+  --border-subtle: 1px solid var(--color-snow-night-line);
 }
 
 /* No box: the face comes out of the dark the scene just left behind. */
 .snow-dossier .pitch-portrait-frame {
   grid-column: 1;
   grid-row: 1;
-  width: min(100% + var(--edge), 76svh);
+  width: min(100% + var(--edge), 64svh);
   height: auto;
   max-height: none;
   aspect-ratio: 4 / 5;
@@ -267,7 +295,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   border-color: transparent;
   background-color: transparent;
   mask-image: linear-gradient(180deg, transparent 0, black 16%, black 74%, transparent 100%),
-    linear-gradient(90deg, black 62%, transparent 100%);
+    linear-gradient(90deg, black 60%, transparent 98%), linear-gradient(218deg, transparent 12%, black 44%);
   mask-composite: intersect;
 }
 
@@ -275,7 +303,9 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   content: none;
 }
 
+/* The sound switch sits level with the last line, out of the way of the three links. */
 .snow-dossier-copy {
+  position: relative;
   grid-column: 2;
   grid-row: 1;
 }
@@ -290,8 +320,8 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 
 .snow-dossier-id {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .snow-dossier .pitch-statement {
@@ -360,8 +390,10 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 }
 
 .snow-dossier .pitch-audio-btn {
-  flex-basis: 100%;
-  justify-content: flex-start;
+  position: absolute;
+  right: 0;
+  bottom: calc(-1 * var(--space-2));
+  justify-content: flex-end;
   font-size: var(--text-micro);
   font-weight: 400;
   color: var(--color-ink-faint);
@@ -422,6 +454,11 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   color: var(--color-ink);
 }
 
+html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-theme-btn {
+  background-color: transparent;
+  color: var(--color-ink);
+}
+
 .site-header:has(+ main > .snow-hero[data-state='boot']),
 .site-header:has(+ main > .snow-hero[data-state='run']) {
   opacity: 0;
@@ -430,14 +467,14 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 /* ---------- Phones and portrait screens: the same hill, framed on the turn ---------- */
 @media (max-aspect-ratio: 5/4) {
   .snow-hero {
-    --cx: 768;
-    --cy: 520;
-    --u: min(calc(100vw / 850), calc(100svh / 1240));
+    --cx: 828;
+    --cy: 610;
+    --u: min(calc(100vw / 1030), calc(100svh / 1240));
   }
 
   .snow-name {
-    top: calc(50% + (34 - var(--cy)) * var(--u));
-    font-size: calc(var(--u) * 180);
+    top: calc(50% + (10 - var(--cy)) * var(--u));
+    font-size: calc(var(--u) * 206);
     line-height: 0.98;
   }
 

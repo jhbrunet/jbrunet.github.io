@@ -3,7 +3,9 @@ import { createSnowEngine, openSnow, type SnowEngine } from './engine';
 const SEEN_KEY = 'jb_run_seen';
 const YP = 862;
 const FOCAL = 1000;
-const MARK_ZOOM = 5.2;
+const MARK_ZOOM = 4.4;
+/** The clip was shot slow; this brings the turn back up to racing pace. */
+const PACE = 1.2;
 
 // Where the skis touch the snow, by playback time of the clip (seconds, x, y).
 const SKI_PATH: ReadonlyArray<readonly [number, number, number]> = [
@@ -91,6 +93,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   const mark = stage.querySelector<HTMLElement>('.snow-mark');
   const h1 = stage.querySelector<HTMLElement>('h1');
   const beats = Array.from(section.querySelectorAll<HTMLElement>('.snow-beat p'));
+  const tagline = stage.querySelector<HTMLElement>('.snow-tagline');
   const dossier = section.querySelector<HTMLElement>('.snow-dossier');
 
   let dead = false;
@@ -267,19 +270,20 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     clock += dt * (live ? 1 : rush);
 
     if (!live) {
-      zoom = Math.exp(Math.log(MARK_ZOOM) * (1 - glide(clock / 1.4)));
-      ink = smooth(0.62, 2.15, clock);
-      if (!videoOn && clock > 0.55 && video) {
+      zoom = Math.exp(Math.log(MARK_ZOOM) * (1 - glide(clock / 1.25)));
+      ink = smooth(0.5, 1.95, clock);
+      if (!videoOn && clock > 0.42 && video) {
         videoOn = true;
         show = 1;
-        video.playbackRate = Math.min(rush, 3);
+        video.playbackRate = Math.min(rush * PACE, 3);
         video.play().catch(() => {
           videoDone = true;
         });
       }
       if (videoOn && video && rush > 1 && video.playbackRate < 3) video.playbackRate = 3;
-      if (clock > 1.36) section.dataset.state = 'arrive';
-      if (clock > 2.6 && (videoDone || clock > 4)) {
+      if (clock > 0.95) section.dataset.state = 'arrive';
+      if (clock > 1.5 && mark) mark.hidden = true;
+      if (clock > 2.2 && (videoDone || clock > 4)) {
         videoDone = true;
         section.dataset.state = 'live';
         if (mark) mark.hidden = true;
@@ -300,6 +304,9 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (videoDone && settle < 1) settle = clamp(settle + dt / 0.22);
 
     const gust = smooth(4.8, 3, quiet);
+    const runT = videoDone ? 2.2 : (video?.currentTime ?? 0);
+    const ski = skiAt(runT);
+    const spray = show * smooth(0.45, 1.15, runT);
     breeze += dt * gust;
     const e = glide(p);
     const tall = layout.w < layout.h;
@@ -309,8 +316,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     parallax.y += (pointer.ty - parallax.y) * k;
     cam.u = layout.u;
     cam.zoom = zoom * (1 + 0.05 * e);
-    cam.tilt = 1.36 * e;
-    cam.shift = (tall ? 330 : 150) * e;
+    cam.tilt = 1.33 * e;
+    cam.shift = (tall ? 380 : 162) * e;
     cam.cx = layout.cx + parallax.x * 9 - (tall ? 0 : 110) * e;
     cam.cy = layout.cy + parallax.y * 5;
     if (zoom > 1.0005) {
@@ -334,12 +341,14 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       }
     }
     // Each line of the story holds, then clears before the next one lands.
+    const bioTop = dossier?.getBoundingClientRect().top ?? 1e4;
+    if (tagline && live) tagline.style.opacity = `${1 - smooth(0.05, 0.2, p)}`;
     const cues = beats.map((el) => {
       const r = (el.parentElement ?? el).getBoundingClientRect();
       const held = (0.13 * vh - r.top) / vh;
       const left = r.bottom / vh;
       const on = smooth(0, 0.16, held);
-      el.style.opacity = `${on * smooth(0.42, 0.6, left)}`;
+      el.style.opacity = `${on * smooth(0.78, 0.98, left)}`;
       el.style.transform = `translate3d(0, ${(1 - on) * 26}px, 0)`;
       return held;
     });
@@ -354,10 +363,11 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       show,
       time: breeze,
       sun: tall ? 150 : 165,
+      spray: [ski[0] - 44, ski[1] - 2, spray],
       wind: gust,
-      out: 0.985 * smooth(0.95, 0.3, (dossier?.getBoundingClientRect().top ?? 1e4) / vh),
+      out: smooth(1.04, 0.66, bioTop / vh),
     });
-    setLight(rect.bottom < 70 ? 'off' : p > 0.58 ? 'dusk' : 'day');
+    setLight(rect.bottom < 70 || bioTop < 0 ? 'off' : p > 0.58 ? 'dusk' : 'day');
 
     // Step resolution down if this device cannot hold the frame.
     if (dt > 0 && (moving || !live)) {
@@ -453,7 +463,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     }
     await ready;
     if (dead) return;
-    const wait = full ? Math.max(0, 780 - (performance.now() - bootAt)) : 0;
+    const wait = full ? Math.max(0, 620 - (performance.now() - bootAt)) : 0;
     window.setTimeout(() => {
       if (dead) return;
       if (full) {

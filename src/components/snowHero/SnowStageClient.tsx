@@ -20,7 +20,7 @@ export function SnowStageClient() {
     };
     const syncStaticLight = () => {
       const bottom = section.dataset.state === 'static' ? stage.getBoundingClientRect().bottom : 1e4;
-      setLight(bottom > 60 ? 'day' : 'off');
+      setLight(bottom > 180 ? 'day' : 'off');
     };
     const goStatic = () => {
       if (gone) return;
@@ -29,6 +29,7 @@ export function SnowStageClient() {
         el.style.removeProperty('opacity');
         el.style.removeProperty('transform');
       });
+      stage.querySelector<HTMLElement>('.snow-tagline')?.style.removeProperty('opacity');
       syncStaticLight();
       window.addEventListener('scroll', syncStaticLight, { passive: true });
     };
