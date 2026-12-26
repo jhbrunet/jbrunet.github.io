@@ -22,6 +22,7 @@ import {
   type ZoomDetailTier,
 } from './u12ToU18ProgressionData';
 import { ordinal, ordinalParts } from './u12ToU18Places';
+import { RankPing } from './u12ToU18RankPing';
 
 interface U12ToU18ProgressionStageProps {
   routeLocale: Locale;
@@ -130,10 +131,22 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-/** World width visible at zoom 1. Narrow screens see part of the range and travel along it on scroll. */
+/** Phones and small tablets: same breakpoint as the styles */
+const COMPACT_BELOW = 960;
+const COMPACT_VIEW = { width: 80, yaw: 0.2, pitch: 0.085, x: 0.5, y: 11 };
+/** World height a picked resort needs there, valley to the top of its halo, and the middle of it */
+const COMPACT_FRAMES: Record<AgeBracketCode, { height: number; y: number }> = {
+  U12: { height: 15, y: 6.6 },
+  U14: { height: 17, y: 7.8 },
+  U16: { height: 19, y: 9 },
+  U18: { height: 28, y: 12.5 },
+};
+
+/** World width visible at zoom 1. Small screens always hold the whole range, first ranking to last. */
 function overviewWidth(size: StageSize): number {
+  if (size.compact) return COMPACT_VIEW.width;
   const aspect = size.width / size.height;
-  // Phones move in close; desktop shapes pull back far enough to hold all four resorts
+  // Desktop shapes pull back far enough to hold all four resorts
   return clamp(aspect * (32 + 5 * clamp(aspect - 1.2, 0, 1)), 23, RANGE_WIDTH);
 }
 
@@ -142,8 +155,10 @@ function viewDistance(size: StageSize, zoom: number): number {
 }
 
 function resortZoom(bracket: AgeBracketCode, size: StageSize): number {
-  const usable = size.compact ? 1 : 0.6; // the inspector panel covers the right side on desktop
-  const zoom = (overviewWidth(size) * usable) / RESORT_FRAMES[bracket].width;
+  // The inspector panel covers the right side on desktop
+  const zoom = size.compact
+    ? (overviewWidth(size) * size.height) / size.width / COMPACT_FRAMES[bracket].height
+    : (overviewWidth(size) * 0.6) / RESORT_FRAMES[bracket].width;
   return clamp(zoom, 1.45, 5);
 }
 
@@ -396,6 +411,18 @@ export function U12ToU18ProgressionStage({
 
   /** Scroll-driven pose: high panorama -> full range -> slow sweep (or travel, on narrow screens) */
   const computeNaturalScrollCamera = useCallback((): CameraState => {
+    if (sizeRef.current.compact) {
+      const q = reducedMotionRef.current ? 1 : clamp(entryProgressRef.current, 0, 1);
+      const e = q * q * (3 - 2 * q);
+      return {
+        yaw: lerp(COMPACT_VIEW.yaw + 0.16, COMPACT_VIEW.yaw, e),
+        pitch: lerp(0.2, COMPACT_VIEW.pitch, e),
+        zoom: lerp(0.8, 1, e),
+        x: COMPACT_VIEW.x,
+        y: COMPACT_VIEW.y,
+        z: 2,
+      };
+    }
     const travel = Math.max(0, RANGE_WIDTH - 6 - overviewWidth(sizeRef.current)) / 2;
     if (reducedMotionRef.current) {
       return {
@@ -433,7 +460,7 @@ export function U12ToU18ProgressionStage({
       pitch: frame.pitch,
       zoom: resortZoom(season.bracket, sizeRef.current) * (tier === 2 ? 2.3 : 1),
       x: lerp(frame.x, site.x, pull),
-      y: lerp(frame.y, site.y, pull),
+      y: sizeRef.current.compact ? COMPACT_FRAMES[season.bracket].y : lerp(frame.y, site.y, pull),
       z: lerp(frame.z, site.z, pull),
     };
   }, []);
@@ -461,7 +488,7 @@ export function U12ToU18ProgressionStage({
         Math.max(1, natural.zoom) + DRAG_ZOOM_BOOST,
         blend
       );
-      targetCamRef.current.x = natural.x - sweep * 13 * blend;
+      targetCamRef.current.x = natural.x - sweep * (sizeRef.current.compact ? 4 : 13) * blend;
     },
     [computeNaturalScrollCamera]
   );
@@ -493,7 +520,9 @@ export function U12ToU18ProgressionStage({
   const focusSeason = useCallback(
     (idx: number) => {
       clearReleaseTimer();
-      const clamped = clamp(idx, 0, U12_TO_U18_SEASONS.length - 1);
+      const inRange = clamp(idx, 0, U12_TO_U18_SEASONS.length - 1);
+      // Small screens pick a whole age group, told by its second-year result
+      const clamped = sizeRef.current.compact ? inRange | 1 : inRange;
       setSelectedIndex(clamped);
       selectedIndexRef.current = clamped;
       manualInspectRef.current = true;
@@ -626,9 +655,12 @@ export function U12ToU18ProgressionStage({
       const vh = window.innerHeight || 900;
       const headerH = 60;
 
-      entryProgressRef.current = clamp((vh - rect.top) / Math.max(1, vh - headerH), 0, 1);
+      const compact = window.innerWidth < COMPACT_BELOW;
+      // Small screens don't pin: the range has settled by the time the whole section is on screen
+      const entrySpan = compact ? Math.min(vh - headerH, rect.height * 0.92) : vh - headerH;
+      entryProgressRef.current = clamp((vh - rect.top) / Math.max(1, entrySpan), 0, 1);
       const usableRunway = Math.max(1, rect.height - (vh - headerH));
-      const pinProgress = clamp((-rect.top + headerH) / usableRunway, 0, 1);
+      const pinProgress = compact ? 0 : clamp((-rect.top + headerH) / usableRunway, 0, 1);
       pinProgressRef.current = pinProgress;
 
       scrollBarFillRef.current?.style.setProperty('--u18-scroll-scale', pinProgress.toFixed(3));
@@ -692,6 +724,7 @@ export function U12ToU18ProgressionStage({
     let shiftY = 0;
     let hudDpr = 1;
     let placesFrom = -1;
+    const ping = new RankPing(SEASON_SITES.length);
     const points: ScreenPoint[] = SEASON_SITES.map(() => ({ sx: 0, sy: 0, depth: 0, visible: false }));
     const scratch: ScreenPoint = { sx: 0, sy: 0, depth: 0, visible: false };
     const view: RangeView = {
@@ -710,7 +743,7 @@ export function U12ToU18ProgressionStage({
       const rect = hudCanvas.getBoundingClientRect();
       const width = Math.max(1, Math.round(rect.width));
       const height = Math.max(1, Math.round(rect.height));
-      sizeRef.current = { width, height, compact: width < 720 };
+      sizeRef.current = { width, height, compact: window.innerWidth < COMPACT_BELOW };
       hudDpr = Math.min(window.devicePixelRatio || 1, 2);
       hudCanvas.width = Math.round(width * hudDpr);
       hudCanvas.height = Math.round(height * hudDpr);
@@ -777,13 +810,18 @@ export function U12ToU18ProgressionStage({
         for (let i = 0; i < points.length; i += 1) {
           const s = SEASON_SITES[i];
           engine.project(s.x, s.y, s.z, points[i]);
+          // Small screens only label rankings (the season without a start has none) and, close up, only
+          // those of the chosen age group
+          const { overallRank, bracket } = U12_TO_U18_SEASONS[i];
+          const elsewhere = tier > 0 && bracket !== U12_TO_U18_SEASONS[selected].bracket;
+          if (compact && (overallRank === null || elsewhere)) points[i].visible = false;
         }
       }
       const vis = clamp((cam.zoom - 0.7) / 0.24, 0, 1);
 
       // Second-year ascent arc (#4 -> #3 -> #2 -> #1), only from Telemetry zoom
       const arcAlpha = failed ? 0 : clamp((cam.zoom - 1.2) / 0.5, 0, 1);
-      if (engine && arcAlpha > 0.02) {
+      if (engine && !compact && arcAlpha > 0.02) {
         hudCtx.beginPath();
         let started = false;
         for (const c of CREST_ARC) {
@@ -816,6 +854,11 @@ export function U12ToU18ProgressionStage({
           engine.auras.reveal[k] = vis * t * t * (3 - 2 * t) * (1 - away);
         }
       }
+      // Once every place is lit, a light walks the rankings in order; it makes way for the detail views
+      const pingAlpha = vis * (1 - arcAlpha);
+      ping.update(now, points, width, !motionOff && placesFrom >= 0 && now - placesFrom > 2400 && pingAlpha > 0.5);
+      if (engine) for (let k = 0; k < PLACES.length; k += 1) engine.auras.flash[k] = ping.flash[PLACES[k]];
+      ping.draw(hudCtx, now, points, pingAlpha, palette.isSnow ? palette.ink.join(', ') : null);
       for (let i = 0; i < points.length; i += 1) {
         const pt = points[i];
         if (!pt.visible || vis <= 0.02) continue;
@@ -852,7 +895,7 @@ export function U12ToU18ProgressionStage({
         hudCtx.stroke();
 
         const label = place === null ? season.rankLabel[lang].toUpperCase() : ordinal(place, lang);
-        const detail = hot || tier > 0 ? season.seasonShort : '';
+        const detail = !compact && (hot || tier > 0) ? season.seasonShort : '';
         const write = (text: string, y: number, font: string, fill: string, halo: number) => {
           hudCtx.font = font;
           hudCtx.lineWidth = halo;
@@ -863,8 +906,12 @@ export function U12ToU18ProgressionStage({
         };
         hudCtx.textAlign = 'center';
         hudCtx.textBaseline = 'bottom';
-        const size1 = 12 + (hot ? 2 : 0) + (compact ? -1 : 0);
-        write(label, topY - 2, `700 ${size1}px "IBM Plex Mono", monospace`, withAlpha(color, vis), 4);
+        const size1 = 12 + (hot ? 2 : 0) + (compact ? -2 : 0) + ping.flash[i] * 5;
+        write(label, topY - 2, `700 ${size1.toFixed(1)}px "IBM Plex Mono", monospace`, withAlpha(color, vis), 4);
+        if (ping.flash[i] > 0.02 && !palette.isSnow) {
+          hudCtx.fillStyle = `rgba(255, 255, 255, ${(ping.flash[i] * vis).toFixed(3)})`;
+          hudCtx.fillText(label, pt.sx, topY - 2);
+        }
         if (detail) write(detail, topY - size1 - 3, `500 10px "IBM Plex Mono", monospace`, withAlpha(palette.inkMuted, vis), 3);
       }
       hudCtx.textAlign = 'center';
@@ -878,16 +925,58 @@ export function U12ToU18ProgressionStage({
           const frame = RESORT_FRAMES[br.code];
           engine.project(frame.x, 0.1, 15.5, scratch);
           if (!scratch.visible || scratch.sx < -40 || scratch.sx > width + 40) continue;
-          const labelX = clamp(scratch.sx, 34, width - 44);
+          const labelX = clamp(scratch.sx, compact ? 20 : 34, width - (compact ? 20 : 44));
           const on = tier > 0 && br.code === focusBracket;
-          const text = br.code === 'U18' ? 'U18 FIS' : br.code;
-          const y = height - 16; // one shared baseline, clear of the villages
+          const text = br.code;
+          const y = height - (tier > 0 ? 16 : 38); // one shared baseline, just above the ranking axis
           hudCtx.font = `700 ${on ? 14 : 12}px "IBM Plex Mono", monospace`;
           hudCtx.lineWidth = 4;
           hudCtx.strokeStyle = withAlpha(palette.bg, 0.66 * vis);
           hudCtx.strokeText(text, labelX, y);
           hudCtx.fillStyle = withAlpha(on || br.code === 'U18' ? palette.accent : palette.ink, vis);
           hudCtx.fillText(text, labelX, y);
+        }
+
+        // Ranking axis: which standings each stretch of the range is measured in.
+        // Zoomed in, the details panel names the ranking instead.
+        if (tier > 0) return;
+        const words = PROGRESSION_SECTION_COPY[lang];
+        const axisY = height - 22;
+        for (const [from, to, caption, color] of [
+          ['U12', 'U16', words.footDls, palette.ink],
+          ['U18', 'U18', words.footFis, palette.accent],
+        ] as const) {
+          const a = RESORT_FRAMES[from];
+          const b = RESORT_FRAMES[to];
+          engine.project(a.x - a.width * 0.36, 0.1, 15.5, scratch);
+          const left = scratch.sx;
+          engine.project(b.x + b.width * 0.36, 0.1, 15.5, scratch);
+          const right = scratch.sx;
+          const x0 = Math.max(left, 10);
+          const x1 = Math.min(right, width - 10);
+          hudCtx.font = `700 ${compact ? 10 : 12}px "IBM Plex Mono", monospace`;
+          const half = hudCtx.measureText(caption).width / 2;
+          if (x1 - x0 < half * 1.2) continue; // barely in frame: leave it to its neighbour
+          hudCtx.beginPath();
+          hudCtx.moveTo(x0, axisY);
+          hudCtx.lineTo(x1, axisY);
+          for (const end of [left, right]) {
+            if (end < x0 || end > x1) continue; // it carries on past the edge of the screen
+            hudCtx.moveTo(end, axisY - 5);
+            hudCtx.lineTo(end, axisY + 5);
+          }
+          hudCtx.lineWidth = 4;
+          hudCtx.strokeStyle = withAlpha(palette.bg, 0.5 * vis);
+          hudCtx.stroke();
+          hudCtx.lineWidth = 1.5;
+          hudCtx.strokeStyle = withAlpha(color, 0.85 * vis);
+          hudCtx.stroke();
+          const captionX = clamp((x0 + x1) / 2, half + 8, width - half - 8);
+          hudCtx.lineWidth = 4;
+          hudCtx.strokeStyle = withAlpha(palette.bg, 0.74 * vis);
+          hudCtx.strokeText(caption, captionX, height - 9);
+          hudCtx.fillStyle = withAlpha(color, vis);
+          hudCtx.fillText(caption, captionX, height - 9);
         }
       }
     };
@@ -940,7 +1029,7 @@ export function U12ToU18ProgressionStage({
       const kShift = motionOff ? 1 : 1 - Math.exp(-4 * step);
       shiftX += ((tier > 0 && !size.compact ? -size.width * 0.17 : 0) - shiftX) * kShift;
       shiftY +=
-        ((size.compact ? (tier > 0 ? -size.height * 0.2 : size.height * 0.04) : size.height * 0.07) -
+        ((size.compact ? 0 : size.height * 0.07) -
           shiftY) *
         kShift;
 
@@ -962,6 +1051,7 @@ export function U12ToU18ProgressionStage({
         view.z = cam.z;
         view.shiftX = shiftX;
         view.shiftY = shiftY;
+        engine.auras.boost = size.compact ? 1.5 : 1;
         engine.render(view, elapsed, step);
       }
       drawHud(now);
@@ -1185,9 +1275,8 @@ export function U12ToU18ProgressionStage({
     }
 
     if (g.mode === 'single-orbit') {
-      if (sizeRef.current.compact) {
-        // Narrow screens: a horizontal swipe travels along the range
-        manualInspectRef.current = true;
+      if (sizeRef.current.compact && detailTierRef.current > 0) {
+        // Close up on a small screen, a horizontal swipe travels along the range
         panBy(dx * 1.25, 0);
         orbitBy(0, dy * 0.004);
       } else {
@@ -1221,8 +1310,8 @@ export function U12ToU18ProgressionStage({
 
   const handleCanvasKeyDown = (e: KeyboardEvent<HTMLCanvasElement>) => {
     const actions: Record<string, () => void> = {
-      ArrowRight: () => focusSeason(selectedIndex + 1),
-      ArrowLeft: () => focusSeason(selectedIndex - 1),
+      ArrowRight: () => focusSeason(selectedIndex + (sizeRef.current.compact ? 2 : 1)),
+      ArrowLeft: () => focusSeason(selectedIndex - (sizeRef.current.compact ? 2 : 1)),
       '+': () => adjustZoom(1.3),
       '=': () => adjustZoom(1.3),
       '-': () => adjustZoom(1 / 1.3),
@@ -1283,6 +1372,9 @@ export function U12ToU18ProgressionStage({
             <span className="u18-prog-crest-line tabular-nums">
               {copy.crestSequence}
             </span>
+            <span className="u18-prog-crest-line u18-prog-crest-fis tabular-nums">
+              {copy.crestSequenceFis}
+            </span>
             <p className="u18-prog-hint-desktop">{copy.subtitleMinimal}</p>
             <p className="u18-prog-hint-mobile">{copy.subtitleMobile}</p>
           </div>
@@ -1329,6 +1421,13 @@ export function U12ToU18ProgressionStage({
               <span className="u18-hover-role">{hoveredSeason.yearRole[locale]}</span>
               <span className="u18-hover-rank">{hoveredSeason.rankLabel[locale]}</span>
             </div>
+          )}
+
+          {/* Small screens: the only camera control, and only when there is something to go back to */}
+          {detailTier > 0 && (
+            <button type="button" className="u18-lite-back" aria-label={copy.lite.backAria} onClick={resetCamera}>
+              ←
+            </button>
           )}
 
           {/* Progressive Detail HUD Panel (Tier 1 Telemetry -> Tier 2 Official Rules) */}
@@ -1504,6 +1603,34 @@ export function U12ToU18ProgressionStage({
               </>
             )}
           </aside>
+        </div>
+
+        {/* Small screens: four age groups and one line about each, in place of the full dock */}
+        <div className="u18-lite">
+          <div className="u18-lite-groups tabular-nums" role="group" aria-label={copy.lite.groupsAria}>
+            {BRACKETS.map((b) => {
+              const from = U12_TO_U18_SEASONS[b.first].overallRank;
+              const active = focusedSeason.bracket === b.code;
+              return (
+                <button
+                  key={b.code}
+                  type="button"
+                  className={`u18-lite-group ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => (active && detailTier > 0 ? resetCamera() : focusSeason(b.second))}
+                >
+                  <span className="u18-lite-code">{b.code}</span>
+                  <span className="u18-lite-move">
+                    {from === null ? '' : `#${from} → `}#{U12_TO_U18_SEASONS[b.second].overallRank}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="u18-lite-line" aria-live="polite">
+            <strong className="u18-lite-title">{copy.lite.groups[focusedSeason.bracket].title}</strong>
+            <span className="u18-lite-detail tabular-nums">{copy.lite.groups[focusedSeason.bracket].detail}</span>
+          </p>
         </div>
 
         {/* Bottom Architectural Control Bar */}

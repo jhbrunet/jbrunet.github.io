@@ -9517,6 +9517,10 @@
   color: var(--color-ink);
 }
 
+.u18-prog-crest-fis {
+  color: var(--color-accent);
+}
+
 .u18-prog-hint-desktop,
 .u18-prog-hint-mobile {
   font-family: var(--font-mono);
@@ -10381,5 +10385,136 @@
   .u18-insp-zoom-cta,
   .u18-zoom-meter-fill {
     transition: none;
+  }
+}
+
+/* U12-U18 on phones and small tablets: whole range in one picture, four buttons, one line */
+.u18-lite,
+.u18-lite-back {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  .u18-prog-runway {
+    height: auto;
+  }
+
+  .u18-prog-stage {
+    position: relative;
+    top: 0;
+    height: auto;
+    min-height: 0;
+    grid-template-rows: auto auto auto;
+  }
+
+  .u18-prog-scroll-rail,
+  .u18-prog-kicker,
+  .u18-prog-crest-line,
+  .u18-prog-hover-pill,
+  .u18-prog-inspector,
+  .u18-prog-dock {
+    display: none;
+  }
+
+  .u18-prog-header {
+    padding: var(--space-4) var(--space-3) 0;
+    gap: 6px;
+  }
+
+  .u18-prog-title-sans,
+  .u18-prog-title-serif {
+    font-size: clamp(26px, 8vw, 44px);
+  }
+
+  .u18-prog-viewport {
+    height: clamp(210px, min(62vw, 62svh), 460px);
+  }
+
+  .u18-lite {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    min-width: 0;
+    margin-inline: auto;
+    padding: var(--space-2) var(--space-3) var(--space-4);
+  }
+
+  .u18-lite-groups {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .u18-lite-group {
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: var(--font-mono);
+    color: var(--color-ink-muted);
+    transition: border-color var(--dur-fast) var(--ease-physical),
+                background-color var(--dur-fast) var(--ease-physical);
+  }
+
+  .u18-lite-group.is-active {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent-dim);
+    color: var(--color-ink);
+  }
+
+  .u18-lite-code {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .u18-lite-move {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .u18-lite-line {
+    margin-top: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+  }
+
+  .u18-lite-title {
+    font-family: var(--font-body);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-ink);
+  }
+
+  .u18-lite-detail {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-ink-muted);
+  }
+
+  .u18-lite-back {
+    position: absolute;
+    top: var(--space-1);
+    left: var(--space-2);
+    z-index: 5;
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--border-thin);
+    background-color: var(--color-bg-glass);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-ink);
   }
 }

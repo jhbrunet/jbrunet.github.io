@@ -338,7 +338,9 @@ export class SkiRangeEngine {
   resize(width: number, height: number, devicePixelRatio: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.maxRatio = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : 1.6);
+    // A small canvas can afford full sharpness even on a modest GPU
+    const sharp = this.quality === 'high' || this.width * this.height < 180_000;
+    this.maxRatio = Math.min(devicePixelRatio || 1, sharp ? 2 : 1.6);
     this.ratio = Math.min(this.ratio === 1 ? this.maxRatio : this.ratio, this.maxRatio);
     this.applySize();
   }

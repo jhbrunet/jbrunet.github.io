@@ -52,7 +52,7 @@ const FRAGMENT = `
 varying vec2 vP;
 uniform sampler2D uFigure;
 uniform vec3 uGlow, uInk;
-uniform float uStrength, uReveal, uDay, uTime, uSeed;
+uniform float uStrength, uReveal, uDay, uTime, uSeed, uFlash;
 void main() {
   // vP spans -1.8..1.8 halo radii
   vec2 p = vP * 1.8;
@@ -76,7 +76,10 @@ void main() {
   ink *= smoothstep(0.35, 1.0, uReveal);
   // Colours are already display-encoded, so faint light stays faint instead of being lifted into a disc.
   // Premultiplied: pure added light at night, a veil of colour by day
-  vec3 rgb = uGlow * light * (1.0 - ink) + uInk * ink;
+  // The passing light: figures flash white at night, and deepen by day where white would vanish
+  light *= 1.0 + 0.55 * uFlash;
+  ink = min(1.0, ink * (1.0 + 0.9 * uFlash));
+  vec3 rgb = mix(uGlow, vec3(1.0), 0.35 * uFlash) * light * (1.0 - ink) + mix(uInk, mix(vec3(1.0), uInk * 0.5, uDay), 0.85 * uFlash) * ink;
   gl_FragColor = vec4(rgb, mix(light * 0.25, light, uDay) * (1.0 - ink) + ink);
 }`;
 
@@ -108,11 +111,16 @@ export class PlaceAuras {
   readonly group = new THREE.Group();
   /** 0..1 per aura, driven by the stage so places are handed out one by one */
   readonly reveal: Float32Array;
+  /** 0..1 per aura: the passing light that points out each ranking */
+  readonly flash: Float32Array;
+  /** Small screens show the whole range at a fraction of the size: the places grow so they still read */
+  boost = 1;
   private readonly items: Array<{ mesh: THREE.Mesh; place: number; site: number; u: Record<string, THREE.IUniform> }> = [];
   private readonly geometry = new THREE.PlaneGeometry(1, 1);
 
   constructor(specs: readonly AuraSpec[]) {
     this.reveal = new Float32Array(specs.length);
+    this.flash = new Float32Array(specs.length);
     specs.forEach((s, i) => {
       const u = {
         uFigure: { value: figureTexture(s.text) },
@@ -123,6 +131,7 @@ export class PlaceAuras {
         uDay: { value: 0 },
         uTime: { value: 0 },
         uSeed: { value: i * 2.4 },
+        uFlash: { value: 0 },
       };
       const mesh = new THREE.Mesh(
         this.geometry,
@@ -161,7 +170,7 @@ export class PlaceAuras {
       const dz = s.z - camera.position.z;
       const l = Math.hypot(dx, dz) || 1;
       // Close up the halo draws in, so it keeps framing the summit instead of filling the sky
-      const size = RADIUS[it.place] * Math.min(1, Math.max(0.4, l / FULL_SIZE_AT));
+      const size = RADIUS[it.place] * Math.min(this.boost, Math.max(0.4, l / FULL_SIZE_AT));
       it.mesh.scale.setScalar(size * 3.6);
       // Always on the far side of the summit, facing the viewer
       it.mesh.position.set(s.x + (dx / l) * BEHIND, s.y + size * 0.42, s.z + (dz / l) * BEHIND);
@@ -169,6 +178,7 @@ export class PlaceAuras {
       it.mesh.visible = this.reveal[i] > 0.004;
       it.u.uReveal.value = this.reveal[i];
       it.u.uTime.value = elapsed;
+      it.u.uFlash.value = this.flash[i];
     });
   }
 
