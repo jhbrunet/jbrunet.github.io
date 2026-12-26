@@ -44,11 +44,23 @@ uniform vec3 uSpray;uniform float uTrk,uFoot;uniform vec2 uRes,uC;uniform float 
 uniform vec4 uTrR,uTxR,uStR,uGaR,uViR;uniform vec2 uTrP;
 uniform sampler2D uTile,uTrail,uText,uStill,uGate,uVideo,uFar;uniform float uFarOn;
 const float YP=862.;
+// --- look constants (dusk, night, sunrise; none of them acts at noon) ---
+const float DUSK_FLAT=.22;              // share of direct sun left on flat snow at blue hour (1 = old salmon wash)
+const vec3 DUSK_AMB=vec3(.72,.79,1.05); // sky light on shaded snow at blue hour
+const float DUSK_RELIEF=.42;            // how much of the daytime relief contrast the last sun keeps
+const float ROLL=.80;                   // strength of the broad terrain rolls under low light
+const float NIGHT_RAKE=1.3;             // how hard the night sky grazes relief
+const float LINE_GAIN=.55;              // moonlit brightness of the athletes' lines
+const float LINE_KEEP=3.2;              // max contrast kept by a line thinner than a pixel
+const float RANGE_W=1960.;              // world width the skyline plate covers (1580 = native)
+const float RIM_W=105.;                 // half-width of the sunrise light on the ridge, units either side of the sun
+const float CALM=.62;                   // how far the near face under the headline is quietened at night
+const float AIR_FAR=.18;                // how much of the horizon's air the far slope takes
+const float WRAP=6.5;                   // depth of the backlight into a cut-out, units
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
-vec2 cv,cs;float cy;
-float tf=1.;
-vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u)*vec4(tf,tf,tf,1.-.85*smoothstep(.45,.8,uDusk)*(1.-uDawn));}
+float tf=1.,tb=0.;
+vec4 trail(vec2 p){vec2 u=(p-uTrR.xy)/uTrR.zw;if(u.x<=0.||u.y<=0.||u.x>=1.||u.y>=1.)return vec4(0.);return texture(uTrail,u,tb)*vec4(tf,tf,tf,1.-.85*smoothstep(.45,.8,uDusk)*(1.-uDawn));}
 float th(vec4 t){return -max(4.0*t.r,6.2*t.a)+2.4*t.g;}
 float hill(float x,float s){float a=texture(uTile,vec2(x*.031+s,.13+s)).a,b=texture(uTile,vec2(x*.11+s*1.7,.57)).a,c=texture(uTile,vec2(x*.47+s,.29)).b;return (a-.5)*1.1+(b-.5)*.42+(c-.5)*.05;}
 vec2 bill(vec2 d,float t0,float sn,float co){float q=YP-t0,z=uF+q*sn;return vec2(uC.x+d.x*z/uF,t0+uC.y+d.y*z/uF-(YP-q*co));}
@@ -61,7 +73,10 @@ void main(){
  float w=mix(.70,.10,smoothstep(.50,.98,dusk));
  vec3 skyT=mix(vec3(.74,.92,1.22),vec3(.60,.86,1.40),dusk);
  vec3 sunT=(vec3(1.)-(1.-w)*skyT)/w;sunT=mix(sunT,vec3(1.55,1.02,.56),smoothstep(.12,.55,dusk));
- vec3 flat_=mix(lin(vec3(.902,.922,.941)),lin(vec3(.80,.79,.84)),smoothstep(0.,.5,dusk));
+ // blue hour: the sun leaves the flat snow first and stays only on what faces it; the shade is lit by the sky
+ float bh=smoothstep(0.,.40,dusk);float sunF=mix(1.,DUSK_FLAT,bh);
+ vec3 amb=mix(mix(skyT*(1.-w),DUSK_AMB,bh),skyT*(1.-w),late);
+ vec3 flat_=mix(lin(vec3(.902,.922,.941)),lin(vec3(.80,.80,.85)),smoothstep(0.,.5,dusk));
  flat_=mix(flat_,lin(vec3(.115,.165,.265)),late);
  flat_*=mix(vec3(1.),vec3(1.,1.02,.90),uDawn);
  vec3 dawnC=lin(vec3(1.,.50,.18));
@@ -82,24 +97,42 @@ void main(){
  vec3 blaze=uDawn*uDawn*(vec3(1.9,1.55,1.12)*exp(-pow(sr/26.,2.))+vec3(1.,.64,.36)*.55*exp(-sr/52.)+dawnC*.30*exp(-sr/190.));
  sky+=blaze;
  // a real valley, from the training footage: near face on the left, the high range far behind
- if(uFarOn>0.&&up>-.05){vec2 fu=vec2((d.x+800.)/1580.,1.-(up*520.+104.)/410.);vec2 fx=vec2(1./1580.,1./410.);
-  // past either end the same rock turns back at another scale, so it never reads as a mirror
-  float o_=max(-fu.x,fu.x-1.);if(o_>0.){fu.y-=o_*.55;fu.x=fu.x<0.?o_*.58:1.-o_*.58;}
-  if(fu.y>0.){vec4 F=texture(uFar,fu);float A_=F.a;
+ if(uFarOn>0.&&up>-.05){
+  // the plate is stretched about the notch the sun rises in, so its ends stay off every ordinary screen
+  float fxr=(d.x-160.)/RANGE_W+.6076;vec2 fu=vec2(fxr,1.-(up*520.+104.)/410.);vec2 fx=vec2(1./RANGE_W,1./410.);
+  // past either end no rock is repeated: the flank falls away to a low snow shoulder and the air takes it
+  float ow=max(-fxr,fxr-1.)*RANGE_W,gone_=smoothstep(0.,560.,ow);
+  if(ow>0.){fu.x=fxr<0.?.004:.996;fu.y-=((fxr<0.?236.:150.)*gone_+30.*(hill(d.x*.0035,.37)+.30)*smoothstep(0.,240.,ow))/410.;}
+  if(fu.y>0.){vec4 F=texture(uFar,fu);float A_=F.a;float soft=smoothstep(-170.,0.,ow);if(soft>0.)F.rgb=mix(F.rgb,textureLod(uFar,fu,5.5).rgb,soft);
    vec3 rk=mix(vec3(.40,.47,.57),vec3(.040,.058,.100),smoothstep(.1,.85,dusk)),sw=mix(vec3(.86,.89,.94),vec3(.205,.265,.385),smoothstep(.1,.85,dusk));
    vec3 c=lin(mix(rk,sw,smoothstep(.10,.92,F.r)));
    c=mix(c,mix(glow,vec3(1.),.2)*(.25+.75*F.r),.34*smoothstep(.12,.45,dusk)*(1.-smoothstep(.5,.8,dusk))*smoothstep(-900.,700.,d.x));
    // air: the far range takes on the colour of the sky behind it
-   c=mix(c,mix(mist,sky,.3),F.g*mix(.62,.34,late)+.10*uDawn*F.g);
+   // the near face sits under the headline: by night it is a quiet shape in its own shade, not a picture
+   float calm=CALM*late*smoothstep(240.,-560.,d.x);
+   c=mix(c,lin(mix(rk,sw,.30)),calm)*(1.-.22*calm);
+   c=mix(c,mix(mist,sky,.3),max(F.g*mix(.62,.34,late)+.10*uDawn*F.g,max(.30*calm,.25*gone_+.5*gone_*gone_)));
    c+=uDawn*dawnC*(.02+.18*F.r)*F.g*exp(-pow((d.x-uSun)/420.,2.));
-   float edge=clamp(A_-texture(uFar,fu+vec2(sign(d.x-uSun)*-1.6,-3.4)*fx).a,0.,1.);
-   c+=uDawn*edge*(vec3(1.5,.80,.36)*exp(-pow((d.x-uSun)/330.,2.))+dawnC*.10);
+   // first light spills over the ridge only where the sun stands behind it, and soaks a little way down the rock
+   float rn=exp(-pow((d.x-uSun)/RIM_W,2.));
+   if(uDawn>0.&&rn>.015){float edge=smoothstep(.02,.60,textureLod(uFar,fu,3.6).a-textureLod(uFar,fu+vec2(sign(uSun-d.x)*5.,-15.)*fx,3.6).a);
+    c+=uDawn*rn*edge*vec3(.80,.44,.20);}
    c=mix(c,mist,smoothstep(.17,-.02,up)*.78);
    sky=mix(sky,c,A_*uFarOn);sky+=blaze*.42*A_*uFarOn;}}
  // our own slope: it falls from upper left to lower right, so this is a pitch and not a plain
- {float hh=.012+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.016*hill(d.x*.006,.73)+.0035*hill(d.x*.041,.21);float blow=smoothstep(.07,0.,up-hh)*(.30+.5*texture(uTile,vec2(d.x/1500.-uTime*.012,.19+up*.25)).a);
-  sky=mix(sky,mix(haze,mist,.45),blow*.8*uFarOn*step(hh,up));
-  sky=mix(sky,haze*mix(1.,.90,smoothstep(0.,.14,up)*late),smoothstep(hh+aa,hh-aa,up));}
+ // the tone the far snow takes on: the air between
+ vec3 hzc=mix(haze,mist,AIR_FAR*(1.-.75*uDawn));
+ if(up>-.02){float r1=hill(d.x*.011,.41),r2=hill(d.x*.017+3.,.15);
+  // the far edge rolls, and one nearer fold crosses in front of it
+  float hh=.018+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.016*hill(d.x*.006,.73)+.0035*hill(d.x*.041,.21)+.10*(r1+.22);
+  float h1=hh*.50+.060*r2-.003;
+  float blow=smoothstep(.07,0.,up-hh)*(.30+.5*texture(uTile,vec2(d.x/1500.-uTime*.012,.19+up*.25)).a);
+  sky=mix(sky,mix(haze,mist,.45),blow*.6*uFarOn*step(hh,up));
+  float f1=smoothstep(h1+aa*3.,h1-aa*3.,up),sx=exp(-pow((d.x-uSun)/280.,2.));
+  // each layer stands in the mist of the one behind it; at sunrise its crest is the first snow the light finds
+  vec3 sl=mix(mix(hzc,mist,mix(.0,.20,smoothstep(hh,h1,up))),hzc,f1)*mix(1.,.95,smoothstep(0.,.14,up)*late);
+  sl+=uDawn*dawnC*sx*(.085*smoothstep(h1-.05,h1,up)*f1+.11*smoothstep(hh-.06,hh,up)*(1.-f1));
+  sky=mix(sky,sl,smoothstep(hh+aa*2.,hh-aa*2.,up));}
  vec3 col=sky;
  if(den>.004){
   float q=(YP-uC.y-d.y)/den,z=uF+q*sn;
@@ -119,25 +152,38 @@ void main(){
   g.x+=cos(cp*6.2831)*.17*cv_*smoothstep(1.2,.25,px)*smoothstep(1.9,1.12,uZoom);
   // terrain rolls
   g.y+=(texture(uTile,vec2(.31,p.y/1900.)).a-.5)*.10;
-  // carved trails
-  tf=uTrk;vec4 t0=trail(p);float ep=max(1.1,px);
+  // broad rolls and wind drift: too gentle for a high sun, they only show when the light comes in low
+  float low=max(smoothstep(.10,.55,dusk),uDawn);vec2 gr=vec2(0.);
+  if(low>0.){vec2 ru=p/3150.+vec2(.11,.53);float r0=texture(uTile,ru).a;
+   gr=vec2(texture(uTile,ru+vec2(.019,0.)).a-r0,texture(uTile,ru+vec2(0.,.019)).a-r0)*1.5*low*smoothstep(.15,.9,uTh);g+=gr*ROLL;}
+  // carved trails; along the ground they are read from sharper copies, or a thin line is gone before it gets anywhere
+  tf=uTrk;tb=-clamp(.5*log2(1./max(den,.05)),0.,1.5);vec4 t0=trail(p);float ep=max(1.1,px);
   float h0=th(t0);vec2 tg=vec2(th(trail(p+vec2(ep,0.)))-h0,th(trail(p+vec2(0.,ep)))-h0)/ep;
   g+=tg*.60;
   float lit=max(0.,1.-dot(g,lxy)*min(1./tl,4.2)*.62)/sqrt(1.+dot(g,g));
   lit=lit>1.?1.+(lit-1.)*.55:lit;lit=min(lit,1.75);
+  float sunL=max(0.,sunF+(lit-1.)*mix(1.,DUSK_RELIEF,bh));
   float sh=1.;for(int i=1;i<6;i++){float k=float(i)*2.1;sh=min(sh,1.-smoothstep(0.,1.6,th(trail(p+lxy*k))-h0-k*max(tl,.16)));}
   sh=mix(1.,sh,.62);
   // slow cloud shade crossing the hill
   float cl=texture(uTile,p/5200.+vec2(uTime*.0016,uTime*.0007)).a;float shade=mix(1.,.86,smoothstep(.52,.70,cl));
   float rake=max(0.,-dot(tg*.60+(g-tg*.60)*.22,vec2(.25,-.97))*3.2-.02);vec3 sn_=flat_*(1.+(D.a-.5)*.10+(A.a-.5)*.05);
   float cut=max(t0.r,t0.a);
-  vec3 L=sunT*w*lit*sh*shade+skyT*(1.-w);
-  L+=uDawn*dawnC*(.30+rake*2.6)*sh*mix(1.8,.7,smoothstep(0.,1700.,q))/max(flat_.b,.05)*.16;
-  float path=exp(-pow((d.x-uSun*(1.-.25*q/max(q+900.,1.)))/(130.+max(0.,d.y+uShift)*.42),2.));
-  L+=uDawn*dawnC*path*(1.7+rake*3.6)*smoothstep(-700.,900.,q)/max(flat_.b,.05)*.30;
+  // by night what light there is comes low over the hill from the sky, and grazes the same relief
+  vec2 gs=g-tg*.60;float nr=-dot(gs+tg*.25,vec2(-.34,-.94));
+  vec3 L=sunT*w*sunL*sh*shade+amb*(1.+late*(1.-.7*uDawn)*clamp(nr*NIGHT_RAKE,-.34,.5));
+  // sunrise: a grazing sun lights the faces turned to it and leaves the rest to the sky
+  float fs=smoothstep(-.07,.10,-dot(gs-gr*ROLL,vec2(.25,-.97))),bs=-dot(gr,vec2(.25,-.97));
+  L+=uDawn*dawnC*(.30+rake*2.6)*(.70+.45*fs+clamp(bs*1.6,-.2,.3))*sh*mix(1.8,.7,smoothstep(0.,1700.,q))/max(flat_.b,.05)*.16;
+  // and the path it lays toward you is broken by every roll and drift it crosses
+  float path=exp(-pow((d.x-uSun*(1.-.25*q/max(q+900.,1.))+(D.a-.5)*90.)/(120.+max(0.,d.y+uShift)*.40),2.));
+  L+=uDawn*dawnC*path*(1.7+rake*3.6)*(.30+1.1*fs+clamp(bs*2.6,-.3,.5))*smoothstep(-700.,900.,q)/max(flat_.b,.05)*.38;
  col=sn_*L*mix(vec3(1.),vec3(.80,.90,1.03),cut*.85);
-  // by night a cut edge holds a little more of the sky than the snow round it
-  col*=1.+late*(1.-.45*uDawn)*vec3(1.7,1.76,1.66)*max(t0.r,t0.a*.7);
+  // by night a cut edge holds more of the sky than the snow round it: cool, thin, a glint where its wall faces the light
+  {float ln=max(t0.r,t0.a*.7);ln=min(1.,ln*mix(1.,clamp(max(px,.34*px/max(den,.05))/2.6,1.,LINE_KEEP),late));
+   float nl=late*(1.-.45*uDawn);
+   col*=1.+nl*vec3(1.7,1.76,1.66)*ln;
+   col+=nl*(1.-.5*uDawn)*LINE_GAIN*ln*(lin(vec3(.25,.31,.46))+lin(vec3(.42,.50,.66))*smoothstep(.10,.9,-dot(tg,vec2(-.34,-.94))));}
   {float k=1.-smoothstep(.0,.5,dusk);float sd=0.;
    for(int i=0;i<2;i++){vec2 b=i==0?vec2(953.,1117.):vec2(1334.,1125.);vec2 r_=p-b;float x_=r_.x/560.;float y_=r_.y-r_.x*.045;
     float pan=smoothstep(.20,.26,x_)*smoothstep(.62,.55,x_);float wd=mix(3.2,8.5,pan)+x_*3.;
@@ -156,9 +202,9 @@ void main(){
   // the name: pigment soaked into the snow, thinned wherever an edge has cut through it
   vec2 tu=(p-uTxR.xy)/uTxR.zw;
   if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.&&uInk>0.){
-   float n1=A.b-.75,n2=B.b-.75;vec2 wob=vec2(n1,n2)*1.5/uTxR.zw;
+   float n1=A.b-.75,n2=B.b-.75;vec2 wob=vec2(n1,n2)*.6/uTxR.zw;
    float bi=.6;float c0=texture(uText,tu+wob,bi).r;float hal=textureLod(uText,tu,4.6).r;
-   float core=smoothstep(.34,.66,c0+n2*.26);
+   float core=smoothstep(.30,.70,c0+n2*.10);
    float soak=smoothstep(0.,.34,uInk*1.7+.5*uInk*uInk*uInk*uInk-(1.-tu.x)*.62-(1.-c0)*.35-(D.a*.55+A.a*.35));
    float pool=.95+.34*(D.a-.5)+.24*n1+.20*n2;
    soak*=smoothstep(.0,.5,uInk);
@@ -166,28 +212,37 @@ void main(){
    dn*=1.-.90*t0.b;dn+=t0.g*.30*c0*soak;
    col*=exp(-dn*vec3(4.7,2.45,.52));
   }
-  col=mix(col,haze,far);
+  col=mix(col,mix(haze,hzc,smoothstep(.2,.9,uTh)),far);
  }
  // cut-outs stand upright on the hill
- vec3 body=mix(vec3(1.),vec3(.92,.80,.74),smoothstep(.1,.5,dusk));body=mix(body,vec3(.085,.115,.20)*mix(.55,.50,uDawn),late);body+=uDawn*vec3(.040,.022,.016);
+ vec3 body=mix(vec3(1.),vec3(.80,.80,.90),smoothstep(.1,.5,dusk));body=mix(body,vec3(.085,.115,.20)*mix(.55,.50,uDawn),late);body+=uDawn*vec3(.040,.022,.016);
  vec2 b=bill(d,uFoot,sn,co);
  vec2 uv=(b-uStR.xy)/uStR.zw;vec4 S=vec4(0.);
  if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.)S=texture(uStill,uv);
  vec2 vu=(b-uViR.xy)/uViR.zw;vec4 V=vec4(0.);
- if(uVid<1.&&vu.x>0.&&vu.x<1.&&vu.y>.002&&vu.y<.998){V.rgb=max(texture(uVideo,vec2(vu.x,vu.y*.5)).rgb-.012,0.);V.a=clamp(1.02-1.03*texture(uVideo,vec2(vu.x,.5+vu.y*.5)).r,0.,1.);}
+ if(uVid<1.&&vu.x>0.&&vu.x<1.&&vu.y>.002&&vu.y<.998){V.rgb=max(texture(uVideo,vec2(vu.x,vu.y*.5)).rgb-.012,0.);V.a=clamp(1.02-1.03*texture(uVideo,vec2(vu.x,.5+vu.y*.5)).r,0.,1.);
+  // the departure plate ends below the boots: it thins out there, it is never cut
+  V*=mix(1.,smoothstep(.995,.87,vu.y),step(uViR.z,1000.));}
  S*=1.-late*smoothstep(.80,.70,S.a)*smoothstep(765.,800.,b.y)*smoothstep(535.,600.,b.x);
  S=mix(V,S,uVid);S*=smoothstep(0.,.55,uShow)*(1.-uSpray.z*max(uVid,step(1000.,uViR.z))*smoothstep(70.,-10.,b.x-uSpray.x)*smoothstep(mix(-34.,-112.,uVid),mix(-6.,-60.,uVid),b.y-uSpray.y));
  // the camera panned faster than the back leg: from there on the plume off the edges covers it
  float gone=(1.-uVid)*step(uViR.z,1000.)*smoothstep(430.,500.,uSpray.x);
  if(gone>0.&&S.a>0.){vec2 w_=b-uSpray.xy-vec2(38.,-46.);float n_=(texture(uTile,w_/420.+uTime*.2).a-.5)*120.+(texture(uTile,w_/170.-uTime*.3).b-.56)*70.;S*=1.-gone*smoothstep(70.,-20.,w_.x+n_)*smoothstep(-92.,-50.,w_.y+n_*.4);}
+ // against dark snow the soft fringe of a matte turns into a dark halo: by night the cut-out keeps only its firm edge
+ S*=mix(1.,smoothstep(.20,.78,S.a)/max(S.a,.004),late);
  vec3 sc=lin(S.rgb/max(S.a,.004))*S.a;
- float rim=0.;if(uDawn>0.&&S.a>.02&&uShow>0.){vec2 k=normalize(vec2(uSun-d.x,-150.));
-  if(uVid>0.){vec2 e=k/uStR.zw;rim=(clamp(S.a-texture(uStill,uv+e*2.).a,0.,1.)+.22*clamp(S.a-texture(uStill,uv+e*7.).a,0.,1.))*uVid;}
-  if(uVid<1.){vec2 e=k*2.6/uViR.zw;float a1=1.02-1.03*texture(uVideo,vec2(vu.x+e.x,.5+(vu.y+e.y)*.5)).r,a2=1.02-1.03*texture(uVideo,vec2(vu.x+e.x*4.,.5+(vu.y+e.y*4.)*.5)).r;
-   rim+=clamp(V.a-clamp(max(a1,a2),0.,1.),0.,1.)*(1.-uVid)*.85;}
-  rim*=smoothstep(uSun-330.,uSun-90.,d.x)*1.3;}
+ // backlight: the sun is behind the racer, so light only reaches the cloth just inside the edge turned to it, and fades
+ // within a few pixels. It is measured on softened copies of the matte and laid on the suit's own colours, never on the
+ // matte's fringe, so it cannot outline the cut-out or flicker on a rough edge.
+ float rim=0.;if(uDawn>0.&&S.a>.5&&uShow>0.){vec2 k=normalize(vec2(uSun-d.x,hz-152.-d.y));
+  if(uVid>0.){vec2 e=k*WRAP/uStR.zw;float w1=1.-smoothstep(.12,.70,textureLod(uStill,uv+e*.5,2.4).a),w2=1.-smoothstep(.12,.70,textureLod(uStill,uv+e*1.4,3.4).a);
+   rim=(.72*w1*w1+.28*w2)*uVid;}
+  if(uVid<1.){vec2 e=k*WRAP/uViR.zw,n_=vec2(-e.y,e.x)*.3;float a_=0.;
+   for(int i=0;i<4;i++){vec2 q_=vu+e*(.35+.42*float(i))+n_*(float(i&1)*2.-1.);a_+=texture(uVideo,vec2(q_.x,.5+clamp(q_.y,.004,.996)*.5)).r;}
+   float w_=clamp(1.03*a_*.25-.02,0.,1.);rim+=w_*w_*(1.-uVid);}
+  rim*=smoothstep(.55,.97,S.a)*(.40+.60*exp(-pow((d.x-uSun)/420.,2.)));}
  // leaving the light: the racer goes dark first, and only then goes
- col=col*(1.-S.a)+sc*body*mix(.03,1.,smoothstep(.1,.95,uShow))+rim*uDawn*vec3(1.6,.74,.28)*smoothstep(YP-60.,YP-190.,b.y)*S.a;
+ col=col*(1.-S.a)+sc*body*mix(.03,1.,smoothstep(.1,.95,uShow))+rim*uDawn*vec3(1.5,.84,.40)*(.22+2.6*sc)*smoothstep(YP-60.,YP-190.,b.y);
  // the snow the edges throw: it hides the skis here just as it does in the footage, and hangs in slow time
  if(uSpray.z>0.){
   vec2 v=(uSpray.xy-b)+vec2(96.,20.);float r=length(v),an=atan(v.y,abs(v.x)+18.);
@@ -202,12 +257,15 @@ void main(){
   vec2 bo=(b-uSpray.xy-vec2(38.,8.))/vec2(165.,34.);pw=max(pw,(.98+2.6*g3+1.2*g1*smoothstep(60.,150.,r)+.9*g4)*exp(-dot(bo,bo)*1.15));
   if(gone>0.){vec2 pl=(b-uSpray.xy-vec2(24.,-42.))/vec2(180.,88.);float turn=pl.x*.35;pl.y+=turn;pw=max(pw,gone*(1.18+2.2*g3+1.5*g1+1.3*g4)*exp(-dot(pl,pl)*1.25)*smoothstep(170.,60.,b.x-uSpray.x));}
   pw=smoothstep(.04,.92,pw)*uSpray.z*(1.-.62*late*(1.-uDawn));
+  // at sunrise the cloud is lit from behind: a thin veil you see the light through, finer, and nowhere a solid white
+  float dw=uDawn*(1.-gone),thin=1.-smoothstep(.10,.80,pw);
+  if(dw>0.){float fn=texture(uTile,v/88.+vec2(-fl*3.1,fl*.9)).b;pw*=mix(1.,(.42+.50*smoothstep(.25,.85,fn))*(.74+.26*thin),dw);}
   float hi=clamp(an*1.1+.35+g1*2.6+g3*1.6,0.,1.);
   vec3 pc=mix(lin(vec3(.76,.83,.925)),lin(vec3(.985,.992,1.)),hi);
-  pc*=mix(vec3(1.),vec3(1.02,.86,.82),smoothstep(.1,.5,dusk));pc=mix(pc,lin(mix(vec3(.13,.18,.30),vec3(.24,.31,.45),hi)),late);
-  pc*=1.+.55*gone;
+  pc*=mix(vec3(1.),mix(vec3(.46,.50,.70),vec3(.60,.61,.78),hi),smoothstep(.1,.5,dusk));pc=mix(pc,lin(mix(vec3(.13,.18,.30),vec3(.24,.31,.45),hi)),late);
+  pc*=1.+.55*gone*(1.-.5*bh);
   vec2 sv=(d-vec2(uSun,-70.))/vec2(600.,520.);
-  pc+=uDawn*vec3(1.5,.70,.30)*(.10+1.15*exp(-dot(sv,sv)))*(.45+.9*hi)*(1.25-.75*pw);
+  pc+=uDawn*vec3(1.5,.80,.40)*(.10+1.15*exp(-dot(sv,sv)))*(.34+.8*hi)*(.50+1.25*thin);
   col=mix(col,pc,pw);}
  vec2 gb=bill(d,1128.,sn,co);vec2 gu=(gb-uGaR.xy)/uGaR.zw;
  // the gate's own soft shadow
@@ -216,9 +274,10 @@ void main(){
   float pn=smoothstep(.53,.60,gu.y)*smoothstep(.87,.80,gu.y)*smoothstep(.04,.30,gu.x)*smoothstep(.90,.64,gu.x);
   float wv=sin(uTime*2.3+gu.x*9.-gu.y*5.)+.5*sin(uTime*3.7+gu.x*17.+gu.y*8.);vec2 gw=gu+vec2(.35,1.)*wv*.0042*pn*uWind;
   vec4 G=texture(uGate,gw);vec3 gc=lin(G.rgb/max(G.a,.004))*(1.+wv*.075*pn*uWind);
-  float gr=uDawn>0.?clamp(G.a-texture(uGate,gw+vec2(sign(uSun-d.x)*2.2/uGaR.z,-1.2/uGaR.w)).a,0.,1.):0.;
+  float gr=0.;if(uDawn>0.&&G.a>.5){vec2 e=normalize(vec2(uSun-d.x,hz-152.-d.y))*WRAP*.6/uGaR.zw;float w1=1.-textureLod(uGate,gw+e*.5,1.8).a,w2=1.-textureLod(uGate,gw+e*1.4,2.8).a;
+   gr=(.72*w1*w1+.28*w2)*smoothstep(.55,.97,G.a)*(1.-.7*pn);}
   vec3 gb_=body+uDawn*vec3(.15,.12,.15)*pn+uDawn*vec3(.05); // low sun through the cloth
-  col=col*(1.-G.a)+gc*G.a*gb_+gr*uDawn*vec3(1.3,.56,.22)*G.a*exp(-pow((d.x-uSun)/430.,2.));}
+  col=col*(1.-G.a)+gc*G.a*gb_+gr*uDawn*vec3(1.5,.84,.40)*(.10+1.6*gc)*exp(-pow((d.x-uSun)/430.,2.));}
  col=mix(col,vec3(.00055,.00066,.00085),uOut);col=pow(max(col,0.),vec3(1./2.2));
  col+=(hs(gl_FragCoord.xy+fract(uTime)*91.7)-.5)*.017;
  o=vec4(col,1.);}`;

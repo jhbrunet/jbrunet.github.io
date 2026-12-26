@@ -9,6 +9,30 @@ const MARK_ZOOM = 5.2;
 const PACE = 1.2;
 /** The return at sunrise is quicker: by then you know the turn. */
 const COMEBACK = 1.5;
+/** The clip of the racer skiing away, at the pace it reads as real. */
+const AWAY_PACE = 0.92;
+/** Seconds into the intro at which the header starts to arrive; the mark docks into it at ~1.25. */
+const ARRIVE_AT = 0.8;
+/** The squad keeps up with the reader: from here (the racer sets off)... */
+const LEAD_FROM = -0.46;
+/** ...to here (the sentence has landed), in screen heights the first line has been held. */
+const LEAD_TO = 0.16;
+/** Lights out: starts as the face comes over the bottom edge, done once it holds the screen. */
+const OUT_FROM = 1.2;
+const OUT_TO = 0.5;
+/** How far down its frame the portrait really begins: the top of it is masked away. */
+const FACE_TOP = 0.15;
+/** The night camera on portrait screens is solved from the screen. Where the gate stands... */
+const TALL_BASE = 0.92;
+/** ...how far it may zoom before the lines' apex and the gate no longer both fit across... */
+const TALL_ZOOM = 0.93;
+/** ...how far under the text the horizon sits, in world units (the range rises ~250 above it)... */
+const TALL_SKY = 330;
+/** ...clear air under the text, as a share of the screen height, and where the gate's feet and top are. */
+const TALL_AIR = 0.03;
+const GATE_FOOT = 1128;
+const GATE_TOP = 250;
+const TILT = 1.33;
 
 // Where the skis touch the snow, by playback time of the clip (seconds, x, y).
 const SKI_PATH: ReadonlyArray<readonly [number, number, number]> = [
@@ -102,6 +126,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   const tagline = stage.querySelector<HTMLElement>('.snow-tagline');
   const cue = stage.querySelector<HTMLElement>('.snow-cue');
   const dossier = section.querySelector<HTMLElement>('.snow-dossier');
+  const portrait = dossier?.querySelector<HTMLElement>('.pitch-portrait-frame') ?? null;
 
   let dead = false;
   // No frame may run before the scene is ready, or a resize could start the clock early.
@@ -144,6 +169,37 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   let rangeIn = false;
 
   const cam = { cx: 0, cy: 0, u: 1, zoom: 1, tilt: 0, shift: 0 };
+  /** Where the camera ends up at night, relative to the daylight frame. */
+  const night = { zoom: 0.05, shift: 200, dx: -110, dy: 0, lift: 0 };
+
+  /** Portrait screens: the gate stands near the bottom edge, clear of the text, the skyline just under it. */
+  const frameNight = () => {
+    if (layout.w >= layout.h) {
+      Object.assign(night, { zoom: 0.05, shift: 200, dx: -110, dy: 0, lift: 0 });
+      return;
+    }
+    const h = layout.h;
+    const blocks = beats.map((el) => (parseFloat(getComputedStyle(el).top) || 0) + el.offsetHeight);
+    // Framed for the tallest block of text, the result; the night's shorter line is met by looking down.
+    const text = (blocks.length ? Math.max(...blocks) : 0.33 * h) + TALL_AIR * h;
+    const sn = Math.sin(TILT);
+    const co = Math.cos(TILT);
+    const q = YP - GATE_FOOT;
+    const z = (FOCAL + q * sn) / FOCAL;
+    const base = TALL_BASE * h;
+    // Screen pixels per world unit: as close as the width allows, unless the gate would reach the text.
+    const u = Math.min(layout.u * TALL_ZOOM, ((base - text) * z) / (GATE_FOOT - GATE_TOP));
+    const horizon = (FOCAL * co) / sn;
+    // The higher the camera, the more hill there is between the gate and the skyline.
+    const gap = (base - text) / u - TALL_SKY;
+    const cy = clamp(YP - q * co - (gap - horizon) * z, layout.cy - 340, layout.cy);
+    night.zoom = u / layout.u - 1;
+    night.dy = cy - layout.cy;
+    night.shift = (base - h / 2) / u - (YP - cy - q * co) / z;
+    night.dx = 64;
+    // By night the camera looks a little further down the hill, and lifts its eyes with the sun.
+    night.lift = blocks.length > 1 ? Math.max(0, blocks[blocks.length - 1] - blocks[0]) / u : 0;
+  };
 
   const measure = () => {
     const r = stage.getBoundingClientRect();
@@ -160,6 +216,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       layout.navY = nav.top + nav.height / 2;
       layout.navW = nav.width;
     }
+    frameNight();
     const dpr = Math.min(window.devicePixelRatio || 1, r.width < 768 ? 2 : 1.6) * quality;
     engine?.resize(r.width, r.height, dpr);
   };
@@ -293,7 +350,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
         });
       }
       if (videoOn && video && rush > 1 && video.playbackRate < 3) video.playbackRate = 3;
-      if (clock > 1.1) section.dataset.state = 'arrive';
+      if (clock > ARRIVE_AT) section.dataset.state = 'arrive';
       if (clock > 1.35 && mark) mark.hidden = true;
       if (clock > 2.2 && (videoDone || clock > 4)) {
         videoDone = true;
@@ -319,16 +376,20 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     breeze += dt * gust;
     const e = glide(p);
     const tall = layout.w < layout.h;
+    // How long each line of the story has been held, in screen heights.
+    const spans = beats.map((el) => (el.parentElement ?? el).getBoundingClientRect());
+    const cues = spans.map((r) => (0.13 * vh - r.top) / vh);
+    const dawn = cues.length > 1 ? smooth(-0.5, 0.35, cues[cues.length - 1]) : 0;
     pointer.tx *= live ? 1 : 0;
     const k = 1 - Math.exp(-dt / 0.35);
     parallax.x += (pointer.tx - parallax.x) * k;
     parallax.y += (pointer.ty - parallax.y) * k;
     cam.u = layout.u;
-    cam.zoom = zoom * (1 + (tall ? -0.13 : 0.05) * e);
-    cam.tilt = 1.33 * e;
-    cam.shift = (tall ? 330 : 200) * e;
-    cam.cx = layout.cx + parallax.x * 9 + (tall ? 40 : -110) * e;
-    cam.cy = layout.cy + parallax.y * 5;
+    cam.zoom = zoom * (1 + night.zoom * e);
+    cam.tilt = TILT * e;
+    cam.shift = (night.shift - night.lift * (1 - dawn)) * e;
+    cam.cx = layout.cx + parallax.x * 9 + night.dx * e;
+    cam.cy = layout.cy + parallax.y * 5 + night.dy * e;
     if (zoom > 1.0005) {
       const at = placeMark();
       if (at) {
@@ -352,18 +413,13 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     // Each line of the story holds, then clears before the next one lands.
     const bioTop = dossier?.getBoundingClientRect().top ?? 1e4;
     if (live) [tagline, cue].forEach((el) => el?.style.setProperty('opacity', `${1 - smooth(0.05, 0.2, p)}`));
-    const cues = beats.map((el) => {
-      const r = (el.parentElement ?? el).getBoundingClientRect();
-      const held = (0.13 * vh - r.top) / vh;
-      const left = r.bottom / vh;
-      const on = smooth(0, 0.16, held);
-      el.style.opacity = `${on * smooth(0.78, 0.98, left)}`;
+    beats.forEach((el, i) => {
+      const on = smooth(0, 0.16, cues[i]);
+      el.style.opacity = `${on * smooth(0.78, 0.98, spans[i].bottom / vh)}`;
       el.style.transform = `translate3d(0, ${(1 - on) * 26}px, 0)`;
-      return held;
     });
     // The timing sheet turns up after the sentence has had its moment.
     if (late) late.style.opacity = `${smooth(0.3, 0.44, cues[0])}`;
-    const dawn = cues.length > 1 ? smooth(-0.5, 0.35, cues[cues.length - 1]) : 0;
 
     // The two later clips are only fetched once the page is actually being scrolled.
     if (live && p > 0.02 && !away) {
@@ -381,11 +437,13 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     }
     let spray: number;
     let ski: readonly [number, number] = skiAt(2.2);
+    let lines = false;
     if (live && season) {
       const act = season({
         dt,
         night: p,
         dawn,
+        lead: cues.length ? clamp((cues[0] - LEAD_FROM) / (LEAD_TO - LEAD_FROM)) : 0,
         clip: clip ? clip.currentTime : null,
         clipDone: Boolean(clip?.ended),
       });
@@ -393,14 +451,23 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       ski = act.ski;
       show = act.show;
       spray = act.spray;
+      lines = act.lines;
       if (act.state === 'home' || act.state === 'away') clip = null;
       if (clip) {
         const rolling = engine.pushVideoFrame();
         if (act.state === 'returning') {
           ski = skiAt(clip.currentTime);
           settle = 0;
-          if (!rolling) show = 0;
-        } else if (rolling) settle = clamp(settle - dt / 0.1);
+          if (!rolling) {
+            show = 0;
+            spray = 0;
+          }
+        } else {
+          if (rolling) settle = clamp(settle - dt / 0.1);
+          // Someone already scrolling on is not kept waiting for the gate to empty.
+          const rate = (AWAY_PACE * Math.round(act.pace * 10)) / 10;
+          if (clip.playbackRate !== rate) clip.playbackRate = rate;
+        }
       }
     } else {
       const runT = videoDone ? 2.2 : (video?.currentTime ?? 0);
@@ -409,6 +476,9 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     }
     if (videoDone && !clip && settle < 1) settle = clamp(settle + dt / 0.45);
     if (rangeIn && range < 1) range = Math.min(1, range + dt / 0.5);
+    // The light dies while the face rises: it is only fully out once the portrait holds the screen.
+    const face = portrait?.getBoundingClientRect();
+    const faceTop = face && face.height > 0 ? face.top + face.height * FACE_TOP : bioTop + 0.2 * vh;
     engine.render({
       cam,
       dusk: smooth(0.02, 0.98, p),
@@ -421,11 +491,11 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       sun: tall ? 150 : 165,
       spray: [ski[0] - 44, ski[1] - 2, spray],
       foot: ski[1],
-      // Your tracks close over at dusk; the squad's are the only ones the night keeps.
-      tracks: p < 0.4 ? 1 - smooth(0.05, 0.22, p) : 0.9 - 0.4 * dawn,
+      // Your tracks close over at dusk; the squad's are the only ones the night keeps, and the day never sees them.
+      tracks: lines ? (0.9 - 0.4 * dawn) * smooth(0.3, 0.46, p) : p < 0.3 ? 1 - smooth(0.05, 0.22, p) : 0,
       wind: gust,
       range,
-      out: smooth(1.18, 0.74, bioTop / vh),
+      out: smooth(OUT_FROM, OUT_TO, faceTop / vh),
     });
     setLight(rect.bottom < 70 ? 'off' : bioTop < 0 ? 'bio' : p > 0.58 ? 'dusk' : 'day');
 
@@ -493,7 +563,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (!v || !engine || v.readyState < 3) return false;
     v.pause();
     v.currentTime = 0;
-    v.playbackRate = which === 'away' ? 0.92 : COMEBACK;
+    v.playbackRate = which === 'away' ? AWAY_PACE : COMEBACK;
     engine.setVideo(v, which === 'away' ? AWAY : RUN);
     clip = v;
     v.play().catch(() => {

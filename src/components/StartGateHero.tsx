@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Image from 'next/image';
 import { preload } from 'react-dom';
 import { getMediaSlot } from '@/data/mediaManifest';
@@ -154,7 +155,14 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
             <div key={item.label} className="pitch-proof-cell">
               <dt className="pitch-proof-k">{item.label}</dt>
               <dd className="pitch-proof-v">{item.value}</dd>
-              <dd className="pitch-proof-sub">{item.sub}</dd>
+              <dd className="pitch-proof-sub">
+                {item.sub.split(' · ').map((part, i) => (
+                  <Fragment key={part}>
+                    {i > 0 && <i> · </i>}
+                    <span>{part}</span>
+                  </Fragment>
+                ))}
+              </dd>
             </div>
           ))}
         </dl>

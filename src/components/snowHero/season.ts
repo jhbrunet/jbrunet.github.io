@@ -16,9 +16,23 @@ const APEX_S = 9 / (LINE.length - 1);
 const SQUAD: ReadonlyArray<readonly [number, number]> = [
   [-26, 34], [30, -46], [-10, 88], [52, 12], [-44, -78], [16, 128], [38, -112],
 ];
-const LINE_TIME = 1.25;
-const LINE_GAP = 0.46;
-export const SQUAD_TIME = LINE_TIME + LINE_GAP * (SQUAD.length - 1);
+/** Seconds each line takes to draw at its own pace. */
+const LINE_TIME = 1.15;
+/** When each athlete leaves the start. A squad never comes down evenly spaced. */
+const STARTS: readonly number[] = [0, 0.3, 0.52, 0.9, 1.14, 1.5, 1.74];
+export const SQUAD_TIME = LINE_TIME + STARTS[STARTS.length - 1];
+/** Seconds into the departure before the first athlete follows: the racer's own track leads the eye. */
+const FOLLOW = 0.4;
+/** A reader who is ahead of the hill is caught up within this many seconds... */
+const CATCH = 0.2;
+/** ...but never faster than this, so a line is always seen being drawn... */
+const RUSH = 7;
+/** ...and once the reader has stopped, no faster than this: one athlete after another. */
+const STROLL = 3;
+/** How much quicker the racer clears the gate for a reader who is already scrolling on. */
+const HURRY = 0.7;
+/** The return: seconds into the clip between which the racer comes out from behind the panel. */
+const CLEAR: readonly [number, number] = [0.53, 0.63];
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a: number, b: number, x: number) => {
@@ -61,6 +75,10 @@ export interface SeasonFrame {
   spray: number;
   busy: boolean;
   state: Presence;
+  /** How fast the departure should play: 1 at the racer's own pace. */
+  pace: number;
+  /** True once the day's tracks are under fresh snow and the hill is the squad's. */
+  lines: boolean;
 }
 
 export interface SeasonInput {
@@ -68,6 +86,8 @@ export interface SeasonInput {
   /** 0 by day, 1 once the camera is down behind the racer. */
   night: number;
   dawn: number;
+  /** How far the reader is into the night's sentence: 0 as the racer sets off, 1 once it has landed. */
+  lead: number;
   /** Seconds into whichever clip is playing, or null when none can. */
   clip: number | null;
   clipDone: boolean;
@@ -104,6 +124,9 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
   let filmed = false;
   let marked = false;
   let rested = 0;
+  let was = 0;
+  let since = 1;
+  let haste = STROLL;
   const drawn = SQUAD.map(() => 0);
 
   const wipe = () => {
@@ -113,9 +136,14 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     marked = false;
   };
 
-  return function step({ dt, night, dawn, clip, clipDone }: SeasonInput): SeasonFrame {
+  return function step({ dt, night, dawn, lead, clip, clipDone }: SeasonInput): SeasonFrame {
     const wanted = night > 0.6 && dawn < 0.4 ? 'away' : 'home';
     const day = night < 0.3;
+    const pace = 1 + HURRY * clamp(lead);
+    // Only a reader who is still scrolling on is chased; one who has stopped gets to watch.
+    since = lead > was ? 0 : since + dt;
+    was = lead;
+    haste += ((dawn > 0 || since < 0.12 ? RUSH : STROLL) - haste) * (1 - Math.exp(-dt / 0.15));
 
     if (state === 'home' && wanted === 'away') {
       state = 'leaving';
@@ -131,11 +159,15 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     }
     if (day && marked && state === 'home') wipe();
 
-    // The squad comes through one by one; scrolling on early only brings them in faster.
-    if (state === 'away' || (marked && dawn > 0)) {
-      season = Math.min(SQUAD_TIME, season + dt * (1 + dawn * 6));
+    // The squad comes through one by one, the first while the racer is still on the way out.
+    // A reader who scrolls on pulls them down the hill faster, but every line is still drawn.
+    const drawing =
+      marked && season < SQUAD_TIME && (state === 'away' || (state === 'leaving' && t >= FOLLOW) || dawn > 0);
+    if (drawing) {
+      const goal = SQUAD_TIME * Math.max(clamp(lead), smooth(0, 0.3, dawn));
+      season = Math.min(SQUAD_TIME, season + dt * clamp((goal - season) / CATCH, 1, haste));
       SQUAD.forEach((_, n) => {
-        const to = clamp((season - n * LINE_GAP) / LINE_TIME);
+        const to = clamp((season - STARTS[n]) / LINE_TIME);
         for (let s = drawn[n]; s < to; ) {
           const next = Math.min(to, s + 0.014);
           const a = squadAt(n, s);
@@ -156,7 +188,7 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     if (state === 'leaving') {
       const from = t;
       // Real footage of the end of the turn; without it, the dark simply closes in.
-      t = filmed && clip !== null ? Math.max(t, clip) : t + dt;
+      t = filmed && clip !== null ? Math.max(t, clip) : t + dt * pace;
       if (filmed) {
         ski = leaveAt(t);
         for (let s = from; s < t; ) {
@@ -177,9 +209,10 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     }
     if (state === 'returning') {
       if (filmed && clip !== null) {
-        // The first frames are boots under the panel and nothing else: wait for the racer.
-        show = smooth(0.14, 0.36, clip);
-        spray = clamp((clip - 0.45) / 0.7);
+        // Until then the racer is behind the gate panel, with a boot showing under it: wait for the
+        // whole figure, and throw no snow before there is someone to throw it.
+        show = smooth(CLEAR[0], CLEAR[1], clip);
+        spray = show * clamp((clip - CLEAR[0]) / 0.65);
         if (clipDone) state = 'home';
       } else {
         fade = Math.min(1, fade + dt / 0.5);
@@ -193,7 +226,10 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
       show,
       spray,
       state,
-      busy: state === 'leaving' || state === 'returning' || (state === 'away' && season < SQUAD_TIME),
+      pace,
+      lines: marked,
+      // Anything still moving keeps the frames coming, and nothing else does.
+      busy: state === 'leaving' || state === 'returning' || (drawing && season < SQUAD_TIME),
     };
   };
 }
