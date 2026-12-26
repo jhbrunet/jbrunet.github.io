@@ -637,6 +637,17 @@
 }
 
 @media (max-width: 599px) {
+  /* One word a line, so the title never runs into the gate. */
+  .unset-title,
+  :lang(fr) .unset-title {
+    max-width: 4em;
+  }
+
+  /* "encore" reaches further right than "open", so the gate steps back. */
+  :lang(fr) .unset-gate.is-first {
+    height: 27svh;
+  }
+
   .strip {
     --gate-scale: 0.56;
   }
@@ -648,5 +659,15 @@
 
   .to-set-act .story-link {
     margin-top: calc(var(--space-2) * -1);
+  }
+}
+
+@media (max-width: 359px) {
+  .unset-gate.is-first {
+    height: 31svh;
+  }
+
+  .unset-gate.is-second {
+    display: none;
   }
 }
