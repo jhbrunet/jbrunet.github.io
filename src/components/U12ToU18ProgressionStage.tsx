@@ -21,6 +21,7 @@ import {
   type AgeBracketCode,
   type ZoomDetailTier,
 } from './u12ToU18ProgressionData';
+import { fitRange, type RangeFit } from './u12ToU18Fit';
 import { ordinal, ordinalParts } from './u12ToU18Places';
 import { RankPing } from './u12ToU18RankPing';
 
@@ -104,6 +105,13 @@ const BRACKETS: ReadonlyArray<{ code: AgeBracketCode; first: number; second: num
 /** Second-year summits, whose finishing place glows in the sky behind them */
 const PLACES = BRACKETS.map((b) => b.second);
 
+/** The second-year summit closest to the middle of the screen */
+function nearestSummit(cam: { x: number; z: number; yaw: number }): number {
+  const off = (i: number) =>
+    Math.abs((SEASON_SITES[i].x - cam.x) * Math.cos(cam.yaw) - (SEASON_SITES[i].z - cam.z) * Math.sin(cam.yaw));
+  return PLACES.reduce((best, i) => (off(i) < off(best) ? i : best));
+}
+
 /** Smooth arc over the four second-year summits (#4 -> #3 -> #2 -> #1), shown from Telemetry zoom */
 const CREST_ARC: ReadonlyArray<{ x: number; y: number; z: number }> = (() => {
   const pts = BRACKETS.map((b) => SEASON_SITES[b.second]);
@@ -133,18 +141,26 @@ function lerp(a: number, b: number, t: number): number {
 
 /** Phones and small tablets: same breakpoint as the styles */
 const COMPACT_BELOW = 960;
-const COMPACT_VIEW = { width: 80, yaw: 0.2, pitch: 0.085, x: 0.5, y: 11 };
-/** World height a picked resort needs there, valley to the top of its halo, and the middle of it */
-const COMPACT_FRAMES: Record<AgeBracketCode, { height: number; y: number }> = {
-  U12: { height: 15, y: 6.6 },
-  U14: { height: 17, y: 7.8 },
-  U16: { height: 19, y: 9 },
-  U18: { height: 28, y: 12.5 },
+/** World size a picked resort needs there, valley to the top of its halo, and the middle of it */
+const COMPACT_FRAMES: Record<AgeBracketCode, { height: number; width: number; y: number }> = {
+  U12: { height: 15, width: 19, y: 6.6 },
+  U14: { height: 17, width: 20, y: 7.8 },
+  U16: { height: 19, width: 21, y: 9 },
+  U18: { height: 28, width: 30, y: 12.5 },
 };
+/** Below this zoom a small screen is back at the whole range */
+const COMPACT_SETTLE = 1.3;
+
+let lastFit: { aspect: number; fit: RangeFit } | null = null;
+function compactFit(size: StageSize): RangeFit {
+  const aspect = size.width / size.height;
+  if (!lastFit || lastFit.aspect !== aspect) lastFit = { aspect, fit: fitRange(aspect, FOV_TAN) };
+  return lastFit.fit;
+}
 
 /** World width visible at zoom 1. Small screens always hold the whole range, first ranking to last. */
 function overviewWidth(size: StageSize): number {
-  if (size.compact) return COMPACT_VIEW.width;
+  if (size.compact) return compactFit(size).width;
   const aspect = size.width / size.height;
   // Desktop shapes pull back far enough to hold all four resorts
   return clamp(aspect * (32 + 5 * clamp(aspect - 1.2, 0, 1)), 23, RANGE_WIDTH);
@@ -157,7 +173,10 @@ function viewDistance(size: StageSize, zoom: number): number {
 function resortZoom(bracket: AgeBracketCode, size: StageSize): number {
   // The inspector panel covers the right side on desktop
   const zoom = size.compact
-    ? (overviewWidth(size) * size.height) / size.width / COMPACT_FRAMES[bracket].height
+    ? Math.min(
+        (overviewWidth(size) * size.height) / size.width / COMPACT_FRAMES[bracket].height,
+        overviewWidth(size) / COMPACT_FRAMES[bracket].width
+      )
     : (overviewWidth(size) * 0.6) / RESORT_FRAMES[bracket].width;
   return clamp(zoom, 1.45, 5);
 }
@@ -414,13 +433,14 @@ export function U12ToU18ProgressionStage({
     if (sizeRef.current.compact) {
       const q = reducedMotionRef.current ? 1 : clamp(entryProgressRef.current, 0, 1);
       const e = q * q * (3 - 2 * q);
+      const fit = compactFit(sizeRef.current);
       return {
-        yaw: lerp(COMPACT_VIEW.yaw + 0.16, COMPACT_VIEW.yaw, e),
-        pitch: lerp(0.2, COMPACT_VIEW.pitch, e),
+        yaw: fit.yaw + lerp(0.16, 0, e),
+        pitch: fit.pitch + lerp(0.1, 0, e),
         zoom: lerp(0.8, 1, e),
-        x: COMPACT_VIEW.x,
-        y: COMPACT_VIEW.y,
-        z: 2,
+        x: fit.x,
+        y: fit.y,
+        z: fit.z,
       };
     }
     const travel = Math.max(0, RANGE_WIDTH - 6 - overviewWidth(sizeRef.current)) / 2;
@@ -592,8 +612,46 @@ export function U12ToU18ProgressionStage({
   const panBy = useCallback((dx: number, dy: number) => {
     const tgt = targetCamRef.current;
     const unitsPerPx = overviewWidth(sizeRef.current) / tgt.zoom / sizeRef.current.width;
+    if (sizeRef.current.compact) {
+      // Follows the finger exactly, whatever direction the camera looks in
+      tgt.x = clamp(tgt.x - dx * unitsPerPx * Math.cos(tgt.yaw), -42, 44);
+      tgt.z = clamp(tgt.z + dx * unitsPerPx * Math.sin(tgt.yaw), -30, 34);
+      tgt.y = clamp(tgt.y + dy * unitsPerPx, 0, 22);
+      return;
+    }
     tgt.x = clamp(tgt.x - dx * unitsPerPx, -42, 44);
     tgt.y = clamp(tgt.y + dy * unitsPerPx, 0, 19);
+  }, []);
+
+  /** Pinch on a small screen: grows toward the fingers (px from the centre), easing onto the nearest resort */
+  const zoomToward = useCallback((nextZoom: number, fromX: number, fromY: number) => {
+    const tgt = targetCamRef.current;
+    const size = sizeRef.current;
+    const gain = 1 - tgt.zoom / nextZoom;
+    const unitsPerPx = overviewWidth(size) / tgt.zoom / size.width;
+    const across = fromX * unitsPerPx * gain;
+    const cos = Math.cos(tgt.yaw);
+    const sin = Math.sin(tgt.yaw);
+    tgt.x += across * cos;
+    tgt.z -= across * sin;
+    tgt.y = clamp(tgt.y - fromY * unitsPerPx * gain, 0, 22);
+    if (gain > 0) {
+      const near = SEASON_SITES[nearestSummit(tgt)];
+      const depth = ((near.x - tgt.x) * sin + (near.z - tgt.z) * cos) * gain;
+      tgt.x += sin * depth;
+      tgt.z += cos * depth;
+    }
+    tgt.zoom = nextZoom;
+  }, []);
+
+  /** Small screens: the buttons and the line below follow whichever resort is being looked at */
+  const followView = useCallback(() => {
+    const tgt = targetCamRef.current;
+    if (!sizeRef.current.compact || tgt.zoom < COMPACT_SETTLE) return;
+    const seen = nearestSummit(tgt);
+    if (seen === selectedIndexRef.current) return;
+    selectedIndexRef.current = seen;
+    setSelectedIndex(seen);
   }, []);
 
   const resetCamera = useCallback(() => {
@@ -704,6 +762,26 @@ export function U12ToU18ProgressionStage({
     };
   }, [adjustZoom]);
 
+  // Two fingers always belong to the mountain, and so does one finger once it is moving the view: without
+  // this the browser scrolls the page along with a pinch
+  useEffect(() => {
+    const canvas = hudCanvasRef.current;
+    if (!canvas) return;
+    const hold = (e: globalThis.TouchEvent) => {
+      const mode = touchGestureRef.current.mode;
+      if (e.cancelable && (e.touches.length > 1 || mode === 'pinch' || mode === 'single-orbit')) e.preventDefault();
+    };
+    const holdGesture = (e: Event) => e.preventDefault();
+    canvas.addEventListener('touchstart', hold, { passive: false });
+    canvas.addEventListener('touchmove', hold, { passive: false });
+    canvas.addEventListener('gesturestart', holdGesture, { passive: false });
+    return () => {
+      canvas.removeEventListener('touchstart', hold);
+      canvas.removeEventListener('touchmove', hold);
+      canvas.removeEventListener('gesturestart', holdGesture);
+    };
+  }, []);
+
   // Engine lifecycle + render loop. three.js and the terrain download start shortly before the
   // section scrolls into view; nothing runs while it is off screen.
   useEffect(() => {
@@ -810,11 +888,8 @@ export function U12ToU18ProgressionStage({
         for (let i = 0; i < points.length; i += 1) {
           const s = SEASON_SITES[i];
           engine.project(s.x, s.y, s.z, points[i]);
-          // Small screens only label rankings (the season without a start has none) and, close up, only
-          // those of the chosen age group
-          const { overallRank, bracket } = U12_TO_U18_SEASONS[i];
-          const elsewhere = tier > 0 && bracket !== U12_TO_U18_SEASONS[selected].bracket;
-          if (compact && (overallRank === null || elsewhere)) points[i].visible = false;
+          // Small screens only label rankings, and the season without a start has none
+          if (compact && U12_TO_U18_SEASONS[i].overallRank === null) points[i].visible = false;
         }
       }
       const vis = clamp((cam.zoom - 0.7) / 0.24, 0, 1);
@@ -849,9 +924,7 @@ export function U12ToU18ProgressionStage({
         // Lit in finishing order as the range comes into view: 4th, 3rd, 2nd, then the win
         for (let k = 0; k < PLACES.length; k += 1) {
           const t = motionOff ? 1 : placesFrom < 0 ? 0 : clamp((now - placesFrom - k * 420) / 1500, 0, 1);
-          // Up close only the chosen resort keeps its place; the neighbours fade to a hint of light
-          const away = BRACKETS[k].code === U12_TO_U18_SEASONS[selected].bracket ? 0 : 0.72 * arcAlpha;
-          engine.auras.reveal[k] = vis * t * t * (3 - 2 * t) * (1 - away);
+          engine.auras.reveal[k] = vis * t * t * (3 - 2 * t);
         }
       }
       // Once every place is lit, a light walks the rankings in order; it makes way for the detail views
@@ -896,13 +969,15 @@ export function U12ToU18ProgressionStage({
 
         const label = place === null ? season.rankLabel[lang].toUpperCase() : ordinal(place, lang);
         const detail = !compact && (hot || tier > 0) ? season.seasonShort : '';
+        // A flag still on screen keeps its whole number on screen
+        const labelX = pt.sx > 0 && pt.sx < width ? clamp(pt.sx, 24, width - 24) : pt.sx;
         const write = (text: string, y: number, font: string, fill: string, halo: number) => {
           hudCtx.font = font;
           hudCtx.lineWidth = halo;
           hudCtx.strokeStyle = withAlpha(palette.bg, 0.74 * vis);
-          hudCtx.strokeText(text, pt.sx, y);
+          hudCtx.strokeText(text, labelX, y);
           hudCtx.fillStyle = fill;
-          hudCtx.fillText(text, pt.sx, y);
+          hudCtx.fillText(text, labelX, y);
         };
         hudCtx.textAlign = 'center';
         hudCtx.textBaseline = 'bottom';
@@ -910,20 +985,51 @@ export function U12ToU18ProgressionStage({
         write(label, topY - 2, `700 ${size1.toFixed(1)}px "IBM Plex Mono", monospace`, withAlpha(color, vis), 4);
         if (ping.flash[i] > 0.02 && !palette.isSnow) {
           hudCtx.fillStyle = `rgba(255, 255, 255, ${(ping.flash[i] * vis).toFixed(3)})`;
-          hudCtx.fillText(label, pt.sx, topY - 2);
+          hudCtx.fillText(label, labelX, topY - 2);
         }
         if (detail) write(detail, topY - size1 - 3, `500 10px "IBM Plex Mono", monospace`, withAlpha(palette.inkMuted, vis), 3);
       }
       hudCtx.textAlign = 'center';
       hitNodesRef.current = hits;
 
+      // Zoomed in past a summit, its place stays pinned to the top edge instead of leaving with the halo
+      if (engine && tier > 0) {
+        const place = U12_TO_U18_SEASONS[selected].overallRank;
+        const k = BRACKETS.findIndex((b) => b.code === U12_TO_U18_SEASONS[selected].bracket);
+        const summit = points[PLACES[k]];
+        engine.auras.centre(k, scratch, engine);
+        const top = compact ? 82 : 10; // small screens keep the title up there
+        const gone = Math.max(
+          clamp((top + 16 - scratch.sy) / 34, 0, 1),
+          clamp((-scratch.sx - 4) / 30, 0, 1),
+          clamp((scratch.sx - width - 4) / 30, 0, 1)
+        );
+        if (place !== null && gone > 0.02) {
+          const color = place === 1 ? palette.accent : palette.ink;
+          const x = clamp(summit.sx, compact ? 92 : 40, width - 40);
+          const text = ordinal(U12_TO_U18_SEASONS[PLACES[k]].overallRank ?? place, lang);
+          hudCtx.beginPath();
+          hudCtx.arc(x, top + 24, 24, 0, Math.PI * 2);
+          hudCtx.fillStyle = withAlpha(palette.bg, 0.86 * gone);
+          hudCtx.fill();
+          hudCtx.lineWidth = 1.5;
+          hudCtx.strokeStyle = withAlpha(color, 0.9 * gone);
+          hudCtx.stroke();
+          hudCtx.textBaseline = 'middle';
+          hudCtx.font = '700 15px "IBM Plex Mono", monospace';
+          hudCtx.fillStyle = withAlpha(color, gone);
+          hudCtx.fillText(text, x, top + 25);
+        }
+      }
+
       // Resort names along the foot of the range
       if (engine && vis > 0.02) {
         const focusBracket = U12_TO_U18_SEASONS[selected].bracket;
+        const footZ = compact ? 0 : 15.5;
         hudCtx.textBaseline = 'middle';
         for (const br of BRACKETS) {
           const frame = RESORT_FRAMES[br.code];
-          engine.project(frame.x, 0.1, 15.5, scratch);
+          engine.project(frame.x, 0.1, footZ, scratch);
           if (!scratch.visible || scratch.sx < -40 || scratch.sx > width + 40) continue;
           const labelX = clamp(scratch.sx, compact ? 20 : 34, width - (compact ? 20 : 44));
           const on = tier > 0 && br.code === focusBracket;
@@ -948,9 +1054,9 @@ export function U12ToU18ProgressionStage({
         ] as const) {
           const a = RESORT_FRAMES[from];
           const b = RESORT_FRAMES[to];
-          engine.project(a.x - a.width * 0.36, 0.1, 15.5, scratch);
+          engine.project(a.x - a.width * 0.36, 0.1, footZ, scratch);
           const left = scratch.sx;
-          engine.project(b.x + b.width * 0.36, 0.1, 15.5, scratch);
+          engine.project(b.x + b.width * 0.36, 0.1, footZ, scratch);
           const right = scratch.sx;
           const x0 = Math.max(left, 10);
           const x1 = Math.min(right, width - 10);
@@ -1051,7 +1157,7 @@ export function U12ToU18ProgressionStage({
         view.z = cam.z;
         view.shiftX = shiftX;
         view.shiftY = shiftY;
-        engine.auras.boost = size.compact ? 1.5 : 1;
+        engine.auras.boost = size.compact ? 1.45 : 1;
         engine.render(view, elapsed, step);
       }
       drawHud(now);
@@ -1078,6 +1184,13 @@ export function U12ToU18ProgressionStage({
       (entries) => {
         inViewRef.current = Boolean(entries[0]?.isIntersecting);
         if (inViewRef.current) start();
+        else if (sizeRef.current.compact && manualInspectRef.current) {
+          // Scrolled away while close up: the whole range is waiting on the way back
+          manualInspectRef.current = false;
+          targetCamRef.current = computeNaturalScrollCamera();
+          currentCamRef.current = { ...targetCamRef.current };
+          syncZoomIndicator(1);
+        }
       },
       { rootMargin: '80px 0px' }
     );
@@ -1247,8 +1360,15 @@ export function U12ToU18ProgressionStage({
       const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
       const midX = (t0.clientX + t1.clientX) * 0.5;
       const midY = (t0.clientY + t1.clientY) * 0.5;
-      targetCamRef.current.zoom = clamp((g.startZoom * dist) / g.startDist, ZOOM_MIN, ZOOM_MAX);
+      const nextZoom = clamp((g.startZoom * dist) / g.startDist, ZOOM_MIN, sizeRef.current.compact ? 9 : ZOOM_MAX);
       panBy(midX - g.lastMidX, midY - g.lastMidY);
+      if (sizeRef.current.compact) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        zoomToward(nextZoom, midX - rect.left - rect.width / 2, midY - rect.top - rect.height / 2);
+        followView();
+      } else {
+        targetCamRef.current.zoom = nextZoom;
+      }
       g.lastMidX = midX;
       g.lastMidY = midY;
       return;
@@ -1266,7 +1386,8 @@ export function U12ToU18ProgressionStage({
     const touchDist = Math.hypot(totalDx, totalDy);
     if (touchDist > 6) g.moved = true;
     if (g.mode === 'single-pending' && touchDist > 8) {
-      if (Math.abs(totalDx) >= Math.abs(totalDy) * 0.85) {
+      const closeUp = sizeRef.current.compact && detailTierRef.current > 0;
+      if (closeUp || Math.abs(totalDx) >= Math.abs(totalDy) * 0.85) {
         g.mode = 'single-orbit';
         setAutoOrbit(false);
       } else {
@@ -1276,9 +1397,9 @@ export function U12ToU18ProgressionStage({
 
     if (g.mode === 'single-orbit') {
       if (sizeRef.current.compact && detailTierRef.current > 0) {
-        // Close up on a small screen, a horizontal swipe travels along the range
-        panBy(dx * 1.25, 0);
-        orbitBy(0, dy * 0.004);
+        // Close up on a small screen, one finger moves the mountain in any direction
+        panBy(dx, dy);
+        followView();
       } else {
         orbitBy(-dx * 0.006, dy * 0.0045);
         if (!manualInspectRef.current) {
@@ -1300,7 +1421,7 @@ export function U12ToU18ProgressionStage({
     }
     if (e.touches.length === 0) {
       g.mode = 'none';
-      if ((wasPinch || wasOrbit) && targetCamRef.current.zoom <= 1.08) {
+      if ((wasPinch || wasOrbit) && targetCamRef.current.zoom <= (sizeRef.current.compact ? COMPACT_SETTLE : 1.08)) {
         // Back at overview scale: hand control back to the scroll-driven camera
         manualInspectRef.current = false;
       }
@@ -1391,7 +1512,9 @@ export function U12ToU18ProgressionStage({
             ref={hudCanvasRef}
             className={`u18-prog-canvas ${isDragging ? 'is-dragging' : ''} ${
               hoveredIndex !== null ? 'is-hover-node' : ''
-            } ${touchOrbitLocked ? 'is-touch-locked' : ''}`}
+            } ${touchOrbitLocked ? 'is-touch-locked' : ''} ${
+              detailTier > 0 ? 'is-close-up' : ''
+            }`}
             tabIndex={0}
             role="img"
             aria-label={copy.canvasAria}

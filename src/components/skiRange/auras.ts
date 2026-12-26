@@ -4,6 +4,7 @@
  * the numeral drifts against the ridge line as the camera moves.
  */
 import * as THREE from 'three';
+import type { ScreenPoint } from './engine';
 import { SEASON_SITES, type SkiRangeTheme } from './layout';
 
 export interface AuraSpec {
@@ -25,13 +26,13 @@ const TONES: Record<SkiRangeTheme, Record<number, Tone>> = {
     1: { glow: 0xffb42e, figure: 0xffd98a, strength: 1 },
     2: { glow: 0xb9c6d6, figure: 0xe6effb, strength: 0.8 },
     3: { glow: 0xd9763a, figure: 0xf6b27f, strength: 0.8 },
-    4: { glow: 0x5d6f8c, figure: 0xa9b6c9, strength: 0.28 },
+    4: { glow: 0x5d6f8c, figure: 0xa9b6c9, strength: 0.5 },
   },
   snow: {
     1: { glow: 0xffc338, figure: 0xb87400, strength: 1 },
     2: { glow: 0xf4f8fd, figure: 0x66788f, strength: 0.95 },
     3: { glow: 0xeb9a5e, figure: 0x94481a, strength: 0.85 },
-    4: { glow: 0xffffff, figure: 0x5a7190, strength: 0.35 },
+    4: { glow: 0xffffff, figure: 0x5a7190, strength: 0.55 },
   },
 };
 
@@ -147,7 +148,8 @@ export class PlaceAuras {
           blendDst: THREE.OneMinusSrcAlphaFactor,
         })
       );
-      mesh.renderOrder = -1;
+      // After the far ridges (which fade out, so they draw late): a mountain further back must not cover a place
+      mesh.renderOrder = 0.5;
       this.items.push({ mesh, place: s.place, site: s.site, u });
       this.group.add(mesh);
     });
@@ -170,7 +172,7 @@ export class PlaceAuras {
       const dz = s.z - camera.position.z;
       const l = Math.hypot(dx, dz) || 1;
       // Close up the halo draws in, so it keeps framing the summit instead of filling the sky
-      const size = RADIUS[it.place] * Math.min(this.boost, Math.max(0.4, l / FULL_SIZE_AT));
+      const size = RADIUS[it.place] * Math.min(this.boost, Math.max(0.14, l / FULL_SIZE_AT));
       it.mesh.scale.setScalar(size * 3.6);
       // Always on the far side of the summit, facing the viewer
       it.mesh.position.set(s.x + (dx / l) * BEHIND, s.y + size * 0.42, s.z + (dz / l) * BEHIND);
@@ -180,6 +182,12 @@ export class PlaceAuras {
       it.u.uTime.value = elapsed;
       it.u.uFlash.value = this.flash[i];
     });
+  }
+
+  /** Where the centre of a halo is on screen */
+  centre(i: number, out: ScreenPoint, view: { project(x: number, y: number, z: number, out: ScreenPoint): ScreenPoint }): ScreenPoint {
+    const p = this.items[i].mesh.position;
+    return view.project(p.x, p.y, p.z, out);
   }
 
   dispose(): void {
