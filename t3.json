@@ -4,7 +4,7 @@
   "scripts": [
     {
       "name": "Setup",
-      "command": "npm ci --prefer-offline --no-audit --no-fund",
+      "command": "sh scripts/worktree-setup.sh",
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false
@@ -14,11 +14,6 @@
       "command": "npm run dev",
       "icon": "play",
       "stopOnSettle": true
-    },
-    {
-      "name": "Lint",
-      "command": "npm run lint",
-      "icon": "lint"
     }
   ]
 }
