@@ -145,17 +145,17 @@ export async function runTier1(ctx) {
     return line;
   });
 
-  await check('T1-F02-03', '#2 Split Telemetry', 'Three-season race average (83.5, 64.6, 53.5) renders with its line, and Gate 04 names its podiums', async () => {
+  await check('T1-F02-03', '#2 Split Telemetry', 'Three-season race average (83.5, 64.6, 53.5) reads in order beside the splits table, and Gate 04 names its podiums', async () => {
     const got = await cdp.evaluate(`(() => {
       const bay = document.querySelector('#contextual-bay');
       const gate = document.querySelector('#gate-04');
-      const r = bay?.querySelector('svg')?.getBoundingClientRect();
-      return { bay: bay?.innerText || '', gate: gate?.innerText || '', w: Math.round(r?.width || 0), h: Math.round(r?.height || 0) };
+      const rows = bay?.querySelectorAll('table tbody tr').length || 0;
+      return { bay: bay?.innerText || '', gate: gate?.innerText || '', rows };
     })()`);
     assert(/83\.5[\s\S]*64\.6[\s\S]*53\.5/.test(got.bay), `Season averages missing or out of order: ${got.bay.slice(-160)}`);
-    assert(got.w >= 180 && got.h >= 40, `Season average line not drawn: ${got.w}x${got.h}`);
+    assert(got.rows === 3, `Splits table should have 3 disciplines, found ${got.rows}`);
     assert(/42\.66/.test(got.gate) && (got.gate.match(/Berkshire East/g) || []).length >= 2 && /Catamount/.test(got.gate), `Gate 04 results missing: ${got.gate}`);
-    return { w: got.w, h: got.h };
+    return { rows: got.rows };
   });
 
   await check('T1-F02-04', '#2 Split Telemetry', 'Gate 07 race sheet lists all six comeback starts, with 34.95 the lowest and the largest', async () => {
@@ -175,7 +175,7 @@ export async function runTier1(ctx) {
     const checks = [
       { num: '02', expect: /Zero starts/i },
       { num: '03', expect: /1st[\s\S]*Georgian Peaks/i },
-      { num: '05', expect: /37\.00[\s\S]*85\.50[\s\S]*37\.80/ },
+      { num: '05', expect: /459th[\s\S]*37\.00[\s\S]*37\.80/ },
       { num: '06', expect: /284/ },
       { num: '08', expect: /U18 FIS men at Mont Garceau/i },
     ];
@@ -193,11 +193,11 @@ export async function runTier1(ctx) {
     return 'all 5 gates show their result';
   });
 
-  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders both charts inside the screen', async () => {
+  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders the points line and splits table inside the screen', async () => {
     await cdp.setViewport(390, 844);
     let charts = [];
     try {
-      charts = await cdp.evaluate(`Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay svg')).map(s => {
+      charts = await cdp.evaluate(`Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay table')).map(s => {
         const r = s.getBoundingClientRect();
         return { w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right) };
       })`);

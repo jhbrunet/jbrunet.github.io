@@ -45,11 +45,10 @@ export function CourseRuntime() {
         if (el.getBoundingClientRect().top > vh * 0.56) break;
         gate = el.dataset.gateId ?? gate;
       }
-      const { activeGate, setActiveGate, markGateVisited, soundEnabled } = store();
+      const { activeGate, setActiveGate, soundEnabled } = store();
       if (gate === activeGate) return;
       setActiveGate(gate);
       if (gate === '00') return;
-      markGateVisited(gate);
       if (gate === '08') playFinishBeam(soundEnabled);
       else playGateSlap(soundEnabled, Number(gate) % 2 === 1);
     };
@@ -88,6 +87,10 @@ export function CourseRuntime() {
       if (!next) return;
       playSplitTick(soundEnabled);
       go(gateHash(next));
+      // Tab carries on from the season just reached, not from wherever the page was before.
+      const season = document.getElementById(`gate-${next}`);
+      season?.setAttribute('tabindex', '-1');
+      season?.focus({ preventScroll: true });
     };
 
     // Smooth wheel scrolling: fine pointers on wide screens only, fetched once someone scrolls.

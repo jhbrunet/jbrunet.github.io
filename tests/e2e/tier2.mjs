@@ -274,10 +274,10 @@ export async function runTier2(ctx) {
     return { at959, at960 };
   });
 
-  await check('T2-F02-MOB-320', '#2 Split Telemetry', 'At 320x568 both charts and every line of course text fit within the screen', async () => {
+  await check('T2-F02-MOB-320', '#2 Split Telemetry', 'At 320x568 the points line, the splits table and every line of course text fit within the screen', async () => {
     await cdp.setViewport(320, 568);
     const got = await cdp.evaluate(`(() => {
-      const charts = Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay svg')).map(s => {
+      const charts = Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay table')).map(s => {
         const r = s.getBoundingClientRect();
         return { w: Math.round(r.width), right: Math.round(r.right * 10) / 10 };
       });
@@ -1212,7 +1212,8 @@ export async function runTier2(ctx) {
         const rows = Array.from(document.querySelectorAll('.race-sheet tbody tr')).map(tr => Array.from(tr.querySelectorAll('td')).map(box));
         return {
           rows: rows.length,
-          gap: Math.min(...rows.flatMap(r => r.slice(1).map((b, i) => b.left - r[i].right))),
+          // Neighbours only: below 1280px the best result drops to a line of its own.
+          gap: Math.min(...rows.flatMap(r => r.slice(1).map((b, i) => (b.top < r[i].bottom ? b.left - r[i].right : Infinity)))),
           right: Math.max(...rows.flat().map(b => b.right)),
         };
       })()`);

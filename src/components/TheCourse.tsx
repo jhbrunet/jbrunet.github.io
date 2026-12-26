@@ -3,7 +3,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   COMEBACK_LOG_2026,
-  CONSISTENCY_SEASONS_21_24,
   COURSE_COPY,
   DISCIPLINE_SPLITS,
   FIS_CURVE_POINTS,
@@ -43,17 +42,24 @@ function Track({ gate }: { gate: SeasonGate }) {
   );
 }
 
-/** "Nor-Am" is one word: it must not break at its hyphen. */
-function keepWhole(text: string): ReactNode {
-  return text.split(/(Nor-Am)/).map((part, i) =>
-    part === 'Nor-Am' ? (
-      <span key={i} className="nowrap">
-        {part}
-      </span>
-    ) : (
-      part
-    )
-  );
+/** Plain copy with two rules: *stars* turn italic; "Nor-Am" and "2021–22" never break at their dash. */
+function rich(text: string): ReactNode {
+  return text.split(/(Nor-Am|\d{4}–\d{2}|\*[^*]+\*)/).map((part, i) => {
+    if (/^(Nor-Am|\d{4}–\d{2})$/.test(part)) {
+      return (
+        <span key={i} className="nowrap">
+          {part}
+        </span>
+      );
+    }
+    return part.startsWith('*') ? <em key={i}>{part.slice(1, -1)}</em> : part;
+  });
+}
+
+/** "Apr 09, 2026" reads "Apr 9"; French months take their full abbreviation, as everywhere else on the page. */
+function raceDay(date: string, locale: Locale): string {
+  const day = date.replace(/,? 2026$/, '').replace(/\b0(\d)\b/, '$1');
+  return locale === 'fr' ? day.replace(/\b(jan|avr)\b/, (m) => (m === 'jan' ? 'janv.' : 'avr.')) : day;
 }
 
 function Season({
@@ -80,8 +86,8 @@ function Season({
         </p>
         <Track gate={gate} />
         <div className="season-body">
-          <h2 className="season-title">{season.title}</h2>
-          <p className="season-copy">{keepWhole(season.copy)}</p>
+          <h2 className="season-title">{rich(season.title)}</h2>
+          <p className="season-copy">{rich(season.copy)}</p>
         </div>
         {season.mark && (
           <p className="season-mark tabular-nums">
@@ -99,17 +105,30 @@ function Cells({ cells }: { cells: StoryCell[] }) {
     <ul className="story-cells tabular-nums">
       {cells.map((cell) => (
         <li key={cell.label + cell.detail}>
-          <b>{cell.value}</b> <span>{cell.label}</span> <span>{keepWhole(cell.detail)}</span>
+          <b>{cell.value}</b> <span>{cell.label}</span> <span>{rich(cell.detail)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-function Results({ label, rows }: { label: string; rows: { k: string; v: string }[] }) {
+function Results({
+  locale,
+  gate,
+  rows,
+}: {
+  locale: Locale;
+  gate: SeasonGate;
+  rows: { k: string; v: string }[];
+}) {
+  const story = COURSE_STORY[locale];
   return (
     <details className="story-results">
-      <summary>{label}</summary>
+      <summary>
+        <span>
+          {story.seasonNotes} <span className="sr-only">{story.seasons[gate].years}</span>
+        </span>
+      </summary>
       <dl className="tabular-nums">
         {rows.map((row) => (
           <div key={row.k + row.v}>
@@ -150,24 +169,6 @@ function Photo({
   );
 }
 
-/** Where the average race sat each season: three points, one slope. */
-function AverageSlope({ label }: { label: string }) {
-  const y = (points: number) => 8 + ((90 - points) / 45) * 64;
-  const at = CONSISTENCY_SEASONS_21_24.map((s, i) => `${50 + i * 100} ${y(s.avgPts).toFixed(1)}`);
-  return (
-    <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label={label}>
-      <path d={`M${at.join('L')}`} className="slope-line" />
-      {at.map((point, i) => (
-        <path
-          key={point}
-          d={`M${point}h0.01`}
-          className={`slope-gate ${i === at.length - 1 ? 'is-shown' : 'is-reached'}`}
-        />
-      ))}
-    </svg>
-  );
-}
-
 export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
   const locale: Locale = routeLocale;
   const story = COURSE_STORY[locale];
@@ -183,25 +184,31 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
     slText: p.slPoints === null ? null : `${slope.slalom} ${formatDecimal(p.slPoints, locale, 2)}`,
     place: p.isRacePbExtension
       ? slope.finish
-      : `${locale === 'fr' ? p.gsRank.replace(',', '\u00a0') : p.gsRank} ${slope.world}`,
+      : locale === 'fr'
+        ? `${p.gsRank.slice(1).replace(',', '\u00a0')}e ${slope.world}`
+        : `${p.gsRank} ${slope.world}`,
   }));
 
   return (
-    <section id="course-gates" className="course" aria-labelledby="course-heading">
+    <section id="course-gates" className="course" aria-label={story.courseLabel}>
       <CourseRuntime />
 
       <aside id="course-telemetry-stage" className="course-line" aria-labelledby="course-heading">
         <header className="course-line-head">
-          <h2 id="course-heading">{slope.title}</h2>
+          <h2 id="course-heading">{rich(slope.title)}</h2>
           <p>{slope.lead}</p>
         </header>
-        <PointsSlope points={points} chartLabel={slope.chartLabel} />
+        <PointsSlope points={points} chartLabel={slope.chartLabel} name={slope.giantSlalom} />
 
         <div id="contextual-bay" className="course-splits tabular-nums">
-          <table>
-            <caption>
-              <b>{slope.splitsCaption}</b> <span>{slope.splitsTotals}</span>
-            </caption>
+          <div>
+            <h3 id="splits-heading">{slope.splitsCaption}</h3>
+            <p>
+              {slope.splitsTotals}. {slope.splitsNote}
+            </p>
+            <p>{rich(slope.averageNote)}</p>
+          </div>
+          <table aria-labelledby="splits-heading">
             <thead>
               <tr>
                 {slope.splitsCols.map((col) => (
@@ -224,29 +231,12 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={slope.splitsCols.length}>{slope.splitsNote}</td>
-              </tr>
-            </tfoot>
           </table>
-
-          <div className="course-average">
-            <h3>{slope.averageTitle}</h3>
-            <AverageSlope label={slope.averageLabel} />
-            <ol>
-              {CONSISTENCY_SEASONS_21_24.map((s) => (
-                <li key={s.id}>
-                  <b>{formatDecimal(s.avgPts, locale, 1)}</b> <span>20{s.season}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
         </div>
       </aside>
 
-      <Season gate="01" locale={locale} />
-      <Season gate="02" locale={locale} />
+      <Season gate="01" locale={locale} className="is-brief" />
+      <Season gate="02" locale={locale} className="is-brief" />
       <Season gate="03" locale={locale}>
         <Photo
           slot="gate03SuperSeries"
@@ -254,24 +244,36 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
           sizes="(max-width: 959px) 100vw, 70vw"
           className="is-champion"
         />
-        <Results label={story.allResults} rows={[...log.g03.rows]} />
+        <Results locale={locale} gate="03" rows={[...log.g03.rows]} />
       </Season>
       <Season gate="04" locale={locale}>
         <Cells cells={seasons['04'].cells ?? []} />
         <Results
-          label={story.allResults}
+          locale={locale}
+          gate="04"
           rows={[...log.g04.leftRows.map((row) => ({ k: row.d, v: row.r })), ...log.g04.rightRows]}
         />
       </Season>
       <Season gate="05" locale={locale} className="is-glacier">
         <Photo slot="gate05EquipeQuebec" locale={locale} sizes="(max-width: 959px) 300vw, 115vw" className="is-wide" />
         <Cells cells={seasons['05'].cells ?? []} />
-        <Results label={story.allResults} rows={[...log.g05.blocks]} />
+        <Results locale={locale} gate="05" rows={[...log.g05.blocks]} />
       </Season>
       <Season gate="06" locale={locale} />
 
       <Season gate="07" locale={locale} className="is-sheet contrast-band">
-        <table className="race-sheet tabular-nums">
+        {/* The gate from the hero, already in the browser's cache by the time anyone gets here. */}
+        <Image
+          src="/media/hero/run-gate.webp"
+          alt=""
+          width={605}
+          height={1334}
+          loading="lazy"
+          quality={85}
+          sizes="(max-aspect-ratio: 5/4) 48vw, 23vw"
+          className="sheet-gate"
+        />
+        <table role="table" className="race-sheet tabular-nums">
           <thead className="sr-only">
             <tr>
               {log.g07.cols.map((col) => (
@@ -283,12 +285,12 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
           </thead>
           <tbody>
             {COMEBACK_LOG_2026.map((race) => (
-              <tr key={race.date.en} className={race.isBest ? 'is-best' : undefined}>
-                <td>{race.date[locale].replace(/,? 2026$/, '')}</td>
-                <td>{race.venue}</td>
-                <td>{race.event[locale]}</td>
-                <td>{race.result[locale]}</td>
-                <td>{race.points[locale].replace(/ (PB|RECORD)$/, '')}</td>
+              <tr key={race.date.en} role="row" className={race.isBest ? 'is-best' : undefined}>
+                <td role="cell">{raceDay(race.date[locale], locale)}</td>
+                <td role="cell">{race.venue}</td>
+                <td role="cell">{race.event[locale]}</td>
+                <td role="cell">{race.result[locale]}</td>
+                <td role="cell">{race.points[locale].replace(/ (PB|RECORD)$/, '')}</td>
               </tr>
             ))}
           </tbody>
@@ -305,13 +307,13 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
         <Photo
           slot="gate08MontGarceau"
           locale={locale}
-          sizes="(max-width: 959px) 100vw, 46vw"
+          sizes="(max-width: 959px) 100vw, 40vw"
           className="is-bench"
         />
       </Season>
 
       <div id="contact" className="contact">
-        <h2>{contact.title}</h2>
+        <h2>{rich(contact.title)}</h2>
         <ul className="contact-routes">
           {contact.routes.map((route) => (
             <li key={route.email}>

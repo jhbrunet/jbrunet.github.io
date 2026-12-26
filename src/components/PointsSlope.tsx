@@ -18,10 +18,13 @@ export interface SlopePoint {
 interface PointsSlopeProps {
   points: SlopePoint[];
   chartLabel: string;
+  /** What the big number measures. */
+  name: string;
 }
 
 const W = 1200;
 const H = 400;
+const HEADER = 72;
 /** The axis reads like a hill: 130 points at the top, 20 at the bottom. */
 const py = (points: number) => ((130 - points) / 110) * H;
 
@@ -35,18 +38,21 @@ function rollingPath(points: ReadonlyArray<readonly [number, number]>): string {
   }, '');
 }
 
-export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
+export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
   const last = points.length - 1;
   // Half a column of air at each end, so the first and last labels stay inside the frame.
   const col = W / points.length;
-  const { gs, gsPath, slPath, hillPath } = useMemo(() => {
+  const { gs, gsPath, bestPath, slPath, hillPath } = useMemo(() => {
     const x = (index: number) => (W / points.length) * (index + 0.5);
     const line = points.map((p, i) => [x(i), py(p.gs)] as const);
     const slalom = points.flatMap((p, i) => (p.sl === null ? [] : [[x(i), py(p.sl)] as const]));
     const path = rollingPath(line);
+    // The last mark is one race, not a list: it gets its own, broken, stretch of line.
+    const best = line.length - 2;
     return {
       gs: line,
-      gsPath: path,
+      gsPath: rollingPath(line.slice(0, best + 1)),
+      bestPath: rollingPath(line.slice(best)),
       slPath: rollingPath(slalom),
       hillPath: `M0 ${line[0][1].toFixed(1)}L${path.slice(1)}L${W} ${line[line.length - 1][1].toFixed(1)}L${W} ${H}L0 ${H}Z`,
     };
@@ -57,7 +63,8 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
   const [reached, setReached] = useState(last);
   const [picked, setPicked] = useState<number | null>(null);
 
-  // The descent is tied to the scroll: the line is skied as the section rises through the screen.
+  // The descent is tied to the scroll: the line is skied as the chart rises into view, and is done
+  // the moment all of it is on screen, while its number is still there to read.
   useEffect(() => {
     const root = rootRef.current;
     if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -66,7 +73,9 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
       raf = 0;
       const vh = window.innerHeight || 900;
       const rect = root.getBoundingClientRect();
-      const run = Math.min(1, Math.max(0, (vh * 0.86 - rect.top) / (vh * 0.7)));
+      const start = vh * 0.92;
+      const end = Math.min(start - vh * 0.2, Math.max(HEADER, vh - rect.height + 24));
+      const run = Math.min(1, Math.max(0, (start - rect.top) / (start - end)));
       clipRef.current?.setAttribute('width', String(run >= 1 ? W : (W / (last + 1)) * (run * last + 0.5)));
       setReached(Math.min(last, Math.floor(run * last + 0.02)));
     };
@@ -74,10 +83,20 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
       if (!raf) raf = requestAnimationFrame(read);
     };
     read();
-    window.addEventListener('scroll', queue, { passive: true });
+    // Measure only while the chart is near the screen, not along the whole page.
+    const near = new IntersectionObserver(
+      ([entry]) => {
+        queue();
+        const change = entry.isIntersecting ? window.addEventListener : window.removeEventListener;
+        change('scroll', queue, { passive: true } as AddEventListenerOptions);
+      },
+      { rootMargin: '100px 0px' }
+    );
+    near.observe(root);
     window.addEventListener('resize', queue, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
+      near.disconnect();
       window.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
     };
@@ -93,15 +112,11 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
 
   return (
     <div className="slope" ref={rootRef}>
-      <div
-        id="curve-readout"
-        className="slope-readout tabular-nums"
-        aria-live={picked === null ? 'off' : 'polite'}
-      >
+      <div id="curve-readout" className="slope-readout tabular-nums">
         <b className="slope-value">{point.gsText}</b>{' '}
         <span className="story-row">
-          <span>{point.tick}</span> <span>{point.place}</span>{' '}
-          {point.slText && <span className="slope-sl">{point.slText}</span>}
+          <span className="slope-key">{name}</span> <span>{point.tick}</span> <span>{point.place}</span>{' '}
+          {point.slText && <span className="slope-key is-slalom">{point.slText}</span>}
         </span>
       </div>
 
@@ -112,17 +127,28 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
           preserveAspectRatio="none"
           role="group"
           aria-label={chartLabel}
-          onPointerLeave={() => setPicked(null)}
+          onPointerLeave={(event) => {
+            // A tapped or clicked season stays; only a passing mouse lets go.
+            if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) {
+              setPicked(null);
+            }
+          }}
         >
           <defs>
             <clipPath id="slope-run">
               <rect ref={clipRef} x={0} y={-20} width={W} height={H + 40} />
             </clipPath>
+            <linearGradient id="slope-dusk" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="slope-dusk-top" />
+              <stop offset="1" className="slope-dusk-foot" />
+            </linearGradient>
           </defs>
           <path d={hillPath} className="slope-hill" />
           <path d={gsPath} className="slope-line is-ahead" />
+          <path d={bestPath} className="slope-line is-ahead is-best" />
           <path d={slPath} className="slope-line is-slalom" clipPath="url(#slope-run)" />
           <path d={gsPath} className="slope-line" clipPath="url(#slope-run)" />
+          <path d={bestPath} className="slope-line is-best" clipPath="url(#slope-run)" />
           <line x1={gs[shown][0]} x2={gs[shown][0]} y1={gs[shown][1]} y2={H} className="slope-plumb" />
           {/* Zero-length strokes: square markers that keep their shape while the chart stretches. */}
           {gs.map(([x, y], i) => (
@@ -142,7 +168,7 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
               tabIndex={0}
               role="button"
               aria-pressed={picked === i}
-              aria-label={`${p.tick}: ${p.gsText}, ${p.place}`}
+              aria-label={[`${p.tick}: ${p.gsText}`, p.place, p.slText].filter(Boolean).join(', ')}
               className="slope-hit"
               onPointerEnter={() => pick(i)}
               onPointerDown={() => pick(i)}
@@ -152,6 +178,13 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
                   pick(i);
+                } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  const next =
+                    event.key === 'ArrowRight'
+                      ? event.currentTarget.nextElementSibling
+                      : event.currentTarget.previousElementSibling;
+                  if (next instanceof SVGRectElement) next.focus();
                 } else if (event.key === 'Escape') {
                   setPicked(null);
                 }
@@ -161,8 +194,13 @@ export function PointsSlope({ points, chartLabel }: PointsSlopeProps) {
         </svg>
         <ol className="slope-ticks" aria-hidden="true">
           {points.map((p, i) => (
-            <li key={p.id} className={i === shown ? 'is-shown' : undefined}>
-              {p.tick}
+            <li
+              key={p.id}
+              className={i === shown ? 'is-shown' : undefined}
+              onPointerDown={() => pick(i)}
+            >
+              {/* "2021–22" sheds its century on the narrowest phones. */}
+              {p.tick.split(/(20)(?=\d\d)/).map((part, k) => (k === 1 ? <i key={k}>{part}</i> : part))}
             </li>
           ))}
         </ol>
