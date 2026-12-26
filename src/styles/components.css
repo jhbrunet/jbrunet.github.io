@@ -6848,6 +6848,18 @@
   gap: 6px;
 }
 
+/* Tablets: the full menu needs the room, so the clock steps aside and the theme button keeps its icon */
+@media (min-width: 768px) and (max-width: 959px) {
+  .site-header-nav-list {
+    gap: var(--space-2);
+  }
+
+  .site-header-controls .topbar-clock,
+  .site-header-theme-label {
+    display: none;
+  }
+}
+
 .site-header-theme-btn,
 .site-header-lang-link,
 .site-header-menu-btn {
