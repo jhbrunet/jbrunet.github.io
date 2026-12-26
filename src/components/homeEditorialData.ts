@@ -43,9 +43,8 @@ export const HOME_HERO_EDITORIAL = {
       'Then the best result of my career.',
     ],
     beatStat: { value: '34.95', unit: 'FIS points', detail: 'Mont Sainte-Anne, April 2026' },
-    eyebrow: 'U18 FIS HEAD COACH · ACTIVE FIS RACER · ALPINE ENGINEER',
     statement:
-      'Active FIS racer (#459 world GS peak, 34.95 PB) and Head Coach of U18 FIS Men at Mont Garceau. Between runs, I build live race-day timing tools and 3D-printed ski-room hardware.',
+      'I race FIS giant slalom, and I’m head coach of the U18 FIS men at Mont Garceau. Between runs I build live timing tools and 3D-printed hardware for the ski room.',
     secondaryCalcCta: 'FIS CALCULATOR →',
     secondaryCalcHref: '/fis-points-calculator',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',
@@ -80,9 +79,8 @@ export const HOME_HERO_EDITORIAL = {
       'Puis le meilleur résultat de ma carrière.',
     ],
     beatStat: { value: '34,95', unit: 'points FIS', detail: 'Mont Sainte-Anne, avril 2026' },
-    eyebrow: 'ENTRAÎNEUR-CHEF U18 FIS · COUREUR FIS ACTIF · INGÉNIEUR ALPIN',
     statement:
-      'Coureur FIS actif (sommet #459 mondial GS, record 34,95) et entraîneur-chef U18 FIS Masculin au Mont Garceau. Hors neige : outils de chrono alpin et matériel imprimé en 3D.',
+      'Je cours en slalom géant FIS et je suis entraîneur-chef des U18 FIS masculins au Mont Garceau. Entre les manches, je crée des outils de chrono en direct et du matériel imprimé en 3D pour la salle de fartage.',
     secondaryCalcCta: 'CALCULATEUR FIS →',
     secondaryCalcHref: '/calculateur-points-fis',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',

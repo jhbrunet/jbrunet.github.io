@@ -1,53 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { SnowEngine } from './engine';
 
-const SEEN_KEY = 'jb_run_seen';
-const YP = 862;
-const FOCAL = 1000;
-const MARK_ZOOM = 5.2;
-
-// Where the skis touch the snow, by playback time of the clip (seconds, x, y).
-const SKI_PATH: ReadonlyArray<readonly [number, number, number]> = [
-  [0, 1421, 1062], [0.13, 1263, 1046], [0.23, 1144, 1026], [0.33, 1060, 1006],
-  [0.5, 915, 968], [0.76, 790, 938], [1.25, 625, 902], [1.7, 540, 880], [2.2, 470, 866],
-];
-
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-/** Works in either direction: smooth(1, 0, x) falls as x rises. */
-const smooth = (a: number, b: number, x: number) => {
-  const t = clamp((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-/** One signature ease for every camera move: hard start, long glide. */
-const glide = (x: number) => {
-  const t = clamp(x);
-  return t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
-};
-
-function skiAt(t: number): [number, number] {
-  for (let i = 1; i < SKI_PATH.length; i += 1) {
-    const b = SKI_PATH[i];
-    if (t <= b[0]) {
-      const a = SKI_PATH[i - 1];
-      const k = (t - a[0]) / (b[0] - a[0]);
-      return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-    }
-  }
-  const e = SKI_PATH[SKI_PATH.length - 1];
-  return [e[1], e[2]];
-}
-
-function loaded(img: HTMLImageElement): Promise<void> {
-  if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-  return new Promise((ok, no) => {
-    img.addEventListener('load', () => ok(), { once: true });
-    img.addEventListener('error', () => no(new Error('image')), { once: true });
-  });
-}
-
-/** Drives the piste behind the hero. Renders only the canvas; all copy stays in server HTML. */
+/** Leaf that decides whether the piste moves. Renders only the canvas; all copy stays in server HTML. */
 export function SnowStageClient() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -57,14 +12,9 @@ export function SnowStageClient() {
     const stage = canvas?.parentElement;
     if (!canvas || !section || !stage) return undefined;
 
-    const root = document.documentElement;
-    const header = document.querySelector<HTMLElement>('.site-header');
-    const mark = stage.querySelector<HTMLElement>('.snow-mark');
-    const h1 = stage.querySelector<HTMLElement>('h1');
-    const beats = Array.from(section.querySelectorAll<HTMLElement>('.snow-beat p'));
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-
+    const bootAt = performance.now();
+    let gone = false;
+    let stop: (() => void) | undefined;
     const setLight = (light: 'day' | 'dusk' | 'off') => {
       if (section.dataset.light !== light) section.dataset.light = light;
     };
@@ -73,393 +23,30 @@ export function SnowStageClient() {
       setLight(bottom > 60 ? 'day' : 'off');
     };
     const goStatic = () => {
+      if (gone) return;
       section.dataset.state = 'static';
-      beats.forEach((el) => el.style.removeProperty('opacity'));
+      section.querySelectorAll<HTMLElement>('.snow-beat p').forEach((el) => {
+        el.style.removeProperty('opacity');
+        el.style.removeProperty('transform');
+      });
       syncStaticLight();
       window.addEventListener('scroll', syncStaticLight, { passive: true });
     };
-    const removeStatic = () => window.removeEventListener('scroll', syncStaticLight);
 
-    if (reduced.matches || conn?.saveData) {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || conn?.saveData) {
       goStatic();
-      return removeStatic;
+    } else {
+      import('./stage')
+        .then(({ runStage }) => {
+          if (!gone) stop = runStage({ canvas, section, stage, setLight, goStatic, bootAt });
+        })
+        .catch(goStatic);
     }
-
-    let dead = false;
-    let engine: SnowEngine | null = null;
-    let raf = 0;
-    let video: HTMLVideoElement | null = null;
-    const bootAt = performance.now();
-    const full = section.dataset.state === 'boot' && window.scrollY < 40;
-
-    const layout = { cx: 880, cy: 660, u: 1, w: 1, h: 1, navX: 0, navY: 0, navW: 40 };
-    const pointer = { x: 0, y: 0, px: NaN, py: NaN, tx: 0, ty: 0, at: 0 };
-    let quality = 1;
-    let start = 0;
-    let rush = 1;
-    let clock = 0;
-    let last = 0;
-    let settle = full ? 0 : 1;
-    let show = full ? 0 : 1;
-    let ink = full ? 0 : 1;
-    let zoom = full ? MARK_ZOOM : 1;
-    let videoOn = false;
-    let videoDone = !full;
-    let grooveT = 0;
-    let p = 0;
-    let visible = true;
-    let lastPaint = 0;
-    let slow = 0;
-    let warm = 0;
-    let stale = false;
-    let renamed = false;
-
-    const cam = { cx: 0, cy: 0, u: 1, zoom: 1, tilt: 0, shift: 0 };
-
-    const measure = () => {
-      const r = stage.getBoundingClientRect();
-      const cs = getComputedStyle(stage);
-      layout.w = r.width;
-      layout.h = r.height;
-      layout.cx = parseFloat(cs.getPropertyValue('--cx')) || 880;
-      layout.cy = parseFloat(cs.getPropertyValue('--cy')) || 660;
-      const probe = stage.querySelector<HTMLElement>('.snow-unit');
-      layout.u = (probe?.getBoundingClientRect().width || r.width) / 1000;
-      const nav = header?.querySelector<SVGElement>('.site-header-brand svg')?.getBoundingClientRect();
-      if (nav && nav.width > 0) {
-        layout.navX = nav.left + nav.width / 2;
-        layout.navY = nav.top + nav.height / 2;
-        layout.navW = nav.width;
-      }
-      const dpr = Math.min(window.devicePixelRatio || 1, r.width < 768 ? 2 : 1.6) * quality;
-      engine?.resize(r.width, r.height, dpr);
-    };
-
-    /** Copies the real <h1> into the snow: same font, same place, same size. */
-    const paintName = () => {
-      if (!h1 || !engine) return;
-      const sr = stage.getBoundingClientRect();
-      const box = h1.getBoundingClientRect();
-      const pad = box.height * 0.18;
-      const k = Math.min(4, 2600 / (box.width + pad * 2));
-      const c = document.createElement('canvas');
-      c.width = Math.ceil((box.width + pad * 2) * k);
-      c.height = Math.ceil((box.height + pad * 2) * k);
-      const ctx = c.getContext('2d');
-      if (!ctx) return;
-      ctx.scale(k, k);
-      ctx.fillStyle = 'white';
-      h1.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
-        const cs = getComputedStyle(el);
-        const r = el.getBoundingClientRect();
-        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-        const m = ctx.measureText(el.textContent ?? '');
-        const asc = m.fontBoundingBoxAscent;
-        const base = r.top + (r.height - (asc + m.fontBoundingBoxDescent)) / 2 + asc;
-        ctx.fillText(el.textContent ?? '', r.left - box.left + pad, base - box.top + pad);
-      });
-      const wx = (x: number) => layout.cx + (x - sr.left - layout.w / 2) / layout.u;
-      const wy = (y: number) => layout.cy + (y - sr.top - layout.h / 2) / layout.u;
-      engine.setText(c, {
-        x: wx(box.left - pad),
-        y: wy(box.top - pad),
-        w: (box.width + pad * 2) / layout.u,
-        h: (box.height + pad * 2) / layout.u,
-      });
-    };
-
-    const toWorld = (sx: number, sy: number): [number, number] | null => {
-      const u = layout.u * cam.zoom;
-      const dx = (sx - layout.w / 2) / u;
-      const dy = (sy - layout.h / 2) / u - cam.shift;
-      const sn = Math.sin(cam.tilt);
-      const den = Math.cos(cam.tilt) + (dy * sn) / FOCAL;
-      if (den < 0.05) return null;
-      const q = (YP - cam.cy - dy) / den;
-      const z = FOCAL + q * sn;
-      return [cam.cx + (dx * z) / FOCAL, YP - q];
-    };
-
-    const onPointer = (e: PointerEvent) => {
-      const r = stage.getBoundingClientRect();
-      pointer.x = e.clientX - r.left;
-      pointer.y = e.clientY - r.top;
-      pointer.at = performance.now();
-      if (e.pointerType === 'mouse') {
-        pointer.tx = clamp((pointer.x / r.width) * 2 - 1, -1, 1);
-        pointer.ty = clamp((pointer.y / r.height) * 2 - 1, -1, 1);
-      }
-      if (section.dataset.state !== 'live' || p > 0.8 || !engine) return;
-      const w = toWorld(pointer.x, pointer.y);
-      if (!w) return;
-      const [x, y] = w;
-      if (!Number.isNaN(pointer.px)) {
-        const d = Math.hypot(x - pointer.px, y - pointer.py);
-        if (d < 3) return;
-        if (d < 420) engine.carve(pointer.px, pointer.py, x, y, clamp(0.62 + d / 160, 0.62, 1));
-      }
-      pointer.px = x;
-      pointer.py = y;
-    };
-    const liftPointer = () => {
-      pointer.px = NaN;
-      pointer.py = NaN;
-    };
-    const hurry = () => {
-      if (section.dataset.state !== 'live') rush = 3.2;
-    };
-
-    const placeMark = () => {
-      if (!mark) return;
-      const z = (zoom - 1) / (MARK_ZOOM - 1);
-      const x = layout.navX + (layout.w / 2 - layout.navX) * z;
-      const y = layout.navY + (layout.h / 2 - layout.navY) * z;
-      const base = layout.navW * MARK_ZOOM;
-      mark.style.setProperty('--mark-w', `${base}px`);
-      mark.style.transform = `translate3d(${x - base / 2}px, ${y}px, 0) translateY(-50%) scale(${zoom / MARK_ZOOM})`;
-      return [x, y];
-    };
-
-    const frame = (now: number) => {
-      raf = 0;
-      if (dead || !engine) return;
-      const state = section.dataset.state;
-      const live = state === 'live';
-      const rect = section.getBoundingClientRect();
-      const vh = layout.h;
-      const np = clamp(-rect.top / (vh * 1.35));
-      const moving = np !== p;
-      p = np;
-      // At rest nothing needs 60 frames a second.
-      if (live && !stale && !moving && now - pointer.at > 900 && now - lastPaint < 40) {
-        queue();
-        return;
-      }
-      if (stale) {
-        stale = false;
-        measure();
-        if (renamed) paintName();
-        renamed = false;
-      }
-      const dt = clamp((now - (last || now)) / 1000, 0, 0.1);
-      last = now;
-      lastPaint = now;
-      clock += dt * (live ? 1 : rush);
-
-      if (!live) {
-        zoom = Math.exp(Math.log(MARK_ZOOM) * (1 - glide(clock / 1.5)));
-        ink = smooth(0.7, 2.35, clock);
-        if (!videoOn && clock > 0.8 && video) {
-          videoOn = true;
-          show = 1;
-          video.playbackRate = Math.min(rush, 3);
-          video.play().catch(() => {
-            videoDone = true;
-          });
-        }
-        if (videoOn && video && rush > 1 && video.playbackRate < 3) video.playbackRate = 3;
-        if (clock > 2.0) section.dataset.state = 'arrive';
-        if (clock > 3.0 && (videoDone || clock > 4.2)) {
-          videoDone = true;
-          section.dataset.state = 'live';
-          if (mark) mark.hidden = true;
-          zoom = 1;
-          ink = 1;
-        }
-      }
-      if (videoOn && !videoDone && video) {
-        engine.pushVideoFrame();
-        const t = video.currentTime;
-        while (grooveT < t - 0.012) {
-          const a = skiAt(grooveT);
-          const nt = Math.min(t, grooveT + 0.05);
-          const b = skiAt(nt);
-          engine.groove(a[0], a[1], b[0], b[1]);
-          grooveT = nt;
-        }
-        if (video.ended) videoDone = true;
-      }
-      if (videoDone && settle < 1) settle = clamp(settle + dt / 0.22);
-
-      const e = glide(p);
-      pointer.tx *= live ? 1 : 0;
-      const k = 1 - Math.exp(-dt / 0.35);
-      parallax.x += (pointer.tx - parallax.x) * k;
-      parallax.y += (pointer.ty - parallax.y) * k;
-      cam.u = layout.u;
-      cam.zoom = zoom * (1 + 0.1 * e);
-      cam.tilt = (layout.w < layout.h ? 1.13 : 1.225) * e;
-      cam.shift = 250 * e + (layout.w < layout.h ? 120 * e : 0);
-      cam.cx = layout.cx + parallax.x * 9;
-      cam.cy = layout.cy + parallax.y * 5;
-      if (zoom > 1.0005) {
-        const at = placeMark();
-        if (at) {
-          const wx = layout.cx + (layout.navX - layout.w / 2) / layout.u;
-          const wy = layout.cy + (layout.navY - layout.h / 2) / layout.u;
-          cam.cx = wx - (at[0] - layout.w / 2) / (layout.u * zoom);
-          cam.cy = wy - (at[1] - layout.h / 2) / (layout.u * zoom);
-        }
-      }
-      if (live) engine.heal(dt);
-      // Each line of the story holds, then clears before the next one lands.
-      let dawn = 0;
-      const tops = beats.map((el) => el.getBoundingClientRect().top / vh);
-      beats.forEach((el, i) => {
-        const next = tops[i + 1] ?? 2;
-        el.style.opacity = `${smooth(0.5, 0.24, tops[i]) * smooth(0, 0.15, tops[i]) * smooth(0.6, 0.86, next)}`;
-      });
-      if (tops.length > 1) dawn = smooth(0.8, 0.2, tops[1]);
-      engine.render({ cam, dusk: smooth(0.02, 0.98, p), dawn, ink, settle, show, time: now / 1000 });
-      setLight(rect.bottom < 70 ? 'off' : p > 0.5 ? 'dusk' : 'day');
-
-      // Step resolution down if this device cannot hold the frame.
-      if (dt > 0 && (moving || !live)) {
-        warm += 1;
-        if (warm > 12 && dt > 0.026) slow += 1;
-        if (slow > 14) {
-          slow = 0;
-          warm = 0;
-          if (quality > 0.5) {
-            quality *= 0.78;
-            stale = true;
-          } else if (dt > 0.07) {
-            // Out of steps and still crawling: hand over to the finished frame.
-            dead = true;
-            video?.pause();
-            goStatic();
-            return;
-          }
-        }
-      }
-      queue();
-    };
-    const parallax = { x: 0, y: 0 };
-    const queue = () => {
-      if (!raf && visible && !dead && !document.hidden) raf = requestAnimationFrame(frame);
-    };
-
-    const io = new IntersectionObserver(([en]) => {
-      visible = en.isIntersecting;
-      if (!visible) setLight(section.getBoundingClientRect().bottom < 70 ? 'off' : 'day');
-      last = 0;
-      queue();
-    });
-    const onResize = () => {
-      stale = true;
-      renamed = true;
-      queue();
-    };
-    const onVis = () => {
-      last = 0;
-      queue();
-    };
-    const ro = new ResizeObserver(onResize);
-
-    const boot = async () => {
-      const still = stage.querySelector<HTMLImageElement>('.snow-still');
-      const gate = stage.querySelector<HTMLImageElement>('.snow-gate');
-      if (!still || !gate) throw new Error('cutouts');
-      const portrait = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
-      let ready: Promise<unknown> = Promise.resolve();
-      if (full) {
-        const v = document.createElement('video');
-        v.muted = true;
-        v.playsInline = true;
-        v.preload = 'auto';
-        v.src = portrait ? '/media/hero/run-900.mp4' : '/media/hero/run-1600.mp4';
-        video = v;
-        ready = new Promise<void>((ok) => {
-          v.addEventListener('canplaythrough', () => ok(), { once: true });
-          v.addEventListener('error', () => ok(), { once: true });
-          window.setTimeout(ok, 2200);
-        });
-        v.load();
-      }
-      const [mod] = await Promise.all([
-        import('./engine'),
-        loaded(still),
-        loaded(gate),
-        document.fonts.load('700 100px Libron'),
-        document.fonts.load('italic 400 100px Libron'),
-      ]);
-      if (dead) return;
-      const made = await mod.createSnowEngine(canvas, { still, gate }, portrait);
-      if (dead) return;
-      engine = made;
-      if (!engine) throw new Error('webgl2');
-      if (video) engine.setVideo(video);
-      measure();
-      paintName();
-      // The line that led in from the previous gate.
-      let a: [number, number] = [2040, 1112];
-      for (const x of [1900, 1760, 1640, 1530, 1421]) {
-        const b: [number, number] = [x, 1062 + (x - 1421) * 0.081];
-        engine.groove(a[0], a[1], b[0], b[1]);
-        a = b;
-      }
-      if (!full) {
-        for (let t = 0; t < 2.2; t += 0.05) {
-          const s = skiAt(t);
-          const n = skiAt(t + 0.05);
-          engine.groove(s[0], s[1], n[0], n[1]);
-        }
-      }
-      await ready;
-      if (dead) return;
-      const wait = full ? Math.max(0, 780 - (performance.now() - bootAt)) : 0;
-      window.setTimeout(() => {
-        if (dead) return;
-        if (full) {
-          placeMark();
-          section.dataset.state = 'run';
-        } else {
-          section.dataset.state = 'live';
-          if (mark) mark.hidden = true;
-        }
-        try {
-          sessionStorage.setItem(SEEN_KEY, '1');
-        } catch {}
-        start = performance.now();
-        last = start;
-        io.observe(section);
-        queue();
-      }, wait);
-    };
-
-    window.addEventListener('pointermove', onPointer, { passive: true });
-    window.addEventListener('pointerup', liftPointer);
-    window.addEventListener('pointercancel', liftPointer);
-    document.addEventListener('pointerleave', liftPointer);
-    window.addEventListener('wheel', hurry, { passive: true });
-    window.addEventListener('touchmove', hurry, { passive: true });
-    window.addEventListener('keydown', hurry);
-    document.addEventListener('visibilitychange', onVis);
-    ro.observe(stage);
-    measure();
-    placeMark();
-    boot().catch(() => {
-      if (!dead) goStatic();
-    });
-
     return () => {
-      dead = true;
-      cancelAnimationFrame(raf);
-      io.disconnect();
-      ro.disconnect();
-      removeStatic();
-      window.removeEventListener('pointermove', onPointer);
-      window.removeEventListener('pointerup', liftPointer);
-      window.removeEventListener('pointercancel', liftPointer);
-      document.removeEventListener('pointerleave', liftPointer);
-      window.removeEventListener('wheel', hurry);
-      window.removeEventListener('touchmove', hurry);
-      window.removeEventListener('keydown', hurry);
-      document.removeEventListener('visibilitychange', onVis);
-      video?.pause();
-      video?.removeAttribute('src');
-      root.classList.remove('is-snow-run');
-      // StrictMode re-mounts on the same canvas, so the context is left to the browser.
+      gone = true;
+      stop?.();
+      window.removeEventListener('scroll', syncStaticLight);
     };
   }, []);
 

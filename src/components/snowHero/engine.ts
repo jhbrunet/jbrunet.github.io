@@ -30,6 +30,11 @@ export interface SceneState {
   settle: number;
   show: number;
   time: number;
+  /** Where the sun comes up, in units from the middle of the frame. */
+  sun: number;
+  wind: number;
+  /** 1 = the light has gone and the page takes over. */
+  out: number;
 }
 
 const STILL: Rect = { x: 250, y: 490, w: 940, h: 440 };
@@ -48,19 +53,16 @@ export interface SnowEngine {
   setText(source: HTMLCanvasElement, rect: Rect): void;
   setVideo(video: HTMLVideoElement): void;
   pushVideoFrame(): void;
-  carve(ax: number, ay: number, bx: number, by: number, depth: number): void;
+  carve(ax: number, ay: number, bx: number, by: number, depth: number, width?: number): void;
   groove(ax: number, ay: number, bx: number, by: number): void;
   heal(dt: number): void;
   render(s: SceneState): void;
   destroy(): void;
 }
 
-export async function createSnowEngine(
-  canvas: HTMLCanvasElement,
-  images: { still: TexImageSource; gate: TexImageSource },
-  small: boolean
-): Promise<SnowEngine | null> {
-  const gl = canvas.getContext('webgl2', {
+/** Asks for the canvas context. Calling it again returns the same one. */
+export function openSnow(canvas: HTMLCanvasElement): WebGL2RenderingContext | null {
+  return canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
     depth: false,
@@ -69,11 +71,49 @@ export async function createSnowEngine(
     // No GPU means no live hill: the finished frame underneath is the better experience.
     failIfMajorPerformanceCaveat: true,
   });
+}
+
+/** Hands the main thread back between the heavy steps of the set-up. */
+const breathe = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+/** Decodes off the main thread; older browsers fall back to the image element. */
+async function decoded(img: HTMLImageElement): Promise<TexImageSource> {
+  try {
+    return await createImageBitmap(img, { premultiplyAlpha: 'premultiply' });
+  } catch {
+    return img;
+  }
+}
+
+export async function createSnowEngine(
+  canvas: HTMLCanvasElement,
+  images: { still: HTMLImageElement; gate: HTMLImageElement },
+  small: boolean
+): Promise<SnowEngine | null> {
+  const gl = openSnow(canvas);
   if (!gl) return null;
   const halfFloat =
     gl.getExtension('EXT_color_buffer_float') ||
     gl.getExtension('EXT_color_buffer_half_float');
   if (!halfFloat) return null;
+
+  // Every question to the driver blocks until it has caught up, so all of them are asked first.
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  /** Resolves once the GPU has finished what it was given, without blocking the page on it. */
+  const caughtUp = async () => {
+    const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const until = performance.now() + 3000;
+    do await breathe(8);
+    while (
+      mark &&
+      performance.now() < until &&
+      gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.UNSIGNALED
+    );
+    gl.deleteSync(mark);
+  };
+  await caughtUp();
 
   const link = (fs: string) => {
     const p = gl.createProgram()!;
@@ -91,8 +131,9 @@ export async function createSnowEngine(
     return p;
   };
   // Start every compile at once, then wait off the main thread where the browser can.
+  const bitmaps = Promise.all([decoded(images.still), decoded(images.gate)]);
   const pending = [TILE_FS, STAMP_FS, FLAT_FS, SCENE_FS].map(link);
-  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  await caughtUp();
   if (parallel) {
     const until = performance.now() + 4000;
     while (
@@ -112,6 +153,7 @@ export async function createSnowEngine(
       u[name] = gl.getUniformLocation(p, name);
     }
     programs.push({ p, u });
+    await breathe();
   }
   const [tileP, stampP, flatP, sceneP] = programs;
 
@@ -152,8 +194,9 @@ export async function createSnowEngine(
   gl.useProgram(tileP.p);
   draw();
   gl.generateMipmap(gl.TEXTURE_2D);
-  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+
+  await caughtUp();
 
   const tw = small ? 1120 : 2240;
   const thh = Math.round((tw * TRAIL.h) / TRAIL.w);
@@ -171,17 +214,26 @@ export async function createSnowEngine(
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
   };
+  const [stillBits, gateBits] = await bitmaps;
+  await breathe();
   const still = texture(gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
-  upload(still, images.still, true);
+  upload(still, stillBits, true);
+  await breathe();
   const gate = texture(gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
-  upload(gate, images.gate, true);
+  upload(gate, gateBits, true);
+  [stillBits, gateBits].forEach((b) => 'close' in b && b.close());
+  await breathe();
   const text = texture(gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.generateMipmap(gl.TEXTURE_2D);
   const video = texture(gl.LINEAR, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
 
+  await caughtUp();
+
   let videoEl: HTMLVideoElement | null = null;
+  let fresh = true;
+  let counted = false;
   let textRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
   let W = 1;
   let H = 1;
@@ -229,17 +281,27 @@ export async function createSnowEngine(
     },
     setVideo(v) {
       videoEl = v;
+      // Upload each frame of the clip once, not once per screen refresh.
+      if ('requestVideoFrameCallback' in v) {
+        const next = () => {
+          counted = true;
+          fresh = true;
+          if (!v.ended) v.requestVideoFrameCallback(next);
+        };
+        v.requestVideoFrameCallback(next);
+      }
     },
     pushVideoFrame() {
-      if (!videoEl || videoEl.readyState < 2) return;
+      if (!videoEl || !fresh || videoEl.readyState < 2) return;
+      fresh = !counted;
       gl.bindTexture(gl.TEXTURE_2D, video);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, videoEl);
     },
-    carve(ax, ay, bx, by, depth) {
-      stamp(ax, ay, bx, by, 4.6, 10, depth, false);
+    carve(ax, ay, bx, by, depth, width = 4.4) {
+      stamp(ax, ay, bx, by, width, 10, depth, false);
     },
     groove(ax, ay, bx, by) {
-      stamp(ax, ay, bx, by, 5, 15, 1, true);
+      stamp(ax, ay, bx, by, 5, 0, 1, true);
     },
     heal(dt) {
       target(trail, tw, thh);
@@ -266,6 +328,9 @@ export async function createSnowEngine(
       gl.uniform1f(u.uDusk, s.dusk);
       gl.uniform1f(u.uDawn, s.dawn);
       gl.uniform1f(u.uInk, s.ink);
+      gl.uniform1f(u.uSun, s.sun);
+      gl.uniform1f(u.uWind, s.wind);
+      gl.uniform1f(u.uOut, s.out);
       gl.uniform1f(u.uVid, s.settle);
       gl.uniform1f(u.uShow, s.show);
       rect4(u.uTrR, TRAIL);

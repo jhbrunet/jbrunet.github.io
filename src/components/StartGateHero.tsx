@@ -59,7 +59,7 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
           preload
           fetchPriority="high"
           quality={85}
-          sizes="(max-aspect-ratio: 5/4) 124vw, 54vw"
+          sizes="(max-aspect-ratio: 5/4) 111vw, 54vw"
           className="snow-still"
         />
         <Image
@@ -69,7 +69,7 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
           height={1334}
           loading="eager"
           quality={85}
-          sizes="(max-aspect-ratio: 5/4) 53vw, 23vw"
+          sizes="(max-aspect-ratio: 5/4) 48vw, 23vw"
           className="snow-gate"
         />
         <SnowStageClient />
@@ -87,11 +87,13 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
       {/* The light goes down: nine months, then the comeback */}
       <div className="snow-story">
         <div className="snow-beat">
-          <p>{editorial.beats[0]}</p>
+          <p>
+            <span className="snow-beat-line">{editorial.beats[0]}</span>
+          </p>
         </div>
         <div className="snow-beat">
           <p>
-            {editorial.beats[1]}{' '}
+            <span className="snow-beat-line">{editorial.beats[1]}</span>{' '}
             <span className="snow-beat-stat tabular-nums">
               <b>{editorial.beatStat.value}</b> {editorial.beatStat.unit}
               <small>{editorial.beatStat.detail}</small>
@@ -114,7 +116,7 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
               height={heroMedia.height}
               loading="lazy"
               quality={85}
-              sizes="(max-width: 767px) 92vw, 40vw"
+              sizes="(max-aspect-ratio: 5/4) 100vw, 46vw"
               className={`media-slot-img pos-hero pos-${heroMedia.objectPosition}`}
             />
           ) : (
@@ -122,7 +124,6 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
           )}
         </figure>
         <div className="snow-dossier-copy">
-          <p className="snow-dossier-role">{editorial.eyebrow}</p>
           <StartGateHeroActions
             locale={locale}
             statement={editorial.statement}

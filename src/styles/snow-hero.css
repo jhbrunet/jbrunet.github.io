@@ -127,6 +127,7 @@
 
 .snow-hero[data-state='boot'] .snow-tagline,
 .snow-hero[data-state='run'] .snow-tagline,
+.snow-hero[data-state='arrive'] .snow-tagline,
 html .snow-hero[data-light='dusk'] .snow-tagline {
   opacity: 0;
   transform: translate3d(0, 14px, 0);
@@ -138,11 +139,15 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   inset: 0;
   z-index: 5;
   background-color: var(--color-snow);
+  opacity: 0;
   visibility: hidden;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 420ms;
 }
 
 .snow-hero[data-state='boot'] .snow-cover {
+  opacity: 1;
   visibility: visible;
+  transition: none;
   animation: snowCoverFailsafe 1ms linear 6s forwards;
 }
 
@@ -189,7 +194,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 .snow-story {
   position: relative;
   z-index: 4;
-  padding-top: 62svh;
+  padding-top: 44svh;
   pointer-events: none;
 }
 
@@ -204,12 +209,17 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   width: min(100% - var(--space-5) * 2, 1360px);
   max-width: none;
   font-family: var(--font-display);
-  font-size: min(clamp(34px, 4.7vw, 84px), 8.4svh);
+  font-size: min(clamp(34px, 4.9vw, 92px), 8.8svh);
   font-weight: 400;
-  line-height: 1.02;
+  line-height: 1.04;
   letter-spacing: -0.015em;
-  text-wrap: balance;
   color: var(--color-snow-night-ink);
+}
+
+.snow-beat-line {
+  display: block;
+  max-width: 11.5em;
+  text-wrap: balance;
 }
 
 .snow-beat-stat {
@@ -230,29 +240,35 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   font-size: 1em;
 }
 
-/* ---------- Dossier ---------- */
+/* ---------- Who that was ---------- */
 .snow-dossier {
+  --edge: max(var(--space-5), calc((100vw - 1360px) / 2));
   position: relative;
   z-index: 4;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  column-gap: clamp(var(--space-4), 6vw, var(--space-7));
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  column-gap: clamp(var(--space-4), 4vw, var(--space-6));
   row-gap: var(--space-6);
   align-items: end;
-  padding: 24svh max(var(--space-5), calc((100vw - 1360px) / 2)) var(--space-6);
-  background: linear-gradient(180deg, transparent 0, var(--color-bg) 34svh);
+  padding: 34svh var(--edge) var(--space-6);
+  background: linear-gradient(180deg, transparent 4svh, var(--color-bg) 36svh);
 }
 
+/* No box: the face comes out of the dark the scene just left behind. */
 .snow-dossier .pitch-portrait-frame {
   grid-column: 1;
   grid-row: 1;
-  width: min(100%, 68svh);
-  max-height: none;
+  width: min(100% + var(--edge), 76svh);
   height: auto;
+  max-height: none;
   aspect-ratio: 4 / 5;
-  margin: 0;
+  margin: 0 0 0 calc(-1 * var(--edge));
   justify-self: start;
   border-color: transparent;
+  background-color: transparent;
+  mask-image: linear-gradient(180deg, transparent 0, black 16%, black 74%, transparent 100%),
+    linear-gradient(90deg, black 62%, transparent 100%);
+  mask-composite: intersect;
 }
 
 .snow-dossier .pitch-portrait-frame.has-media::after {
@@ -264,7 +280,6 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   grid-row: 1;
 }
 
-.snow-dossier-role,
 .snow-dossier-id {
   margin: 0;
   font-family: var(--font-mono);
@@ -280,12 +295,12 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 }
 
 .snow-dossier .pitch-statement {
-  margin: var(--space-4) 0 var(--space-5);
-  max-width: 24ch;
-  max-width: 30em;
+  margin: 0 0 var(--space-5);
+  max-width: 22em;
   font-family: var(--font-display);
-  font-size: clamp(22px, 2.15vw, 34px);
-  line-height: 1.26;
+  font-size: clamp(25px, 2.7vw, 46px);
+  line-height: 1.16;
+  letter-spacing: -0.01em;
   color: var(--color-ink);
   text-wrap: pretty;
 }
@@ -345,6 +360,10 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 }
 
 .snow-dossier .pitch-audio-btn {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  font-size: var(--text-micro);
+  font-weight: 400;
   color: var(--color-ink-faint);
   text-decoration: none;
 }
@@ -388,6 +407,7 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   --color-ink: var(--color-snow-night-ink);
   --color-ink-faint: var(--color-snow-night-ink);
   --color-ink-muted: var(--color-snow-night-ink);
+  --color-accent: var(--color-snow-night-ink);
 }
 
 .site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-left,
@@ -410,14 +430,14 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 /* ---------- Phones and portrait screens: the same hill, framed on the turn ---------- */
 @media (max-aspect-ratio: 5/4) {
   .snow-hero {
-    --cx: 690;
+    --cx: 768;
     --cy: 520;
-    --u: min(calc(100vw / 760), calc(100svh / 1240));
+    --u: min(calc(100vw / 850), calc(100svh / 1240));
   }
 
   .snow-name {
-    top: calc(50% + (62 - var(--cy)) * var(--u));
-    font-size: calc(var(--u) * 158);
+    top: calc(50% + (34 - var(--cy)) * var(--u));
+    font-size: calc(var(--u) * 180);
     line-height: 0.98;
   }
 
@@ -433,7 +453,11 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 
   .snow-beat p {
     width: calc(100% - var(--space-3) * 2);
-    font-size: clamp(34px, 10vw, 72px);
+    font-size: clamp(32px, 9.4vw, 72px);
+  }
+
+  .snow-beat-line {
+    max-width: 9.5em;
   }
 
   .snow-dossier {
@@ -446,6 +470,17 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   .snow-dossier-copy {
     grid-column: 1;
     grid-row: auto;
+  }
+
+  .snow-dossier .pitch-portrait-frame {
+    width: 100vw;
+    margin-inline: calc(-1 * var(--space-3));
+    mask-image: linear-gradient(180deg, transparent 0, black 14%, black 66%, transparent 100%);
+  }
+
+  .snow-dossier-copy {
+    margin-top: calc(-1 * var(--space-6));
+    position: relative;
   }
 }
 
