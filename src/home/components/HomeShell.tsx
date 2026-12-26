@@ -149,8 +149,8 @@ export const ROOT_METADATA_FR: Metadata = {
 const ROOT_JSONLD = JSON.stringify(buildRootGraphJsonLd());
 
 /**
- * Root layout of the home page only (/ and /fr). It is separate from RootShellLayout so that the home page's
- * styles never reach the timing room or any other page: moving between two root layouts is a full page load.
+ * Root layout of the home and coaching pages. It is separate from RootShellLayout so that their styles
+ * never reach the timing room or any other page: moving between two root layouts is a full page load.
  */
 interface HomeShellProps {
   lang: Locale;

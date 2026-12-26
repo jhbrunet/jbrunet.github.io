@@ -3293,8 +3293,6 @@
   }
 }
 
-
-
 /* ==========================================================================
    SOTY ARCHITECTURE — UNIFIED MOBILE SHELL, BRAND MARK, KINETIC HERO,
    SCRUBBED CONNECTORS, SNAP LEDGERS, COMPACT HUB, ALPINE LAB & PARTNERS
@@ -4156,268 +4154,23 @@
 }
 
 /* ---------- /shop — ALPINE LAB ANONYMOUS INTEREST GAUGE (ZERO STORE / ZERO PII) ---------- */
-.shop-container {
-  padding: var(--space-3) var(--space-3) var(--space-6);
-  max-width: 1120px;
-  min-width: 0;
-}
 
 @media (max-width: 359px) {
-  .shop-container {
-    padding-inline: var(--space-2);
-  }
 }
 
 @media (min-width: 960px) {
-  .shop-container {
-    padding: var(--space-5) var(--space-5) var(--space-7);
-  }
-}
-
-.shop-header {
-  border-bottom: var(--border-strong);
-  padding-bottom: var(--space-4);
-  margin-bottom: var(--space-4);
-}
-
-.shop-header-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.interest-total-pill {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  font-family: var(--font-mono);
-}
-
-.interest-total-label {
-  font-size: var(--text-micro);
-  letter-spacing: 0.1em;
-  color: var(--color-ink-faint);
-}
-
-.interest-total-val {
-  font-size: var(--text-body);
-  font-weight: 600;
-  color: var(--color-accent);
-}
-
-.shop-title {
-  font-family: var(--font-display);
-  font-size: clamp(34px, 7.6vw, 56px);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.02em;
-  color: var(--color-ink);
-}
-
-.shop-lead {
-  margin-top: var(--space-2);
-  max-width: 62ch;
-  font-size: var(--text-lead);
-  line-height: 1.48;
-  color: var(--color-ink-muted);
-}
-
-.interest-privacy-banner {
-  margin-top: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--color-accent);
-  background-color: var(--color-surface-deep);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.1em;
-  color: var(--color-ink-muted);
-}
-
-.interest-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
 }
 
 @media (min-width: 760px) {
-  .interest-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.interest-card {
-  display: flex;
-  flex-direction: column;
-  border: var(--border-thin);
-  border-top: var(--border-strong);
-  background-color: var(--color-surface-deep);
-  transition: border-color var(--dur-fast) var(--ease-physical);
-}
-
-.interest-card.is-voted {
-  border-top: 2px solid var(--color-accent);
-  border-color: var(--color-accent-border);
-}
-
-.interest-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--border-thin);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.1em;
-}
-
-.interest-card-code {
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-.interest-card-body {
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  flex: 1;
-}
-
-.interest-card-title {
-  font-family: var(--font-display);
-  font-size: clamp(22px, 2.4vw, 28px);
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--color-ink);
-}
-
-.interest-card-question {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  line-height: 1.45;
-  color: var(--color-ink);
-}
-
-.interest-card-desc {
-  font-size: var(--text-small);
-  line-height: 1.55;
-  color: var(--color-ink-muted);
-}
-
-.interest-meter-block {
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: var(--border-thin);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.interest-meter-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-}
-
-.interest-count-big {
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--color-ink);
-}
-
-.interest-card.is-voted .interest-count-big {
-  color: var(--color-accent);
-}
-
-.interest-count-unit {
-  font-size: var(--text-micro);
-  letter-spacing: 0.1em;
-  color: var(--color-ink-faint);
-}
-
-.interest-goal-meta {
-  margin-left: auto;
-  font-size: var(--text-micro);
-  letter-spacing: 0.08em;
-  color: var(--color-ink-faint);
-}
-
-.interest-meter-svg {
-  width: 100%;
-  height: 4px;
-  display: block;
-}
-
-.interest-meter-track {
-  fill: var(--color-line);
-}
-
-.interest-meter-fill {
-  fill: var(--color-accent);
-  transition: width 320ms var(--ease-physical);
-}
-
-.interest-vote-btn {
-  width: 100%;
-  min-height: 48px;
-}
-
-.interest-footer-grid {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: var(--border-strong);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
 }
 
 @media (min-width: 760px) {
-  .interest-footer-grid {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  }
-}
-
-.interest-contact-box,
-.interest-socials-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.interest-contact-lead {
-  font-size: var(--text-small);
-  line-height: 1.55;
-  color: var(--color-ink-muted);
-  max-width: 48ch;
-}
-
-.interest-contact-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
 }
 
 .finish-channels.is-compact {
   margin-top: 0;
   padding-top: 0;
   border-top: none;
-}
-
-.shop-footer-bridges {
-  margin-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
 }
 
 /* ---------- /partners Direct Email Contact Plate, Socials & Gate 08 Colophon ---------- */
@@ -4492,7 +4245,6 @@
 .gate-08-colophon-link:hover {
   color: var(--color-ink);
 }
-
 
 /* ---------- Pass 2 Precision Ergonomic & Aesthetic Refinements ---------- */
 @media (max-width: 959px) {
@@ -4789,13 +4541,6 @@
 }
 
 /* Tighter, cleaner /shop card vertical rhythm after cutting copy in half */
-.interest-card-body {
-  gap: var(--space-2);
-}
-
-.interest-card-desc {
-  max-width: 44ch;
-}
 
 /* ==========================================================================
    KINETIC ALPINE COURSE — PHOTOCELL BEAMS, EDGE-LOAD METER, GATE PIPS & PAYOFF
@@ -5024,18 +4769,6 @@
 .rail-keys-toggle:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
-}
-
-.interest-early-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1) var(--space-2);
-  border: var(--border-thin);
-  background-color: var(--color-bg);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.08em;
-  color: var(--color-ink-muted);
 }
 
 /* 4. Twin SFX + Language Footer Controls & Hero Desktop Audio Switch */
@@ -5542,6 +5275,4 @@
   line-height: 1.5;
   color: var(--color-ink-muted);
 }
-
-
 
