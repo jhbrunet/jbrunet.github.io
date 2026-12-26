@@ -58,7 +58,7 @@ export const HOME_HERO_EDITORIAL = {
       {
         value: '75 DAYS',
         label: 'U18 FIS PROGRAM',
-        sub: 'MONT GARCEAU · 7–8 ATHLETES',
+        sub: 'MONT GARCEAU · 8 ATHLETES',
       },
       {
         value: '147',
@@ -90,7 +90,7 @@ export const HOME_HERO_EDITORIAL = {
       {
         value: '75 JOURS',
         label: 'PROGRAMME U18 FIS',
-        sub: 'MONT GARCEAU · 7–8 ATHLÈTES',
+        sub: 'MONT GARCEAU · 8 ATHLÈTES',
       },
       {
         value: '147',
@@ -116,7 +116,7 @@ export const DUALITY_BAND_COPY = {
       {
         index: '02',
         title: 'International Alpine Exposure',
-        body: 'Five FIS seasons with Équipe du Québec and S1 Racing across Saas-Fee, Les Deux Alpes, Chile, Italy, and the USA — plus 2 weekend-program U16 athletes guided to Provincials in season one.',
+        body: 'Five FIS seasons across Saas-Fee, Les Deux Alpes, Chile, Italy, and the USA, with S1 Racing in 2022–24 and Équipe du Québec in 2024–25 — plus 2 weekend-program U16 athletes guided to Provincials in season one.',
       },
     ],
     onSnow: {
@@ -124,7 +124,7 @@ export const DUALITY_BAND_COPY = {
       titleBottom: 'SNOW',
       eyebrow: 'CLUB DE SKI MONT GARCEAU · 2026–27',
       summary:
-        'Leading a 7–8 athlete U18 FIS performance squad across 75 winter days: daily technical and tactical sessions, course setting, frame-by-frame video review, camp travel, and school-absence coordination.',
+        'Leading an eight-athlete U18 FIS performance squad across 75 winter days: daily technical and tactical sessions, course setting, frame-by-frame video review, camp travel, and school-absence coordination.',
       bullets: [
         'Line geometry & early turn initiation from motorsport racing-line analysis',
         'Frame-by-frame video feedback & individual race-day pacing',
@@ -198,7 +198,7 @@ export const DUALITY_BAND_COPY = {
       {
         index: '02',
         title: 'Expérience alpine internationale',
-        body: 'Cinq saisons FIS avec Équipe du Québec et S1 Racing à Saas-Fee, Les Deux Alpes, au Chili, en Italie et aux États-Unis — et 2 athlètes U16 de fin de semaine menés aux Championnats provinciaux dès ma première saison.',
+        body: 'Cinq saisons FIS à Saas-Fee, aux Deux Alpes, au Chili, en Italie et aux États-Unis, avec S1 Racing en 2022–24 et l’Équipe du Québec en 2024–25 — et 2 athlètes U16 de fin de semaine menés aux Championnats provinciaux dès ma première saison.',
       },
     ],
     onSnow: {
@@ -206,7 +206,7 @@ export const DUALITY_BAND_COPY = {
       titleBottom: 'NEIGE',
       eyebrow: 'CLUB DE SKI MONT GARCEAU · 2026–27',
       summary:
-        'Direction d’un groupe performance U18 FIS de 7–8 athlètes sur 75 jours d’hiver : entraînements techniques et tactiques quotidiens, traçage, analyse vidéo image par image, déplacements et coordination scolaire.',
+        'Direction d’un groupe performance U18 FIS de huit athlètes sur 75 jours d’hiver : entraînements techniques et tactiques quotidiens, traçage, analyse vidéo image par image, déplacements et coordination scolaire.',
       bullets: [
         'Géométrie de ligne et déclenchement hâtif inspirés du sport automobile',
         'Rétroaction vidéo image par image et planification individuelle des courses',

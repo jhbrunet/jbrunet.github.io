@@ -131,7 +131,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '04': {
         years: '2022–2024',
         title: 'Three podiums in four days',
-        copy: 'I joined S1 Racing to study the physics of a turn, and made Équipe du Québec.',
+        copy: 'I joined S1 Racing to study the physics of a turn.',
         cells: [
           { value: '2nd', label: 'Berkshire East', detail: 'Giant slalom, Feb 6, 2024' },
           { value: '2nd', label: 'Berkshire East', detail: 'Giant slalom, Feb 7' },
@@ -141,7 +141,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '05': {
         years: '2024–2025',
         title: 'Nor-Am, cut short',
-        copy: 'I reached the world top 500, then crashed in training at Adstock.',
+        copy: 'With Équipe du Québec, I reached the world top 500, then crashed in training at Adstock.',
         mark: { value: '459th', label: 'World rank, giant slalom' },
       },
       '06': {
@@ -248,7 +248,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '04': {
         years: '2022–2024',
         title: 'Trois podiums en quatre jours',
-        copy: 'J’ai rejoint S1 Racing pour étudier la physique du virage, et intégré l’Équipe du Québec.',
+        copy: 'J’ai rejoint S1 Racing pour étudier la physique du virage.',
         cells: [
           { value: '2e', label: 'Berkshire East', detail: 'Slalom géant, 6 févr. 2024' },
           { value: '2e', label: 'Berkshire East', detail: 'Slalom géant, 7 févr.' },
@@ -258,7 +258,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '05': {
         years: '2024–2025',
         title: 'Nor-Am, écourté',
-        copy: 'J’ai atteint le top 500 mondial, puis j’ai chuté à l’entraînement, à Adstock.',
+        copy: 'Avec l’Équipe du Québec, j’ai atteint le top 500 mondial, puis j’ai chuté à l’entraînement, à Adstock.',
         mark: { value: '459e', label: 'Rang mondial, slalom géant' },
       },
       '06': {
