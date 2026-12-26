@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import type { HeroLight } from './stage';
 
 /** Leaf that decides whether the piste moves. Renders only the canvas; all copy stays in server HTML. */
 export function SnowStageClient() {
@@ -15,17 +16,18 @@ export function SnowStageClient() {
     const bootAt = performance.now();
     let gone = false;
     let stop: (() => void) | undefined;
-    const setLight = (light: 'day' | 'dusk' | 'off') => {
+    const setLight = (light: HeroLight) => {
       if (section.dataset.light !== light) section.dataset.light = light;
     };
     const syncStaticLight = () => {
-      const bottom = section.dataset.state === 'static' ? stage.getBoundingClientRect().bottom : 1e4;
-      setLight(bottom > 180 ? 'day' : 'off');
+      if (section.dataset.state !== 'static') return;
+      const day = stage.getBoundingClientRect().bottom > 180;
+      setLight(day ? 'day' : section.getBoundingClientRect().bottom > 70 ? 'bio' : 'off');
     };
     const goStatic = () => {
       if (gone) return;
       section.dataset.state = 'static';
-      section.querySelectorAll<HTMLElement>('.snow-beat p').forEach((el) => {
+      section.querySelectorAll<HTMLElement>('.snow-beat p, [data-late]').forEach((el) => {
         el.style.removeProperty('opacity');
         el.style.removeProperty('transform');
       });

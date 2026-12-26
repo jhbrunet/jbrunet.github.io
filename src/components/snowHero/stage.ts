@@ -1,11 +1,14 @@
 import { createSnowEngine, openSnow, type SnowEngine } from './engine';
+import { createSeason, type Presence } from './season';
 
 const SEEN_KEY = 'jb_run_seen';
 const YP = 862;
 const FOCAL = 1000;
-const MARK_ZOOM = 4.4;
+const MARK_ZOOM = 5.2;
 /** The clip was shot slow; this brings the turn back up to racing pace. */
 const PACE = 1.2;
+/** The return at sunrise is quicker: by then you know the turn. */
+const COMEBACK = 1.5;
 
 // Where the skis touch the snow, by playback time of the clip (seconds, x, y).
 const SKI_PATH: ReadonlyArray<readonly [number, number, number]> = [
@@ -77,11 +80,13 @@ function loaded(img: HTMLImageElement): Promise<void> {
   });
 }
 
+export type HeroLight = 'day' | 'dusk' | 'bio' | 'off';
+
 export interface StageParts {
   canvas: HTMLCanvasElement;
   section: HTMLElement;
   stage: HTMLElement;
-  setLight: (light: 'day' | 'dusk' | 'off') => void;
+  setLight: (light: HeroLight) => void;
   goStatic: () => void;
   /** When the page came alive, so the mark gets its full time and no more. */
   bootAt: number;
@@ -93,6 +98,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   const mark = stage.querySelector<HTMLElement>('.snow-mark');
   const h1 = stage.querySelector<HTMLElement>('h1');
   const beats = Array.from(section.querySelectorAll<HTMLElement>('.snow-beat p'));
+  const late = section.querySelector<HTMLElement>('[data-late]');
   const tagline = stage.querySelector<HTMLElement>('.snow-tagline');
   const dossier = section.querySelector<HTMLElement>('.snow-dossier');
 
@@ -129,6 +135,11 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   let touched = 0;
   let breeze = 0;
   let renamed = false;
+  let presence: Presence = 'home';
+  let busy = false;
+  let season: ReturnType<typeof createSeason> | null = null;
+  let clipReady = false;
+  let clipLive = false;
 
   const cam = { cx: 0, cy: 0, u: 1, zoom: 1, tilt: 0, shift: 0 };
 
@@ -206,7 +217,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       pointer.tx = clamp((pointer.x / r.width) * 2 - 1, -1, 1);
       pointer.ty = clamp((pointer.y / r.height) * 2 - 1, -1, 1);
     }
-    if (section.dataset.state !== 'live' || p > 0.8 || !engine) return;
+    if (section.dataset.state !== 'live' || p > 0.2 || !engine) return;
     const w = toWorld(pointer.x, pointer.y);
     if (!w) return;
     const [x, y] = w;
@@ -247,13 +258,13 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     const np = clamp(-rect.top / (vh * 1.35));
     const moving = rect.top !== lastTop;
     lastTop = rect.top;
-    if (moving || !live) touched = now;
+    if (moving || !live || busy) touched = now;
     // Left alone, the wind drops, the tracks heal, and then nothing is drawn at all.
     const quiet = (now - Math.max(touched, pointer.at)) / 1000;
     if (live && !stale && quiet > 24) return;
     p = np;
     // At rest nothing needs 60 frames a second.
-    const drawing = idle > 1.4 && hint < 1;
+    const drawing = busy || (idle > 1.4 && hint < 1);
     if (live && !stale && !moving && !drawing && now - pointer.at > 900 && now - lastPaint < 40) {
       queue();
       return;
@@ -281,8 +292,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
         });
       }
       if (videoOn && video && rush > 1 && video.playbackRate < 3) video.playbackRate = 3;
-      if (clock > 0.95) section.dataset.state = 'arrive';
-      if (clock > 1.5 && mark) mark.hidden = true;
+      if (clock > 0.8) section.dataset.state = 'arrive';
+      if (clock > 1.35 && mark) mark.hidden = true;
       if (clock > 2.2 && (videoDone || clock > 4)) {
         videoDone = true;
         section.dataset.state = 'live';
@@ -301,12 +312,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       }
       if (video.ended) videoDone = true;
     }
-    if (videoDone && settle < 1) settle = clamp(settle + dt / 0.22);
 
     const gust = smooth(4.8, 3, quiet);
-    const runT = videoDone ? 2.2 : (video?.currentTime ?? 0);
-    const ski = skiAt(runT);
-    const spray = show * smooth(0.45, 1.15, runT);
     breeze += dt * gust;
     const e = glide(p);
     const tall = layout.w < layout.h;
@@ -317,8 +324,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     cam.u = layout.u;
     cam.zoom = zoom * (1 + 0.05 * e);
     cam.tilt = 1.33 * e;
-    cam.shift = (tall ? 380 : 162) * e;
-    cam.cx = layout.cx + parallax.x * 9 - (tall ? 0 : 110) * e;
+    cam.shift = (tall ? 380 : 186) * e;
+    cam.cx = layout.cx + parallax.x * 9 - (tall ? 64 : 110) * e;
     cam.cy = layout.cy + parallax.y * 5;
     if (zoom > 1.0005) {
       const at = placeMark();
@@ -329,7 +336,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
         cam.cy = wy - (at[1] - layout.h / 2) / (layout.u * zoom);
       }
     }
-    if (live) {
+    if (live && p < 0.3) {
       engine.heal(dt);
       // Left alone, the hill gets one more racer: a single line that shows the snow can be cut.
       idle = p > 0.05 || pointer.at ? -1 : idle + dt;
@@ -352,7 +359,44 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       el.style.transform = `translate3d(0, ${(1 - on) * 26}px, 0)`;
       return held;
     });
-    const dawn = cues.length > 1 ? smooth(-0.55, 0.3, cues[1]) : 0;
+    // The timing sheet turns up after the sentence has had its moment.
+    if (late) late.style.opacity = `${smooth(0.46, 0.62, cues[0])}`;
+    const dawn = cues.length > 1 ? smooth(-0.5, 0.35, cues[cues.length - 1]) : 0;
+
+    // Whoever came back without the intro still needs the clip for the return; fetch it on first scroll.
+    if (live && p > 0.04 && !video) loadClip();
+    let foot: readonly [number, number, number] = [866, 0, 0];
+    let spray: number;
+    let ski = skiAt(2.2);
+    if (live && season) {
+      const was = presence;
+      const act = season({
+        dt,
+        night: p,
+        dawn,
+        clip: clipLive && video ? video.currentTime : null,
+        clipDone: clipLive && Boolean(video?.ended),
+      });
+      presence = act.state;
+      busy = act.busy;
+      foot = act.foot;
+      show = act.show;
+      spray = act.spray;
+      if (presence === 'returning' && clipLive && video) {
+        engine.pushVideoFrame();
+        ski = skiAt(video.currentTime);
+        foot = [ski[1], 0, 0];
+        settle = 0;
+        if (video.currentTime < 0.02) show = 0;
+      } else if (was === 'returning' && presence === 'home') {
+        clipLive = false;
+      }
+    } else {
+      const runT = videoDone ? 2.2 : (video?.currentTime ?? 0);
+      ski = skiAt(runT);
+      spray = show * smooth(0.45, 1.15, runT);
+    }
+    if (videoDone && !clipLive && settle < 1) settle = clamp(settle + dt / 0.3);
     engine.render({
       cam,
       dusk: smooth(0.02, 0.98, p),
@@ -364,10 +408,13 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       time: breeze,
       sun: tall ? 150 : 165,
       spray: [ski[0] - 44, ski[1] - 2, spray],
+      foot,
+      // Your tracks close over at dusk; the squad's are the only ones the night keeps.
+      tracks: p < 0.4 ? 1 - smooth(0.05, 0.22, p) : 0.9 - 0.35 * dawn,
       wind: gust,
-      out: smooth(1.04, 0.66, bioTop / vh),
+      out: smooth(1.1, 0.62, bioTop / vh),
     });
-    setLight(rect.bottom < 70 || bioTop < 0 ? 'off' : p > 0.58 ? 'dusk' : 'day');
+    setLight(rect.bottom < 70 ? 'off' : bioTop < 0 ? 'bio' : p > 0.58 ? 'dusk' : 'day');
 
     // Step resolution down if this device cannot hold the frame.
     if (dt > 0 && (moving || !live)) {
@@ -412,6 +459,35 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   };
   const ro = new ResizeObserver(onResize);
 
+  const loadClip = () => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.addEventListener('canplaythrough', () => (clipReady = true), { once: true });
+    v.src = window.matchMedia('(max-aspect-ratio: 5/4)').matches
+      ? '/media/hero/run-900.mp4'
+      : '/media/hero/run-1600.mp4';
+    video = v;
+    v.load();
+    return v;
+  };
+
+  /** Sunrise: the same turn again, this time over seven other lines. */
+  const comeback = () => {
+    if (!video || !engine || !clipReady) return false;
+    const v = video;
+    v.pause();
+    v.currentTime = 0;
+    v.playbackRate = COMEBACK;
+    engine.setVideo(v);
+    clipLive = true;
+    v.play().catch(() => {
+      clipLive = false;
+    });
+    return true;
+  };
+
   const boot = async () => {
     const still = stage.querySelector<HTMLImageElement>('.snow-still');
     const gate = stage.querySelector<HTMLImageElement>('.snow-gate');
@@ -421,18 +497,12 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     const portrait = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
     let ready: Promise<unknown> = Promise.resolve();
     if (full) {
-      const v = document.createElement('video');
-      v.muted = true;
-      v.playsInline = true;
-      v.preload = 'auto';
-      v.src = portrait ? '/media/hero/run-900.mp4' : '/media/hero/run-1600.mp4';
-      video = v;
+      const v = loadClip();
       ready = new Promise<void>((ok) => {
         v.addEventListener('canplaythrough', () => ok(), { once: true });
         v.addEventListener('error', () => ok(), { once: true });
         window.setTimeout(ok, 2200);
       });
-      v.load();
     }
     await Promise.all([
       loaded(still),
@@ -446,6 +516,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     engine = made;
     if (!engine) throw new Error('webgl2');
     if (video) engine.setVideo(video);
+    season = createSeason(engine, comeback);
     measure();
     paintName();
     // The line that led in from the previous gate.
@@ -463,7 +534,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     }
     await ready;
     if (dead) return;
-    const wait = full ? Math.max(0, 620 - (performance.now() - bootAt)) : 0;
+    const wait = full ? Math.max(0, 520 - (performance.now() - bootAt)) : 0;
     window.setTimeout(() => {
       if (dead) return;
       if (full) {

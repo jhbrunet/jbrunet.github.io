@@ -34,6 +34,10 @@ export interface SceneState {
   sun: number;
   /** Snow thrown by the edges: where the boots are, and how much. */
   spray: readonly [number, number, number];
+  /** Ground line of the racer, then how far the picture has moved from where it was cut. */
+  foot: readonly [number, number, number];
+  /** How visible the drawn tracks are. */
+  tracks: number;
   wind: number;
   /** 1 = the light has gone and the page takes over. */
   out: number;
@@ -58,6 +62,8 @@ export interface SnowEngine {
   carve(ax: number, ay: number, bx: number, by: number, depth: number, width?: number): void;
   groove(ax: number, ay: number, bx: number, by: number): void;
   heal(dt: number): void;
+  /** Fresh snow: every drawn track goes, his own groove stays. */
+  clear(): void;
   render(s: SceneState): void;
   destroy(): void;
 }
@@ -236,6 +242,8 @@ export async function createSnowEngine(
   let videoEl: HTMLVideoElement | null = null;
   let fresh = true;
   let counted = false;
+  let stirred = true;
+  let wasFlat = false;
   let textRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
   let W = 1;
   let H = 1;
@@ -245,6 +253,7 @@ export async function createSnowEngine(
     ax: number, ay: number, bx: number, by: number,
     width: number, gap: number, depth: number, keep: boolean
   ) => {
+    stirred = true;
     target(trail, tw, thh);
     gl.useProgram(stampP.p);
     gl.uniform4f(stampP.u.uR, TRAIL.x, TRAIL.y, TRAIL.w, TRAIL.h);
@@ -283,6 +292,7 @@ export async function createSnowEngine(
     },
     setVideo(v) {
       videoEl = v;
+      fresh = !counted;
       // Upload each frame of the clip once, not once per screen refresh.
       if ('requestVideoFrameCallback' in v) {
         const next = () => {
@@ -306,6 +316,7 @@ export async function createSnowEngine(
       stamp(ax, ay, bx, by, 5, 0, 1, true);
     },
     heal(dt) {
+      stirred = true;
       target(trail, tw, thh);
       gl.useProgram(flatP.p);
       gl.uniform4f(flatP.u.uK, 0, 0, 0, Math.pow(0.5, dt / 6));
@@ -314,7 +325,30 @@ export async function createSnowEngine(
       draw();
       gl.disable(gl.BLEND);
     },
+    clear() {
+      target(trail, tw, thh);
+      gl.colorMask(true, true, true, false);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.colorMask(true, true, true, true);
+      stirred = true;
+    },
     render(s) {
+      // Seen along the ground the tracks need smaller copies, or they break into dots.
+      const flat = s.cam.tilt > 0.15;
+      if (flat && stirred) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, trail);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        stirred = false;
+      }
+      if (flat !== wasFlat) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, trail);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, flat ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, flat ? 8 : 1);
+        wasFlat = flat;
+      }
       target(null, W, H);
       gl.useProgram(sceneP.p);
       const u = sceneP.u;
@@ -332,6 +366,8 @@ export async function createSnowEngine(
       gl.uniform1f(u.uInk, s.ink);
       gl.uniform1f(u.uSun, s.sun);
       gl.uniform1f(u.uWind, s.wind);
+      gl.uniform1f(u.uTrk, s.tracks);
+      gl.uniform3f(u.uFoot, s.foot[0], s.foot[1], s.foot[2]);
       gl.uniform1f(u.uOut, s.out);
       gl.uniform1f(u.uVid, s.settle);
       gl.uniform1f(u.uShow, s.show);

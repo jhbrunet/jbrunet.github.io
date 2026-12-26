@@ -4,7 +4,6 @@ export interface HeroProofStat {
   value: string;
   label: string;
   sub: string;
-  accent?: boolean;
 }
 
 export interface DualityLinkRow {
@@ -42,19 +41,14 @@ export const HOME_HERO_EDITORIAL = {
       'Nine months out of the gates, coaching.',
       'Then the best result of my career.',
     ],
-    beatStat: { value: '34.95', unit: 'FIS points', detail: 'Mont Sainte-Anne, April 2026' },
+    beatRow: ['22 JAN 2026', 'RUN 2', 'DNF'],
+    beatStat: { value: '34.95', row: ['FIS POINTS', '12TH, MONT SAINTE-ANNE', '11 APR 2026'] },
     statement:
       'I race FIS giant slalom, and I’m head coach of the U18 FIS men at Mont Garceau. Between runs I build live timing tools and 3D-printed hardware for the ski room.',
     secondaryCalcCta: 'FIS CALCULATOR →',
     secondaryCalcHref: '/fis-points-calculator',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',
     proofRail: [
-      {
-        value: '34.95',
-        label: 'CAREER-BEST GS',
-        sub: 'MONT SAINTE-ANNE · APR 2026',
-        accent: true,
-      },
       {
         value: '#459',
         label: 'PEAK WORLD GS',
@@ -78,19 +72,14 @@ export const HOME_HERO_EDITORIAL = {
       'Neuf mois hors des portes, à entraîner.',
       'Puis le meilleur résultat de ma carrière.',
     ],
-    beatStat: { value: '34,95', unit: 'points FIS', detail: 'Mont Sainte-Anne, avril 2026' },
+    beatRow: ['22 JANV. 2026', '2e MANCHE', 'ABANDON'],
+    beatStat: { value: '34,95', row: ['POINTS FIS', '12e, MONT SAINTE-ANNE', '11 AVR. 2026'] },
     statement:
       'Je cours en slalom géant FIS et je suis entraîneur-chef des U18 FIS masculins au Mont Garceau. Entre les manches, je crée des outils de chrono en direct et du matériel imprimé en 3D pour la salle de fartage.',
     secondaryCalcCta: 'CALCULATEUR FIS →',
     secondaryCalcHref: '/calculateur-points-fis',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',
     proofRail: [
-      {
-        value: '34,95',
-        label: 'RECORD GS',
-        sub: 'MONT SAINTE-ANNE · AVR 2026',
-        accent: true,
-      },
       {
         value: '#459',
         label: 'SOMMET MONDIAL GS',

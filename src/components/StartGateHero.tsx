@@ -88,15 +88,22 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
       <div className="snow-story">
         <div className="snow-beat">
           <p>
-            <span className="snow-beat-line">{editorial.beats[0]}</span>
+            <span className="snow-beat-line">{editorial.beats[0]}</span>{' '}
+            <span className="snow-beat-row tabular-nums" data-late="">
+              {editorial.beatRow.map((cell) => (
+                <span key={cell}>{cell} </span>
+              ))}
+            </span>
           </p>
         </div>
-        <div className="snow-beat">
+        <div className="snow-beat is-result">
           <p>
             <span className="snow-beat-line">{editorial.beats[1]}</span>{' '}
-            <span className="snow-beat-stat tabular-nums">
-              <b>{editorial.beatStat.value}</b> {editorial.beatStat.unit}
-              <small>{editorial.beatStat.detail}</small>
+            <b className="snow-beat-stat tabular-nums">{editorial.beatStat.value}</b>{' '}
+            <span className="snow-beat-row tabular-nums">
+              {editorial.beatStat.row.map((cell) => (
+                <span key={cell}>{cell} </span>
+              ))}
             </span>
           </p>
         </div>
@@ -145,7 +152,7 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
           {editorial.proofRail.map((item) => (
             <div key={item.label} className="pitch-proof-cell">
               <dt className="pitch-proof-k">{item.label}</dt>
-              <dd className={`pitch-proof-v ${item.accent ? 'is-accent' : ''}`}>{item.value}</dd>
+              <dd className="pitch-proof-v">{item.value}</dd>
               <dd className="pitch-proof-sub">{item.sub}</dd>
             </div>
           ))}
