@@ -1,0 +1,286 @@
+/* ==========================================================================
+   BASE — FONT FACES, RESET, ACCESSIBILITY, VIEW TRANSITIONS & PRINT DOSSIER
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Libron';
+  src: url('/fonts/Libron-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Libron';
+  src: url('/fonts/Libron-Italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Libron';
+  src: url('/fonts/Libron-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Libron';
+  src: url('/fonts/Libron-BoldItalic.woff2') format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+/* Native View Transition classes — zero inline style={} in TSX */
+.vt-site-header {
+  view-transition-name: site-header;
+}
+
+.vt-page-main {
+  view-transition-name: page-main;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(site-header) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+@keyframes vtFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vtFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+::view-transition-old(page-main) {
+  animation: var(--vt-dur-exit) var(--ease-physical) both vtFadeOut;
+}
+
+::view-transition-new(page-main) {
+  animation: var(--vt-dur-enter) var(--ease-physical) both vtFadeInUp;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius);
+}
+
+html {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  scroll-padding-top: 84px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+[id],
+section,
+article,
+main,
+h1,
+h2,
+h3,
+h4,
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[tabindex] {
+  scroll-margin-top: 84px;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  min-height: 100dvh;
+  overflow-x: clip;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html.is-drawer-locked,
+body.is-drawer-locked {
+  overflow: hidden;
+  touch-action: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+a,
+button,
+input,
+select,
+textarea,
+summary,
+[role='button'],
+[role='tab'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: var(--border-accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-ink);
+  color: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  padding: var(--space-2) var(--space-3);
+}
+
+.skip-link:focus {
+  left: var(--space-3);
+  top: var(--space-3);
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.45in 0.5in;
+  }
+
+  :root,
+  html,
+  html[data-theme='snow'],
+  body {
+    --color-bg: var(--color-print-bg);
+    --color-surface-deep: var(--color-print-surface);
+    --color-surface: var(--color-print-surface);
+    --color-surface-elevated: var(--color-print-surface);
+    --color-surface-active: var(--color-print-surface);
+    --color-ink: var(--color-print-ink);
+    --color-ink-muted: var(--color-print-ink-muted);
+    --color-ink-faint: var(--color-print-ink-muted);
+    --color-ink-subtle: var(--color-print-ink-muted);
+    --color-accent: var(--color-print-accent);
+    --color-line-subtle: var(--color-print-line);
+    --color-line: var(--color-print-line);
+    --color-line-strong: var(--color-print-line-strong);
+    --color-line-emphasis: var(--color-print-line-strong);
+    background-color: var(--color-print-bg);
+    color: var(--color-print-ink);
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: visible;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .skip-link,
+  .site-header,
+  .mobile-gate-drawer,
+  .course-mobile-bar,
+  .course-float-dock,
+  .telemetry-drawer,
+  .telemetry-drawer-backdrop,
+  .finish-print-btn,
+  .finish-actions {
+    display: none;
+  }
+
+  .course-shell {
+    display: block;
+    min-height: 0;
+    background-color: var(--color-print-bg);
+  }
+
+  .course-main {
+    padding: 0;
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important; /* Overrides motion per reduced-motion accessibility rule */
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

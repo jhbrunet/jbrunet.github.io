@@ -1,0 +1,267 @@
+/* ==========================================================================
+   DESIGN TOKENS — SOURCE OF TRUTH
+   Never hardcode font, color, spacing, type scale, or radius values elsewhere.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Palette — Filmic Alpine Obsidian Dark Mode (#08090b / #f5f3ee) */
+  --color-bg: #08090b;
+  --color-surface-deep: #0d0f13;
+  --color-surface-card: #111419;
+  --color-surface: #151920;
+  --color-surface-elevated: #1d222b;
+  --color-surface-active: #252c38;
+  --color-ink: #f5f3ee;
+  --color-accent: #f06d22;
+  --color-accent-secondary: #d4a64a;
+
+  /* Inverted Editorial Contrast Band — Warm Alpine Bone Gallery Surface */
+  --color-contrast-bg: #f2efe8;
+  --color-contrast-surface: #e7e2d7;
+  --color-contrast-ink: #0a0c0f;
+  --color-contrast-ink-muted: #22272f;
+  --color-contrast-ink-faint: #3a414c;
+  --color-contrast-line: color-mix(in srgb, #0a0c0f 15%, #f2efe8);
+  --color-contrast-line-strong: color-mix(in srgb, #0a0c0f 36%, #f2efe8);
+  --color-contrast-accent: #963200;
+  --color-contrast-accent-dim: color-mix(in srgb, #963200 10%, #f2efe8);
+  --color-contrast-watermark: color-mix(in srgb, #0a0c0f 10%, #f2efe8);
+
+  /* Home hero — live piste (daylight snow, course-dye cobalt, last light) */
+  --color-snow: #e6ebf0;
+  --color-snow-ink: #0b0d10;
+  --color-snow-ink-soft: color-mix(in srgb, #0b0d10 72%, #e6ebf0);
+  --color-snow-line: color-mix(in srgb, #0b0d10 26%, #e6ebf0);
+  --color-snow-dye: #0b3fc4;
+  --color-snow-night-ink: #f5f3ee;
+  --color-snow-night: #08090b;
+  --color-snow-night-ink-soft: color-mix(in srgb, #f5f3ee 66%, #08090b);
+  --color-snow-night-line: color-mix(in srgb, #f5f3ee 30%, #08090b);
+  --color-snow-night-glass: color-mix(in srgb, #08090b 96%, transparent);
+  --color-snow-night-accent: #86a4ff;
+
+  /* Architectural Watermarks & Photo Overlays */
+  --color-watermark: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
+  --color-hero-watermark: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));
+  --color-scrim-photo: color-mix(in srgb, #08090b 74%, transparent);
+  --color-photo-fade: color-mix(in srgb, #08090b 76%, transparent);
+  --color-photo-ink: #f5f3ee;
+
+  /* Calibrated Swiss Instrument Semantic Signals (WCAG AA+ outdoor chairlift contrast) */
+  --color-signal-positive: #52d193;
+  --color-signal-warning: #ebb546;
+  --color-signal-danger: #f57373;
+
+  /* Podium Accent Tokens (Gold / Silver / Bronze — clearly distinct in both Dark & Snow themes) */
+  --color-podium-gold: #ebb546;
+  --color-podium-silver: #d4d8df;
+  --color-podium-bronze: #f06d22;
+
+  /* Timing Hub Time-Gap Gradient Anchors (OKLCH-designed tiers; see getTimeGapLevel)
+     leader 0.00 | 0.01 tail | 0.30 striking | 0.50 cliff | 1.00 far | 1.50 out | 2.00 plum | 5.00+ abyss */
+  --color-gap-leader: #10b981;
+  --color-gap-s0: #fef9c3;
+  --color-gap-s1: #facc15;
+  --color-gap-s2: #f97316;
+  --color-gap-s3: #ef4444;
+  --color-gap-s4: #ff4979;
+  --color-gap-s5: #ed6cd5;
+  --color-gap-s6: #cdaef2;
+
+  /* Ink & Hairline Hierarchy (WCAG AA+ across all Alpine Obsidian surfaces) */
+  --color-ink-muted: color-mix(in srgb, var(--color-ink) 86%, var(--color-bg));
+  --color-ink-faint: color-mix(in srgb, var(--color-ink) 76%, var(--color-bg));
+  --color-ink-subtle: color-mix(in srgb, var(--color-ink) 62%, var(--color-bg));
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 20%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 36%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 58%, var(--color-bg));
+  --color-topo-stroke: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+
+  /* Semantic Surface Tints & Borders */
+  --color-accent-dim: color-mix(in srgb, var(--color-accent) 16%, var(--color-bg));
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 8%, var(--color-bg));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 56%, var(--color-bg));
+
+  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 16%, var(--color-bg));
+  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 8%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 52%, var(--color-bg));
+
+  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 18%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 9%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 56%, var(--color-bg));
+
+  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 18%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 9%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 56%, var(--color-bg));
+
+  --color-bg-glass: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  --color-bg-scrim-strong: color-mix(in srgb, var(--color-bg) 90%, transparent);
+  --color-bg-scrim-mid: color-mix(in srgb, var(--color-bg) 56%, transparent);
+  --color-bg-scrim-soft: color-mix(in srgb, var(--color-bg) 24%, transparent);
+
+  /* Horizontal Overflow Alpha Fade Mask (theme-agnostic, zero background-image gradients) */
+  --mask-scroll-fade-right: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+
+  /* Typography (next/font/google self-hosted variables + exact fallback names) */
+  --font-display: 'Libron', Georgia, 'Times New Roman', serif;
+  --font-poster: var(--font-barlow-condensed), 'Barlow Condensed', 'Helvetica Neue', sans-serif;
+  --font-body: var(--font-plex-sans), 'IBM Plex Sans', 'Helvetica Neue', sans-serif;
+  --font-mono: var(--font-plex-mono), 'IBM Plex Mono', 'Courier New', monospace;
+
+  /* Spacing Scale (4px base: 4, 8, 16, 24, 40, 72, 120) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+  --space-6: 72px;
+  --space-7: 120px;
+
+  /* Type Scale (Monograph poster scale + editorial lead + telemetry KPI) */
+  --text-micro: 11px;
+  --text-small: 13px;
+  --text-body: 17px;
+  --text-lead: clamp(18px, 1.45vw, 22px);
+  --text-kpi-ribbon: clamp(17px, 2.8vw, 28px);
+  --text-kpi-hero: clamp(32px, 4.4vw, 52px);
+  --text-h3: clamp(24px, 2.5vw, 34px);
+  --text-clock: 32px;
+  --text-h2: clamp(34px, 4.2vw, 52px);
+  --text-chapter-num: clamp(56px, 7.5vw, 118px);
+  --text-apex: clamp(84px, 12.5vw, 188px);
+  --text-watermark-hero: clamp(110px, 18vw, 270px);
+  --text-hero-desktop: clamp(92px, 11.4vw, 176px);
+  --text-hero-mobile: clamp(46px, min(15.2vw, 9.2svh), 104px);
+
+  /* Borders & Shape (Base --radius stays strictly 0px) */
+  --radius: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 28px;
+  --blur-sm: blur(10px);
+  --blur-glass: blur(16px);
+  --blur-drawer: blur(22px);
+  --border-subtle: 1px solid var(--color-line-subtle);
+  --border-thin: 1px solid var(--color-line);
+  --border-strong: 1px solid var(--color-line-strong);
+  --border-emphasis: 1px solid var(--color-line-emphasis);
+  --border-accent: 1px solid var(--color-accent);
+  --border-positive: 1px solid var(--color-positive-border);
+  --border-warning: 1px solid var(--color-warning-border);
+  --border-danger: 1px solid var(--color-danger-border);
+
+  /* Structural Dimensions */
+  --header-height: 60px;
+  --rail-width: 228px;
+  --topbar-height: 60px;
+  --topbar-hub-height: 60px;
+  --dock-height: 52px;
+
+  /* Live Scroll Telemetry Variable (Updated via JS ref with zero React renders) */
+  --course-progress: 0;
+
+  /* Easing & Timing */
+  --ease-physical: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 180ms;
+  --dur-med: 340ms;
+  --vt-dur-exit: 160ms;
+  --vt-dur-enter: 220ms;
+}
+
+/* ==========================================================================
+   HIGH-GLARE SNOW LIGHT MODE — WCAG 1.4.6 AAA (>= 7:1 CONTRAST ON SNOW)
+   Pure #ffffff canvas · #0a0c0e ink · Inverted #0a0c0f contrast bands (AAA)
+   ========================================================================== */
+html[data-theme='snow'] {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface-deep: #f0f3f7;
+  --color-surface-card: #f6f8fa;
+  --color-surface: #f6f8fa;
+  --color-surface-elevated: #e8ecf1;
+  --color-surface-active: #dce2ea;
+  --color-ink: #0a0c0e;
+  --color-accent: #8c2f00;
+  --color-accent-secondary: #633b00;
+
+  /* Inverted Editorial Contrast Band — Deep Alpine Obsidian (AAA >= 7:1) */
+  --color-contrast-bg: #0a0c0f;
+  --color-contrast-surface: #14181f;
+  --color-contrast-ink: #ffffff;
+  --color-contrast-ink-muted: #e4e7ec;
+  --color-contrast-ink-faint: #c6ccd4;
+  --color-contrast-line: color-mix(in srgb, #ffffff 18%, #0a0c0f);
+  --color-contrast-line-strong: color-mix(in srgb, #ffffff 42%, #0a0c0f);
+  --color-contrast-accent: #ffb067;
+  --color-contrast-accent-dim: color-mix(in srgb, #ffb067 14%, #0a0c0f);
+  --color-contrast-watermark: color-mix(in srgb, #ffffff 11%, #0a0c0f);
+
+  --color-watermark: color-mix(in srgb, var(--color-ink) 11%, var(--color-bg));
+  --color-hero-watermark: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));
+
+  /* Daylight-Safe Darkened Semantic Signals (>= 7.0:1 AAA across all Snow surfaces) */
+  --color-signal-positive: #085933;
+  --color-signal-warning: #633b00;
+  --color-signal-danger: #941111;
+
+  /* Distinct AAA Podium Accents in Bright Daylight */
+  --color-podium-gold: #633b00;
+  --color-podium-silver: #36404d;
+  --color-podium-bronze: #8c2f00;
+
+  /* Daylight-Safe Time-Gap Ramp (>= 7.0:1 AAA on #ffffff and #e8ecf1) */
+  --color-gap-leader: #075934;
+  --color-gap-s0: #5c4600;
+  --color-gap-s1: #6b4400;
+  --color-gap-s2: #8a2c00;
+  --color-gap-s3: #961414;
+  --color-gap-s4: #880e32;
+  --color-gap-s5: #55174d;
+  --color-gap-s6: #1f1a24;
+
+  --color-ink-muted: #15191e;
+  --color-ink-faint: #2c333c;
+  --color-ink-subtle: #3a424d;
+  --color-line-subtle: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+  --color-line: color-mix(in srgb, var(--color-ink) 22%, var(--color-bg));
+  --color-line-strong: color-mix(in srgb, var(--color-ink) 44%, var(--color-bg));
+  --color-line-emphasis: color-mix(in srgb, var(--color-ink) 66%, var(--color-bg));
+  --color-topo-stroke: color-mix(in srgb, var(--color-ink) 12%, var(--color-bg));
+
+  --color-accent-dim: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg));
+  --color-accent-border: color-mix(in srgb, var(--color-accent) 58%, var(--color-bg));
+
+  --color-positive-dim: color-mix(in srgb, var(--color-signal-positive) 14%, var(--color-bg));
+  --color-positive-subtle: color-mix(in srgb, var(--color-signal-positive) 8%, var(--color-bg));
+  --color-positive-border: color-mix(in srgb, var(--color-signal-positive) 56%, var(--color-bg));
+
+  --color-warning-dim: color-mix(in srgb, var(--color-signal-warning) 14%, var(--color-bg));
+  --color-warning-subtle: color-mix(in srgb, var(--color-signal-warning) 8%, var(--color-bg));
+  --color-warning-border: color-mix(in srgb, var(--color-signal-warning) 58%, var(--color-bg));
+
+  --color-danger-dim: color-mix(in srgb, var(--color-signal-danger) 14%, var(--color-bg));
+  --color-danger-subtle: color-mix(in srgb, var(--color-signal-danger) 8%, var(--color-bg));
+  --color-danger-border: color-mix(in srgb, var(--color-signal-danger) 58%, var(--color-bg));
+
+  --color-bg-glass: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 95%, transparent);
+}
+
+:root {
+  /* Paper Print Dossier Tokens (used by @media print without hardcoded colors elsewhere) */
+  --color-print-bg: #ffffff;
+  --color-print-surface: #f5f5f5;
+  --color-print-ink: #0a0c0e;
+  --color-print-ink-muted: #262626;
+  --color-print-accent: #8c2f00;
+  --color-print-line: #c4c4c4;
+  --color-print-line-strong: #141414;
+}

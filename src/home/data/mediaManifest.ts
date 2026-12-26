@@ -1,4 +1,4 @@
-import rawManifest from '../../public/media/manifest.json';
+import rawManifest from '../../../public/media/manifest.json';
 import type { Locale } from './runStore';
 
 export type MediaSlotId =

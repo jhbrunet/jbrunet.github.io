@@ -1,0 +1,53 @@
+/* ==========================================================================
+   LAYOUT — UNIFIED 60PX HEADER + FULL-BLEED EDITORIAL BANDS (1440PX INNER)
+   ========================================================================== */
+
+.course-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: var(--color-bg);
+}
+
+.course-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  position: relative;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.course-main.hub-main {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Full-Bleed Poster Hero Container */
+
+/* Full-Bleed Course Wrapper — inner chapters constrain to 1440px while contrast bands span 100% */
+.course-section {
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border-bottom: var(--border-subtle);
+  background-color: var(--color-bg);
+}
+
+.course-layout {
+  width: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
+}
+
+.gates-track {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}

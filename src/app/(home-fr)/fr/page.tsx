@@ -1,8 +1,12 @@
 import type { Metadata } from 'next';
-import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import { StartGateHero } from '@/components/StartGateHero';
-import { TheCourse } from '@/components/TheCourse';
-import { TimingRail } from '@/components/TimingRail';
+// Before the components: StartGateHero's snow-hero.css has to load after this
+import '@/home/styles/home.css';
+import { EditorialDualityBand } from '@/home/components/EditorialDualityBand';
+import { SiteHeader } from '@/home/components/SiteHeader';
+import { SiteLegalFooter } from '@/home/components/SiteLegalFooter';
+import { StartGateHero } from '@/home/components/StartGateHero';
+import { TheCourse } from '@/home/components/TheCourse';
+import { U12ToU18ProgressionSection } from '@/home/components/U12ToU18ProgressionSection';
 import { buildHomeJsonLd, SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
@@ -63,19 +67,15 @@ const HOME_FR_JSONLD = buildHomeJsonLd('fr');
 export default function FrenchHomePage() {
   return (
     <div className="course-shell">
-      <link
-        rel="preload"
-        as="image"
-        href="/media/hero/hero-portrait.avif"
-        type="image/avif"
-      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(HOME_FR_JSONLD) }}
       />
-      <TimingRail routeLocale="fr" />
-      <main className="course-main">
+      <SiteHeader routeLocale="fr" currentPath="/fr" />
+      <main className="course-main vt-page-main">
         <StartGateHero routeLocale="fr" />
+        <EditorialDualityBand routeLocale="fr" />
+        <U12ToU18ProgressionSection routeLocale="fr" />
         <TheCourse routeLocale="fr" />
         <SiteLegalFooter routeLocale="fr" />
       </main>
