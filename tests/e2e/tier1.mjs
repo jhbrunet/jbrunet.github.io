@@ -426,7 +426,7 @@ export async function runTier1(ctx) {
   // ================= FEATURE #4: Media Slots & Hero Contrast =================
   await check('T1-F04-01', '#4 Media Slots', 'Hero 4:5 slot maintains exact aspect ratio (0.80 ± 5%)', async () => {
     const ratio = await cdp.evaluate(`(() => {
-      const el = document.querySelector('#start-gate figure.pitch-portrait-frame, #start-gate .gate-media-placeholder, #start-gate [role="img"]:not(svg), #start-gate img, #start-gate [class*="plate"]');
+      const el = document.querySelector('#start-gate figure.pitch-portrait-frame, #start-gate .gate-media-placeholder, #start-gate [role="img"]:not(svg), #start-gate figure img, #start-gate [class*="plate"]');
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { w: r.width, h: r.height, ratio: r.width / r.height };
@@ -487,7 +487,8 @@ export async function runTier1(ctx) {
         return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
       };
       const h1 = document.querySelector('h1');
-      const bg = parseRgb(getComputedStyle(document.body).backgroundColor);
+      // The name is dyed into the snow, so it is read against the snow, not the page behind it.
+      const bg = parseRgb(getComputedStyle(h1.closest('.snow-stage') ?? document.body).backgroundColor);
       const fg = parseRgb(getComputedStyle(h1).color);
       return { ratio: Number(ratio(fg, bg).toFixed(2)) };
     })()`);

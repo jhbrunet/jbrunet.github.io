@@ -29,6 +29,13 @@
   --color-contrast-accent-dim: color-mix(in srgb, #963200 10%, #f2efe8);
   --color-contrast-watermark: color-mix(in srgb, #0a0c0f 10%, #f2efe8);
 
+  /* Home hero — live piste (daylight snow, course-dye cobalt, last light) */
+  --color-snow: #e6ebf0;
+  --color-snow-ink: #0b0d10;
+  --color-snow-ink-soft: color-mix(in srgb, #0b0d10 72%, #e6ebf0);
+  --color-snow-dye: #0b3fc4;
+  --color-snow-night-ink: #f5f3ee;
+
   /* Architectural Watermarks & Photo Overlays */
   --color-watermark: color-mix(in srgb, var(--color-ink) 10%, var(--color-bg));
   --color-hero-watermark: color-mix(in srgb, var(--color-ink) 7%, var(--color-bg));

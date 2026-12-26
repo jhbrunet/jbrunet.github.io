@@ -1,0 +1,472 @@
+/* ==========================================================================
+   HOME HERO — the live piste
+   World units: 1 unit = 1px of the 1920-wide source plate. --u maps it to CSS px.
+   ========================================================================== */
+
+.snow-hero {
+  --cx: 880;
+  --cy: 650;
+  --u: min(calc(100vw / 1780), calc(100svh / 1060));
+  position: relative;
+  margin-top: calc(-1 * var(--header-height));
+  background-color: var(--color-bg);
+  color: var(--color-snow-night-ink);
+}
+
+.snow-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background-color: var(--color-snow);
+  touch-action: pan-y;
+}
+
+.snow-unit {
+  position: absolute;
+  width: calc(var(--u) * 1000);
+  height: 0;
+  visibility: hidden;
+}
+
+.snow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  opacity: 0;
+}
+
+.snow-hero[data-state='run'] .snow-canvas,
+.snow-hero[data-state='arrive'] .snow-canvas,
+.snow-hero[data-state='live'] .snow-canvas {
+  opacity: 1;
+}
+
+.snow-hero[data-state='live'] .snow-canvas {
+  transition: opacity 260ms linear;
+}
+
+/* The name. Real text; once the hill is live it is redrawn as dye in the snow. */
+.snow-name {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: calc(50% + (384 - var(--cy)) * var(--u));
+  margin: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 189);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--color-snow-dye);
+  mix-blend-mode: multiply;
+}
+
+.snow-name [data-line] {
+  display: inline-block;
+}
+
+.snow-name [data-line='last'] {
+  font-style: italic;
+  font-weight: 400;
+}
+
+.snow-still,
+.snow-gate {
+  position: absolute;
+  z-index: 2;
+  max-width: none;
+  height: auto;
+}
+
+.snow-still {
+  left: calc(50% + (250 - var(--cx)) * var(--u));
+  top: calc(50% + (490 - var(--cy)) * var(--u));
+  width: calc(var(--u) * 940);
+}
+
+.snow-gate {
+  left: calc(50% + (942.67 - var(--cx)) * var(--u));
+  top: calc(50% + (241.33 - var(--cy)) * var(--u));
+  width: calc(var(--u) * 403.33);
+}
+
+.snow-hero[data-state='run'] .snow-name,
+.snow-hero[data-state='arrive'] .snow-name,
+.snow-hero[data-state='live'] .snow-name,
+.snow-hero[data-state='run'] .snow-still,
+.snow-hero[data-state='arrive'] .snow-still,
+.snow-hero[data-state='live'] .snow-still,
+.snow-hero[data-state='run'] .snow-gate,
+.snow-hero[data-state='arrive'] .snow-gate,
+.snow-hero[data-state='live'] .snow-gate {
+  opacity: 0;
+}
+
+.snow-tagline {
+  position: absolute;
+  z-index: 4;
+  left: max(var(--space-5), calc((100vw - 1440px) / 2 + var(--space-5)));
+  bottom: clamp(28px, 6svh, 64px);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 1.75vw, 30px);
+  line-height: 1.18;
+  color: var(--color-snow-ink);
+  transition: opacity 700ms var(--ease-physical), transform 900ms var(--ease-physical);
+}
+
+.snow-tagline span {
+  display: block;
+}
+
+.snow-hero[data-state='boot'] .snow-tagline,
+.snow-hero[data-state='run'] .snow-tagline,
+html .snow-hero[data-light='dusk'] .snow-tagline {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+/* Loading: blank snow and the mark. It then turns out to have been on the hill all along. */
+.snow-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background-color: var(--color-snow);
+  visibility: hidden;
+}
+
+.snow-hero[data-state='boot'] .snow-cover {
+  visibility: visible;
+  animation: snowCoverFailsafe 1ms linear 6s forwards;
+}
+
+@keyframes snowCoverFailsafe {
+  to {
+    visibility: hidden;
+  }
+}
+
+.snow-mark {
+  position: absolute;
+  z-index: 90;
+  left: 0;
+  top: 0;
+  width: var(--mark-w, 220px);
+  transform: translate3d(calc(50vw - 50%), 50svh, 0) translateY(-50%);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.snow-mark .jb-brand-loader {
+  display: block;
+  width: 100%;
+}
+
+.snow-mark .jb-brand-loader .jb-logo-svg {
+  width: 100%;
+  height: auto;
+}
+
+.snow-mark {
+  --color-ink: var(--color-snow-ink);
+  --color-accent: var(--color-snow-dye);
+}
+
+.snow-hero[data-state='static'] .snow-mark,
+.snow-hero[data-state='return'] .snow-mark,
+.snow-hero[data-state='live'] .snow-mark {
+  display: none;
+}
+
+/* ---------- Scroll: last light ---------- */
+.snow-story {
+  position: relative;
+  z-index: 4;
+  padding-top: 62svh;
+  pointer-events: none;
+}
+
+.snow-beat {
+  height: 105svh;
+}
+
+.snow-beat p {
+  position: sticky;
+  top: 13svh;
+  margin: 0 auto;
+  width: min(100% - var(--space-5) * 2, 1360px);
+  max-width: none;
+  font-family: var(--font-display);
+  font-size: min(clamp(34px, 4.7vw, 84px), 8.4svh);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--color-snow-night-ink);
+}
+
+.snow-beat-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+  margin-top: 0.7em;
+  font-size: clamp(18px, 1.6vw, 26px);
+  letter-spacing: 0;
+}
+
+.snow-beat-stat b {
+  font-weight: 700;
+}
+
+.snow-beat-stat small {
+  font-size: 1em;
+}
+
+/* ---------- Dossier ---------- */
+.snow-dossier {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  column-gap: clamp(var(--space-4), 6vw, var(--space-7));
+  row-gap: var(--space-6);
+  align-items: end;
+  padding: 24svh max(var(--space-5), calc((100vw - 1360px) / 2)) var(--space-6);
+  background: linear-gradient(180deg, transparent 0, var(--color-bg) 34svh);
+}
+
+.snow-dossier .pitch-portrait-frame {
+  grid-column: 1;
+  grid-row: 1;
+  width: min(100%, 68svh);
+  max-height: none;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  margin: 0;
+  justify-self: start;
+  border-color: transparent;
+}
+
+.snow-dossier .pitch-portrait-frame.has-media::after {
+  content: none;
+}
+
+.snow-dossier-copy {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.snow-dossier-role,
+.snow-dossier-id {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  letter-spacing: 0.08em;
+  color: var(--color-ink-faint);
+}
+
+.snow-dossier-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.snow-dossier .pitch-statement {
+  margin: var(--space-4) 0 var(--space-5);
+  max-width: 24ch;
+  max-width: 30em;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.15vw, 34px);
+  line-height: 1.26;
+  color: var(--color-ink);
+  text-wrap: pretty;
+}
+
+.snow-dossier .fall-line-anchor {
+  display: none;
+}
+
+.snow-dossier .pitch-proof-rail {
+  grid-column: 1 / -1;
+}
+
+.snow-dossier-id {
+  margin-top: var(--space-5);
+}
+
+.snow-dossier .pitch-bottom-band,
+.snow-dossier .pitch-statement-wrap {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  max-width: none;
+}
+
+.snow-dossier .pitch-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+.snow-dossier .pitch-cta-btn {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 7px;
+  transition: text-decoration-color var(--dur-fast) linear, color var(--dur-fast) linear;
+}
+
+.snow-dossier .pitch-cta-btn:hover {
+  color: var(--color-accent);
+  text-decoration-color: currentColor;
+}
+
+.snow-dossier .pitch-cta-btn.is-primary {
+  color: var(--color-accent);
+  text-decoration-color: var(--color-accent);
+}
+
+.snow-dossier .pitch-audio-btn {
+  color: var(--color-ink-faint);
+  text-decoration: none;
+}
+
+.snow-dossier .pitch-proof-rail {
+  border-top: var(--border-subtle);
+}
+
+.snow-dossier .pitch-proof-cell {
+  border: 0;
+  padding-left: 0;
+}
+
+.snow-dossier .pitch-proof-v {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Header sits on the snow ---------- */
+.site-header:has(+ main > .snow-hero) {
+  transition: background-color 420ms linear, border-color 420ms linear, opacity 500ms linear;
+}
+
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) {
+  background-color: transparent;
+  border-bottom-color: transparent;
+}
+
+.site-header:has(+ main > .snow-hero[data-light='day']) {
+  --color-ink: var(--color-snow-ink);
+  --color-ink-faint: var(--color-snow-ink-soft);
+  --color-ink-muted: var(--color-snow-ink-soft);
+  --color-line-strong: var(--color-snow-ink);
+  --color-accent: var(--color-snow-dye);
+  --color-accent-dim: transparent;
+  --color-surface: transparent;
+}
+
+.site-header:has(+ main > .snow-hero[data-light='dusk']) {
+  --color-ink: var(--color-snow-night-ink);
+  --color-ink-faint: var(--color-snow-night-ink);
+  --color-ink-muted: var(--color-snow-night-ink);
+}
+
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-left,
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-theme-btn,
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-lang-link,
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-menu-btn {
+  border-color: transparent;
+}
+
+.site-header:has(+ main > .snow-hero:not([data-light='off'])) .site-header-menu-btn {
+  background-color: transparent;
+  color: var(--color-ink);
+}
+
+.site-header:has(+ main > .snow-hero[data-state='boot']),
+.site-header:has(+ main > .snow-hero[data-state='run']) {
+  opacity: 0;
+}
+
+/* ---------- Phones and portrait screens: the same hill, framed on the turn ---------- */
+@media (max-aspect-ratio: 5/4) {
+  .snow-hero {
+    --cx: 690;
+    --cy: 520;
+    --u: min(calc(100vw / 760), calc(100svh / 1240));
+  }
+
+  .snow-name {
+    top: calc(50% + (62 - var(--cy)) * var(--u));
+    font-size: calc(var(--u) * 158);
+    line-height: 0.98;
+  }
+
+  .snow-name [data-line] {
+    display: block;
+  }
+
+  .snow-tagline {
+    left: var(--space-3);
+    bottom: calc(clamp(24px, 5svh, 56px) + env(safe-area-inset-bottom, 0px));
+    font-size: clamp(19px, 5vw, 30px);
+  }
+
+  .snow-beat p {
+    width: calc(100% - var(--space-3) * 2);
+    font-size: clamp(34px, 10vw, 72px);
+  }
+
+  .snow-dossier {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--space-3);
+    row-gap: var(--space-5);
+  }
+
+  .snow-dossier .pitch-portrait-frame,
+  .snow-dossier-copy {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* ---------- No motion wanted: one finished frame, then the page ---------- */
+.snow-hero[data-state='static'] .snow-stage {
+  position: relative;
+}
+
+.snow-hero[data-state='static'] .snow-story {
+  padding-top: var(--space-6);
+}
+
+.snow-hero[data-state='static'] .snow-beat {
+  height: auto;
+  padding-block: var(--space-5);
+}
+
+.snow-hero[data-state='static'] .snow-beat p {
+  position: static;
+}
+
+.snow-hero[data-state='static'] .snow-dossier {
+  padding-top: var(--space-6);
+}

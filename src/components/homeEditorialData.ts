@@ -7,12 +7,6 @@ export interface HeroProofStat {
   accent?: boolean;
 }
 
-export interface HeroMobileStat {
-  k: string;
-  v: string;
-  accent?: boolean;
-}
-
 export interface DualityLinkRow {
   index: string;
   title: string;
@@ -43,10 +37,15 @@ export interface FooterRouteLink {
 
 export const HOME_HERO_EDITORIAL = {
   en: {
+    tagline: ['Racer. Coach.', 'Still in the gates.'],
+    beats: [
+      'Nine months out of the gates, coaching.',
+      'Then the best result of my career.',
+    ],
+    beatStat: { value: '34.95', unit: 'FIS points', detail: 'Mont Sainte-Anne, April 2026' },
     eyebrow: 'U18 FIS HEAD COACH · ACTIVE FIS RACER · ALPINE ENGINEER',
     statement:
       'Active FIS racer (#459 world GS peak, 34.95 PB) and Head Coach of U18 FIS Men at Mont Garceau. Between runs, I build live race-day timing tools and 3D-printed ski-room hardware.',
-    watermark: 'FIS 6100596',
     secondaryCalcCta: 'FIS CALCULATOR →',
     secondaryCalcHref: '/fis-points-calculator',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',
@@ -73,18 +72,17 @@ export const HOME_HERO_EDITORIAL = {
         sub: '96 FIN · 6 PODIUMS · 33 TOP-10',
       },
     ] as HeroProofStat[],
-    mobileStats: [
-      { k: 'GS PB', v: '34.95', accent: true },
-      { k: 'WORLD', v: '#459' },
-      { k: 'PROGRAM', v: '75 DAYS' },
-      { k: 'FIS', v: '6100596' },
-    ] as HeroMobileStat[],
   },
   fr: {
+    tagline: ['Coureur. Entraîneur.', 'Toujours dans les portes.'],
+    beats: [
+      'Neuf mois hors des portes, à entraîner.',
+      'Puis le meilleur résultat de ma carrière.',
+    ],
+    beatStat: { value: '34,95', unit: 'points FIS', detail: 'Mont Sainte-Anne, avril 2026' },
     eyebrow: 'ENTRAÎNEUR-CHEF U18 FIS · COUREUR FIS ACTIF · INGÉNIEUR ALPIN',
     statement:
       'Coureur FIS actif (sommet #459 mondial GS, record 34,95) et entraîneur-chef U18 FIS Masculin au Mont Garceau. Hors neige : outils de chrono alpin et matériel imprimé en 3D.',
-    watermark: 'FIS 6100596',
     secondaryCalcCta: 'CALCULATEUR FIS →',
     secondaryCalcHref: '/calculateur-points-fis',
     portraitCaption: 'JULIAN HYUN BRUNET · CAN · FIS 6100596',
@@ -111,12 +109,6 @@ export const HOME_HERO_EDITORIAL = {
         sub: '96 FIN · 6 PODIUMS · 33 TOP-10',
       },
     ] as HeroProofStat[],
-    mobileStats: [
-      { k: 'REC. GS', v: '34,95', accent: true },
-      { k: 'MONDIAL', v: '#459' },
-      { k: 'SAISON', v: '75 JRS' },
-      { k: 'FIS', v: '6100596' },
-    ] as HeroMobileStat[],
   },
 } as const;
 
