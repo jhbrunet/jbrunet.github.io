@@ -76,9 +76,16 @@ export async function runTier1(ctx) {
 
   await check('T1-F01-03', '#1 Career Data', 'Passo Furcia 2023 date and 56.60 race best distinction', async () => {
     const text = await getBodyText(cdp);
-    assert(/Passo Furcia/i.test(text) && /42\.66/.test(text), 'Missing Passo Furcia 42.66');
-    assert(/(?:Nov[–-]Dec|ITALY)\s*2023/i.test(text), 'Passo Furcia must show 2023');
-    assert(/56\.60\s+race\s+best/i.test(text), '56.60 must be labeled race best');
+    assert(/Passo Furcia[\s\S]{0,40}42\.66[\s\S]{0,20}2023/i.test(text), 'Passo Furcia must show 42.66 and 2023');
+    const log = await cdp.evaluate(`(() => {
+      const list = document.querySelector('#gate-03 details');
+      if (!list) return '';
+      list.open = true;
+      const text = list.innerText;
+      list.open = false;
+      return text;
+    })()`);
+    assert(/56\.60\s+race\s+best/i.test(log), '56.60 must be labeled race best in the Gate 03 results');
     return '2023 Passo Furcia and 56.60 race best verified';
   });
 
@@ -120,213 +127,85 @@ export async function runTier1(ctx) {
     return info;
   });
 
-  await check('T1-F02-02', '#2 Split Telemetry', 'Gate 01 contextual D3 rank ladder SVG has inverted rank Y-axis', async () => {
-    await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-01, [data-gate="01"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01|2014[–-]2020/i.test(e.innerText));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.35), behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
+  await check('T1-F02-02', '#2 Split Telemetry', 'Points line falls gate by gate: six marks, each at or below the one before, matching its label', async () => {
+    const line = await cdp.evaluate(`(() => {
+      const svg = document.querySelector('#split-curve-svg');
+      if (!svg) return null;
+      const ys = Array.from(svg.querySelectorAll('.slope-gate')).map(p => Number(p.getAttribute('d').match(/^M[\\d.]+ ([\\d.]+)/)?.[1]));
+      const pts = Array.from(svg.querySelectorAll('[role="button"]')).map(b => Number(b.getAttribute('aria-label').match(/: ([\\d.]+)/)?.[1]));
+      const r = svg.getBoundingClientRect();
+      return { ys, pts, w: Math.round(r.width), h: Math.round(r.height) };
     })()`);
-    await waitForCondition(
-      cdp,
-      () => {
-        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-        return Boolean(aside && Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70).length >= 2);
-      },
-      3000,
-      50
-    );
-    const gate1 = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-      const svgs = Array.from((aside || document).querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
-      const ctxSvg = svgs[svgs.length - 1];
-      if (!ctxSvg) return null;
-      const circles = Array.from(ctxSvg.querySelectorAll('circle'));
-      const rects = Array.from(ctxSvg.querySelectorAll('rect')).filter(r => {
-        const w = Number(r.getAttribute('width') || 0);
-        const h = Number(r.getAttribute('height') || 0);
-        return w > 0 && w <= 24 && h > 0 && h <= 24;
-      });
-      const markers = circles.length >= 6 ? circles : rects;
-      const ys = markers.map(c => Number(c.getAttribute('cy') || c.getAttribute('y') || c.getBoundingClientRect().top));
-      return {
-        svgCount: svgs.length,
-        rect: ctxSvg.getBoundingClientRect(),
-        points: markers.length,
-        firstY: ys[0],
-        lastY: ys[ys.length - 1],
-      };
-    })()`);
-    assert(gate1 && gate1.svgCount >= 2 && gate1.points >= 6, `Gate 01 contextual SVG missing: ${JSON.stringify(gate1)}`);
-    assert(gate1.lastY < gate1.firstY, `Rank ladder Y axis not inverted (#1 y=${gate1.lastY} should be < #29 y=${gate1.firstY})`);
-    return gate1;
-  });
-
-  await check('T1-F02-03', '#2 Split Telemetry', 'Gate 04 contextual D3 3-season avg vs race best chart renders on scroll', async () => {
-    await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-04, [data-gate="04"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 04|2022[–-]2024/i.test(e.innerText));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 120, behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
-    })()`);
-    await waitForCondition(
-      cdp,
-      () => {
-        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-        return Boolean(aside && /83\.5|53\.5|56\.60|36\.12|3-SEASON/i.test(aside.innerText));
-      },
-      3000,
-      50
-    );
-    const bay = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-      if (!aside) return null;
-      const svgs = Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
-      const ctxSvg = svgs[svgs.length - 1];
-      return {
-        text: aside.innerText,
-        paths: ctxSvg ? ctxSvg.querySelectorAll('path').length : 0,
-        markers: ctxSvg ? ctxSvg.querySelectorAll('circle, rect').length : 0,
-      };
-    })()`);
-    assert(bay && /83\.5|53\.5|56\.60|36\.12|3-SEASON/i.test(bay.text), `Gate 04 bay did not switch: ${JSON.stringify(bay)}`);
-    assert(bay.paths >= 2 && bay.markers >= 6, `Gate 04 chart missing series paths/points: ${JSON.stringify(bay)}`);
-    return bay;
-  });
-
-  await check('T1-F02-04', '#2 Split Telemetry', 'Gate 07 contextual D3 11-week comeback trace crosses 36.12 threshold', async () => {
-    await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-07, [data-gate="07"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 07|Jan[–-]Apr 2026/i.test(e.innerText));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.35), behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
-    })()`);
-    await waitForCondition(
-      cdp,
-      () => {
-        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-        return Boolean(aside && /46\.35/.test(aside.innerText) && /34\.95/.test(aside.innerText));
-      },
-      3000,
-      50
-    );
-    const bay = await cdp.evaluate(`(() => {
-      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside, aside[aria-label*="Split"]');
-      if (!aside) return null;
-      const svgs = Array.from(aside.querySelectorAll('svg')).filter(s => s.getBoundingClientRect().height >= 70);
-      const ctxSvg = svgs[svgs.length - 1];
-      const line = ctxSvg?.querySelector('line.bay-threshold-line, line[stroke-dasharray], line[data-threshold]') ||
-        Array.from(ctxSvg?.querySelectorAll('line') || []).find(l => !l.closest('.tick') && !l.classList.contains('bay-grid-line') && l.getAttribute('y1') === l.getAttribute('y2'));
-      const threshY = line ? Number(line.getAttribute('y1')) : null;
-      const circles = Array.from(ctxSvg?.querySelectorAll('circle') || []);
-      const rects = Array.from(ctxSvg?.querySelectorAll('rect') || []).filter(r => {
-        const w = Number(r.getAttribute('width') || 0);
-        const h = Number(r.getAttribute('height') || 0);
-        return w > 0 && w <= 24 && h > 0 && h <= 24;
-      });
-      const nodes = circles.length >= 2 ? circles : rects;
-      const pts = nodes.map(c => ({
-        cy: Number(c.getAttribute('cy') || c.getAttribute('y')),
-        pts: c.getAttribute('data-pts') || '',
-      }));
-      return { text: aside.innerText, threshY, pts };
-    })()`);
-    assert(bay && /46\.35/.test(bay.text) && /34\.95/.test(bay.text) && /36\.12/.test(bay.text), `Gate 07 bay text mismatch`);
-    if (bay.threshY !== null && bay.pts.length >= 2) {
-      const ys = bay.pts.map((p) => p.cy);
-      assert(Math.min(...ys) < bay.threshY && Math.max(...ys) > bay.threshY, `46.35 & 34.95 must bracket threshold y=${bay.threshY}`);
+    assert(line && line.ys.length === 6 && line.pts.length === 6, `Points line incomplete: ${JSON.stringify(line)}`);
+    assert(line.pts[0] === 127.09 && line.pts[5] === 34.95, `Points line endpoints wrong: ${JSON.stringify(line.pts)}`);
+    for (let i = 1; i < 6; i++) {
+      assert(line.pts[i] <= line.pts[i - 1] && line.ys[i] >= line.ys[i - 1], `Points line rises at mark ${i}: ${JSON.stringify(line)}`);
     }
-    return bay;
+    assert(line.w >= 900 && line.h >= 300, `Points line too small on desktop: ${line.w}x${line.h}`);
+    return line;
   });
 
-  await check('T1-F02-05', '#2 Split Telemetry', 'Gates 02, 03, 05, 06, 08 switch contextual bay telemetry data', async () => {
+  await check('T1-F02-03', '#2 Split Telemetry', 'Three-season race average (83.5, 64.6, 53.5) renders with its line, and Gate 04 names its podiums', async () => {
+    const got = await cdp.evaluate(`(() => {
+      const bay = document.querySelector('#contextual-bay');
+      const gate = document.querySelector('#gate-04');
+      const r = bay?.querySelector('svg')?.getBoundingClientRect();
+      return { bay: bay?.innerText || '', gate: gate?.innerText || '', w: Math.round(r?.width || 0), h: Math.round(r?.height || 0) };
+    })()`);
+    assert(/83\.5[\s\S]*64\.6[\s\S]*53\.5/.test(got.bay), `Season averages missing or out of order: ${got.bay.slice(-160)}`);
+    assert(got.w >= 180 && got.h >= 40, `Season average line not drawn: ${got.w}x${got.h}`);
+    assert(/42\.66/.test(got.gate) && (got.gate.match(/Berkshire East/g) || []).length >= 2 && /Catamount/.test(got.gate), `Gate 04 results missing: ${got.gate}`);
+    return { w: got.w, h: got.h };
+  });
+
+  await check('T1-F02-04', '#2 Split Telemetry', 'Gate 07 race sheet lists all six comeback starts, with 34.95 the lowest and the largest', async () => {
+    const rows = await cdp.evaluate(`Array.from(document.querySelectorAll('#gate-07 .race-sheet tbody tr')).map(tr => {
+      const cell = tr.lastElementChild;
+      return { pts: Number(cell.textContent) || null, size: parseFloat(getComputedStyle(cell).fontSize) };
+    })`);
+    assert(rows.length === 6, `Expected 6 comeback starts, found ${rows.length}`);
+    const scored = rows.filter((r) => r.pts !== null);
+    assert(scored.length === 4 && scored.some((r) => r.pts === 46.35), `Scored starts wrong: ${JSON.stringify(rows)}`);
+    const best = scored.reduce((a, b) => (b.pts < a.pts ? b : a));
+    assert(best.pts === 34.95 && rows.every((r) => r === best || r.size < best.size), `34.95 is not the headline row: ${JSON.stringify(rows)}`);
+    return rows;
+  });
+
+  await check('T1-F02-05', '#2 Split Telemetry', 'Gates 02, 03, 05, 06, 08 each show their own result when scrolled to', async () => {
     const checks = [
-      { gate: 'GATE 02', num: '02', expect: /0\s+starts|COVID/i },
-      { gate: 'GATE 03', num: '03', expect: /56\.60|#1\s+U18/i },
-      { gate: 'GATE 05', num: '05', expect: /#459|85\.50|37\.00/i },
-      { gate: 'GATE 06', num: '06', expect: /9\s+months|284\s+days|0\s+gate/i },
-      { gate: 'GATE 08', num: '08', expect: /147|96|8\s+first-year/i },
+      { num: '02', expect: /Zero starts/i },
+      { num: '03', expect: /1st[\s\S]*Georgian Peaks/i },
+      { num: '05', expect: /37\.00[\s\S]*85\.50[\s\S]*37\.80/ },
+      { num: '06', expect: /284/ },
+      { num: '08', expect: /U18 FIS men at Mont Garceau/i },
     ];
     for (const item of checks) {
-      await cdp.callFn((gatePat, gateNum) => {
-        const el =
-          document.querySelector(`#gate-${gateNum}, [data-gate="${gateNum}"]`) ||
-          Array.from(document.querySelectorAll('article, [data-gate]')).find((e) => e.innerText.includes(gatePat));
-        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.35), behavior: 'instant' });
-        window.dispatchEvent(new Event('scroll'));
-      }, item.gate, item.num);
-      await waitForCondition(
-        cdp,
-        (patSrc, gateNum) => {
-          const bay =
-            document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') ||
-            document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
-          if (!bay) return false;
-          const activeGate = bay.getAttribute('data-active-gate');
-          return (!activeGate || activeGate === gateNum) && new RegExp(patSrc, 'i').test(bay.innerText || '');
-        },
-        3000,
-        50,
-        item.expect.source,
-        item.num
-      ).catch(() => {});
-      const bayText = await cdp.evaluate(`(document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') || document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`);
-      assert(item.expect.test(bayText), `Gate ${item.gate} telemetry bay did not match ${item.expect}: ${bayText.slice(0, 120)}`);
+      const seen = await cdp.callFn((n) => {
+        const el = document.querySelector(`#gate-${n}`);
+        if (!el) return null;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'instant' });
+        const r = el.querySelector('h2').getBoundingClientRect();
+        return { text: el.innerText, onScreen: r.top >= 0 && r.bottom <= window.innerHeight };
+      }, item.num);
+      assert(seen && item.expect.test(seen.text), `Gate ${item.num} did not match ${item.expect}: ${seen?.text.slice(0, 120)}`);
+      assert(seen.onScreen, `Gate ${item.num} title is off screen after scrolling to it`);
     }
-    return 'all 5 structured telemetry gates updated';
+    return 'all 5 gates show their result';
   });
 
-  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders D3 charts cleanly inside telemetry stage (or inline chapters on mock)', async () => {
+  await check('T1-F02-06', '#2 Split Telemetry', 'Mobile 390x844 renders both charts inside the screen', async () => {
     await cdp.setViewport(390, 844);
-    const hasStage = await cdp.evaluate(`Boolean(document.querySelector('#course-telemetry-stage'))`);
-    if (hasStage) {
-      let g1 = [];
-      let g7 = [];
-      try {
-        const checkStageChart = async (gateNum) => {
-          await cdp.callFn((n) => {
-            const pip = document.querySelector(`[data-gate-pip="${n}"]`);
-            if (pip) pip.click();
-          }, gateNum);
-          await waitForCondition(
-            cdp,
-            `document.querySelector('#contextual-bay')?.getAttribute('data-active-gate') === ${JSON.stringify(gateNum)}`,
-            3000,
-            50
-          );
-          return cdp.evaluate(`(() => {
-            const stage = document.querySelector('#course-telemetry-stage');
-            const svgs = Array.from(stage?.querySelectorAll('svg') || []).filter(s => s.getBoundingClientRect().height >= 70);
-            return svgs.map(s => { const r = s.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
-          })()`);
-        };
-        g1 = await checkStageChart('01');
-        g7 = await checkStageChart('07');
-      } finally {
-        await cdp.setViewport(1440, 900);
-      }
-      assert(g1.length >= 2 && g1.every((s) => s.w >= 180 && s.h >= 70), `Mobile stage Gate 01 SVGs invalid: ${JSON.stringify(g1)}`);
-      assert(g7.length >= 2 && g7.every((s) => s.w >= 180 && s.h >= 70), `Mobile stage Gate 07 SVGs invalid: ${JSON.stringify(g7)}`);
-      return { stageMode: true, g1, g7 };
+    let charts = [];
+    try {
+      charts = await cdp.evaluate(`Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay svg')).map(s => {
+        const r = s.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right) };
+      })`);
+    } finally {
+      await cdp.setViewport(1440, 900);
     }
-    const res = await cdp.evaluate(`(() => {
-      const g1 = document.querySelector('#gate-01, [data-gate="01"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01/i.test(e.innerText));
-      const g7 = document.querySelector('#gate-07, [data-gate="07"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 07/i.test(e.innerText));
-      const s1 = g1?.querySelector('svg');
-      const s7 = g7?.querySelector('svg');
-      const r1 = s1?.getBoundingClientRect();
-      const r7 = s7?.getBoundingClientRect();
-      return {
-        g1: r1 ? { w: r1.width, h: r1.height } : null,
-        g7: r7 ? { w: r7.width, h: r7.height } : null,
-      };
-    })()`);
-    await cdp.setViewport(1440, 900);
-    assert(res.g1 && res.g1.w >= 180 && res.g1.h >= 80, `Mobile Gate 01 inline SVG missing: ${JSON.stringify(res)}`);
-    assert(res.g7 && res.g7.w >= 180 && res.g7.h >= 80, `Mobile Gate 07 inline SVG missing: ${JSON.stringify(res)}`);
-    return res;
+    assert(charts.length === 2 && charts.every((c) => c.w >= 180 && c.h >= 40 && c.left >= -1 && c.right <= 391), `Mobile charts invalid: ${JSON.stringify(charts)}`);
+    return charts;
   });
 
   // ================= FEATURE #3: Ski Course Gates Flow =================
@@ -440,7 +319,7 @@ export async function runTier1(ctx) {
       const findPlate = (gateNum) => {
         const gate = document.querySelector('#gate-' + gateNum + ', [data-gate="' + gateNum + '"]') ||
           Array.from(document.querySelectorAll('article, [data-gate]')).find(e => e.innerText.includes('GATE ' + gateNum));
-        const plate = gate?.querySelector('figure.pitch-portrait-frame, .gate-media-placeholder, [class*="plate"], img, [role="img"]:not(svg)');
+        const plate = gate?.querySelector('.story-photo, figure.pitch-portrait-frame, .gate-media-placeholder, [class*="plate"], img, [role="img"]:not(svg)');
         if (!plate) return null;
         const r = plate.getBoundingClientRect();
         return { w: r.width, h: r.height, ratio: r.width / r.height };
@@ -454,19 +333,28 @@ export async function runTier1(ctx) {
   });
 
   await check('T1-F04-03', '#4 Media Slots', 'Zero broken <img> elements and valid alt text', async () => {
-    const imgs = await cdp.evaluate(`(() => {
-      return Array.from(document.querySelectorAll('img')).map(img => ({
-        src: img.currentSrc || img.src,
-        complete: img.complete,
-        naturalWidth: img.naturalWidth,
-        alt: img.getAttribute('alt'),
-      }));
-    })()`);
-    for (const img of imgs) {
+    const count = await cdp.evaluate(`document.querySelectorAll('img').length`);
+    for (let i = 0; i < count; i++) {
+      // Photos load as they are reached, so reach each one before judging it.
+      await cdp.callFn((n) => document.querySelectorAll('img')[n].scrollIntoView({ block: 'center', behavior: 'instant' }), i);
+      await waitForCondition(
+        cdp,
+        (n) => {
+          const img = document.querySelectorAll('img')[n];
+          return img.complete && img.naturalWidth > 0;
+        },
+        5000,
+        50,
+        i
+      ).catch(() => {});
+      const img = await cdp.callFn((n) => {
+        const el = document.querySelectorAll('img')[n];
+        return { src: el.currentSrc || el.src, complete: el.complete, naturalWidth: el.naturalWidth, alt: el.getAttribute('alt') };
+      }, i);
       assert(img.complete && img.naturalWidth > 0, `Broken image: ${JSON.stringify(img)}`);
       assert(typeof img.alt === 'string' && img.alt.trim().length > 0, `Missing alt on ${img.src}`);
     }
-    return { imgCount: imgs.length };
+    return { imgCount: count };
   });
 
   await check('T1-F04-04', '#4 Media Slots', 'Hero h1 and BEST GS 34.95 achieve WCAG luminance separation', async () => {
@@ -550,17 +438,23 @@ export async function runTier1(ctx) {
     return info;
   });
 
-  await check('T1-F05-03', '#5 UX & Fonts', 'Bib block, BEST GS 34.95, and clickable GATE 01 jump work', async () => {
+  await check('T1-F05-03', '#5 UX & Fonts', 'Name line, coach role, 34.95 and the Gate 01 key jump work', async () => {
     await cdp.scrollToY(0);
     const text = await getBodyText(cdp);
-    assert(/CAN\s*·\s*FIS\s*6100596/i.test(text), 'Missing CAN · FIS 6100596 bib block');
-    assert(/GS\s*\/\s*HEAD COACH U18/i.test(text), 'Missing GS / HEAD COACH U18 role');
-    assert(/BEST GS 34\.95/i.test(text), 'Missing BEST GS 34.95');
-    await clickButtonMatching(cdp, 'GATE 01');
-    await waitForCondition(cdp, () => window.scrollY > 200, 3000, 50);
-    const scrollY = await cdp.evaluate('window.scrollY');
-    assert(scrollY > 200, `Clicking GATE 01 did not advance scroll (scrollY=${scrollY})`);
-    return { scrollY };
+    assert(/CAN\s*·\s*FIS\s*6100596/i.test(text), 'Missing CAN · FIS 6100596 name line');
+    assert(/Head coach of the U18 FIS men/i.test(text), 'Missing head coach role');
+    assert(/34\.95/.test(text), 'Missing 34.95');
+    await cdp.pressKey('1');
+    await waitForCondition(
+      cdp,
+      () => {
+        const top = document.querySelector('#gate-01').getBoundingClientRect().top;
+        return top > -20 && top < window.innerHeight / 2;
+      },
+      5000,
+      50
+    );
+    return { scrollY: await cdp.evaluate('window.scrollY') };
   });
 
   await check('T1-F05-04', '#5 UX & Fonts', 'EN/FR toggle translates / labels and reverts cleanly', async () => {

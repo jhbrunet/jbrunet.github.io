@@ -241,174 +241,77 @@ export async function runTier2(ctx) {
   });
 
   // 4. Feature #2 Contextual Split Telemetry Bay Edge & Boundary Checks (5 checks)
-  await check('T2-F02-ZERO-GATES', '#2 Split Telemetry', 'Scrolling to zero-race pause Gates 02 (COVID) & 06 (9-month gap) renders structured telemetry without empty SVG error', async () => {
+  await check('T2-F02-ZERO-GATES', '#2 Split Telemetry', 'Zero-race Gates 02 (COVID) & 06 (nine months out) read clearly, with a broken track and no page errors', async () => {
     await cdp.setViewport(1440, 900);
     await cdp.navigate(`${baseUrl}/`);
     for (const item of [
-      { num: '02', pat: /0\s+starts|COVID/i },
-      { num: '06', pat: /9\s+months|284\s+days|0\s+gate/i },
+      { num: '02', pat: /Zero starts[\s\S]*\b0\b/i },
+      { num: '06', pat: /Nine months out[\s\S]*284/i },
     ]) {
-      await cdp.callFn((n) => {
-        const el =
-          document.querySelector(`#gate-${n}, [data-gate="${n}"]`) ||
-          Array.from(document.querySelectorAll('article, [data-gate]')).find((e) => e.innerText.includes('GATE ' + n));
-        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.35), behavior: 'instant' });
-        window.dispatchEvent(new Event('scroll'));
+      const got = await cdp.callFn((n) => {
+        const el = document.querySelector(`#gate-${n}`);
+        if (!el) return null;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'instant' });
+        const path = el.querySelector('.track-lines path');
+        return { text: el.innerText, dash: path ? getComputedStyle(path).strokeDasharray : 'none' };
       }, item.num);
-      await waitForCondition(
-        cdp,
-        (patSrc, gateNum) => {
-          const bay =
-            document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') ||
-            document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
-          if (!bay) return false;
-          const activeGate = bay.getAttribute('data-active-gate');
-          return (!activeGate || activeGate === gateNum) && new RegExp(patSrc, 'i').test(bay.innerText || '');
-        },
-        3000,
-        50,
-        item.pat.source,
-        item.num
-      ).catch(() => {});
-      const bayTxt = await cdp.evaluate(`(document.querySelector('#contextual-bay, .telemetry-bay, .split-board-bay-desktop') || document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside'))?.innerText || ''`);
-      assert(item.pat.test(bayTxt), `Zero-state Gate ${item.num} bay mismatch: ${bayTxt}`);
+      assert(got && item.pat.test(got.text), `Pause Gate ${item.num} mismatch: ${got?.text}`);
+      assert(got.dash !== 'none', `Pause Gate ${item.num} track should be broken`);
     }
     assert(cdp.pageErrors.length === 0, `Page errors on pause gates: ${JSON.stringify(cdp.pageErrors)}`);
     return 'pause gates 02 & 06 clean';
   });
 
-  await check('T2-F02-BP-SWITCH', '#2 Split Telemetry', 'Breakpoint boundary (959px vs 960px) adapts telemetry stage cleanly (or toggles split-board on mock)', async () => {
-    const hasStage = await cdp.evaluate(`Boolean(document.querySelector('#course-telemetry-stage'))`);
-    if (hasStage) {
-      await cdp.setViewport(959, 844);
-      const cols959 = await cdp.evaluate(`(() => {
-        const g = document.querySelector('.telemetry-stage-grid');
-        return { cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0, sidebar: Boolean(document.querySelector('.split-board-col')) };
-      })()`);
-      await cdp.setViewport(960, 844);
-      const cols960 = await cdp.evaluate(`(() => {
-        const g = document.querySelector('.telemetry-stage-grid');
-        return { cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0, sidebar: Boolean(document.querySelector('.split-board-col')) };
-      })()`);
-      await cdp.setViewport(1440, 900);
-      assert(cols959.cols === 1 && cols960.cols === 2 && !cols959.sidebar && !cols960.sidebar, `Telemetry stage breakpoint mismatch: ${JSON.stringify({ cols959, cols960 })}`);
-      return { at959: cols959, at960: cols960 };
-    }
+  await check('T2-F02-BP-SWITCH', '#2 Split Telemetry', 'Breakpoint boundary (959px vs 960px) switches the points line from one column to two', async () => {
+    const cols = () =>
+      cdp.evaluate(`Array.from(document.querySelectorAll('.course-line-head, .course-splits')).map(g => getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length)`);
     await cdp.setViewport(959, 844);
-    const mobVis = await cdp.evaluate(`(() => {
-      const el = document.querySelector('aside.split-board, aside.split-board-col');
-      if (!el) return false;
-      const cs = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0;
-    })()`);
+    const at959 = await cols();
     await cdp.setViewport(960, 844);
-    const deskVis = await cdp.evaluate(`(() => {
-      const el = document.querySelector('aside.split-board, aside.split-board-col, #course-gates aside');
-      if (!el) return false;
-      const cs = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width >= 200;
-    })()`);
+    const at960 = await cols();
     await cdp.setViewport(1440, 900);
-    assert(mobVis === false && deskVis === true, `Breakpoint toggle failed: 959px=${mobVis}, 960px=${deskVis}`);
-    return { at959: mobVis, at960: deskVis };
+    assert(at959.length === 2 && at959.every((n) => n === 1) && at960.every((n) => n === 2), `Breakpoint mismatch: ${JSON.stringify({ at959, at960 })}`);
+    return { at959, at960 };
   });
 
-  await check('T2-F02-MOB-320', '#2 Split Telemetry', 'At 320x568 minimum viewport, D3 telemetry charts fit within <= 320px width', async () => {
+  await check('T2-F02-MOB-320', '#2 Split Telemetry', 'At 320x568 both charts and every line of course text fit within the screen', async () => {
     await cdp.setViewport(320, 568);
-    const hasStage = await cdp.evaluate(`Boolean(document.querySelector('#course-telemetry-stage'))`);
-    if (hasStage) {
-      const measureStageSvgs = () =>
-        cdp.evaluate(`(() => {
-          const svgs = Array.from(document.querySelectorAll('#course-telemetry-stage svg')).filter(s => s.getBoundingClientRect().height >= 60);
-          return svgs.map(s => { const r = s.getBoundingClientRect(); return { w: Math.round(r.width), right: Math.round(r.right * 10) / 10 }; });
-        })()`);
-      await cdp.evaluate(`document.querySelector('#course-telemetry-stage [data-gate-pip="01"]')?.click()`);
-      await waitForCondition(
-        cdp,
-        () => document.querySelectorAll('#course-telemetry-stage svg').length >= 2,
-        2000,
-        50
-      ).catch(() => {});
-      const g1Dims = await measureStageSvgs();
-      await cdp.evaluate(`document.querySelector('#course-telemetry-stage [data-gate-pip="07"]')?.click()`);
-      await waitForCondition(
-        cdp,
-        () => /34\.95|46\.35|11-WEEK/i.test(document.querySelector('#course-telemetry-stage')?.innerText || ''),
-        2000,
-        50
-      ).catch(() => {});
-      const g7Dims = await measureStageSvgs();
-      await cdp.setViewport(1440, 900);
-      assert(g1Dims.length >= 2 && g1Dims.every((d) => d.w >= 150 && d.right <= 321.5), `320px Gate 01 telemetry stage SVG overflow: ${JSON.stringify(g1Dims)}`);
-      assert(g7Dims.length >= 2 && g7Dims.every((d) => d.w >= 150 && d.right <= 321.5), `320px Gate 07 telemetry stage SVG overflow: ${JSON.stringify(g7Dims)}`);
-      return { stageMode: true, g1Dims, g7Dims };
-    }
-    const dims = await cdp.evaluate(`(() => {
-      const g1 = document.querySelector('#gate-01, [data-gate="01"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01/i.test(e.innerText));
-      const g7 = document.querySelector('#gate-07, [data-gate="07"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 07/i.test(e.innerText));
-      const r1 = g1?.querySelector('svg')?.getBoundingClientRect();
-      const r7 = g7?.querySelector('svg')?.getBoundingClientRect();
-      return {
-        g1: r1 ? { w: r1.width, right: r1.right } : null,
-        g7: r7 ? { w: r7.width, right: r7.right } : null,
-      };
+    const got = await cdp.evaluate(`(() => {
+      const charts = Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay svg')).map(s => {
+        const r = s.getBoundingClientRect();
+        return { w: Math.round(r.width), right: Math.round(r.right * 10) / 10 };
+      });
+      const cut = Array.from(document.querySelectorAll('#course-gates :is(h2, p, b, td, th, li, a)')).filter(e => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        const r = range.getBoundingClientRect();
+        return r.width > 1 && (r.left < -0.5 || r.right > 320.5);
+      }).map(e => e.tagName + ' ' + e.textContent.trim().slice(0, 30));
+      return { charts, cut };
     })()`);
     await cdp.setViewport(1440, 900);
-    assert(dims.g1 && dims.g1.w >= 150 && dims.g1.right <= 321.5, `320px Gate 01 SVG overflow: ${JSON.stringify(dims.g1)}`);
-    assert(dims.g7 && dims.g7.w >= 150 && dims.g7.right <= 321.5, `320px Gate 07 SVG overflow: ${JSON.stringify(dims.g7)}`);
-    return dims;
+    assert(got.charts.length === 2 && got.charts.every((d) => d.w >= 150 && d.right <= 321.5), `320px chart overflow: ${JSON.stringify(got.charts)}`);
+    assert(got.cut.length === 0, `320px text runs off screen: ${JSON.stringify(got.cut)}`);
+    return got;
   });
 
-  await check('T2-F02-G01-ENDPOINTS', '#2 Split Telemetry', 'Gate 01 telemetry bay includes #29 start rank, #1 U18 finish rank, and 2,120 pts', async () => {
-    await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-01, [data-gate="01"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01/i.test(e.innerText));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
-    })()`);
-    await waitForCondition(
-      cdp,
-      () => {
-        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
-        const el = document.querySelector('#gate-01, [data-gate="01"]');
-        const txt = (aside?.innerText || '') + ' ' + (el?.innerText || '');
-        return txt.includes('#29') && txt.includes('#1') && txt.includes('2,120');
-      },
-      3000,
-      50
-    ).catch(() => {});
-    const bayTxt = await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-01, [data-gate="01"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 01/i.test(e.innerText));
-      const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
-      return (aside?.innerText || '') + ' ' + (el?.innerText || '');
-    })()`);
-    assert(bayTxt.includes('#29') && bayTxt.includes('#1') && bayTxt.includes('2,120'), `Gate 01 endpoints missing: ${bayTxt.slice(0, 200)}`);
+  await check('T2-F02-G01-ENDPOINTS', '#2 Split Telemetry', 'U12-U18 climb keeps #29 start rank, #1 finish rank and 2,120 pts, and Gate 01 closes it with 2nd overall', async () => {
+    const got = await cdp.evaluate(`({
+      climb: document.querySelector('#u12-u18-progression')?.textContent || '',
+      gate: document.querySelector('#gate-01')?.innerText || '',
+    })`);
+    assert(got.climb.includes('#29') && /#1(?!\d)/.test(got.climb) && got.climb.includes('2,120'), 'U12-U18 climb endpoints missing');
+    assert(/2nd[\s\S]*March 2020/i.test(got.gate), `Gate 01 result missing: ${got.gate}`);
     return 'Gate 01 endpoints verified';
   });
 
-  await check('T2-F02-G07-DELTA', '#2 Split Telemetry', 'Gate 07 comeback bay displays 46.35 return, 36.12 prior best threshold, and 34.95 PB', async () => {
-    await cdp.evaluate(`(() => {
-      const el = document.querySelector('#gate-07, [data-gate="07"]') ||
-        Array.from(document.querySelectorAll('article, [data-gate]')).find(e => /GATE 07/i.test(e.innerText));
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - Math.round(window.innerHeight * 0.35), behavior: 'instant' });
-      window.dispatchEvent(new Event('scroll'));
-    })()`);
-    await waitForCondition(
-      cdp,
-      () => {
-        const aside = document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside');
-        return Boolean(aside && /46\.35/.test(aside.innerText) && /36\.12/.test(aside.innerText) && /34\.95/.test(aside.innerText));
-      },
-      3000,
-      50
-    ).catch(() => {});
-    const bayTxt = await cdp.evaluate(`document.querySelector('#course-telemetry-stage, aside.telemetry-stage, aside.split-board-col, aside.split-board, #course-gates aside')?.innerText || ''`);
-    assert(/46\.35/.test(bayTxt) && /36\.12/.test(bayTxt) && /34\.95/.test(bayTxt), `Gate 07 bay values missing: ${bayTxt}`);
+  await check('T2-F02-G07-DELTA', '#2 Split Telemetry', 'Comeback runs from the 46.35 return to the 34.95 best, under the 36.12 prior best kept in Gate 04', async () => {
+    const got = await cdp.evaluate(`({
+      sheet: document.querySelector('#gate-07')?.innerText || '',
+      prior: document.querySelector('#gate-04')?.textContent || '',
+    })`);
+    assert(/46\.35[\s\S]*34\.95/.test(got.sheet), `Gate 07 values missing or out of order: ${got.sheet}`);
+    assert(/36\.12/.test(got.prior), 'Gate 04 no longer records the 36.12 prior best');
     return 'Gate 07 delta values verified';
   });
 
@@ -1160,7 +1063,7 @@ export async function runTier2(ctx) {
       const findG = (n) => {
         const g = document.querySelector('#gate-' + n + ', [data-gate="' + n + '"]') ||
           Array.from(document.querySelectorAll('article, [data-gate]')).find(e => e.innerText.includes('GATE ' + n));
-        return g?.querySelector('figure.pitch-portrait-frame, .gate-media-placeholder, [class*="plate"], [role="img"]:not(svg)');
+        return g?.querySelector('.story-photo, figure.pitch-portrait-frame, .gate-media-placeholder, [class*="plate"], [role="img"]:not(svg)');
       };
       return [hero, findG('03'), findG('05'), findG('08')].map(el => {
         if (!el) return null;
@@ -1266,7 +1169,14 @@ export async function runTier2(ctx) {
   });
 
   await check('T2-F01-NORAM-FACT', '#1 Career Data', 'Gate 05 Nor-Am & injury facts accurate (Panorama SG 85.50 & 99.73, Sugarloaf DNQ1/DNS, Adstock)', async () => {
-    const txt = await getBodyText(cdp);
+    const txt = await cdp.evaluate(`(() => {
+      const gate = document.querySelector('#gate-05');
+      const list = gate.querySelector('details');
+      list.open = true;
+      const text = gate.innerText;
+      list.open = false;
+      return text;
+    })()`);
     for (const tok of ['85.50', '99.73', 'DNQ1', 'Sugarloaf', 'Adstock', '37.00', '40.67', '41.13', '37.80']) {
       assert(txt.includes(tok), `Missing Gate 05 fact: ${tok}`);
     }
@@ -1295,27 +1205,24 @@ export async function runTier2(ctx) {
     return { clientRects: rectsLen };
   });
 
-  await check('T2-POLISH-02', '#5 UX & Fonts', 'DLS table PTS and NOTES columns have horizontal gap >= 8px at desktop viewport', async () => {
+  await check('T2-POLISH-02', '#5 UX & Fonts', 'Race sheet columns keep >= 8px between them and stay on screen at 1440px and 1024px', async () => {
+    const measure = () =>
+      cdp.evaluate(`(() => {
+        const box = (cell) => { const r = document.createRange(); r.selectNodeContents(cell); return r.getBoundingClientRect(); };
+        const rows = Array.from(document.querySelectorAll('.race-sheet tbody tr')).map(tr => Array.from(tr.querySelectorAll('td')).map(box));
+        return {
+          rows: rows.length,
+          gap: Math.min(...rows.flatMap(r => r.slice(1).map((b, i) => b.left - r[i].right))),
+          right: Math.max(...rows.flat().map(b => b.right)),
+        };
+      })()`);
+    await cdp.setViewport(1024, 768);
+    const narrow = await measure();
     await cdp.setViewport(1440, 900);
-    const textGap = await cdp.evaluate(`(() => {
-      const table = Array.from(document.querySelectorAll('table')).find(t =>
-        Array.from(t.querySelectorAll('th')).some(th => /^NOTES?$/i.test(th.innerText.trim()))
-      );
-      if (!table) return null;
-      const ths = Array.from(table.querySelectorAll('th')).map(t => t.innerText.trim().toUpperCase());
-      const ptsIdx = ths.findIndex(t => /^(PTS|POINTS)$/.test(t));
-      const notesIdx = ths.findIndex(t => /^NOTES?$/.test(t));
-      if (ptsIdx < 0 || notesIdx < 0) return null;
-      const row = table.querySelector('tbody tr');
-      const cells = Array.from(row.querySelectorAll('td'));
-      const rPts = document.createRange();
-      rPts.selectNodeContents(cells[ptsIdx]);
-      const rNotes = document.createRange();
-      rNotes.selectNodeContents(cells[notesIdx]);
-      return Math.round((rNotes.getBoundingClientRect().left - rPts.getBoundingClientRect().right) * 10) / 10;
-    })()`);
-    assert(textGap !== null && textGap >= 8, `PTS <-> NOTES gap ${textGap}px < 8px`);
-    return { textContentGap: textGap };
+    const wide = await measure();
+    assert(narrow.rows === 6 && narrow.gap >= 8 && narrow.right <= 1024, `Race sheet cramped at 1024px: ${JSON.stringify(narrow)}`);
+    assert(wide.rows === 6 && wide.gap >= 8 && wide.right <= 1440, `Race sheet cramped at 1440px: ${JSON.stringify(wide)}`);
+    return { narrow, wide };
   });
 
   await check('T2-POLISH-03', '#5 UX & Fonts', 'Mobile sticky chrome height <= 96px, zero duplicate sidebar, and floating dock clears footer', async () => {
