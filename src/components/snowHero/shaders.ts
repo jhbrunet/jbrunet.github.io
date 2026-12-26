@@ -57,6 +57,14 @@ const float RIM_W=105.;                 // half-width of the sunrise light on th
 const float CALM=.62;                   // how far the near face under the headline is quietened at night
 const float AIR_FAR=.18;                // how much of the horizon's air the far slope takes
 const float WRAP=6.5;                   // depth of the backlight into a cut-out, units
+const float RING_DUSK=.20;               // dusk by which the old scraped arcs round the turn are groomed out
+const float RING_TILT=.25;               // ...or camera tilt (radians), whichever comes first
+const float EDGE_IN=1.9;                 // at sunrise the footage's edge takes its colour from this far inside (x1.2 units)
+const float LIP_FROM=420.;              // the roll-over leaves the ground alone up to this far past the racer's feet, units
+const float LIP_AT=2400.;               // how far away the lip of our slope is: nearer = steeper, more snow left at the edge
+const float LIP_FALL=.00010;            // cross-fall of the lip toward the right of frame, per unit
+const float LIP_LIGHT=.09;              // how far the snow turns to the far sky as it rolls over
+#define VA(o) texture(uVideo,vec2(vu.x+(o).x,.5+clamp(vu.y+(o).y,.004,.996)*.5)).r
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 float tf=1.,tb=0.;
@@ -122,42 +130,45 @@ void main(){
  // our own slope: it falls from upper left to lower right, so this is a pitch and not a plain
  // the tone the far snow takes on: the air between
  vec3 hzc=mix(haze,mist,AIR_FAR*(1.-.75*uDawn));
- if(up>-.02){float r1=hill(d.x*.011,.41),r2=hill(d.x*.017+3.,.15);
-  // the far edge rolls, and one nearer fold crosses in front of it
-  float hh=.018+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.016*hill(d.x*.006,.73)+.0035*hill(d.x*.041,.21)+.10*(r1+.22);
-  float h1=hh*.50+.060*r2-.003;
-  float blow=smoothstep(.07,0.,up-hh)*(.30+.5*texture(uTile,vec2(d.x/1500.-uTime*.012,.19+up*.25)).a);
-  sky=mix(sky,mix(haze,mist,.45),blow*.6*uFarOn*step(hh,up));
-  float f1=smoothstep(h1+aa*3.,h1-aa*3.,up),sx=exp(-pow((d.x-uSun)/280.,2.));
-  // each layer stands in the mist of the one behind it; at sunrise its crest is the first snow the light finds
-  vec3 sl=mix(mix(hzc,mist,mix(.0,.20,smoothstep(hh,h1,up))),hzc,f1)*mix(1.,.95,smoothstep(0.,.14,up)*late);
-  sl+=uDawn*dawnC*sx*(.085*smoothstep(h1-.05,h1,up)*f1+.11*smoothstep(hh-.06,hh,up)*(1.-f1));
-  sky=mix(sky,sl,smoothstep(hh+aa*2.,hh-aa*2.,up));}
+ // it does not run out flat to a level horizon: it rolls over a lip that falls away to the right, and the valley is behind
+ float num=YP-uC.y-d.y,dg=den,cover=1.,lipk=0.,hh=0.;
+ bool band=uTh>.55&&up<.36&&num>0.&&den*LIP_FROM<num;
+ if(band){float r1=hill(d.x*.011,.41),u_=d.x+100.;
+  hh=.039-LIP_FALL*.5*(u_+sqrt(u_*u_+9e4))+.16*pow(smoothstep(760.,-1300.,d.x),1.35)+.0035*hill(d.x*.041,.21)+.10*(r1+.22);
+  cover=smoothstep(hh+aa*2.,hh-aa*2.,up);
+  if(cover<1.){sky=mix(sky,mist,smoothstep(0.,-.05,up)*uFarOn);
+   if(up<hh+.07){float blow=smoothstep(.07,0.,up-hh)*(.30+.5*texture(uTile,vec2(d.x/1500.-uTime*.012,.19+up*.25)).a);
+    sky=mix(sky,mix(haze,mist,.45),blow*.6*uFarOn*step(hh,up));}}
+  // toward the lip the ground is read ever further off, but it ends at LIP_AT and not at infinity
+  if(cover>0.){float rl=-hh*520.*sn/(uF*(num+(hh-up)*520.)),k=1.-clamp((den/num-rl)/(1./LIP_FROM-rl),0.,1.);
+   lipk=k*k*smoothstep(.55,1.,uTh);dg=max(den/num+(1./LIP_AT-rl)*lipk,2.5e-5)*num;}}
  vec3 col=sky;
- if(den>.004){
-  float q=(YP-uC.y-d.y)/den,z=uF+q*sn;
+ if(band?cover>0.:den>.004){
+  float q=num/dg,z=uF+q*sn;
   vec2 p=vec2(uC.x+d.x*z/uF,YP-q);
   float px=z/uF/uU; // world units per pixel
   float far=1.-exp(-pow(max(q-250.,0.)/2100.,1.25));far*=smoothstep(.0,.5,uTh);
   mat2 R1=mat2(.985,-.17,.17,.985),R2=mat2(.93,.36,-.36,.93);
   vec4 A=texture(uTile,R1*p/760.),B=texture(uTile,R2*p/171.),D=texture(uTile,p/2900.+.37);
   float mac=smoothstep(1.15,.22,px);float near=smoothstep(1.35,3.6,uZoom);vec2 g=(A.rg*R1)*mix(.17,.25,mac)*(1.-.62*near)+(B.rg*R2)*mix(.13,.21,mac)*(1.-.45*near);
-  // old lines through the same turn: scraped arcs, faint, all bending the same way
-  vec2 e=(p-vec2(1250.,520.))*vec2(1.,1.9);float r=length(e);float an=atan(e.x,e.y);
-  float band=exp(-pow((r-1000.)/190.,2.))*smoothstep(560.,800.,p.y);
-  float rr=r+(texture(uTile,vec2(an*.6,.31)).a-.5)*46.;float s1=texture(uTile,vec2(an*.21,rr/300.)).b,s2=texture(uTile,vec2(an*.21,(rr+2.2)/300.)).b;
-  g+=normalize(e*vec2(1.,1.9))*(s2-s1)*1.7*band;
+  // old lines through the same turn: scraped arcs, faint, all bending the same way. They belong to the high sun seen
+  // from above: as the light drops and the camera comes down they are groomed out, and the corduroy takes their place
+  float arcs=0.,ring=(1.-smoothstep(.02,RING_DUSK,dusk))*(1.-smoothstep(.02,RING_TILT,uTh));
+  if(ring>0.){vec2 e=(p-vec2(1250.,520.))*vec2(1.,1.9);float r=length(e);float an=atan(e.x,e.y);
+   arcs=exp(-pow((r-1000.)/190.,2.))*smoothstep(560.,800.,p.y)*ring;
+   float rr=r+(texture(uTile,vec2(an*.6,.31)).a-.5)*46.;float s1=texture(uTile,vec2(an*.21,rr/300.)).b,s2=texture(uTile,vec2(an*.21,(rr+2.2)/300.)).b;
+   g+=normalize(e*vec2(1.,1.9))*(s2-s1)*1.7*arcs;}
   // groomer corduroy, only resolvable up close
-  float cp=p.x/6.2+.35*(D.a-.5);float cv_=smoothstep(3.4,1.1,px*1.6)*(1.-band*.85);
+  float cp=p.x/6.2+.35*(D.a-.5);float cv_=smoothstep(3.4,1.1,px*1.6)*(1.-arcs*.85);
   g.x+=cos(cp*6.2831)*.17*cv_*smoothstep(1.2,.25,px)*smoothstep(1.9,1.12,uZoom);
   // terrain rolls
-  g.y+=(texture(uTile,vec2(.31,p.y/1900.)).a-.5)*.10;
+  g.y+=(texture(uTile,vec2(.31,p.y/1900.)).a-.5)*.10+LIP_LIGHT*lipk;
   // broad rolls and wind drift: too gentle for a high sun, they only show when the light comes in low
   float low=max(smoothstep(.10,.55,dusk),uDawn);vec2 gr=vec2(0.);
   if(low>0.){vec2 ru=p/3150.+vec2(.11,.53);float r0=texture(uTile,ru).a;
    gr=vec2(texture(uTile,ru+vec2(.019,0.)).a-r0,texture(uTile,ru+vec2(0.,.019)).a-r0)*1.5*low*smoothstep(.15,.9,uTh);g+=gr*ROLL;}
   // carved trails; along the ground they are read from sharper copies, or a thin line is gone before it gets anywhere
-  tf=uTrk;tb=-clamp(.5*log2(1./max(den,.05)),0.,1.5);vec4 t0=trail(p);float ep=max(1.1,px);
+  tf=uTrk;tb=-clamp(.5*log2(1./max(dg,.05)),0.,1.5);vec4 t0=trail(p);float ep=max(1.1,px);
   float h0=th(t0);vec2 tg=vec2(th(trail(p+vec2(ep,0.)))-h0,th(trail(p+vec2(0.,ep)))-h0)/ep;
   g+=tg*.60;
   float lit=max(0.,1.-dot(g,lxy)*min(1./tl,4.2)*.62)/sqrt(1.+dot(g,g));
@@ -180,7 +191,7 @@ void main(){
   L+=uDawn*dawnC*path*(1.7+rake*3.6)*(.30+1.1*fs+clamp(bs*2.6,-.3,.5))*smoothstep(-700.,900.,q)/max(flat_.b,.05)*.38;
  col=sn_*L*mix(vec3(1.),vec3(.80,.90,1.03),cut*.85);
   // by night a cut edge holds more of the sky than the snow round it: cool, thin, a glint where its wall faces the light
-  {float ln=max(t0.r,t0.a*.7);ln=min(1.,ln*mix(1.,clamp(max(px,.34*px/max(den,.05))/2.6,1.,LINE_KEEP),late));
+  {float ln=max(t0.r,t0.a*.7);ln=min(1.,ln*mix(1.,clamp(max(px,.34*px/max(dg,.05))/2.6,1.,LINE_KEEP),late));
    float nl=late*(1.-.45*uDawn);
    col*=1.+nl*vec3(1.7,1.76,1.66)*ln;
    col+=nl*(1.-.5*uDawn)*LINE_GAIN*ln*(lin(vec3(.25,.31,.46))+lin(vec3(.42,.50,.66))*smoothstep(.10,.9,-dot(tg,vec2(-.34,-.94))));}
@@ -213,6 +224,8 @@ void main(){
    col*=exp(-dn*vec3(4.7,2.45,.52));
   }
   col=mix(col,mix(haze,hzc,smoothstep(.2,.9,uTh)),far);
+  // the lip is the first snow the sunrise finds; past it there is only the air of the valley
+  if(band){col+=uDawn*dawnC*exp(-pow((d.x-uSun)/280.,2.))*.11*smoothstep(hh-.06,hh,up);col=mix(sky,col,cover);}
  }
  // cut-outs stand upright on the hill
  vec3 body=mix(vec3(1.),vec3(.80,.80,.90),smoothstep(.1,.5,dusk));body=mix(body,vec3(.085,.115,.20)*mix(.55,.50,uDawn),late);body+=uDawn*vec3(.040,.022,.016);
@@ -221,6 +234,11 @@ void main(){
  if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.)S=texture(uStill,uv);
  vec2 vu=(b-uViR.xy)/uViR.zw;vec4 V=vec4(0.);
  if(uVid<1.&&vu.x>0.&&vu.x<1.&&vu.y>.002&&vu.y<.998){V.rgb=max(texture(uVideo,vec2(vu.x,vu.y*.5)).rgb-.012,0.);V.a=clamp(1.02-1.03*texture(uVideo,vec2(vu.x,.5+vu.y*.5)).r,0.,1.);
+  // the footage keeps a pale line of the day's snow just inside its matte. Against sunrise it would read as an outline,
+  // so there the edge takes the suit's colour from a little further in (it can only get darker, never a stroke)
+  if(uDawn>0.&&V.a>.3){vec2 e=1.2/uViR.zw,f=vec2(e.x,-e.y);
+   vec2 gA=(VA(-e)-VA(e))*vec2(1.)+(VA(-f)-VA(f))*vec2(1.,-1.);float m=length(gA);
+   if(m>.06){vec2 n=gA/m*e*EDGE_IN;V.rgb=mix(V.rgb,min(V.rgb,max(texture(uVideo,vec2(vu.x+n.x,clamp(vu.y+n.y,.004,.996)*.5)).rgb-.012,0.)*V.a),uDawn*smoothstep(.06,.25,m));}}
   // the departure plate ends below the boots: it thins out there, it is never cut
   V*=mix(1.,smoothstep(.995,.87,vu.y),step(uViR.z,1000.));}
  S*=1.-late*smoothstep(.80,.70,S.a)*smoothstep(765.,800.,b.y)*smoothstep(535.,600.,b.x);

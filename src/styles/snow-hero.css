@@ -21,6 +21,9 @@
   overflow: hidden;
   background-color: var(--color-snow);
   touch-action: pan-y;
+  --tag-size: clamp(20px, 1.75vw, 30px);
+  /* Holds the last line, and the cue across from it, just above the gate's shadow. */
+  --tag-bottom: clamp(28px, 6.8svh, 73px);
 }
 
 .snow-unit {
@@ -54,7 +57,7 @@
   position: absolute;
   z-index: 1;
   left: 50%;
-  top: calc(50% + (384 - var(--cy)) * var(--u));
+  top: calc(50% + (312 - var(--cy)) * var(--u));
   margin: 0;
   transform: translateX(-50%);
   font-family: var(--font-display);
@@ -112,10 +115,10 @@
   position: absolute;
   z-index: 4;
   left: max(var(--space-5), calc((100vw - 1440px) / 2 + var(--space-5)));
-  bottom: clamp(28px, 6svh, 64px);
+  bottom: var(--tag-bottom);
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(20px, 1.75vw, 30px);
+  font-size: var(--tag-size);
   line-height: 1.18;
   color: var(--color-snow-ink);
   transition: opacity 80ms linear;
@@ -127,32 +130,56 @@
 
 .snow-hero[data-state='boot'] .snow-tagline,
 .snow-hero[data-state='run'] .snow-tagline,
-html .snow-hero[data-light='dusk'] .snow-tagline {
+html .snow-hero[data-light='dusk'] .snow-tagline,
+.snow-hero[data-state='boot'] .snow-cue,
+.snow-hero[data-state='run'] .snow-cue,
+html .snow-hero[data-light='dusk'] .snow-cue {
   opacity: 0;
   transform: translate3d(0, 14px, 0);
 }
 
 /* Lands with the last letters of the name. */
-.snow-hero[data-state='arrive'] .snow-tagline {
+.snow-hero[data-state='arrive'] .snow-tagline,
+.snow-hero[data-state='arrive'] .snow-cue {
   transition: opacity 520ms var(--ease-physical) 800ms, transform 620ms var(--ease-physical) 760ms;
 }
 
-/* There is more hill below: a line that keeps running down it, gone at the first scroll. */
+/* There is more hill below: one word, and a short line that keeps running down beside it.
+   Set in the tagline's own type size, so both corners stand on the same baseline. */
 .snow-cue {
   position: absolute;
   z-index: 4;
   right: max(var(--space-5), calc((100vw - 1440px) / 2 + var(--space-5)));
-  bottom: clamp(28px, 6svh, 64px);
-  width: 1px;
-  height: clamp(44px, 8svh, 72px);
-  overflow: hidden;
-  background-color: var(--color-snow-line);
-  opacity: 0;
-  transform: scaleY(0);
-  transform-origin: 50% 0;
+  bottom: var(--tag-bottom);
+  font-family: var(--font-display);
+  font-size: var(--tag-size);
+  line-height: 1.18;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 80ms linear;
 }
 
-.snow-cue::after {
+.snow-cue-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-snow-ink-soft);
+}
+
+.snow-cue-line {
+  position: relative;
+  display: inline-block;
+  width: 1px;
+  height: 24px;
+  margin-left: 9px;
+  overflow: hidden;
+  vertical-align: baseline;
+  background-color: var(--color-snow-line);
+}
+
+.snow-cue-line::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -160,27 +187,11 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   transform: translate3d(0, -101%, 0);
 }
 
-.snow-hero[data-state='arrive'] .snow-cue,
-.snow-hero[data-state='live'] .snow-cue,
-.snow-hero[data-state='static'] .snow-cue {
-  opacity: 1;
-  transform: none;
-}
-
-.snow-hero[data-state='live'] .snow-cue {
-  transition: transform 900ms var(--ease-physical) 200ms;
-}
-
-/* First visit: with the tagline, after the name. */
-.snow-hero[data-state='arrive'] .snow-cue {
-  transition: transform 900ms var(--ease-physical) 800ms;
-}
-
-.snow-hero[data-state='live'][data-light='day'] .snow-cue::after {
+.snow-hero[data-state='live'][data-light='day'] .snow-cue-line::after {
   animation: snowCueRun 2.8s cubic-bezier(0.65, 0, 0.35, 1) 700ms infinite;
 }
 
-.snow-hero[data-state='static'] .snow-cue::after {
+.snow-hero[data-state='static'] .snow-cue-line::after {
   transform: translate3d(0, -50%, 0);
 }
 
@@ -284,11 +295,15 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
   text-wrap: balance;
 }
 
+/* A line off the timing sheet: one rule, as wide as the row it carries. */
 .snow-beat-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35em 2em;
-  margin-top: 1.5em;
+  width: fit-content;
+  margin-top: 1.05em;
+  padding-top: 0.75em;
+  border-top: 1px solid color-mix(in srgb, currentColor 42%, transparent);
   font-family: var(--font-mono);
   font-size: clamp(15px, 1.25vw, 22px);
   font-weight: 500;
@@ -328,13 +343,24 @@ html .snow-hero[data-light='dusk'] .snow-tagline {
 }
 
 .is-result .snow-beat-row {
-  margin-top: 0.9em;
+  margin-top: 0.65em;
 }
 
 /* ---------- Who that was ---------- */
 .snow-dossier {
   --edge: max(var(--space-5), calc((100vw - 1360px) / 2));
-  --portrait-w: min(100% + max(var(--space-5), var(--edge) * 0.6), 68svh);
+  --stat: clamp(30px, 3.6vw, 56px);
+  /* What the stats need under the portrait: three lines of type, and clear air below them. */
+  --rail: calc(var(--stat) * 1.04 + 54px + 38px);
+  --portrait-w: min(100% + max(var(--space-5), var(--edge) * 0.6), 68svh, max(100svh - var(--rail), 300px) * 0.8);
+  --mask-head: radial-gradient(31.67% 34.67% at 74.17% 35.33%, black 80%, transparent 100%);
+  --mask-shoulders: radial-gradient(
+    61.67% 44% at 65% 85.33%,
+    black 55%,
+    color-mix(in srgb, black 45%, transparent) 80%,
+    transparent 100%
+  );
+  --mask-ski: radial-gradient(30% 13% at 26% 55%, transparent 80%, black 100%);
   --color-accent: var(--color-snow-night-accent);
   position: relative;
   z-index: 4;
@@ -365,8 +391,11 @@ html[data-theme='snow'] .snow-dossier {
   --border-subtle: 1px solid var(--color-snow-night-line);
 }
 
-/* No box: the face comes out of the dark the scene just left behind. The masks only close
-   the edges of the plate: page above and below, the ski sinking away left, the cut shoulder right. */
+/* No box: the face comes out of the dark the scene just left behind. --mask-head and
+   --mask-shoulders are two soft ellipses added together, so no straight edge of the plate can ever
+   show; --mask-ski is a third, cut out along the shouldered skis, which leaves them (and their
+   lettering) in shadow, as the ellipse at the right does the cut-off chest logo. Plain gradients:
+   an image mask here costs first paint. */
 .snow-dossier .pitch-portrait-frame {
   grid-column: 1;
   grid-row: 1;
@@ -379,19 +408,13 @@ html[data-theme='snow'] .snow-dossier {
   align-self: start;
   border-color: transparent;
   background-color: transparent;
-  mask-image: linear-gradient(180deg, transparent 0, black 9%, black 60%, transparent var(--portrait-end, 96%)),
-    linear-gradient(
-      90deg,
-      transparent 4%,
-      color-mix(in srgb, black 14%, transparent) 20%,
-      color-mix(in srgb, black 42%, transparent) 34%,
-      black 52%,
-      black 90%,
-      transparent 100%
-    ),
-    radial-gradient(70% 52% at 112% 94%, transparent 26%, black 100%),
-    radial-gradient(38% 15% at 20% 51%, color-mix(in srgb, black 30%, transparent) 30%, black 100%);
-  mask-composite: intersect;
+  mask-image: linear-gradient(180deg, transparent 0, black 9%, black 58%, transparent var(--portrait-end, 95%)),
+    linear-gradient(90deg, black 88%, transparent 99%),
+    radial-gradient(48% 30% at 104% 87%, transparent 68%, black 112%),
+    var(--mask-ski),
+    var(--mask-head),
+    var(--mask-shoulders);
+  mask-composite: intersect, intersect, intersect, intersect, add;
 }
 
 .snow-dossier .pitch-portrait-frame.has-media::after {
@@ -533,7 +556,7 @@ html[data-theme='snow'] .snow-dossier {
 .snow-dossier .pitch-proof-v {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(30px, 3.6vw, 56px);
+  font-size: var(--stat);
   font-weight: 400;
   line-height: 1.04;
   letter-spacing: -0.02em;
@@ -543,8 +566,7 @@ html[data-theme='snow'] .snow-dossier {
 
 /* ---------- Header sits on the snow ---------- */
 .site-header:has(+ main > .snow-hero) {
-  transition: background-color 420ms linear, border-color 420ms linear,
-    opacity 460ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 420ms linear, border-color 420ms linear;
 }
 
 .site-header:has(+ main > .snow-hero:not([data-light='off'])) {
@@ -596,11 +618,12 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
   opacity: 0;
 }
 
-/* The bar settles upward with the docking mark, on the same glide. */
+/* One move: everything in the bar comes up on the same curve and is there as the mark lands.
+   The bar itself never fades, so the logo swap below is always between two solid marks. */
 .site-header:has(+ main > .snow-hero) .site-header-domain,
 .site-header:has(+ main > .snow-hero) .site-header-nav,
 .site-header:has(+ main > .snow-hero) .site-header-controls {
-  transition: transform 620ms var(--ease-physical);
+  transition: opacity 380ms cubic-bezier(0.45, 0, 0.4, 1) 80ms, transform 460ms var(--ease-physical);
 }
 
 .site-header:has(+ main > .snow-hero[data-state='boot']) .site-header-domain,
@@ -609,17 +632,8 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
 .site-header:has(+ main > .snow-hero[data-state='run']) .site-header-domain,
 .site-header:has(+ main > .snow-hero[data-state='run']) .site-header-nav,
 .site-header:has(+ main > .snow-hero[data-state='run']) .site-header-controls {
-  transform: translate3d(0, 12px, 0);
-}
-
-/* The wordmark waits for the mark to dock, so the two never cross. */
-.site-header:has(+ main > .snow-hero[data-state='boot']) .site-header-domain,
-.site-header:has(+ main > .snow-hero[data-state='run']) .site-header-domain {
   opacity: 0;
-}
-
-.site-header:has(+ main > .snow-hero[data-state='arrive']) .site-header-domain {
-  transition: transform 620ms var(--ease-physical), opacity 260ms linear 320ms;
+  transform: translate3d(0, 12px, 0);
 }
 
 /* One logo at a time: the header's own appears on the frame the travelling mark lands on it. */
@@ -651,10 +665,13 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
     display: block;
   }
 
+  .snow-stage {
+    --tag-size: clamp(19px, 5vw, 30px);
+    --tag-bottom: calc(clamp(24px, 5svh, 56px) + env(safe-area-inset-bottom, 0px));
+  }
+
   .snow-tagline {
     left: var(--space-3);
-    bottom: calc(clamp(24px, 5svh, 56px) + env(safe-area-inset-bottom, 0px));
-    font-size: clamp(19px, 5vw, 30px);
   }
 
   .snow-beat p {
@@ -672,7 +689,7 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
 
   .snow-beat-row {
     column-gap: 1.4em;
-    margin-top: 1.4em;
+    margin-top: 1em;
     font-size: clamp(12.5px, 3.7vw, 22px);
   }
 
@@ -750,7 +767,6 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
 
   .snow-cue {
     right: var(--space-3);
-    bottom: calc(clamp(24px, 5svh, 56px) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -807,5 +823,6 @@ html[data-theme='snow'] .site-header:has(+ main > .snow-hero:not([data-light='of
 }
 
 .snow-hero[data-state='static'] .snow-dossier {
+  --rail: calc(var(--stat) * 1.04 + 92px + var(--space-6) - 2svh);
   padding-top: var(--space-6);
 }

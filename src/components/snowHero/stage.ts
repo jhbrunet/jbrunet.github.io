@@ -18,8 +18,8 @@ const LEAD_FROM = -0.46;
 /** ...to here (the sentence has landed), in screen heights the first line has been held. */
 const LEAD_TO = 0.16;
 /** Lights out: starts as the face comes over the bottom edge, done once it holds the screen. */
-const OUT_FROM = 1.2;
-const OUT_TO = 0.5;
+const OUT_FROM = 1.5;
+const OUT_TO = 0.94;
 /** How far down its frame the portrait really begins: the top of it is masked away. */
 const FACE_TOP = 0.15;
 /** The night camera on portrait screens is solved from the screen. Where the gate stands... */

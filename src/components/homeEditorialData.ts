@@ -37,6 +37,7 @@ export interface FooterRouteLink {
 export const HOME_HERO_EDITORIAL = {
   en: {
     tagline: ['Racer. Coach.', 'Still in the gates.'],
+    scrollCue: 'Scroll',
     beats: [
       'Nine months out of the gates, coaching.',
       'Then the best result of my career.',
@@ -68,6 +69,7 @@ export const HOME_HERO_EDITORIAL = {
   },
   fr: {
     tagline: ['Coureur. Entraîneur.', 'Toujours dans les portes.'],
+    scrollCue: 'Défiler',
     beats: [
       'Neuf mois hors des portes, à entraîner.',
       'Puis le meilleur résultat de ma carrière.',
