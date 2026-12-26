@@ -245,8 +245,8 @@ export async function runTier2(ctx) {
     await cdp.setViewport(1440, 900);
     await cdp.navigate(`${baseUrl}/`);
     for (const item of [
-      { num: '02', pat: /Zero starts[\s\S]*\b0\b/i },
-      { num: '06', pat: /Nine months out[\s\S]*284/i },
+      { num: '02', pat: /A lost winter[\s\S]*\b0\b/i },
+      { num: '06', pat: /I stopped racing[\s\S]*284/i },
     ]) {
       const got = await cdp.callFn((n) => {
         const el = document.querySelector(`#gate-${n}`);
@@ -277,6 +277,12 @@ export async function runTier2(ctx) {
   await check('T2-F02-MOB-320', '#2 Split Telemetry', 'At 320x568 the points line, the splits table and every line of course text fit within the screen', async () => {
     await cdp.setViewport(320, 568);
     const got = await cdp.evaluate(`(() => {
+      // Everything open, and words kept for screen readers out of the measurement: they are never drawn.
+      const list = document.querySelector('#contextual-bay details');
+      list.open = true;
+      const quiet = document.createElement('style');
+      quiet.textContent = '#course-gates .sr-only { display: none }';
+      document.head.append(quiet);
       const charts = Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay table')).map(s => {
         const r = s.getBoundingClientRect();
         return { w: Math.round(r.width), right: Math.round(r.right * 10) / 10 };
@@ -287,6 +293,8 @@ export async function runTier2(ctx) {
         const r = range.getBoundingClientRect();
         return r.width > 1 && (r.left < -0.5 || r.right > 320.5);
       }).map(e => e.tagName + ' ' + e.textContent.trim().slice(0, 30));
+      list.open = false;
+      quiet.remove();
       return { charts, cut };
     })()`);
     await cdp.setViewport(1440, 900);
@@ -305,13 +313,13 @@ export async function runTier2(ctx) {
     return 'Gate 01 endpoints verified';
   });
 
-  await check('T2-F02-G07-DELTA', '#2 Split Telemetry', 'Comeback runs from the 46.35 return to the 34.95 best, under the 36.12 prior best kept in Gate 04', async () => {
+  await check('T2-F02-G07-DELTA', '#2 Split Telemetry', 'Comeback runs from the 46.35 return to the 34.95 best, under the 36.12 prior best kept in the season list', async () => {
     const got = await cdp.evaluate(`({
       sheet: document.querySelector('#gate-07')?.innerText || '',
-      prior: document.querySelector('#gate-04')?.textContent || '',
+      prior: document.querySelector('#contextual-bay details')?.textContent || '',
     })`);
     assert(/46\.35[\s\S]*34\.95/.test(got.sheet), `Gate 07 values missing or out of order: ${got.sheet}`);
-    assert(/36\.12/.test(got.prior), 'Gate 04 no longer records the 36.12 prior best');
+    assert(/36\.12/.test(got.prior), 'The season list no longer records the 36.12 prior best');
     return 'Gate 07 delta values verified';
   });
 
@@ -1159,7 +1167,13 @@ export async function runTier2(ctx) {
 
   await check('T2-F01-MATH-SUM', '#1 Career Data', 'Career ledger arithmetic invariants hold (96+40+7+3+1=147 entries; 72+72+3=147; 50+43+3=96)', async () => {
     await cdp.navigate(`${baseUrl}/`);
-    const txt = await getBodyText(cdp);
+    const txt = await cdp.evaluate(`(() => {
+      const list = document.querySelector('#contextual-bay details');
+      list.open = true;
+      const text = document.body.innerText;
+      list.open = false;
+      return text;
+    })()`);
     assert(96 + 40 + 7 + 3 + 1 === 147 && 72 + 72 + 3 === 147 && 50 + 43 + 3 === 96);
     for (const tok of ['147', '96', '65%', '34.95', '42.66', '85.50']) {
       assert(txt.includes(tok), `Missing ledger invariant token: ${tok}`);
@@ -1168,12 +1182,11 @@ export async function runTier2(ctx) {
     return 'career ledger arithmetic invariants verified';
   });
 
-  await check('T2-F01-NORAM-FACT', '#1 Career Data', 'Gate 05 Nor-Am & injury facts accurate (Panorama SG 85.50 & 99.73, Sugarloaf DNQ1/DNS, Adstock)', async () => {
+  await check('T2-F01-NORAM-FACT', '#1 Career Data', '2024–25 Nor-Am & injury facts accurate (Panorama SG 85.50 & 99.73, Sugarloaf DNQ1/DNS, Adstock)', async () => {
     const txt = await cdp.evaluate(`(() => {
-      const gate = document.querySelector('#gate-05');
-      const list = gate.querySelector('details');
+      const list = document.querySelector('#contextual-bay details');
       list.open = true;
-      const text = gate.innerText;
+      const text = document.querySelector('#gate-05').innerText + ' ' + list.innerText;
       list.open = false;
       return text;
     })()`);
@@ -1212,8 +1225,10 @@ export async function runTier2(ctx) {
         const rows = Array.from(document.querySelectorAll('.race-sheet tbody tr')).map(tr => Array.from(tr.querySelectorAll('td')).map(box));
         return {
           rows: rows.length,
-          // Neighbours only: below 1280px the best result drops to a line of its own.
-          gap: Math.min(...rows.flatMap(r => r.slice(1).map((b, i) => (b.top < r[i].bottom ? b.left - r[i].right : Infinity)))),
+          // Every pair of cells on the same line: on laptops and down a race takes two.
+          gap: Math.min(...rows.flatMap(r => r.flatMap((a, i) => r.slice(i + 1)
+            .filter(b => Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 8)
+            .map(b => Math.max(b.left - a.right, a.left - b.right))))),
           right: Math.max(...rows.flat().map(b => b.right)),
         };
       })()`);

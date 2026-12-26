@@ -7,11 +7,9 @@ import { playSplitTick } from '@/lib/alpineAudio';
 export interface SlopePoint {
   id: string;
   gs: number;
-  sl: number | null;
   tick: string;
   /** Already formatted for the page's language. */
   gsText: string;
-  slText: string | null;
   place: string;
 }
 
@@ -42,10 +40,9 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
   const last = points.length - 1;
   // Half a column of air at each end, so the first and last labels stay inside the frame.
   const col = W / points.length;
-  const { gs, gsPath, bestPath, slPath, hillPath } = useMemo(() => {
+  const { gs, gsPath, bestPath, hillPath } = useMemo(() => {
     const x = (index: number) => (W / points.length) * (index + 0.5);
     const line = points.map((p, i) => [x(i), py(p.gs)] as const);
-    const slalom = points.flatMap((p, i) => (p.sl === null ? [] : [[x(i), py(p.sl)] as const]));
     const path = rollingPath(line);
     // The last mark is one race, not a list: it gets its own, broken, stretch of line.
     const best = line.length - 2;
@@ -53,7 +50,6 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
       gs: line,
       gsPath: rollingPath(line.slice(0, best + 1)),
       bestPath: rollingPath(line.slice(best)),
-      slPath: rollingPath(slalom),
       hillPath: `M0 ${line[0][1].toFixed(1)}L${path.slice(1)}L${W} ${line[line.length - 1][1].toFixed(1)}L${W} ${H}L0 ${H}Z`,
     };
   }, [points]);
@@ -115,8 +111,7 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
       <div id="curve-readout" className="slope-readout tabular-nums">
         <b className="slope-value">{point.gsText}</b>{' '}
         <span className="story-row">
-          <span className="slope-key">{name}</span> <span>{point.tick}</span> <span>{point.place}</span>{' '}
-          {point.slText && <span className="slope-key is-slalom">{point.slText}</span>}
+          <span>{name}</span> <span>{point.tick}</span> <span>{point.place}</span>
         </span>
       </div>
 
@@ -144,9 +139,6 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
             </linearGradient>
           </defs>
           <path d={hillPath} className="slope-hill" />
-          <path d={gsPath} className="slope-line is-ahead" />
-          <path d={bestPath} className="slope-line is-ahead is-best" />
-          <path d={slPath} className="slope-line is-slalom" clipPath="url(#slope-run)" />
           <path d={gsPath} className="slope-line" clipPath="url(#slope-run)" />
           <path d={bestPath} className="slope-line is-best" clipPath="url(#slope-run)" />
           <line x1={gs[shown][0]} x2={gs[shown][0]} y1={gs[shown][1]} y2={H} className="slope-plumb" />
@@ -168,7 +160,7 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
               tabIndex={0}
               role="button"
               aria-pressed={picked === i}
-              aria-label={[`${p.tick}: ${p.gsText}`, p.place, p.slText].filter(Boolean).join(', ')}
+              aria-label={`${p.tick}: ${p.gsText}, ${p.place}`}
               className="slope-hit"
               onPointerEnter={() => pick(i)}
               onPointerDown={() => pick(i)}
@@ -199,7 +191,7 @@ export function PointsSlope({ points, chartLabel, name }: PointsSlopeProps) {
               className={i === shown ? 'is-shown' : undefined}
               onPointerDown={() => pick(i)}
             >
-              {/* "2021–22" sheds its century on the narrowest phones. */}
+              {/* "2021–22" sheds its century on phones. */}
               {p.tick.split(/(20)(?=\d\d)/).map((part, k) => (k === 1 ? <i key={k}>{part}</i> : part))}
             </li>
           ))}

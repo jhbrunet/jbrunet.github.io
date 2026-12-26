@@ -61,6 +61,11 @@ export function CourseRuntime() {
         return;
       }
       if (!target) return;
+      // Tab carries on from the season just reached, not from wherever the page was before.
+      if (!immediate) {
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      }
       document.documentElement.classList.remove('is-drawer-locked');
       document.body.classList.remove('is-drawer-locked');
       if (glide) {
@@ -87,10 +92,6 @@ export function CourseRuntime() {
       if (!next) return;
       playSplitTick(soundEnabled);
       go(gateHash(next));
-      // Tab carries on from the season just reached, not from wherever the page was before.
-      const season = document.getElementById(`gate-${next}`);
-      season?.setAttribute('tabindex', '-1');
-      season?.focus({ preventScroll: true });
     };
 
     // Smooth wheel scrolling: fine pointers on wide screens only, fetched once someone scrolls.

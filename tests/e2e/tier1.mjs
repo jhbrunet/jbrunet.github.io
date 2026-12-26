@@ -55,7 +55,13 @@ export async function runTier1(ctx) {
 
   // ================= FEATURE #1: Career data & label accuracy fixes =================
   await check('T1-F01-01', '#1 Career Data', 'Entries vs Starts labels accurate (147 ENTRIES, 33 entries, ENT / FIN)', async () => {
-    const text = await getBodyText(cdp);
+    const text = await cdp.evaluate(`(() => {
+      const list = document.querySelector('#contextual-bay details');
+      if (list) list.open = true;
+      const all = document.body.innerText;
+      if (list) list.open = false;
+      return all;
+    })()`);
     assert(/\b147\s+ENTRIES\b/i.test(text), 'Missing 147 ENTRIES');
     assert(/\b33\s+entries\b/i.test(text), 'Missing 33 entries');
     assert(/ENT\s*\/\s*FIN/i.test(text), 'Missing ENT / FIN column header');
@@ -66,26 +72,33 @@ export async function runTier1(ctx) {
   });
 
   await check('T1-F01-02', '#1 Career Data', 'Career totals and discipline splits match master record', async () => {
-    const text = await getBodyText(cdp);
+    // The breakdown lives in the season-by-season list under the totals, closed until asked for.
+    const text = await cdp.evaluate(`(() => {
+      const list = document.querySelector('#contextual-bay details');
+      if (!list) return '';
+      list.open = true;
+      const all = document.querySelector('#contextual-bay').innerText;
+      list.open = false;
+      return all;
+    })()`);
     assert(/\b96\b/.test(text) && /65%/.test(text), 'Missing 96 finishes / 65%');
-    assert(/\b40\b/.test(text) && /\b7\b/.test(text) && /\b3\b/.test(text) && /\b1\b/.test(text), 'Missing 40/7/3/1 breakdown');
+    assert(/40 DNF, 7 DNS, 3 DNQ, 1 DSQ/.test(text), 'Missing 40/7/3/1 breakdown');
     assert(/6\s+podiums/i.test(text) && /16\s+top[- ]?5/i.test(text) && /33\s+top[- ]?10/i.test(text), 'Missing podium/top5/top10');
     assert(/72\s*\/\s*50/.test(text) && /72\s*\/\s*43/.test(text) && /3\s*\/\s*3/.test(text), 'Missing GS/SL/SG splits');
     return 'totals 147/96/65% verified';
   });
 
   await check('T1-F01-03', '#1 Career Data', 'Passo Furcia 2023 date and 56.60 race best distinction', async () => {
-    const text = await getBodyText(cdp);
-    assert(/Passo Furcia[\s\S]{0,40}42\.66[\s\S]{0,20}2023/i.test(text), 'Passo Furcia must show 42.66 and 2023');
     const log = await cdp.evaluate(`(() => {
-      const list = document.querySelector('#gate-03 details');
+      const list = document.querySelector('#contextual-bay details');
       if (!list) return '';
       list.open = true;
       const text = list.innerText;
       list.open = false;
       return text;
     })()`);
-    assert(/56\.60\s+race\s+best/i.test(log), '56.60 must be labeled race best in the Gate 03 results');
+    assert(/Passo Furcia[\s\S]{0,40}42\.66[\s\S]{0,20}2023/i.test(log), 'Passo Furcia must show 42.66 and 2023');
+    assert(/56\.60\s+race\s+best/i.test(log), '56.60 must be labeled race best in the season list');
     return '2023 Passo Furcia and 56.60 race best verified';
   });
 
@@ -150,11 +163,15 @@ export async function runTier1(ctx) {
       const bay = document.querySelector('#contextual-bay');
       const gate = document.querySelector('#gate-04');
       const rows = bay?.querySelectorAll('table tbody tr').length || 0;
-      return { bay: bay?.innerText || '', gate: gate?.innerText || '', rows };
+      const list = bay?.querySelector('details');
+      if (list) list.open = true;
+      const text = bay?.innerText || '';
+      if (list) list.open = false;
+      return { bay: text, gate: gate?.innerText || '', rows };
     })()`);
-    assert(/83\.5[\s\S]*64\.6[\s\S]*53\.5/.test(got.bay), `Season averages missing or out of order: ${got.bay.slice(-160)}`);
+    assert(/83\.5 points on average[\s\S]*64\.6[\s\S]*53\.5/.test(got.bay), `Season averages missing or out of order: ${got.bay.slice(-160)}`);
     assert(got.rows === 3, `Splits table should have 3 disciplines, found ${got.rows}`);
-    assert(/42\.66/.test(got.gate) && (got.gate.match(/Berkshire East/g) || []).length >= 2 && /Catamount/.test(got.gate), `Gate 04 results missing: ${got.gate}`);
+    assert((got.gate.match(/Berkshire East/g) || []).length >= 2 && /Catamount/.test(got.gate), `Gate 04 results missing: ${got.gate}`);
     return { rows: got.rows };
   });
 
@@ -173,9 +190,9 @@ export async function runTier1(ctx) {
 
   await check('T1-F02-05', '#2 Split Telemetry', 'Gates 02, 03, 05, 06, 08 each show their own result when scrolled to', async () => {
     const checks = [
-      { num: '02', expect: /Zero starts/i },
+      { num: '02', expect: /A lost winter[\s\S]*FIS starts/i },
       { num: '03', expect: /1st[\s\S]*Georgian Peaks/i },
-      { num: '05', expect: /459th[\s\S]*37\.00[\s\S]*37\.80/ },
+      { num: '05', expect: /Nor-Am[\s\S]*459th/ },
       { num: '06', expect: /284/ },
       { num: '08', expect: /U18 FIS men at Mont Garceau/i },
     ];
@@ -197,11 +214,13 @@ export async function runTier1(ctx) {
     await cdp.setViewport(390, 844);
     let charts = [];
     try {
-      charts = await cdp.evaluate(`Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay table')).map(s => {
+      charts = await cdp.evaluate(`document.querySelector('#contextual-bay details').open = true;
+      Array.from(document.querySelectorAll('#split-curve-svg, #contextual-bay table')).map(s => {
         const r = s.getBoundingClientRect();
         return { w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right) };
       })`);
     } finally {
+      await cdp.evaluate(`document.querySelector('#contextual-bay details').open = false`);
       await cdp.setViewport(1440, 900);
     }
     assert(charts.length === 2 && charts.every((c) => c.w >= 180 && c.h >= 40 && c.left >= -1 && c.right <= 391), `Mobile charts invalid: ${JSON.stringify(charts)}`);
@@ -314,7 +333,7 @@ export async function runTier1(ctx) {
     return ratio;
   });
 
-  await check('T1-F04-02', '#4 Media Slots', 'Course slots (3:2 Gate 03, 16:9 Gate 05, 1:1 Gate 08) match target ratios', async () => {
+  await check('T1-F04-02', '#4 Media Slots', 'Course slots (16:9 Gate 03, 16:9 Gate 05, 1:1 Gate 08) match target ratios', async () => {
     const ratios = await cdp.evaluate(`(() => {
       const findPlate = (gateNum) => {
         const gate = document.querySelector('#gate-' + gateNum + ', [data-gate="' + gateNum + '"]') ||
@@ -326,7 +345,7 @@ export async function runTier1(ctx) {
       };
       return { g03: findPlate('03'), g05: findPlate('05'), g08: findPlate('08') };
     })()`);
-    assert(ratios.g03 && Math.abs(ratios.g03.ratio - 1.5) <= 0.08, `Gate 03 3:2 mismatch: ${JSON.stringify(ratios.g03)}`);
+    assert(ratios.g03 && Math.abs(ratios.g03.ratio - 16 / 9) <= 0.09, `Gate 03 16:9 mismatch: ${JSON.stringify(ratios.g03)}`);
     assert(ratios.g05 && Math.abs(ratios.g05.ratio - 16 / 9) <= 0.09, `Gate 05 16:9 mismatch: ${JSON.stringify(ratios.g05)}`);
     assert(ratios.g08 && Math.abs(ratios.g08.ratio - 1.0) <= 0.05, `Gate 08 1:1 mismatch: ${JSON.stringify(ratios.g08)}`);
     return ratios;

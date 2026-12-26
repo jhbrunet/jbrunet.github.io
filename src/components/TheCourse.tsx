@@ -1,18 +1,13 @@
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import {
-  COMEBACK_LOG_2026,
-  COURSE_COPY,
-  DISCIPLINE_SPLITS,
-  FIS_CURVE_POINTS,
-} from '@/data/careerData';
+import { COMEBACK_LOG_2026, DISCIPLINE_SPLITS, FIS_CURVE_POINTS } from '@/data/careerData';
 import { getMediaSlot, type MediaSlotId } from '@/data/mediaManifest';
 import type { Locale } from '@/data/runStore';
 import { formatDecimal, formatNumericToken } from '@/lib/formatLocale';
 import '@/styles/course.css';
 import { CourseRuntime, ShortcutsToggle } from './CourseRuntime';
-import { COURSE_SOCIALS, COURSE_STORY, type SeasonGate, type StoryCell } from './courseStory';
+import { COURSE_SOCIALS, COURSE_STORY, type SeasonGate } from './courseStory';
 import { PointsSlope, type SlopePoint } from './PointsSlope';
 
 interface TheCourseProps {
@@ -27,16 +22,15 @@ function Track({ gate }: { gate: SeasonGate }) {
   const curve = (dx: number) =>
     `M${from + dx} 0C${from + dx} 45 ${to + dx} 55 ${to + dx} 100`;
   return (
-    <div className={`track ${odd ? 'is-right' : 'is-left'}`} data-connector={gate} aria-hidden="true">
-      <span className="track-pole" />
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className={`track-lines ${paused ? 'is-paused' : ''}`}
-        aria-hidden="true"
-      >
-        <path d={curve(-3)} />
-        <path d={curve(3)} />
+    <div
+      className={`track ${odd ? 'is-right' : 'is-left'} ${paused ? 'is-paused' : ''}`}
+      data-connector={gate}
+      aria-hidden="true"
+    >
+      {gate !== '07' && <span className="track-pole" />}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="track-lines" aria-hidden="true">
+        <path d={curve(-5)} />
+        <path d={curve(5)} />
       </svg>
     </div>
   );
@@ -62,6 +56,15 @@ function raceDay(date: string, locale: Locale): string {
   return locale === 'fr' ? day.replace(/\b(jan|avr)\b/, (m) => (m === 'jan' ? 'janv.' : 'avr.')) : day;
 }
 
+/** "#1,291" reads "1,291st in the world", "1 291e au monde". */
+function worldPlace(rank: string, world: string, locale: Locale): string {
+  const digits = rank.replace('#', '');
+  if (locale === 'fr') return `${digits.replace(',', '\u00a0')}e ${world}`;
+  const n = Number(digits.replace(',', ''));
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return `${digits}${(!teen && ['', 'st', 'nd', 'rd'][n % 10]) || 'th'} ${world}`;
+}
+
 function Season({
   gate,
   locale,
@@ -75,68 +78,36 @@ function Season({
 }) {
   const story = COURSE_STORY[locale];
   const season = story.seasons[gate];
+  const id = `gate-${gate}`;
   return (
-    <article id={`gate-${gate}`} data-gate-id={gate} className={`season ${className}`}>
+    <article
+      id={id}
+      data-gate-id={gate}
+      className={`season ${className}`}
+      aria-labelledby={`${id}-when ${id}-title`}
+    >
       <div className="season-inner">
-        <p className="season-when tabular-nums">
+        <p id={`${id}-when`} className="season-when tabular-nums">
           <span>
             {story.gate} {gate}
           </span>{' '}
           <span>{season.years}</span>
         </p>
-        <Track gate={gate} />
+        {gate !== '08' && <Track gate={gate} />}
         <div className="season-body">
-          <h2 className="season-title">{rich(season.title)}</h2>
-          <p className="season-copy">{rich(season.copy)}</p>
+          <h2 id={`${id}-title`} className="season-title">
+            {rich(season.title)}
+          </h2>
+          {season.copy && <p className="season-copy">{rich(season.copy)}</p>}
         </div>
         {season.mark && (
           <p className="season-mark tabular-nums">
             <b>{season.mark.value}</b> <span>{season.mark.label}</span>
           </p>
         )}
-        {children && <div className="season-extra">{children}</div>}
+        {children}
       </div>
     </article>
-  );
-}
-
-function Cells({ cells }: { cells: StoryCell[] }) {
-  return (
-    <ul className="story-cells tabular-nums">
-      {cells.map((cell) => (
-        <li key={cell.label + cell.detail}>
-          <b>{cell.value}</b> <span>{cell.label}</span> <span>{rich(cell.detail)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Results({
-  locale,
-  gate,
-  rows,
-}: {
-  locale: Locale;
-  gate: SeasonGate;
-  rows: { k: string; v: string }[];
-}) {
-  const story = COURSE_STORY[locale];
-  return (
-    <details className="story-results">
-      <summary>
-        <span>
-          {story.seasonNotes} <span className="sr-only">{story.seasons[gate].years}</span>
-        </span>
-      </summary>
-      <dl className="tabular-nums">
-        {rows.map((row) => (
-          <div key={row.k + row.v}>
-            <dt>{row.k}</dt> <dd>{row.v}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
   );
 }
 
@@ -172,21 +143,14 @@ function Photo({
 export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
   const locale: Locale = routeLocale;
   const story = COURSE_STORY[locale];
-  const { slope, contact, seasons } = story;
-  const log = COURSE_COPY[locale].gates;
+  const { slope, totals, contact, seasons, sheet } = story;
 
   const points: SlopePoint[] = FIS_CURVE_POINTS.map((p, i) => ({
     id: p.id,
     gs: p.gsPoints,
-    sl: p.slPoints,
     tick: slope.ticks[i],
     gsText: formatDecimal(p.gsPoints, locale, 2),
-    slText: p.slPoints === null ? null : `${slope.slalom} ${formatDecimal(p.slPoints, locale, 2)}`,
-    place: p.isRacePbExtension
-      ? slope.finish
-      : locale === 'fr'
-        ? `${p.gsRank.slice(1).replace(',', '\u00a0')}e ${slope.world}`
-        : `${p.gsRank} ${slope.world}`,
+    place: p.isRacePbExtension ? slope.best : worldPlace(p.gsRank, slope.world, locale),
   }));
 
   return (
@@ -198,40 +162,44 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
           <h2 id="course-heading">{rich(slope.title)}</h2>
           <p>{slope.lead}</p>
         </header>
-        <PointsSlope points={points} chartLabel={slope.chartLabel} name={slope.giantSlalom} />
+        <PointsSlope points={points} chartLabel={slope.chartLabel} name={sheet.giantSlalom} />
 
         <div id="contextual-bay" className="course-splits tabular-nums">
-          <div>
-            <h3 id="splits-heading">{slope.splitsCaption}</h3>
-            <p>
-              {slope.splitsTotals}. {slope.splitsNote}
-            </p>
-            <p>{rich(slope.averageNote)}</p>
-          </div>
-          <table aria-labelledby="splits-heading">
-            <thead>
-              <tr>
-                {slope.splitsCols.map((col) => (
-                  <th key={col} scope="col">
-                    {col}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {DISCIPLINE_SPLITS.map((row) => (
-                <tr key={row.code}>
-                  <th scope="row">{row.name[locale]}</th>
-                  <td>
-                    {row.entries} / {row.finishes}
-                  </td>
-                  <td>{row.top10}</td>
-                  <td>{formatNumericToken(row.avgPts, locale)}</td>
-                  <td>{formatNumericToken(row.bestPts, locale)}</td>
+          <h3 id="splits-heading">{totals.title}</h3>
+          <p>{totals.average}</p>
+          <details className="course-log">
+            <summary>{totals.logTitle}</summary>
+            <table aria-labelledby="splits-heading">
+              <thead>
+                <tr>
+                  {totals.cols.map((col) => (
+                    <th key={col} scope="col">
+                      {col}
+                    </th>
+                  ))}
                 </tr>
+              </thead>
+              <tbody>
+                {DISCIPLINE_SPLITS.map((row) => (
+                  <tr key={row.code}>
+                    <th scope="row">{row.code === 'GS' ? sheet.giantSlalom : row.name[locale]}</th>
+                    <td>
+                      {row.entries} / {row.finishes}
+                    </td>
+                    <td>{formatNumericToken(row.avgPts, locale)}</td>
+                    <td>{formatNumericToken(row.bestPts, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <dl>
+              {totals.log.map((entry) => (
+                <div key={entry.season}>
+                  <dt>{entry.season}</dt> <dd>{rich(entry.notes)}</dd>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </dl>
+          </details>
         </div>
       </aside>
 
@@ -244,24 +212,27 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
           sizes="(max-width: 959px) 100vw, 70vw"
           className="is-champion"
         />
-        <Results locale={locale} gate="03" rows={[...log.g03.rows]} />
       </Season>
       <Season gate="04" locale={locale}>
-        <Cells cells={seasons['04'].cells ?? []} />
-        <Results
+        <ul className="story-cells tabular-nums">
+          {(seasons['04'].cells ?? []).map((cell) => (
+            <li key={cell.detail}>
+              <b>{cell.value}</b> <span>{cell.label}</span> <span>{cell.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </Season>
+      <Season gate="05" locale={locale} className="is-glacier is-night">
+        <Photo
+          slot="gate05EquipeQuebec"
           locale={locale}
-          gate="04"
-          rows={[...log.g04.leftRows.map((row) => ({ k: row.d, v: row.r })), ...log.g04.rightRows]}
+          sizes="(max-width: 959px) 230vw, 115vw"
+          className="is-wide"
         />
       </Season>
-      <Season gate="05" locale={locale} className="is-glacier">
-        <Photo slot="gate05EquipeQuebec" locale={locale} sizes="(max-width: 959px) 300vw, 115vw" className="is-wide" />
-        <Cells cells={seasons['05'].cells ?? []} />
-        <Results locale={locale} gate="05" rows={[...log.g05.blocks]} />
-      </Season>
-      <Season gate="06" locale={locale} />
+      <Season gate="06" locale={locale} className="is-brief is-away is-night" />
 
-      <Season gate="07" locale={locale} className="is-sheet contrast-band">
+      <Season gate="07" locale={locale} className="is-sheet is-snow">
         {/* The gate from the hero, already in the browser's cache by the time anyone gets here. */}
         <Image
           src="/media/hero/run-gate.webp"
@@ -273,47 +244,60 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
           sizes="(max-aspect-ratio: 5/4) 48vw, 23vw"
           className="sheet-gate"
         />
-        <table role="table" className="race-sheet tabular-nums">
-          <thead className="sr-only">
-            <tr>
-              {log.g07.cols.map((col) => (
-                <th key={col} scope="col">
+        <table role="table" className="race-sheet tabular-nums" aria-labelledby="gate-07-title">
+          <thead role="rowgroup" className="sr-only">
+            <tr role="row">
+              {sheet.cols.map((col) => (
+                <th key={col} role="columnheader" scope="col">
                   {col}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
-            {COMEBACK_LOG_2026.map((race) => (
-              <tr key={race.date.en} role="row" className={race.isBest ? 'is-best' : undefined}>
-                <td role="cell">{raceDay(race.date[locale], locale)}</td>
-                <td role="cell">{race.venue}</td>
-                <td role="cell">{race.event[locale]}</td>
-                <td role="cell">{race.result[locale]}</td>
-                <td role="cell">{race.points[locale].replace(/ (PB|RECORD)$/, '')}</td>
-              </tr>
-            ))}
+          <tbody role="rowgroup">
+            {COMEBACK_LOG_2026.map((race) => {
+              const points = race.points[locale].replace(/ (PB|RECORD)$/, '');
+              return (
+                <tr key={race.date.en} role="row" className={race.isBest ? 'is-best' : undefined}>
+                  <td role="cell">{raceDay(race.date[locale], locale)}</td>
+                  <td role="cell">{race.venue}</td>
+                  <td role="cell">{/\bSL\b/.test(race.event.en) ? sheet.slalom : sheet.giantSlalom}</td>
+                  <td role="cell">{race.result[locale]}</td>
+                  <td role="cell">
+                    {/\d/.test(points) ? (
+                      points
+                    ) : (
+                      <>
+                        <span aria-hidden="true">–</span>
+                        <span className="sr-only">{sheet.noPoints}</span>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         <Link href={story.raceHref} prefetch={false} className="story-link">
           {story.raceLink}
         </Link>
+        <span className="finish-line" aria-hidden="true" />
       </Season>
 
-      <Season gate="08" locale={locale} className="is-coach">
+      <Season gate="08" locale={locale} className="is-coach is-night">
         <Link href={story.coachHref} prefetch={false} className="story-link">
           {story.coachLink}
         </Link>
         <Photo
           slot="gate08MontGarceau"
           locale={locale}
-          sizes="(max-width: 959px) 100vw, 40vw"
+          sizes="(max-width: 959px) 100vw, 50vw"
           className="is-bench"
         />
       </Season>
 
-      <div id="contact" className="contact">
-        <h2>{rich(contact.title)}</h2>
+      <section id="contact" className="contact is-snow" aria-labelledby="contact-title">
+        <h2 id="contact-title">{rich(contact.title)}</h2>
         <ul className="contact-routes">
           {contact.routes.map((route) => (
             <li key={route.email}>
@@ -328,14 +312,14 @@ export function TheCourse({ routeLocale = 'en' }: TheCourseProps = {}) {
             {COURSE_SOCIALS.map((social) => (
               <li key={social.href}>
                 <a href={social.href} target="_blank" rel="noopener noreferrer">
-                  {social.label}
+                  {social.label} <span className="sr-only">{contact.newTab}</span>
                 </a>
               </li>
             ))}
           </ul>
           <ShortcutsToggle on={story.keys.on} off={story.keys.off} />
         </div>
-      </div>
+      </section>
     </section>
   );
 }

@@ -1,15 +1,23 @@
 /* ==========================================================================
    COURSE — everything under the mountains on / and /fr
-   One grid for every season: when, the ski tracks, what happened, the result.
-   Type follows the hero: the display serif speaks, the mono keeps the times.
+   One run through the night and back into daylight. The two ski tracks are the
+   only thread; the ground tells the time: night, a glacier, an empty stretch,
+   then the snow, the cobalt and the gate the page opened with.
    ========================================================================== */
 
 .course {
   --edge: max(var(--space-5), calc((100vw - 1360px) / 2));
   --when: clamp(132px, 13vw, 190px);
   --track: 160px;
+  --gap: var(--space-4);
+  --lane: calc(var(--edge) + var(--when) + var(--gap));
+  /* Five characters, set to fill the text column from edge to edge. */
+  --headline: calc((100vw - var(--lane) - var(--track) - var(--gap) - var(--edge)) / 2.68);
   --air: clamp(72px, 9vw, 136px);
-  --stat: clamp(30px, 3.6vw, 56px);
+  /* Gates alternate orange and blue; both turn darker on the light theme's white. */
+  --flag-orange: var(--color-accent);
+  --flag-blue: var(--color-snow-night-accent);
+  --night-orange: var(--color-podium-bronze);
   position: relative;
   width: 100%;
   overflow: clip;
@@ -23,6 +31,46 @@
   list-style: none;
 }
 
+html[data-theme='snow'] .course {
+  --flag-blue: var(--color-snow-dye);
+  --night-orange: var(--color-contrast-accent);
+}
+
+/* ---------- The hours ---------- */
+.course .is-night {
+  --color-bg: var(--color-snow-night);
+  --color-ink: var(--color-snow-night-ink);
+  --color-ink-muted: color-mix(in srgb, var(--color-snow-night-ink) 86%, var(--color-snow-night));
+  --color-ink-subtle: var(--color-snow-night-ink-soft);
+  --color-line: var(--color-snow-night-line);
+  --color-line-emphasis: color-mix(in srgb, var(--color-snow-night-ink) 58%, var(--color-snow-night));
+  --color-accent: var(--color-snow-night-accent);
+  --flag-orange: var(--night-orange);
+  --flag-blue: var(--color-snow-night-accent);
+}
+
+.course .is-snow,
+.course + .site-legal-footer {
+  --color-bg: var(--color-snow);
+  --color-ink: var(--color-snow-ink);
+  --color-ink-muted: var(--color-snow-ink-soft);
+  --color-ink-faint: var(--color-snow-ink-soft);
+  --color-ink-subtle: var(--color-snow-ink-soft);
+  --color-line: var(--color-snow-line);
+  --color-line-subtle: var(--color-snow-line);
+  --color-line-emphasis: color-mix(in srgb, var(--color-snow-ink) 58%, var(--color-snow));
+  --color-accent: var(--color-snow-dye);
+  --border-subtle: 1px solid var(--color-line);
+  --border-thin: 1px solid var(--color-line);
+}
+
+.course :is(.is-night, .is-snow),
+.course + .site-legal-footer {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+}
+
+/* ---------- Type ---------- */
 .course h2,
 .season-mark b,
 .story-cells b {
@@ -42,18 +90,9 @@
   font-style: italic;
 }
 
-/* A line off the timing sheet, as in the hero: one rule, as wide as the row it carries. */
-.story-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35em 2em;
-  width: fit-content;
-  padding-top: 0.75em;
-  border-top: 1px solid color-mix(in srgb, currentColor 42%, transparent);
-  font-family: var(--font-mono);
-  font-size: clamp(14px, 1.15vw, 18px);
-  font-weight: 500;
-  line-height: 1.4;
+.course .nowrap {
+  display: inline;
+  white-space: nowrap;
 }
 
 .story-link {
@@ -72,14 +111,26 @@
   transition: color var(--dur-fast) linear, text-decoration-color var(--dur-fast) linear;
 }
 
-.story-link:hover {
-  color: var(--color-accent);
-  text-decoration-color: currentColor;
+.story-link::after {
+  content: '\00a0→' / '';
+}
+
+.course :is(a, button, summary):focus-visible,
+.course + .site-legal-footer a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+/* Jumps move focus to the place reached; the jump itself shows where that is. */
+.course:focus,
+.course [tabindex='-1']:focus,
+#start-gate:focus {
+  outline: none;
 }
 
 /* ---------- The line ---------- */
 .course-line {
-  padding: var(--air) var(--edge) var(--space-6);
+  padding: clamp(56px, 6vw, 88px) var(--edge) var(--space-6);
 }
 
 .course-line-head {
@@ -110,8 +161,7 @@
   position: absolute;
   z-index: 1;
   top: 0;
-  right: 0;
-  width: 58%;
+  left: 42%;
   pointer-events: none;
 }
 
@@ -119,33 +169,25 @@
   display: block;
   margin-left: -0.035em;
   font-family: var(--font-display);
-  font-size: min(13vw, 26svh, 220px);
+  font-size: min(11.5vw, 24svh, 184px);
   font-weight: 700;
   line-height: 0.95;
   letter-spacing: -0.035em;
 }
 
-.slope-readout .story-row {
+/* A line off the timing sheet, as in the hero: one rule, as wide as the row it carries. */
+.story-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 2em;
+  width: fit-content;
   margin-top: 0.9em;
-}
-
-/* The key: each name carries a sample of its own line. */
-.slope-key::before {
-  content: '';
-  display: inline-block;
-  width: 1.4em;
-  height: 3px;
-  margin-right: 0.6em;
-  vertical-align: 0.24em;
-  background-color: currentColor;
-}
-
-.slope-key.is-slalom {
-  color: var(--color-ink-subtle);
-}
-
-.slope-key.is-slalom::before {
-  height: 1px;
+  padding-top: 0.75em;
+  border-top: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+  font-family: var(--font-mono);
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .slope-chart svg {
@@ -181,16 +223,6 @@
 .slope-line.is-best {
   stroke-dasharray: 3 9;
   stroke-linecap: round;
-}
-
-.slope-line.is-ahead {
-  stroke: var(--color-line-emphasis);
-  stroke-width: 1;
-}
-
-.slope-line.is-slalom {
-  stroke: var(--color-ink-subtle);
-  stroke-width: 1.5;
 }
 
 .slope-plumb {
@@ -261,40 +293,34 @@
   color: var(--color-ink);
 }
 
-/* ---------- The totals under the line ---------- */
+/* ---------- The totals: a caption, not a chapter ---------- */
 .course-splits {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   gap: var(--space-5) clamp(var(--space-5), 7vw, var(--space-7));
-  align-items: start;
-  margin-top: var(--air);
-}
-
-.course-splits table,
-.race-sheet {
-  width: 100%;
-  border-collapse: collapse;
+  align-items: baseline;
+  margin-top: var(--space-6);
 }
 
 .course-splits h3 {
-  margin-bottom: var(--space-3);
   font-family: var(--font-display);
-  font-size: var(--stat);
+  font-size: clamp(30px, 2.8vw, 44px);
   font-weight: 400;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 
-.course-splits p {
-  max-width: 26em;
+.course-splits > p {
+  max-width: 30em;
   line-height: 1.5;
   color: var(--color-ink-muted);
   text-wrap: pretty;
 }
 
-.course-splits p + p {
-  margin-top: var(--space-2);
-  color: var(--color-ink-subtle);
+.course-splits table {
+  width: 100%;
+  margin-block: var(--space-3) var(--space-5);
+  border-collapse: collapse;
 }
 
 .course-splits thead th {
@@ -303,12 +329,13 @@
   font-size: 13px;
   font-weight: 400;
   text-align: right;
+  white-space: nowrap;
   color: var(--color-ink-subtle);
 }
 
 .course-splits tbody th,
 .course-splits td {
-  padding: 14px 0 14px var(--space-3);
+  padding: 13px 0 13px var(--space-3);
   border-top: 1px solid var(--color-line);
   font-size: 17px;
   font-weight: 400;
@@ -325,54 +352,82 @@
   font-weight: 600;
 }
 
+.course-log {
+  grid-column: 1 / -1;
+  border-block: 1px solid var(--color-line);
+}
+
+.course-log summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.course-log summary::-webkit-details-marker {
+  display: none;
+}
+
+.course-log summary::after {
+  content: '+' / '';
+  font-size: 20px;
+}
+
+.course-log[open] summary::after {
+  content: '−' / '';
+}
+
+.course-log dl {
+  padding-bottom: var(--space-4);
+}
+
+.course-log dl > div {
+  display: grid;
+  grid-template-columns: var(--when) minmax(0, 1fr);
+  gap: var(--space-1) var(--gap);
+  padding: 14px 0;
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+.course-log dt {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.course-log dd {
+  max-width: 46em;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
 /* ---------- A season ---------- */
 .season {
-  /* Set here again so the ring follows whichever accent the season uses. */
-  --border-accent: 1px solid var(--color-accent);
   position: relative;
   scroll-margin-top: 84px;
-}
-
-/* Number keys move focus here; the jump itself shows where you are. */
-.season:focus {
-  outline: none;
-}
-
-/* The mountains already told these two: a prologue, not chapters. */
-.season.is-brief {
-  --air: clamp(32px, 3.4vw, 52px);
-}
-
-.season.is-brief h2 {
-  font-size: clamp(26px, 2.5vw, 38px);
-}
-
-.season.is-brief .is-right .track-pole {
-  left: 72%;
-}
-
-.season.is-brief .is-left .track-pole {
-  right: 72%;
-}
-
-.season.is-brief .season-copy {
-  margin-top: var(--space-2);
-}
-
-.season.is-brief .season-mark b {
-  font-size: clamp(44px, 4.2vw, 64px);
-}
-
-.season.is-brief .season-mark span {
-  margin-top: var(--space-2);
 }
 
 .season-inner {
   position: relative;
   display: grid;
-  grid-template-columns: var(--when) var(--track) minmax(0, 1fr) minmax(200px, auto);
-  column-gap: var(--space-4);
+  grid-template-columns: var(--when) var(--track) minmax(0, 1fr) auto;
+  column-gap: var(--gap);
   padding: var(--air) var(--edge);
+}
+
+.season-when,
+.season-body,
+.season-mark,
+.story-cells {
+  position: relative;
+  z-index: 1;
 }
 
 .season-when {
@@ -393,6 +448,10 @@
   color: var(--color-ink);
 }
 
+.season-body {
+  grid-column: 3;
+}
+
 .season-title {
   max-width: 12em;
 }
@@ -407,6 +466,7 @@
 }
 
 .season-mark {
+  grid-column: 4;
   text-align: right;
 }
 
@@ -420,23 +480,38 @@
 
 .season-mark span {
   display: block;
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
   font-family: var(--font-mono);
   font-size: 14px;
   color: var(--color-ink-muted);
 }
 
-.season-extra {
-  grid-column: 3 / -1;
-  margin-top: var(--space-5);
+/* The quiet winters: a line in the ledger, not a chapter. */
+.season.is-brief {
+  --air: clamp(28px, 2.8vw, 44px);
 }
 
-/* The tracks run the full height of the row, so each season hands them to the next. */
+.season.is-brief h2 {
+  font-size: clamp(26px, 2.3vw, 36px);
+}
+
+.season.is-brief .season-copy {
+  margin-top: var(--space-2);
+}
+
+.season.is-brief .season-mark b {
+  font-size: clamp(44px, 3.4vw, 54px);
+}
+
+.season.is-brief .season-mark span {
+  margin-top: var(--space-2);
+}
+
+/* ---------- The tracks: one lane, the full height of every season ---------- */
 .track {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  margin-block: calc(var(--air) * -1);
+  position: absolute;
+  inset: 0 auto 0 var(--lane);
+  width: var(--track);
 }
 
 .track-lines {
@@ -453,17 +528,16 @@
   vector-effect: non-scaling-stroke;
 }
 
-.track-lines.is-paused path {
+.track.is-paused path {
   stroke-dasharray: 2 9;
 }
 
-/* Gates alternate colour on a real course. */
+/* Gates alternate colour on a real course. Borders, so they survive forced colours. */
 .track-pole {
   position: absolute;
   top: calc(var(--air) + 6px);
-  width: 3px;
   height: 58px;
-  background-color: currentColor;
+  border-left: 3px solid;
   transform-origin: 50% 100%;
 }
 
@@ -471,116 +545,40 @@
   content: '';
   position: absolute;
   top: 10px;
-  width: 30px;
-  height: 20px;
-  background-color: currentColor;
+  left: -3px;
+  border: solid;
+  border-width: 10px 15px;
 }
 
 .track.is-right .track-pole {
-  left: 56%;
-  color: var(--color-snow-night-accent);
+  left: 58%;
+  color: var(--flag-blue);
   transform: rotate(5deg);
 }
 
 .track.is-left .track-pole {
-  right: 56%;
-  color: var(--color-accent);
+  right: 58%;
+  color: var(--flag-orange);
   transform: rotate(-5deg);
 }
 
 .track.is-left .track-pole::after {
   right: 0;
+  left: auto;
 }
 
-/* Dark blue on snow, light blue on black, whichever theme put it there. */
-html[data-theme='snow'] .season:not(.is-glacier, .is-sheet) .track.is-right .track-pole,
-html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
-  color: var(--color-snow-dye);
+.is-brief .track.is-right .track-pole {
+  left: 72%;
 }
 
-/* Cell text is block-level, so a word kept whole inside it has to say it is not. */
-.course .nowrap {
-  display: inline;
-  white-space: nowrap;
-}
-
-/* ---------- Results ---------- */
-.story-cells {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-.story-cells b {
-  display: block;
-  margin-bottom: var(--space-2);
-  font-size: var(--stat);
-  line-height: 1.04;
-}
-
-.story-cells span {
-  display: block;
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-.story-cells span:last-child {
-  color: var(--color-ink-subtle);
-}
-
-.story-results {
-  margin-top: var(--space-4);
-  border-top: 1px solid var(--color-line);
-}
-
-.story-results summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 52px;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-  list-style: none;
-}
-
-.story-results summary::-webkit-details-marker {
-  display: none;
-}
-
-.story-results summary::after {
-  content: '+';
-  font-size: 20px;
-}
-
-.story-results[open] summary::after {
-  content: '−';
-}
-
-.story-results summary:hover {
-  color: var(--color-ink);
-}
-
-.story-results dl > div {
-  display: grid;
-  grid-template-columns: 11em minmax(0, 1fr);
-  gap: var(--space-1) var(--space-4);
-  padding: 12px 0;
-  border-top: 1px solid var(--color-line-subtle);
-  font-size: 15px;
-}
-
-.story-results dt {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--color-ink-subtle);
+.is-brief .track.is-left .track-pole {
+  right: 72%;
 }
 
 /* ---------- Pictures ---------- */
 .story-photo {
+  position: relative;
+  grid-column: 3 / -1;
   overflow: clip;
 }
 
@@ -592,210 +590,269 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
 }
 
 .story-photo.is-champion {
-  /* Wide enough to bleed, never too tall to see in one look. */
-  width: min(calc(100% + var(--edge)), 118svh);
-  aspect-ratio: 3 / 2;
+  width: calc(100% + var(--edge));
+  margin-top: var(--space-5);
+  aspect-ratio: 16 / 9;
+}
+
+/* A bright, hazy day: brought down to sit in the same light as the rest. */
+.story-photo.is-champion img {
+  object-position: 50% 45%;
+  filter: brightness(0.86) contrast(1.1) saturate(0.85);
+}
+
+/* The three results are the picture. */
+.story-cells {
+  display: grid;
+  grid-column: 3 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: var(--space-6);
+}
+
+.story-cells b {
+  display: block;
+  margin-bottom: var(--space-3);
+  font-size: clamp(64px, 7.6vw, 124px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+}
+
+.story-cells span {
+  display: block;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.story-cells span:last-child {
+  font-size: 15px;
+  color: var(--color-ink-subtle);
 }
 
 /* The sky of the picture is the same black as the page, so the picture has no top edge. */
-.season.is-glacier {
-  --color-bg: var(--color-snow-night);
-  --color-ink: var(--color-snow-night-ink);
-  --color-ink-muted: var(--color-snow-night-ink);
-  --color-ink-subtle: var(--color-snow-night-ink-soft);
-  --color-line: var(--color-snow-night-line);
-  --color-line-subtle: color-mix(in srgb, var(--color-snow-night-ink) 14%, var(--color-snow-night));
-  --color-line-emphasis: color-mix(in srgb, var(--color-snow-night-ink) 58%, var(--color-snow-night));
-  --color-accent: var(--color-snow-night-accent);
-  background-color: var(--color-bg);
-  color: var(--color-ink);
-}
-
-.is-glacier .season-extra {
-  position: static;
-  margin-top: calc(min(48vw, 84svh) + 40px);
-}
-
-.is-glacier .season-body,
-.is-glacier .season-mark,
-.is-glacier .season-when,
-.is-glacier .story-cells,
-.is-glacier .story-results {
-  position: relative;
-  z-index: 1;
+.is-glacier .season-inner {
+  padding-bottom: 0;
 }
 
 .story-photo.is-wide {
-  position: absolute;
-  inset: calc(var(--air) + 96px) 0 auto;
+  grid-column: 1 / -1;
   height: min(56.25vw, 98svh);
-  mask-image: linear-gradient(180deg, transparent 0, black 22%, black 66%, transparent 94%);
+  margin: clamp(-72px, -4vw, -24px) calc(var(--edge) * -1) 0;
+  mask-image: linear-gradient(180deg, transparent 0, black 20%, black 68%, transparent 97%);
 }
 
 .story-photo.is-wide img {
   object-position: 66% 50%;
 }
 
-/* ---------- The comeback, as the timing sheet had it ---------- */
+/* ---------- Away: the night at its emptiest, and the first light under it ---------- */
+.season.is-away .season-inner {
+  padding-block: var(--space-6) min(48svh, 460px);
+}
+
+.season.is-away::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: min(46svh, 440px);
+  background-image: linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--color-snow-night-accent) 66%, var(--color-snow-night)),
+    color-mix(in srgb, var(--color-snow-night-accent) 40%, var(--color-snow-night)) 20%,
+    color-mix(in srgb, var(--color-snow-night-accent) 21%, var(--color-snow-night)) 44%,
+    color-mix(in srgb, var(--color-snow-night-accent) 8%, var(--color-snow-night)) 72%,
+    var(--color-snow-night)
+  );
+  transform-origin: 50% 100%;
+}
+
+.season.is-away .track-pole {
+  top: calc(var(--space-6) + 6px);
+}
+
+/* ---------- The comeback: daylight ---------- */
 .season.is-sheet {
-  --color-bg: var(--color-contrast-bg);
-  --color-ink: var(--color-contrast-ink);
-  --color-ink-muted: var(--color-contrast-ink-muted);
-  --color-ink-subtle: var(--color-contrast-ink-faint);
-  --color-line: var(--color-contrast-line);
-  --color-line-emphasis: var(--color-contrast-line-strong);
-  --color-accent: var(--color-contrast-accent);
+  z-index: 1;
+}
+
+.is-sheet .season-inner {
+  padding-bottom: calc(var(--air) + var(--space-5));
 }
 
 .is-sheet .season-body {
   grid-column: 3 / -1;
+  max-width: calc(100% - var(--gate) - var(--gap));
 }
 
-.race-sheet td {
-  padding: 16px var(--space-4) 16px 0;
+.is-sheet {
+  --gate: clamp(150px, 19vw, 280px);
+}
+
+.is-sheet .track-lines path {
+  stroke: var(--color-snow-dye);
+}
+
+/* The hero's gate, planted across the line between night and day. */
+.sheet-gate {
+  position: absolute;
+  top: calc(var(--space-6) * -1);
+  right: var(--edge);
+  width: var(--gate);
+  height: auto;
+}
+
+.race-sheet {
+  display: block;
+  grid-column: 3 / -1;
+  margin-top: var(--space-5);
+}
+
+.race-sheet tbody {
+  display: block;
+}
+
+.race-sheet tbody tr {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) 9em 3.5em 4em;
+  gap: 2px var(--space-3);
+  align-items: baseline;
+  max-width: calc(100% - var(--gate) - var(--gap));
+  padding: 15px 0;
   border-top: 1px solid var(--color-line);
   font-family: var(--font-mono);
   font-size: 15px;
-  vertical-align: baseline;
+}
+
+.race-sheet td {
+  padding: 0;
   white-space: nowrap;
 }
 
 .race-sheet td:nth-child(2) {
-  width: 50%;
   font-family: var(--font-display);
-  font-size: clamp(20px, 1.9vw, 28px);
+  font-size: clamp(20px, 1.7vw, 25px);
 }
 
 .race-sheet td:last-child {
-  padding-right: 0;
   text-align: right;
 }
 
-.race-sheet .is-best td {
-  padding-block: 20px;
+/* The number the whole page has been skiing towards. */
+.race-sheet tbody .is-best {
+  padding-bottom: var(--space-5);
   font-weight: 600;
 }
 
 .race-sheet .is-best td:nth-child(2) {
-  font-size: clamp(28px, 2.6vw, 38px);
   font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
 }
 
 .race-sheet .is-best td:last-child {
+  grid-column: 1 / -1;
+  width: max-content;
+  margin-left: -0.035em;
   font-family: var(--font-display);
-  font-size: clamp(120px, 9.6vw, 138px);
+  padding-top: var(--space-3);
+  font-size: var(--headline);
   font-weight: 700;
-  line-height: 0.9;
-  letter-spacing: -0.035em;
-  color: var(--color-accent);
-}
-
-/* The hero's gate, planted where the tracks come back. */
-.sheet-gate {
-  position: absolute;
-  top: calc(var(--air) + 84px);
-  left: var(--edge);
-  width: calc(var(--when) + 24px);
-  height: auto;
-}
-
-.is-sheet .track-pole {
-  display: none;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-align: left;
+  color: var(--color-snow-dye);
 }
 
 .is-sheet .story-link {
+  grid-column: 3 / -1;
   margin-top: var(--space-4);
 }
 
-/* ---------- Now ---------- */
-.is-coach .season-inner {
-  grid-template-columns: var(--when) var(--track) minmax(0, 1fr) minmax(0, calc(36.5vw - var(--edge)));
-  grid-template-rows: auto 1fr;
+/* The dyed line across the snow where a run ends. */
+.finish-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 6px;
+  background-color: var(--night-orange);
+  transform-origin: calc(var(--lane) + var(--track) / 2) 50%;
 }
 
-.is-coach .season-extra {
-  display: contents;
+/* ---------- Now: the ski is on the bench ---------- */
+.is-coach .season-inner {
+  grid-template-columns: minmax(0, 1fr) min(50vw, calc(100svh - 84px));
+  grid-template-rows: 1fr auto auto auto 1fr;
+  column-gap: var(--space-5);
+  padding: 0 0 0 var(--edge);
+}
+
+.is-coach .season-when {
+  grid-area: 2 / 1;
+  flex-direction: row;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-4);
+}
+
+.is-coach .season-body {
+  grid-area: 3 / 1;
+}
+
+.is-coach .season-copy {
+  max-width: 24em;
 }
 
 .is-coach .story-link {
-  grid-column: 3;
-  align-self: start;
-  margin-top: var(--space-4);
+  grid-area: 4 / 1;
+  margin-top: var(--space-3);
 }
 
 .story-photo.is-bench {
-  grid-column: 4;
-  grid-row: 1 / span 2;
+  grid-area: 1 / 2 / -1 / auto;
   aspect-ratio: 1;
-  margin-right: calc(var(--edge) * -1);
 }
 
-/* The tracks end where a run does: at a line in the snow. */
-.is-coach .track::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 3px;
-  background-color: var(--color-accent);
-}
-
-.is-coach .track {
-  margin-bottom: 0;
-}
-
-/* ---------- Write to me ---------- */
+/* ---------- Write to me: the first frame again ---------- */
 .contact {
-  padding: var(--air) var(--edge) var(--space-6);
+  padding: var(--air) var(--edge) var(--space-5);
   scroll-margin-top: var(--header-height);
 }
 
 .course .contact h2 {
   font-size: clamp(56px, 11vw, 176px);
+  font-weight: 500;
   line-height: 0.95;
   letter-spacing: -0.035em;
-}
-
-.contact-routes a {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: var(--space-1) var(--space-4);
-  align-items: baseline;
-  padding: 22px 0;
-  border-top: 1px solid var(--color-line);
-  color: var(--color-ink);
-  text-decoration: none;
-  transition: color var(--dur-fast) linear;
+  color: var(--color-snow-dye);
 }
 
 .contact-routes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
   margin-top: var(--space-6);
-  border-bottom: 1px solid var(--color-line);
+}
+
+.contact-routes a {
+  display: block;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-line-emphasis);
+  color: var(--color-ink);
+  text-decoration: none;
+  transition: color var(--dur-fast) linear, border-color var(--dur-fast) linear;
 }
 
 .contact-routes span {
+  display: block;
+  font-size: 15px;
   color: var(--color-ink-muted);
 }
 
 .contact-routes b {
+  display: block;
+  margin-top: var(--space-2);
   font-family: var(--font-display);
-  font-size: clamp(24px, 3.4vw, 52px);
+  font-size: clamp(22px, 2.25vw, 34px);
   font-weight: 400;
-  line-height: 1.1;
+  line-height: 1.2;
   letter-spacing: -0.02em;
-  transition: transform var(--dur-med) var(--ease-physical);
-}
-
-.contact-routes a:hover {
-  color: var(--color-accent);
-}
-
-.contact-routes a:hover b,
-.contact-routes a:focus-visible b {
-  transform: translateX(8px);
 }
 
 .contact-foot,
@@ -808,7 +865,7 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
 
 .contact-foot {
   justify-content: space-between;
-  padding-top: var(--space-3);
+  margin-top: var(--space-5);
 }
 
 .contact-foot a,
@@ -821,67 +878,95 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
   text-decoration: none;
 }
 
-.contact-foot a:hover,
-.contact-keys:hover {
-  color: var(--color-accent);
-}
-
 .contact-keys {
   padding: 0;
   border: 0;
   background: none;
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--color-ink-subtle);
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .story-link:hover,
+  .contact-routes a:hover,
+  .contact-foot a:hover,
+  .contact-keys:hover {
+    color: var(--color-accent);
+    text-decoration-color: currentColor;
+  }
+
+  .contact-routes a:hover {
+    border-color: currentColor;
+  }
+
+  .course-log summary:hover {
+    color: var(--color-ink);
+  }
 }
 
 /* ---------- The small print (home only: other pages keep the shared footer) ---------- */
 .course + .site-legal-footer {
   padding: 0 0 env(safe-area-inset-bottom, 0px);
-  background-color: var(--color-bg);
-  border-top: 1px solid var(--color-line);
+  border: 0;
 }
 
 .course + .site-legal-footer .site-legal-footer-inner {
   max-width: none;
-  padding: var(--space-5) max(var(--space-5), calc((100vw - 1360px) / 2)) var(--space-4);
+  margin-inline: max(var(--space-5), calc((100vw - 1360px) / 2));
+  padding: var(--space-4) 0 var(--space-3);
+  border-top: 1px solid var(--color-line);
 }
 
 .course + .site-legal-footer .footer-monograph-masthead {
-  display: block;
-  padding: 0 0 var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  justify-content: flex-start;
+  padding: 0 0 var(--space-4);
   border: 0;
 }
 
 .course + .site-legal-footer .footer-masthead-wordmark {
-  display: block;
   font-family: var(--font-display);
-  font-size: min(24px, 6.4vw);
+  font-size: min(20px, 6.2vw);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: 0;
   white-space: nowrap;
+  color: var(--color-ink);
 }
 
 .course + .site-legal-footer .footer-masthead-meta {
-  display: block;
-  margin-top: var(--space-1);
   font-size: 13px;
   letter-spacing: 0;
   text-align: left;
+  color: var(--color-ink-muted);
 }
 
 .course + .site-legal-footer .site-legal-stamp {
   display: none;
 }
 
+/* The disclaimer keeps its words; on snow, amber would not be readable. */
 .course + .site-legal-footer .site-legal-badge {
   padding: 0;
   border: 0;
   background: none;
   font-size: 13px;
   letter-spacing: 0;
+  color: var(--color-ink);
+}
+
+.course + .site-legal-footer .site-legal-text {
+  color: var(--color-ink-muted);
+}
+
+.course + .site-legal-footer .footer-platform-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-4);
 }
 
 .course + .site-legal-footer .footer-platform-link {
@@ -898,23 +983,66 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
   letter-spacing: 0;
 }
 
-/* ---------- Motion: position on the page is the only clock ---------- */
-@media (prefers-reduced-motion: no-preference) {
+.course + .site-legal-footer .site-legal-bar {
+  padding-top: var(--space-3);
+}
+
+@media (min-width: 960px) {
+  .course + .site-legal-footer .site-legal-top-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) max-content;
+  }
+
+  .course + .site-legal-footer .footer-platform-list {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+
+/* ---------- Motion: position on the page is the only clock ----------
+   Everything above is the finished state. One tip draws the tracks, three
+   quarters down the screen; it knocks each gate as it passes and draws the
+   finish line. Under Gate 06 the light comes up. Headings and numbers hold still. */
+@media screen and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
     .track {
       view-timeline: --row block;
+      view-timeline-inset: 0 26%;
     }
 
     .track-lines {
       animation: trackSkied linear both;
       animation-timeline: --row;
-      animation-range: entry 0% cover 42%;
+      animation-range: entry-crossing 0% entry-crossing 100%;
     }
 
-    .story-photo img {
-      transform-origin: 100% 50%;
-      animation: photoDrift linear both;
+    .season.is-away::before {
+      animation: lightRises linear both;
       animation-timeline: view();
+      animation-range: entry-crossing 0% entry-crossing 46vh;
+    }
+
+    .finish-line {
+      animation: finishDrawn linear both;
+      animation-timeline: view();
+      animation-range: entry-crossing 12vh entry-crossing 34vh;
+    }
+
+    @media (min-width: 960px) {
+      /* Nobody raced at 02 and 06, so nothing touches those gates. */
+      .track:not(.is-paused) .track-pole {
+        animation: gateKnocked linear both;
+        animation-timeline: --row;
+        animation-range: entry-crossing var(--air) entry-crossing calc(var(--air) + 190px);
+      }
+
+      .track.is-left {
+        --side: -1;
+      }
+
+      .story-photo.is-wide img {
+        transform-origin: 100% 50%;
+        animation: photoDrift linear both;
+        animation-timeline: view();
+      }
     }
   }
 }
@@ -928,62 +1056,90 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
   }
 }
 
-@keyframes photoDrift {
+@keyframes gateKnocked {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  30% {
+    rotate: calc(26deg * var(--side, 1));
+  }
+  65% {
+    rotate: calc(-7deg * var(--side, 1));
+  }
+}
+
+@keyframes lightRises {
   from {
-    transform: scale(1.12) translate3d(0, -3.5%, 0);
+    opacity: 0;
+    transform: scaleY(0.25);
   }
   to {
-    transform: scale(1.12) translate3d(0, 3.5%, 0);
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes finishDrawn {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes photoDrift {
+  from {
+    transform: scale(1.08) translate3d(0, -2.5%, 0);
+  }
+  to {
+    transform: scale(1.08) translate3d(0, 2.5%, 0);
+  }
+}
+
+/* ---------- Laptops down: a race takes two lines, so its name always has room ---------- */
+@media (max-width: 1359px) {
+  .race-sheet tbody tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    padding: 14px 0;
+    font-size: 14px;
+  }
+
+  .race-sheet tbody td:nth-child(2) {
+    grid-area: 1 / 1 / auto / 4;
+    font-size: 21px;
+  }
+
+  .race-sheet tbody td:last-child {
+    grid-area: 1 / 4;
+    font-size: 17px;
+  }
+
+  .race-sheet tbody td:nth-child(1),
+  .race-sheet tbody td:nth-child(3),
+  .race-sheet tbody td:nth-child(4) {
+    grid-row: 2;
+  }
+
+  .race-sheet tbody td:nth-child(4) {
+    grid-column: 3 / -1;
+  }
+
+  .race-sheet tbody .is-best td:last-child {
+    grid-area: 3 / 1 / auto / -1;
+    font-size: var(--headline);
   }
 }
 
 /* ---------- Tablets and phones ---------- */
-@media (max-width: 1279px) {
-  .sheet-gate {
-    display: none;
-  }
-
-  .is-sheet .track-pole {
-    display: block;
-  }
-
-  /* No room for the big number beside its row, so it takes a line of its own. */
-  .race-sheet,
-  .race-sheet tbody {
-    display: block;
-  }
-
-  .race-sheet tr {
-    display: grid;
-    grid-template-columns: 5em minmax(0, 1fr) 5em 4em 5em;
-    align-items: baseline;
-    padding: 16px 0;
-    border-top: 1px solid var(--color-line);
-  }
-
-  .race-sheet td,
-  .race-sheet .is-best td {
-    width: auto;
-    padding: 0;
-    border: 0;
-  }
-
-  .race-sheet .is-best td:last-child {
-    grid-column: 1 / -1;
-    padding-top: var(--space-3);
-    font-size: clamp(96px, 15vw, 150px);
-    text-align: left;
-  }
-
-  .is-coach .season-inner {
-    grid-template-columns: var(--when) var(--track) minmax(0, 1fr) minmax(0, 29vw);
-  }
-}
-
 @media (max-width: 959px) {
+  /* One text column, right of the tracks, from the first gate to the finish. */
   .course {
     --edge: var(--space-3);
-    --track: 44px;
+    --track: 32px;
+    --gap: 14px;
+    --lane: var(--edge);
     --air: clamp(56px, 14vw, 88px);
   }
 
@@ -1000,152 +1156,234 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
     justify-self: start;
   }
 
-  .slope-readout {
-    position: static;
-    width: auto;
-  }
-
-  .slope-value {
-    font-size: min(25vw, 23svh);
-  }
-
-  .slope-chart svg {
-    height: clamp(240px, 42svh, 380px);
+  .slope {
     margin-top: var(--space-4);
   }
 
+  .slope-readout {
+    left: 26%;
+  }
+
+  .slope-value {
+    font-size: clamp(56px, 18.5vw, 132px);
+  }
+
+  .story-row {
+    flex-direction: column;
+    margin-top: 0.6em;
+  }
+
+  .slope-chart svg {
+    height: clamp(300px, 45svh, 420px);
+  }
+
   .slope-ticks {
-    font-size: 11px;
+    font-size: 12px;
+  }
+
+  .course-splits {
+    gap: var(--space-4);
   }
 
   .course-splits tbody th,
   .course-splits td {
-    font-size: 15px;
+    font-size: 16px;
+  }
+
+  .course-log dl > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .season-inner,
   .is-coach .season-inner {
-    grid-template-columns: var(--track) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    column-gap: var(--space-3);
+    padding-inline: calc(var(--edge) + var(--track) + var(--gap)) var(--edge);
   }
 
-  .track {
-    grid-column: 1;
-    grid-row: 1 / span 3;
+  .season-inner > :not(.track, .sheet-gate, .finish-line) {
+    grid-area: auto;
   }
 
-  /* With no big mark, the third row is the results: the tracks stop above them. */
-  .season:not(:has(.season-mark)) .track {
-    grid-row: 1 / span 2;
-    margin-bottom: 0;
+  .season-when,
+  .is-coach .season-when {
+    flex-direction: row;
+    gap: var(--space-3);
+    padding: 0 0 var(--space-2);
   }
 
-  .track.is-right .track-pole {
-    left: 72%;
+  .season-copy {
+    margin-top: var(--space-3);
   }
 
-  .track.is-left .track-pole {
-    right: 72%;
+  .season-mark {
+    margin-top: var(--space-5);
+    text-align: left;
+  }
+
+  .season-mark b {
+    font-size: clamp(72px, 20vw, 132px);
+  }
+
+  .season-mark span {
+    margin-top: 12px;
+  }
+
+  .track-lines path {
+    stroke-width: 1;
   }
 
   .track-pole {
+    top: calc(var(--air) - 4px);
     height: 40px;
   }
 
   .track-pole::after {
     top: 6px;
-    width: 18px;
-    height: 13px;
+    border-width: 6px 7px;
   }
 
-  .season-when,
-  .season-body,
-  .season-mark,
-  .is-sheet .season-body {
-    grid-column: 2;
+  .track.is-right .track-pole,
+  .is-brief .track.is-right .track-pole {
+    left: 64%;
   }
 
-  .season-when {
-    flex-direction: row;
-    gap: var(--space-3);
-    padding: 0 0 var(--space-3);
+  .track.is-left .track-pole,
+  .is-brief .track.is-left .track-pole {
+    right: 64%;
   }
 
-  .season-mark {
-    padding-top: var(--space-5);
-    text-align: left;
-  }
-
-  .season-mark b {
-    font-size: clamp(76px, 22vw, 140px);
-  }
-
+  /* The figure and its label share a line. */
   .season.is-brief .season-mark {
-    padding-top: var(--space-3);
-  }
-
-  .season-extra {
-    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    margin-top: var(--space-3);
   }
 
   .story-photo.is-champion {
     width: auto;
-    margin-inline: calc(var(--edge) * -1);
+    margin: var(--space-5) calc(var(--edge) * -1) 0 calc((var(--edge) + var(--track) + var(--gap)) * -1);
+    aspect-ratio: 4 / 3;
+  }
+
+  .story-photo.is-champion img {
+    object-position: 30% 50%;
   }
 
   .story-cells {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4) var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: var(--space-4);
+  }
+
+  .story-cells li {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: center;
+    padding: 14px 0;
+    border-top: 1px solid var(--color-line);
   }
 
   .story-cells b {
-    font-size: clamp(34px, 10vw, 56px);
-  }
-
-  .story-results dl > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .is-glacier .season-extra {
-    margin-top: calc(62svh + 24px);
+    grid-row: span 2;
+    margin: 0;
+    font-size: 40px;
+    line-height: 1;
   }
 
   .story-photo.is-wide {
-    top: calc(var(--air) + 318px);
-    height: 74svh;
+    height: 58svh;
+    margin: calc(var(--space-5) * -1) calc(var(--edge) * -1) 0 calc((var(--edge) + var(--track) + var(--gap)) * -1);
+  }
+
+  .season.is-away .season-inner {
+    padding-block: var(--space-5) 210px;
+  }
+
+  .season.is-away .track-pole {
+    top: calc(var(--space-5) - 4px);
+  }
+
+  .season.is-away::before {
+    height: 200px;
+  }
+
+  .is-sheet {
+    --gate: clamp(104px, 31vw, 230px);
+  }
+
+  .is-sheet .season-inner {
+    padding-top: calc(var(--gate) * 1.75);
+    padding-bottom: var(--space-6);
+  }
+
+  .is-sheet .season-body {
+    max-width: none;
+  }
+
+  .race-sheet {
+    margin-top: var(--space-4);
+  }
+
+  .race-sheet tbody tr {
+    max-width: none;
+  }
+
+  .is-coach .season-inner {
+    padding: var(--air) var(--edge) 0;
   }
 
   .is-coach .story-link {
-    grid-column: 2;
+    margin-block: var(--space-3) var(--space-4);
   }
 
   .story-photo.is-bench {
-    grid-column: 1 / -1;
-    grid-row: auto;
-    margin: var(--space-5) calc(var(--edge) * -1) 0;
+    margin-inline: calc(var(--edge) * -1);
+    aspect-ratio: 4 / 3;
   }
 
   .course .contact h2 {
-    font-size: min(14.4vw, 96px);
+    font-size: min(15.4vw, 96px);
+  }
+
+  .contact-routes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: var(--space-5);
   }
 
   .contact-routes a {
-    grid-template-columns: minmax(0, 1fr);
+    border-color: var(--color-line);
+  }
+
+  .contact-routes b {
+    margin-top: 2px;
+    font-size: clamp(22px, 6.4vw, 34px);
   }
 
   .contact-foot {
     align-items: flex-start;
     flex-direction: column;
+    margin-top: var(--space-4);
+  }
+
+  .contact-foot li:nth-child(-n + 2) {
+    flex-basis: 100%;
   }
 
   .course + .site-legal-footer .site-legal-footer-inner {
-    padding-inline: var(--space-3);
+    margin-inline: var(--space-3);
+    padding-inline: 0;
   }
 }
 
 @media (max-width: 639px) {
+  .slope-ticks i {
+    display: none;
+  }
+
   .course-splits thead th,
   .course-splits tbody th,
   .course-splits td {
@@ -1154,33 +1392,6 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
 
   .course-splits tr > :first-child {
     padding-left: 0;
-  }
-
-  .race-sheet tr {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 2px var(--space-3);
-  }
-
-  .race-sheet td:nth-child(2) {
-    grid-area: 1 / 1 / auto / 4;
-  }
-
-  .race-sheet td:last-child {
-    grid-area: 1 / 4;
-    font-size: 17px;
-  }
-
-  .race-sheet td:nth-child(1),
-  .race-sheet td:nth-child(3),
-  .race-sheet td:nth-child(4) {
-    grid-row: 2;
-    font-size: 14px;
-  }
-
-  .race-sheet .is-best td:last-child {
-    grid-area: 3 / 1 / auto / -1;
-    padding-top: var(--space-3);
-    font-size: 27vw;
   }
 
   /* Number keys mean nothing on a phone. */
@@ -1196,7 +1407,13 @@ html:not([data-theme='snow']) .is-sheet .track.is-right .track-pole {
     font-size: 13px;
   }
 
-  .slope-ticks i {
-    display: none;
+  .course-splits thead th {
+    vertical-align: bottom;
+    white-space: normal;
+  }
+
+  .race-sheet tbody tr {
+    column-gap: var(--space-2);
+    font-size: 13px;
   }
 }
