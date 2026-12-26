@@ -138,7 +138,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '08': {
         years: '2026–2027',
         title: 'Now I coach',
-        copy: 'Head coach of the U18 FIS men at Mont Garceau, and still in the gates.',
+        copy: 'Head coach of eight U18 FIS men at Mont Garceau, and still in the gates.',
       },
     },
     raceLink: 'Open the 34.95 race →',
@@ -230,7 +230,7 @@ export const COURSE_STORY: Record<Locale, CourseStory> = {
       '08': {
         years: '2026–2027',
         title: 'Maintenant, j’entraîne',
-        copy: 'Entraîneur-chef des U18 FIS masculins au Mont Garceau, et toujours dans les portes.',
+        copy: 'Entraîneur-chef de huit coureurs U18 FIS au Mont Garceau, et toujours dans les portes.',
       },
     },
     raceLink: 'Voir la course à 34,95 →',
