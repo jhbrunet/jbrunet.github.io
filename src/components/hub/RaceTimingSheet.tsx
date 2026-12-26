@@ -217,6 +217,32 @@ export function RaceTimingSheet({
             )}
           </div>
 
+          <button
+            type="button"
+            className={`hub-mobile-filter-toggle ${
+              mobileFiltersOpen || activeMobileFilterCount > 0
+                ? 'is-active'
+                : ''
+            } ${activeMobileFilterCount > 0 ? 'has-overrides' : ''}`}
+            data-filters-active-count={activeMobileFilterCount}
+            aria-expanded={mobileFiltersOpen}
+            aria-label={t.filtersAria}
+            onClick={onToggleMobileFilters}
+          >
+            {activeMobileFilterCount > 0 && (
+              <span className="hub-filter-active-dot" aria-hidden="true" />
+            )}{' '}
+            <span>{t.filtersBtn}</span>
+            {activeMobileFilterCount > 0 && (
+              <>
+                {' '}
+                <span className="hub-filter-count-badge tabular-nums">
+                  {activeMobileFilterCount}
+                </span>
+              </>
+            )}
+          </button>{' '}
+
           <div
             className="hub-chip-group hub-status-group-desktop"
             role="group"
@@ -293,32 +319,6 @@ export function RaceTimingSheet({
               </button>{' '}
             </>
           )}
-
-          <button
-            type="button"
-            className={`hub-mobile-filter-toggle ${
-              mobileFiltersOpen || activeMobileFilterCount > 0
-                ? 'is-active'
-                : ''
-            } ${activeMobileFilterCount > 0 ? 'has-overrides' : ''}`}
-            data-filters-active-count={activeMobileFilterCount}
-            aria-expanded={mobileFiltersOpen}
-            aria-label={t.filtersAria}
-            onClick={onToggleMobileFilters}
-          >
-            {activeMobileFilterCount > 0 && (
-              <span className="hub-filter-active-dot" aria-hidden="true" />
-            )}{' '}
-            <span>{t.filtersBtn}</span>
-            {activeMobileFilterCount > 0 && (
-              <>
-                {' '}
-                <span className="hub-filter-count-badge tabular-nums">
-                  {activeMobileFilterCount}
-                </span>
-              </>
-            )}
-          </button>
         </div>
 
         {mobileFiltersOpen && (
@@ -582,7 +582,7 @@ export function RaceTimingSheet({
               <VirtualWindowList
                 ref={virtualListRef}
                 items={displayedRacers}
-                estimateSize={64}
+                estimateSize={isDesktopSplit ? 57 : 73}
                 overscan={isDesktopSplit ? 2 : 1}
                 getItemKey={(r) => r.rowKey}
                 renderItem={(racer, idx) => {

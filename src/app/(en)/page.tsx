@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+// Before the components: StartGateHero's snow-hero.css has to load after this
+import '@/styles/home.css';
 import { EditorialDualityBand } from '@/components/EditorialDualityBand';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SiteLegalFooter } from '@/components/SiteLegalFooter';

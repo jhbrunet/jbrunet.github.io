@@ -148,6 +148,8 @@ function isActiveBoardDate(boardDate: string, todayIso: string): boolean {
   return Math.abs(bMs - tMs) <= 86_400_000;
 }
 
+const SAMPLE_RACE_DATE = '2026-04-11';
+
 const LIVE_BOARD_POLL_MS = 25_000;
 const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
 
@@ -187,6 +189,9 @@ export const LiveBoard = memo(function LiveBoard({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [jumpingLatest, setJumpingLatest] = useState<boolean>(false);
+  const [jumpFellBack, setJumpFellBack] = useState<boolean>(false);
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
+  const [toolsRaceId, setToolsRaceId] = useState<string | null>(null);
   const [hasHydratedStore, setHasHydratedStore] = useState<boolean>(
     () => useHubStore.getState().liveRacesLoadedDate !== null
   );
@@ -215,6 +220,7 @@ export const LiveBoard = memo(function LiveBoard({
   const abortRef = useRef<AbortController | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const filtersBtnRef = useRef<HTMLButtonElement | null>(null);
   const hasSeededInitialRef = useRef<boolean>(false);
 
   const runBoardTransition = useCallback((fn: () => void) => {
@@ -247,6 +253,7 @@ export const LiveBoard = memo(function LiveBoard({
 
   const handleJumpToLatest = useCallback(async () => {
     setJumpingLatest(true);
+    setJumpFellBack(false);
     try {
       const res = await fetch(
         `/api/hub/races/latest-date?before=${encodeURIComponent(activeDate)}`,
@@ -257,7 +264,8 @@ export const LiveBoard = memo(function LiveBoard({
       const target =
         json.date && /^\d{4}-\d{2}-\d{2}$/.test(json.date)
           ? json.date
-          : '2026-04-11';
+          : SAMPLE_RACE_DATE;
+      if (target !== json.date) setJumpFellBack(true);
       setFilter('ALL');
       setDiscFilter('ALL');
       setGenderFilter('ALL');
@@ -268,7 +276,8 @@ export const LiveBoard = memo(function LiveBoard({
       setDiscFilter('ALL');
       setGenderFilter('ALL');
       setSearch('');
-      setDate('2026-04-11');
+      setDate(SAMPLE_RACE_DATE);
+      setJumpFellBack(true);
     } finally {
       setJumpingLatest(false);
     }
@@ -531,6 +540,29 @@ export const LiveBoard = memo(function LiveBoard({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [search, setSearch]);
+
+  const closeFilters = useCallback(() => {
+    setFiltersOpen(false);
+    filtersBtnRef.current?.focus();
+  }, []);
+
+  // Escape closes the phone filter panel and returns focus to its button.
+  // A search field that still holds text, or the open importer, handles Escape first.
+  useEffect(() => {
+    if (!filtersOpen || importerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || useHubStore.getState().mode !== 'LIVE') return;
+      if (document.activeElement === searchInputRef.current && search) return;
+      closeFilters();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [closeFilters, filtersOpen, importerOpen, search]);
+
+  // The "sample day" notice only makes sense while that day is on screen
+  useEffect(() => {
+    if (activeDate !== SAMPLE_RACE_DATE) setJumpFellBack(false);
+  }, [activeDate]);
 
   const baseRaces = useMemo(() => {
     if (!activeData) return [];
@@ -933,6 +965,19 @@ export const LiveBoard = memo(function LiveBoard({
     genderFilter !== 'ALL' ||
     search.trim().length > 0;
 
+  const activeFilterCount =
+    (fisOnly ? 1 : 0) +
+    (filter !== 'ALL' ? 1 : 0) +
+    (discFilter !== 'ALL' ? 1 : 0) +
+    (genderFilter !== 'ALL' ? 1 : 0);
+  // Everything that differs from the default board (search stays visible in its own field)
+  const filterSummary = [
+    filter !== 'ALL' ? t.filters[filter] : '',
+    discFilter !== 'ALL' ? t.disciplineNames[discFilter] : '',
+    genderFilter !== 'ALL' ? t.genders[genderFilter] : '',
+    fisOnly ? '' : t.nonFisIncluded,
+  ].filter(Boolean);
+
   const showDegradedStrip = Boolean(
     activeData &&
       (!activeData.sources.live_timing_ok ||
@@ -940,22 +985,26 @@ export const LiveBoard = memo(function LiveBoard({
         activeData.sources.fis_live_ok === false ||
         activeData.sources.aca_live_ok === false)
   );
-  const hasBoardRaces = baseRaces.length > 0;
   const hasHiddenNonFisRaces = Boolean(
     fisOnly &&
       activeData &&
       activeData.races.length > 0 &&
       baseRaces.length === 0
   );
-  const rawBoardStatus =
+  const boardTally =
     !loading && activeData
-      ? `${filteredCount}/${baseRaces.length} ${t.racesCountUnit}`
+      ? `${
+          filteredCount === baseRaces.length
+            ? filteredCount
+            : `${filteredCount} ${t.ofCount} ${baseRaces.length}`
+        } ${baseRaces.length === 1 ? t.racesCountUnitOne : t.racesCountUnit}`
       : '';
+  const rawBoardStatus = boardTally;
   const debouncedBoardStatus = useDebouncedValue(rawBoardStatus, 350);
 
   return (
     <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
-      {/* Command Bar: Date Steppers + Instant Search + Demo Shortcut */}
+      {/* Always visible: date stepper + today, then search + filters button (phones) */}
       <div className="hub-live-command">
         <div className="hub-date-stepper-wrap">
           <label htmlFor="hub-race-date" className="sr-only">
@@ -1012,194 +1061,257 @@ export const LiveBoard = memo(function LiveBoard({
           >
             {t.todayBtn}
           </button>
-          {isPreCachedBoardActive && (
-            <button
-              type="button"
-              className="hub-btn hub-btn-sm hub-btn-secondary"
-              onClick={() => {
-                setLiveSyncDates((prev) => ({ ...prev, [activeDate]: true }));
-                void loadRaces(activeDate);
-              }}
-            >
-              {t.syncLiveFeedsBtn}
-            </button>
-          )}
         </div>
 
-        <div className="hub-live-search-wrap">
-          <label htmlFor="hub-live-search" className="sr-only">
-            {t.searchLabel}
-          </label>
-          <input
-            ref={searchInputRef}
-            id="hub-live-search"
-            type="search"
-            data-hub-search="true"
-            className="hub-input hub-search-input"
-            placeholder={t.searchPlaceholder}
-            value={searchDraft}
-            onChange={(e) => {
-              const next = e.target.value;
-              setSearchDraft(next);
-              startTransition(() => setSearch(next));
-            }}
-          />
-          {searchDraft && (
-            <button
-              type="button"
-              className="hub-search-clear-btn"
-              aria-label={t.clearSearchAria}
-              onClick={() => {
-                setSearchDraft('');
-                startTransition(() => setSearch(''));
+        <div className="hub-live-search-row">
+          <div className="hub-live-search-wrap">
+            <label htmlFor="hub-live-search" className="sr-only">
+              {t.searchLabel}
+            </label>
+            <input
+              ref={searchInputRef}
+              id="hub-live-search"
+              type="search"
+              data-hub-search="true"
+              className="hub-input hub-search-input"
+              placeholder={t.searchPlaceholder}
+              value={searchDraft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSearchDraft(next);
+                startTransition(() => setSearch(next));
               }}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          data-startlist-import-trigger="true"
-          className="hub-btn hub-btn-sm hub-btn-secondary"
-          onClick={() => {
-            setImporterRaceId(null);
-            setImporterOpen(true);
-          }}
-        >
-          {t.importStartListBtn}
-        </button>
-
-        <button
-          type="button"
-          className={`hub-btn hub-btn-sm hub-demo-chip ${
-            hasBoardRaces ? 'hub-btn-ghost-demo' : 'hub-btn-accent'
-          }`}
-          onClick={() => {
-            setDate('2026-04-11');
-            onLoadDemoMsa();
-          }}
-        >
-          {t.demoBtn}
-        </button>
-      </div>
-
-      {/* Multi-Dimensional Filter Rail */}
-      <div className="hub-live-filters-stack">
-        <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
-          <button
-            type="button"
-            data-fis-only-toggle="true"
-            className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
-            onClick={() => runBoardTransition(toggleFisOnly)}
-            aria-pressed={fisOnly}
-            aria-label={t.fisOnlyAria}
-            title={t.fisOnlyTitle}
-          >
-            <span className="hub-fis-toggle-sq" aria-hidden="true" />
-            <span>{t.fisOnlyToggle}</span>
-          </button>
-
-          {(
-            [
-              ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
-              [
-                'RESULTS',
-                resultsCount > 0
-                  ? `${t.filters.RESULTS} (${resultsCount})`
-                  : t.filters.RESULTS,
-              ],
-              ['NA', t.filters.NA],
-              [
-                'CANCELLED',
-                cancelledCount > 0
-                  ? `${t.filters.CANCELLED} (${cancelledCount})`
-                  : t.filters.CANCELLED,
-              ],
-              ['ALL', t.filters.ALL],
-            ] as Array<[LiveFilter, string]>
-          ).map(([key, label]) => (
-            <Fragment key={key}>
+            />
+            {searchDraft && (
               <button
                 type="button"
-                className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
-                  key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
-                }`}
-                onClick={() => runBoardTransition(() => setFilter(key))}
-                aria-pressed={filter === key}
+                className="hub-search-clear-btn"
+                aria-label={t.clearSearchAria}
+                onClick={() => {
+                  setSearchDraft('');
+                  startTransition(() => setSearch(''));
+                }}
               >
-                {label}
-              </button>{' '}
-            </Fragment>
-          ))}
+                ×
+              </button>
+            )}
+          </div>
+          <button
+            ref={filtersBtnRef}
+            type="button"
+            className={`hub-btn hub-btn-sm hub-btn-secondary hub-filter-open-btn ${
+              filtersOpen ? 'is-open' : ''
+            }`}
+            aria-expanded={filtersOpen}
+            aria-controls="hub-live-filter-panel"
+            aria-label={`${t.filtersBtn} (${activeFilterCount}): ${t.filtersBtnScope}`}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {t.filtersBtn}
+            {activeFilterCount > 0 && (
+              <span className="hub-filter-open-count tabular-nums">{activeFilterCount}</span>
+            )}
+          </button>
         </div>
 
-        <div className="hub-subfilter-row">
-          <div className="hub-chip-group" role="group" aria-label={t.discFiltersAria}>
-            {(['ALL', 'SL', 'GS', 'SG', 'DH'] as LiveDisciplineFilter[]).map((d) => (
-              <Fragment key={d}>
-                <button
-                  type="button"
-                  className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
-                  aria-pressed={discFilter === d}
-                  onClick={() => runBoardTransition(() => setDiscFilter(d))}
-                >
-                  {t.disciplines[d]}
-                </button>{' '}
-              </Fragment>
-            ))}
-          </div>{' '}
+        {/* Collapsible on phones; hub.css keeps it open from 768px up */}
+        <div
+          id="hub-live-filter-panel"
+          className={`hub-live-filter-panel ${filtersOpen ? 'is-open' : ''}`}
+        >
+          <div className="hub-live-tools">
+            <button
+              type="button"
+              data-startlist-import-trigger="true"
+              className="hub-btn hub-btn-sm hub-btn-secondary"
+              onClick={() => {
+                setImporterRaceId(null);
+                setImporterOpen(true);
+              }}
+            >
+              {t.importStartListBtn}
+            </button>
 
-          <div className="hub-chip-group" role="group" aria-label={t.genderFiltersAria}>
-            {(['ALL', 'M', 'W'] as LiveGenderFilter[]).map((g) => (
-              <Fragment key={g}>
-                <button
-                  type="button"
-                  className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
-                  aria-pressed={genderFilter === g}
-                  onClick={() => runBoardTransition(() => setGenderFilter(g))}
-                >
-                  {t.genders[g]}
-                </button>{' '}
-              </Fragment>
-            ))}
-          </div>{' '}
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary hub-demo-chip"
+              aria-label={t.demoAria}
+              onClick={() => {
+                setDate(SAMPLE_RACE_DATE);
+                onLoadDemoMsa();
+              }}
+            >
+              {t.demoBtn}
+            </button>
+          </div>
 
-          <div className="hub-board-meta-strip">
-            <span className="hub-board-tally tabular-nums">
-              {!loading && activeData
-                ? `${filteredCount}/${baseRaces.length} ${t.racesCountUnit}`
-                : `— ${t.racesCountUnit}`}
-            </span>
-            <CacheStalenessBadge
-              origin={isPreCachedBoardActive ? 'indexeddb' : 'network'}
-              cachedAt={loadedAt}
-              locale={locale}
-            />
+          <div className="hub-live-filters">
+            <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
+              <button
+                type="button"
+                data-fis-only-toggle="true"
+                className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
+                onClick={() => runBoardTransition(toggleFisOnly)}
+                aria-pressed={fisOnly}
+                aria-label={t.fisOnlyAria}
+                title={t.fisOnlyTitle}
+              >
+                <span className="hub-fis-toggle-sq" aria-hidden="true" />
+                <span>{t.fisOnlyToggle}</span>
+              </button>
+              <span className="hub-filter-label" aria-hidden="true">
+                {t.statusGroupLabel}
+              </span>
+              {(
+                [
+                  ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
+                  [
+                    'RESULTS',
+                    resultsCount > 0
+                      ? `${t.filters.RESULTS} (${resultsCount})`
+                      : t.filters.RESULTS,
+                  ],
+                  ['NA', t.filters.NA],
+                  [
+                    'CANCELLED',
+                    cancelledCount > 0
+                      ? `${t.filters.CANCELLED} (${cancelledCount})`
+                      : t.filters.CANCELLED,
+                  ],
+                  ['ALL', t.filters.ALL],
+                ] as Array<[LiveFilter, string]>
+              ).map(([key, label]) => (
+                <Fragment key={key}>
+                  <button
+                    type="button"
+                    className={`hub-filter-btn ${filter === key ? 'is-active' : ''} ${
+                      key === 'LIVE' && liveCount > 0 ? 'has-live-count' : ''
+                    }`}
+                    onClick={() => runBoardTransition(() => setFilter(key))}
+                    aria-pressed={filter === key}
+                  >
+                    {label}
+                  </button>{' '}
+                </Fragment>
+              ))}
+            </div>
+
+            <div className="hub-subfilter-row">
+              <span className="hub-filter-label" aria-hidden="true">
+                {t.discGroupLabel}
+              </span>
+              <div className="hub-chip-group" role="group" aria-label={t.discFiltersAria}>
+                {(['ALL', 'SL', 'GS', 'SG', 'DH'] as LiveDisciplineFilter[]).map((d) => (
+                  <Fragment key={d}>
+                    <button
+                      type="button"
+                      className={`hub-micro-chip ${discFilter === d ? 'is-active' : ''}`}
+                      aria-pressed={discFilter === d}
+                      title={t.disciplineNames[d]}
+                      onClick={() => runBoardTransition(() => setDiscFilter(d))}
+                    >
+                      {t.disciplines[d]}
+                    </button>{' '}
+                  </Fragment>
+                ))}
+              </div>{' '}
+              <span className="hub-filter-label" aria-hidden="true">
+                {t.genderGroupLabel}
+              </span>
+              <div className="hub-chip-group" role="group" aria-label={t.genderFiltersAria}>
+                {(['ALL', 'M', 'W'] as LiveGenderFilter[]).map((g) => (
+                  <Fragment key={g}>
+                    <button
+                      type="button"
+                      className={`hub-micro-chip ${genderFilter === g ? 'is-active' : ''}`}
+                      aria-pressed={genderFilter === g}
+                      onClick={() => runBoardTransition(() => setGenderFilter(g))}
+                    >
+                      {t.genders[g]}
+                    </button>{' '}
+                  </Fragment>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="hub-btn hub-btn-sm hub-btn-secondary hub-filter-done-btn"
+              onClick={closeFilters}
+            >
+              {t.filtersShowPrefix} {boardTally || t.racesCountUnit}
+            </button>
           </div>
         </div>
+      </div>
 
-        {showDegradedStrip && activeData && (
-          <div className="hub-sources-banner" role="status">
-            <div className="hub-sources-badges">
-              {!activeData.sources.live_timing_ok && (
-                <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
-              )}
-              {!activeData.sources.fis_calendar_ok && (
-                <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
-              )}
-              {activeData.sources.fis_live_ok === false && (
-                <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
-              )}
-              {activeData.sources.aca_live_ok === false && (
-                <span className="hub-badge hub-badge-warning">{t.sourceAcaLiveDown}</span>
-              )}
-            </div>
-            <p className="hub-sources-hint">{t.degradedRecoveryHint}</p>
+      <div className="hub-board-meta-strip">
+        <span className="hub-board-tally tabular-nums">
+          {boardTally || `— ${t.racesCountUnit}`}
+          {fisOnly && <span className="hub-board-tally-fis"> · {t.fisOnlyToggle}</span>}
+        </span>
+        <CacheStalenessBadge
+          origin={isPreCachedBoardActive ? 'indexeddb' : 'network'}
+          cachedAt={loadedAt}
+          locale={locale}
+        />
+        {isPreCachedBoardActive && (
+          <button
+            type="button"
+            className="hub-btn hub-btn-sm hub-live-refresh-btn"
+            onClick={() => {
+              setLiveSyncDates((prev) => ({ ...prev, [activeDate]: true }));
+              void loadRaces(activeDate);
+            }}
+          >
+            {t.syncLiveFeedsBtn}
+          </button>
+        )}
+        {filterSummary.length > 0 && (
+          <div className="hub-filter-summary">
+            <span>{filterSummary.join(' · ')}</span>
+            <button
+              type="button"
+              className="hub-filter-reset-btn"
+              aria-label={t.resetFiltersBtn}
+              onClick={() =>
+                runBoardTransition(() => {
+                  resetAllFilters();
+                  setFisOnly(true);
+                })
+              }
+            >
+              {t.resetFiltersShort}
+            </button>
           </div>
         )}
       </div>
+
+      {jumpFellBack && activeDate === SAMPLE_RACE_DATE && (
+        <p className="hub-live-notice" role="alert">
+          {t.jumpLatestFallback}
+        </p>
+      )}
+
+      {showDegradedStrip && activeData && (
+        <div className="hub-sources-banner" role="status">
+          <div className="hub-sources-badges">
+            {!activeData.sources.live_timing_ok && (
+              <span className="hub-badge hub-badge-warning">{t.sourceLtDown}</span>
+            )}
+            {!activeData.sources.fis_calendar_ok && (
+              <span className="hub-badge hub-badge-warning">{t.sourceFisDown}</span>
+            )}
+            {activeData.sources.fis_live_ok === false && (
+              <span className="hub-badge hub-badge-warning">{t.sourceFisLiveDown}</span>
+            )}
+            {activeData.sources.aca_live_ok === false && (
+              <span className="hub-badge hub-badge-warning">{t.sourceAcaLiveDown}</span>
+            )}
+          </div>
+          <p className="hub-sources-hint">{t.degradedRecoveryHint}</p>
+        </div>
+      )}
 
       {/* Geometry-Matched Skeleton Loaders (Zero CLS) */}
       {loading && (
@@ -1243,8 +1355,9 @@ export const LiveBoard = memo(function LiveBoard({
             <button
               type="button"
               className="hub-btn hub-btn-accent"
+              aria-label={t.demoAria}
               onClick={() => {
-                setDate('2026-04-11');
+                setDate(SAMPLE_RACE_DATE);
                 onLoadDemoMsa();
               }}
             >
@@ -1266,7 +1379,11 @@ export const LiveBoard = memo(function LiveBoard({
       {!loading && !error && filteredCount === 0 && (
         <div className="hub-state-box">
           <div>
-            {hasHiddenNonFisRaces && !hasActiveSubFilters ? t.emptyFisOnly : t.empty}
+            {hasActiveSubFilters
+              ? t.empty
+              : hasHiddenNonFisRaces
+              ? t.emptyFisOnly
+              : t.emptyDay}
           </div>
           <div className="hub-empty-actions">
             {hasActiveSubFilters && (
@@ -1298,8 +1415,9 @@ export const LiveBoard = memo(function LiveBoard({
             <button
               type="button"
               className="hub-btn hub-btn-accent"
+              aria-label={t.demoAria}
               onClick={() => {
-                setDate('2026-04-11');
+                setDate(SAMPLE_RACE_DATE);
                 onLoadDemoMsa();
               }}
             >
@@ -1307,59 +1425,6 @@ export const LiveBoard = memo(function LiveBoard({
             </button>
           </div>
         </div>
-      )}
-
-      {/* Recently Viewed Races Strip (Hybrid IndexedDB) */}
-      {recentRaces.length > 0 && (
-        <section
-          className="hub-recent-races-strip"
-          aria-label={fullCopy.recentRaces.title}
-        >
-          <div className="hub-recent-races-head">
-            <span className="hub-field-label">
-              {fullCopy.recentRaces.title}
-            </span>
-            <span className="hub-race-subline">
-              {fullCopy.recentRaces.subtitle}
-            </span>
-          </div>
-          <div className="hub-recent-races-list">
-            {recentRaces.map((rec) => (
-              <div key={rec.cacheKey} className="hub-roster-chip-wrap">
-                <button
-                  type="button"
-                  className="hub-recent-race-card"
-                  aria-label={`${fullCopy.recentRaces.openAriaPrefix}: ${rec.title}`}
-                  onClick={() => onSelectRace(rec.selection)}
-                >
-                  <div className="hub-recent-race-top">
-                    <span className="hub-badge">{rec.discipline}</span>
-                    <CacheStalenessBadge
-                      origin="indexeddb"
-                      cachedAt={rec.savedAt}
-                      isFinalized={rec.isFinalized}
-                      locale={locale}
-                    />
-                  </div>
-                  <span className="hub-recent-race-title">{rec.title}</span>
-                  <span className="hub-recent-race-meta">{rec.metaLine}</span>
-                </button>
-                <button
-                  type="button"
-                  className="hub-roster-remove-btn"
-                  aria-label={`${fullCopy.recentRaces.removeAriaPrefix}: ${rec.title}`}
-                  onClick={() => {
-                    void import('@/lib/raceClientDb')
-                      .then((db) => db.removeRecentRace(rec.cacheKey))
-                      .then(() => refreshRecentRaces());
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
       )}
 
       {/* Urgency-Grouped Race Sections */}
@@ -1407,9 +1472,10 @@ export const LiveBoard = memo(function LiveBoard({
                       : null;
                   const sourceLabel = getSourceLabel(race);
                   const discCode = normalizeRaceDisc(race);
+                  const raceGender = normalizeRaceGender(race);
                   const metaTags = [
                     discCode,
-                    race.gender,
+                    raceGender ? t.genders[raceGender] : race.gender,
                     race.fis_category,
                     race.country,
                   ]
@@ -1423,7 +1489,9 @@ export const LiveBoard = memo(function LiveBoard({
                     cleanName.toLowerCase().includes(cleanResort.toLowerCase());
                   const resortLine = [
                     isResortInName ? '' : cleanResort,
-                    race.fis_codex ? `CODEX ${race.fis_codex}` : '',
+                    race.fis_codex ? `Codex ${race.fis_codex}` : '',
+                    // The footer already links the source when a feed is attached
+                    mergedLinks.length > 0 ? '' : sourceLabel,
                   ]
                     .map((part) => (part || '').trim())
                     .filter(Boolean)
@@ -1432,6 +1500,10 @@ export const LiveBoard = memo(function LiveBoard({
                   const dateTimeDisplay =
                     formatDateTimeIso(race.race_date ?? activeDate, race.start_time) ||
                     activeDate;
+                  // The board already shows its date: keep only the start time on the card
+                  const cardTime = dateTimeDisplay.startsWith(activeDate)
+                    ? dateTimeDisplay.slice(activeDate.length).trim()
+                    : dateTimeDisplay;
 
                   const pdfCount = race.pdf_reports?.length ?? 0;
                   const hasLiveLink =
@@ -1459,6 +1531,8 @@ export const LiveBoard = memo(function LiveBoard({
                       mergedLinks.length > 0 ||
                       canShowLinkControl
                   );
+                  const isToolsOpen =
+                    Boolean(race.daily_race_id) && toolsRaceId === race.daily_race_id;
                   const isLinkingThisRace =
                     Boolean(race.daily_race_id) &&
                     linkingRaceId === race.daily_race_id;
@@ -1511,35 +1585,34 @@ export const LiveBoard = memo(function LiveBoard({
                             </span>
                           )}
                         </div>
-                        <div className="hub-race-tags">
-                          {metaTags.map((tag, ti) => (
-                            <span
-                              key={`${tag}-${ti}`}
-                              className={`hub-race-tag ${ti === 0 ? 'is-disc' : ''}`}
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
                         <span className="hub-race-time tabular-nums">
-                          {dateTimeDisplay}
+                          {cardTime}
                         </span>
                       </div>
 
                       <div className="hub-race-name">{cleanName}</div>
 
                       <div className="hub-race-bottom">
-                        <span className="hub-race-resort">{resortLine || '—'}</span>
+                        <div className="hub-race-meta">
+                          <div className="hub-race-tags">
+                            {metaTags.map((tag, ti) => (
+                              <span
+                                key={`${tag}-${ti}`}
+                                className={`hub-race-tag ${ti === 0 ? 'is-disc' : ''}`}
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                          {resortLine && (
+                            <span className="hub-race-resort">{resortLine}</span>
+                          )}
+                        </div>
                         <span className="hub-race-bottom-right">
                           {showCommunityStartList && race.community_startlist && (
                             <span className="hub-race-pdf-tag tabular-nums">
                               {race.community_startlist.starter_count}{' '}
                               {t.startListStartersUnit}
-                            </span>
-                          )}
-                          {sourceLabel && (
-                            <span className="hub-race-source-tag">
-                              {sourceLabel}
                             </span>
                           )}
                           {pdfCount > 0 && (
@@ -1602,46 +1675,70 @@ export const LiveBoard = memo(function LiveBoard({
                             ))}
                           </div>
 
-                          <div className="hub-race-card-btns">
-                            {canImportStartList && race.daily_race_id && (
-                              <button
-                                type="button"
-                                className="hub-link-timing-btn"
-                                onClick={() => {
-                                  setImporterRaceId(race.daily_race_id!);
-                                  setImporterOpen(true);
-                                }}
-                              >
-                                {t.importStartListBtn}
-                              </button>
-                            )}
-                            {canShowLinkControl && race.daily_race_id && (
-                              <button
-                                type="button"
-                                className="hub-link-timing-btn"
-                                aria-expanded={isLinkingThisRace}
-                                onClick={() => {
-                                  if (isLinkingThisRace) {
-                                    setLinkingRaceId(null);
-                                    setLinkUrlDraft('');
-                                    setLinkError(null);
-                                  } else {
-                                    setLinkingRaceId(race.daily_race_id!);
-                                    setLinkUrlDraft('');
-                                    setLinkError(null);
-                                  }
-                                }}
-                              >
-                                {isLinkingThisRace
-                                  ? t.linkTimingCancel
-                                  : t.linkTimingBtn}
-                              </button>
-                            )}
-                          </div>
+                          {canShowLinkControl && race.daily_race_id && (
+                            <button
+                              type="button"
+                              className="hub-race-more-btn"
+                              aria-expanded={isToolsOpen}
+                              aria-controls={
+                                isToolsOpen
+                                  ? `hub-race-tools-${race.daily_race_id}`
+                                  : undefined
+                              }
+                              onClick={() =>
+                                setToolsRaceId(isToolsOpen ? null : race.daily_race_id!)
+                              }
+                            >
+                              {t.coachToolsBtn}
+                              <span aria-hidden="true">{isToolsOpen ? '−' : '+'}</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
-                      {isLinkingThisRace && race.daily_race_id && (
+                      {isToolsOpen && (
+                        <div
+                          id={`hub-race-tools-${race.daily_race_id}`}
+                          className="hub-race-card-btns"
+                        >
+                          {canImportStartList && race.daily_race_id && (
+                            <button
+                              type="button"
+                              className="hub-link-timing-btn"
+                              onClick={() => {
+                                setImporterRaceId(race.daily_race_id!);
+                                setImporterOpen(true);
+                              }}
+                            >
+                              {t.importStartListBtn}
+                            </button>
+                          )}
+                          {canShowLinkControl && race.daily_race_id && (
+                            <button
+                              type="button"
+                              className="hub-link-timing-btn"
+                              aria-expanded={isLinkingThisRace}
+                              onClick={() => {
+                                if (isLinkingThisRace) {
+                                  setLinkingRaceId(null);
+                                  setLinkUrlDraft('');
+                                  setLinkError(null);
+                                } else {
+                                  setLinkingRaceId(race.daily_race_id!);
+                                  setLinkUrlDraft('');
+                                  setLinkError(null);
+                                }
+                              }}
+                            >
+                              {isLinkingThisRace
+                                ? t.linkTimingCancel
+                                : t.linkTimingBtn}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {isToolsOpen && isLinkingThisRace && race.daily_race_id && (
                         <form
                           className="hub-link-form"
                           onSubmit={(e) =>
@@ -1684,6 +1781,56 @@ export const LiveBoard = memo(function LiveBoard({
             </div>
           ))}
         </div>
+      )}
+
+      {/* Recently Viewed Races Strip (Hybrid IndexedDB) */}
+      {recentRaces.length > 0 && (
+        <section
+          className="hub-recent-races-strip"
+          aria-label={fullCopy.recentRaces.title}
+        >
+          <div className="hub-recent-races-head">
+            <span className="hub-field-label">
+              {fullCopy.recentRaces.title}
+            </span>
+          </div>
+          <div className="hub-recent-races-list">
+            {recentRaces.map((rec) => (
+              <div key={rec.cacheKey} className="hub-roster-chip-wrap">
+                <button
+                  type="button"
+                  className="hub-recent-race-card"
+                  aria-label={`${fullCopy.recentRaces.openAriaPrefix}: ${rec.title}`}
+                  onClick={() => onSelectRace(rec.selection)}
+                >
+                  <div className="hub-recent-race-top">
+                    <span className="hub-badge">{rec.discipline}</span>
+                    <CacheStalenessBadge
+                      origin="indexeddb"
+                      cachedAt={rec.savedAt}
+                      isFinalized={rec.isFinalized}
+                      locale={locale}
+                    />
+                  </div>
+                  <span className="hub-recent-race-title">{rec.title}</span>
+                  <span className="hub-recent-race-meta">{rec.metaLine}</span>
+                </button>
+                <button
+                  type="button"
+                  className="hub-roster-remove-btn"
+                  aria-label={`${fullCopy.recentRaces.removeAriaPrefix}: ${rec.title}`}
+                  onClick={() => {
+                    void import('@/lib/raceClientDb')
+                      .then((db) => db.removeRecentRace(rec.cacheKey))
+                      .then(() => refreshRecentRaces());
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {importerOpen && (

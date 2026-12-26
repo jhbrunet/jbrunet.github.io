@@ -46,17 +46,87 @@
 }
 
 .hub-title {
-  font-family: var(--font-display);
-  font-size: clamp(32px, 8.2vw, 48px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
+  font-family: var(--font-poster);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
   color: var(--color-ink);
 }
 
-@media (min-width: 960px) {
+@media (min-width: 768px) {
   .hub-title {
-    font-size: var(--text-h2);
+    font-size: 44px;
+    line-height: 0.95;
+  }
+}
+
+/* Hub header: title, then one row of status, rosters and my-FIS */
+.hub-header-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.hub-header-lede {
+  min-width: 0;
+}
+
+.hub-header-lede .hub-page-tag {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hub-header-tools {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .hub-cockpit-header:not(.fis-calc-header) {
+    margin-bottom: var(--space-2);
+  }
+}
+
+@media (min-width: 768px) {
+  .hub-header-bar {
+    gap: var(--space-2);
+    padding-top: 0;
+  }
+
+  .hub-header-lede .hub-page-tag {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-bottom: 6px;
+    overflow: visible;
+    clip-path: none;
+    font-size: 12px;
+  }
+}
+
+/* Title and tools share one line once the longer French labels fit beside it */
+@media (min-width: 1200px) {
+  .hub-header-bar {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+
+  .hub-header-lede {
+    flex: 0 0 auto;
+  }
+
+  .hub-header-tools {
+    flex: 1 1 0;
   }
 }
 
@@ -137,8 +207,40 @@
   .hub-input,
   .hub-select {
     padding: 0 var(--space-3);
-    font-size: var(--text-small);
+    font-size: 15px;
   }
+}
+
+/* Gloved-hand targets on phones: every generic hub control is at least 48px tall */
+@media (max-width: 767px) {
+  .hub-cockpit .hub-input,
+  .hub-cockpit .hub-select,
+  .hub-cockpit .hub-btn,
+  .hub-cockpit .hub-btn-compact,
+  .hub-cockpit .hub-inline-link {
+    min-height: 48px;
+  }
+
+  .hub-cockpit .hub-btn {
+    min-width: 48px;
+  }
+}
+
+/* Labels name the number; the number carries the weight */
+.hub-cockpit .hub-field-label {
+  font-family: var(--font-body);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+}
+
+.hub-cockpit .hub-subhead {
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+  text-wrap: balance;
 }
 
 .hub-field-inline .hub-input,
@@ -161,7 +263,7 @@
 .hub-btn-compact {
   min-height: 44px;
   padding: 0 var(--space-2);
-  font-size: var(--text-micro);
+  font-size: 12px;
 }
 
 .hub-btn-ghost-demo {
@@ -270,9 +372,9 @@
   border: var(--border-thin);
   background-color: var(--color-surface);
   padding: var(--space-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  line-height: 1.4;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--color-ink-muted);
 }
 
@@ -416,17 +518,21 @@
 }
 
 .hub-race-heading {
-  font-family: var(--font-display);
-  font-size: clamp(18px, 4.6vw, 26px);
+  font-family: var(--font-poster);
+  font-size: clamp(26px, 6.6vw, 36px);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1;
+  letter-spacing: 0.005em;
   color: var(--color-ink);
+  text-wrap: balance;
 }
 
 .hub-race-subline {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: var(--text-small);
-  color: var(--color-ink-muted);
+  line-height: 1.35;
+  color: var(--color-ink-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 .hub-override-row {
@@ -441,8 +547,8 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  border: var(--border-strong);
-  background-color: var(--color-surface-deep);
+  border-top: var(--border-strong);
+  border-bottom: var(--border-thin);
   contain: layout style;
 }
 
@@ -455,15 +561,19 @@
   min-width: 0;
 }
 
+.hub-telemetry-strip .hub-stat-cell:first-child {
+  padding-left: 0;
+}
+
 .hub-stat-cell:last-child {
   border-right: none;
 }
 
 .hub-stat-label {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  letter-spacing: 0.02em;
+  line-height: 1.3;
   color: var(--color-ink-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -471,13 +581,19 @@
 }
 
 .hub-stat-value {
-  font-family: var(--font-mono);
-  font-size: var(--text-kpi-ribbon);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+  font-family: var(--font-poster);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
   color: var(--color-ink);
+  font-kerning: none;
   font-variant-numeric: tabular-nums;
+}
+
+.hub-telemetry-strip .hub-stat-value.is-accent {
+  font-size: 44px;
+  line-height: 0.95;
 }
 
 .hub-stat-value.is-accent {
@@ -485,9 +601,11 @@
 }
 
 .hub-stat-sub {
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: var(--text-small);
+  line-height: 1.3;
   color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .hub-badge-row {
@@ -524,8 +642,8 @@
 
 .hub-racer-name {
   font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--color-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -533,8 +651,8 @@
 }
 
 .hub-racer-meta {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 12px;
   color: var(--color-ink-faint);
 }
 
@@ -600,14 +718,15 @@
   border: var(--border-thin);
   background-color: var(--color-surface);
   padding: var(--space-2) var(--space-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
 }
 
 .hub-confidence-note {
-  margin-top: var(--space-2);
   font-family: var(--font-body);
-  font-size: var(--text-small);
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--color-ink-muted);
 }
 
@@ -620,38 +739,49 @@
 .hub-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: var(--border-thin);
+  border-top: var(--border-strong);
 }
 
 .hub-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-small);
+  font-size: 15px;
 }
 
 .hub-table th,
 .hub-table td {
-  padding: var(--space-2) var(--space-1);
-  border-bottom: var(--border-thin);
+  padding: 10px var(--space-1);
+  border-bottom: var(--border-subtle);
   text-align: left;
   white-space: nowrap;
-  vertical-align: top;
+  vertical-align: baseline;
 }
 
 .hub-table th:first-child,
 .hub-table td:first-child {
-  padding-left: var(--space-2);
+  padding-left: 0;
 }
 
 .hub-table th:last-child,
 .hub-table td:last-child {
-  padding-right: var(--space-2);
+  padding-right: 0;
 }
 
 .hub-table th {
-  font-family: var(--font-mono);
+  padding-block: 6px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--color-ink-faint);
-  background-color: var(--color-surface);
+}
+
+.hub-table td.hub-mono {
+  font-family: var(--font-poster);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-kerning: none;
 }
 
 .hub-table .hub-col-num {
@@ -671,8 +801,8 @@
 
 .hub-cell-sub {
   display: block;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 12px;
   color: var(--color-ink-faint);
   margin-top: 2px;
 }
@@ -701,51 +831,47 @@
 }
 
 .hub-threat-item {
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  padding: var(--space-3);
+  border-bottom: var(--border-thin);
+  padding: var(--space-2) 0 var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 
 .hub-threat-name {
-  font-weight: 500;
+  font-size: var(--text-body);
+  font-weight: 600;
   color: var(--color-ink);
 }
 
 .hub-threat-note {
-  font-size: var(--text-small);
+  font-size: 15px;
   color: var(--color-ink-muted);
 }
 
 /* Calc Cards, Forms & Sliders */
 .hub-card {
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  padding: var(--space-3);
+  border-top: var(--border-strong);
+  padding: var(--space-3) 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
 }
 
-@media (min-width: 640px) {
-  .hub-card {
-    padding: var(--space-4);
-  }
-}
-
 .hub-card-title {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  font-weight: 600;
-  color: var(--color-accent);
-  letter-spacing: 0.06em;
+  font-family: var(--font-poster);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+  text-wrap: balance;
 }
 
 .hub-explainer-body {
-  font-size: var(--text-small);
+  max-width: 68ch;
+  font-size: 15px;
   color: var(--color-ink-muted);
   line-height: 1.55;
 }
@@ -797,15 +923,16 @@
 }
 
 .hub-slider-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
   color: var(--color-accent);
 }
 
 .hub-range-slider {
   width: 100%;
-  height: 36px;
+  height: 48px;
   accent-color: var(--color-accent);
   cursor: pointer;
   background: transparent;
@@ -815,7 +942,7 @@
 .hub-athlete-pts-mini {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-1) var(--space-3);
   color: var(--color-ink-muted);
 }
 
@@ -824,12 +951,15 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-3);
-  border-bottom: var(--border-thin);
-  padding-bottom: var(--space-3);
+}
+
+.hub-profile-head .hub-race-heading {
+  font-size: clamp(36px, 10vw, 56px);
+  line-height: 0.95;
 }
 
 .hub-profile-code {
-  color: var(--color-accent);
+  color: var(--color-ink-faint);
   margin-bottom: var(--space-1);
 }
 
@@ -875,6 +1005,27 @@
   color: var(--color-ink-faint);
   padding-left: var(--space-2);
   border-left: var(--border-thin);
+}
+
+/* Keyboard hints: hidden on small screens only (the site menu has the same toggle). */
+.hub-kbd-group {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .hub-kbd-group {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .hub-kbd-group .hub-kbd-toggle {
+    min-height: 48px;
+    background-color: transparent;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-ink-muted);
+  }
 }
 
 .hub-kbd-toggle {
@@ -987,33 +1138,100 @@
   background-color: var(--color-signal-danger);
 }
 
+/* Hub header status: plain text beside the two buttons. Its row height is fixed and
+   it absorbs all width changes, so the late health response moves nothing. */
+.hub-cockpit .hub-header-tools .hub-health-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: normal;
+}
+
+.hub-header-tools .hub-health-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: normal;
+}
+
+@media (min-width: 1200px) {
+  .hub-cockpit .hub-header-tools .hub-health-pill {
+    justify-content: flex-end;
+    margin-right: var(--space-2);
+  }
+}
+
 /* My FIS Quick Profile Trigger & Inline Bar */
-.hub-myfis-trigger {
-  min-height: 44px;
-  min-width: 44px;
+.hub-myfis-trigger,
+.hub-roster-trigger {
+  flex: 0 0 auto;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
-  color: var(--color-ink-muted);
+  color: var(--color-ink);
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-align: left;
+  white-space: nowrap;
+  touch-action: manipulation;
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   transition: border-color var(--dur-fast) var(--ease-physical),
               color var(--dur-fast) var(--ease-physical),
               background-color var(--dur-fast) var(--ease-physical);
 }
 
-.hub-myfis-trigger:hover {
+.hub-myfis-label {
+  font-weight: 500;
+  color: var(--color-ink-faint);
+}
+
+/* Wide enough for a 7-digit FIS code, so filling it in does not resize the button */
+.hub-myfis-value {
+  min-width: 7ch;
+}
+
+.hub-myfis-label-short {
+  display: inline;
+}
+
+.hub-myfis-label-long {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .hub-myfis-label-short {
+    display: none;
+  }
+
+  .hub-myfis-label-long {
+    display: inline;
+  }
+}
+
+.hub-myfis-trigger:hover,
+.hub-roster-trigger:hover {
   border-color: var(--color-line-strong);
   color: var(--color-ink);
   background-color: var(--color-surface);
 }
 
-.hub-myfis-trigger.is-set {
+.hub-myfis-trigger.is-set,
+.hub-roster-trigger.is-active {
   border-color: var(--color-positive-border);
   background-color: var(--color-positive-subtle);
   color: var(--color-signal-positive);
@@ -1025,7 +1243,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-2);
+  margin-top: var(--space-2);
   background-color: var(--color-surface-deep);
   border: var(--border-strong);
 }
@@ -1042,11 +1260,23 @@
   gap: var(--space-1);
 }
 
+@media (max-width: 767px) {
+  .hub-myfis-bar .hub-input,
+  .hub-myfis-actions .hub-btn {
+    min-height: 48px;
+    min-width: 48px;
+  }
+
+  .hub-myfis-actions .hub-btn {
+    font-size: 12px;
+  }
+}
+
 .hub-btn-sm {
   min-height: 44px;
   min-width: 44px;
   padding: 0 var(--space-2);
-  font-size: var(--text-micro);
+  font-size: var(--text-small);
 }
 
 /* Architectural Underline Switchboard (Eliminates heavy bordered box row) */
@@ -1141,7 +1371,7 @@
 }
 
 .hub-tab-count {
-  font-size: var(--text-micro);
+  font-size: 12px;
   color: var(--color-accent);
   font-weight: 600;
 }
@@ -1154,22 +1384,23 @@
   gap: 0;
   border-bottom: var(--border-thin);
   padding-bottom: 0;
-  background-color: var(--color-surface-deep);
+  background-color: transparent;
 }
 
 .hub-cockpit .hub-subtab-btn {
   flex: 1 1 0;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 var(--space-2);
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 var(--space-1);
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   margin-bottom: -1px;
   background-color: transparent;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-family: var(--font-poster);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
   color: var(--color-ink-faint);
   display: inline-flex;
   align-items: center;
@@ -1188,7 +1419,7 @@
 
   .hub-cockpit .hub-subtab-btn {
     flex: 0 0 auto;
-    font-size: var(--text-small);
+    font-size: 18px;
     padding: 0 var(--space-2);
   }
 }
@@ -1200,22 +1431,13 @@
 
 .hub-cockpit .hub-subtab-btn.is-active {
   color: var(--color-ink);
-  font-weight: 600;
-  border-bottom-color: var(--color-ink);
-  background-color: var(--color-surface);
-}
-
-@media (min-width: 640px) {
-  .hub-cockpit .hub-subtab-btn.is-active {
-    background-color: transparent;
-    border-bottom-color: var(--color-accent);
-  }
+  border-bottom-color: var(--color-accent);
 }
 
 /* 3-Tier Surface Depth Utilities & Semantic Signal Badges */
 .hub-cockpit .hub-stat-value.is-hero {
-  font-size: var(--text-kpi-hero);
-  line-height: 1;
+  font-size: 44px;
+  line-height: 0.95;
 }
 
 .hub-cockpit .hub-stat-value.is-positive {
@@ -1286,28 +1508,6 @@
 
 
 /* ---------- Phase 2A: LIVE Race Board Cockpit ---------- */
-.hub-live-panel {
-  gap: var(--space-3);
-}
-
-.hub-live-command {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-2);
-  background-color: var(--color-surface-deep);
-  border: var(--border-thin);
-}
-
-@media (min-width: 768px) {
-  .hub-live-command {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    padding: var(--space-2) var(--space-3);
-    gap: var(--space-3);
-  }
-}
-
 .hub-date-stepper-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -1449,12 +1649,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 /* Filter Rail */
-.hub-live-filters-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 .hub-subfilter-row {
   display: flex;
   flex-wrap: wrap;
@@ -1502,14 +1696,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   font-weight: 600;
   background-color: var(--color-ink);
   border-color: var(--color-ink);
-}
-
-.hub-board-tally {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
-  color: var(--color-ink-faint);
 }
 
 .hub-sources-banner {
@@ -1828,6 +2014,100 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-skel-h16 { height: 16px; }
 .hub-skel-h20 { height: 22px; }
 
+/* Panel placeholders shown while a tab's code loads (sized to the real panel) */
+.hub-skel-panel {
+  pointer-events: none;
+}
+
+.hub-skel-panel.hub-calc-suite {
+  min-height: 1170px;
+}
+
+.hub-skel-note {
+  width: 100%;
+  height: 156px;
+}
+
+@media (min-width: 960px) {
+  .hub-skel-panel.hub-calc-suite {
+    min-height: 700px;
+  }
+
+  .hub-skel-note {
+    height: 78px;
+  }
+}
+
+.hub-skel-panel .hub-field {
+  gap: var(--space-2);
+}
+
+.hub-skel-line {
+  height: 12px;
+  margin-block: 2px;
+}
+
+.hub-skel-label {
+  height: 14px;
+}
+
+.hub-skel-control {
+  width: 100%;
+  height: 44px;
+}
+
+.hub-skel-btn {
+  width: 110px;
+  height: 44px;
+}
+
+@media (max-width: 767px) {
+  .hub-skel-control,
+  .hub-skel-btn {
+    height: 48px;
+  }
+}
+
+.hub-skel-btn.is-wide {
+  width: 180px;
+}
+
+.hub-skel-kpi {
+  height: 40px;
+}
+
+.hub-skel-slider {
+  width: 100%;
+  height: 148px;
+}
+
+.hub-skel-stack,
+.hub-skel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hub-skel-rows {
+  gap: 0;
+  border-top: var(--border-thin);
+}
+
+.hub-skel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  border-bottom: var(--border-subtle);
+}
+
+@media (min-width: 640px) {
+  .hub-skel-mobile-only {
+    display: none;
+  }
+}
+
 /* ---------- Phase 2B: RACE Live Telemetry Sheet & Split-Pane Cockpit ---------- */
 .hub-race-subline-row {
   display: flex;
@@ -1836,42 +2116,30 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-2);
 }
 
-.hub-sync-age {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
-  color: var(--color-signal-positive);
-  padding: 2px 6px;
-  border: var(--border-positive);
-  background-color: var(--color-positive-subtle);
+.hub-sync-age,
+.hub-sync-pill {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
-.hub-sync-age.is-warning {
-  color: var(--color-signal-warning);
-  border-color: var(--color-warning-border);
-  background-color: var(--color-warning-subtle);
+.hub-sync-age {
+  color: var(--color-signal-positive);
 }
 
 .hub-sync-pill {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
   color: var(--color-ink-muted);
-  padding: 2px 6px;
-  border: var(--border-subtle);
-  background-color: var(--color-surface);
 }
 
 .hub-sync-pill.is-archive {
   color: var(--color-signal-positive);
-  border: var(--border-positive);
-  background-color: var(--color-positive-subtle);
 }
 
+.hub-sync-age.is-warning,
 .hub-sync-pill.is-warning {
   color: var(--color-signal-warning);
-  border-color: var(--color-warning-border);
-  background-color: var(--color-warning-subtle);
+  font-weight: 600;
 }
 
 /* Horizontally Scrollable Action Pill Strip with Right-Edge Alpha Fade Mask & Unclipped Reports Menu */
@@ -1900,7 +2168,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-report-link {
-  min-height: 44px;
+  min-height: 48px;
   padding: var(--space-2) var(--space-3);
   border-bottom: var(--border-subtle);
   display: flex;
@@ -1932,8 +2200,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   padding: var(--space-2) var(--space-3);
   border: var(--border-warning);
   background-color: var(--color-warning-subtle);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
   color: var(--color-signal-warning);
 }
 
@@ -1943,7 +2212,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   top: calc(var(--topbar-hub-height) + env(safe-area-inset-top, 0px));
   z-index: 25;
   padding: var(--space-1) var(--space-2);
-  border: var(--border-accent);
   border-left: 3px solid var(--color-accent);
   background-color: var(--color-surface-elevated);
   display: flex;
@@ -1971,10 +2239,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-oncourse-label,
 .hub-oncourse-label-short {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-family: var(--font-poster);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--color-accent);
   white-space: nowrap;
 }
@@ -1994,8 +2262,13 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-oncourse-label-short {
-    font-size: 10px;
-    letter-spacing: 0.03em;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  /* Shorten the name first so the running clock is always whole */
+  .hub-oncourse-strip .hub-oncourse-name {
+    max-width: clamp(64px, calc(100vw - 250px), 116px);
   }
 }
 
@@ -2010,13 +2283,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-oncourse-count {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-poster);
+  font-size: 16px;
   font-weight: 700;
-  padding: 1px 5px;
-  border: var(--border-accent);
-  background-color: var(--color-accent-dim);
-  color: var(--color-accent);
+  line-height: 1;
+  color: var(--color-ink);
 }
 
 .hub-oncourse-items {
@@ -2037,10 +2308,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-oncourse-chip {
   flex: 0 0 auto;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
-  border: var(--border-thin);
+  border: 1px solid transparent;
   background-color: var(--color-surface-deep);
   display: inline-flex;
   flex-wrap: nowrap;
@@ -2059,14 +2330,16 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-oncourse-bib {
+  font-family: var(--font-poster);
+  font-size: 18px;
   color: var(--color-accent);
-  font-weight: 600;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
 .hub-oncourse-name {
   font-family: var(--font-body);
-  font-size: var(--text-small);
+  font-size: 15px;
   font-weight: 600;
   color: var(--color-ink);
   max-width: 116px;
@@ -2100,12 +2373,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-oncourse-metric {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  padding: 2px 5px;
-  border: var(--border-accent);
-  background-color: var(--color-accent-subtle);
+  font-family: var(--font-poster);
+  font-size: 18px;
+  font-weight: 700;
+  font-kerning: none;
   color: var(--color-accent);
   white-space: nowrap;
   flex-shrink: 0;
@@ -2113,8 +2384,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-oncourse-summary {
   flex: 1 1 auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0 var(--space-1);
   display: inline-flex;
   align-items: center;
@@ -2125,16 +2396,16 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-oncourse-more {
   color: var(--color-ink-faint);
-  font-size: var(--text-micro);
+  font-size: var(--text-small);
   flex-shrink: 0;
 }
 
 .hub-oncourse-toggle {
   flex-shrink: 0;
-  min-width: 44px;
-  min-height: 44px;
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
+  min-width: 48px;
+  min-height: 48px;
+  border: 1px solid transparent;
+  background-color: transparent;
   color: var(--color-ink-muted);
   font-family: var(--font-mono);
   font-size: var(--text-body);
@@ -2156,8 +2427,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 /* Sticky MY RACERS Watchlist Strip */
 .hub-watchlist-strip {
   padding: var(--space-2) var(--space-3);
-  border: var(--border-thin);
-  border-left: 2px solid var(--color-signal-positive);
+  border-left: 3px solid var(--color-signal-positive);
   background-color: var(--color-surface-deep);
   display: flex;
   flex-direction: column;
@@ -2172,11 +2442,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-watchlist-clear {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: var(--text-small);
   color: var(--color-ink-faint);
   border: var(--border-subtle);
 }
@@ -2193,14 +2463,14 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-watchlist-card {
-  min-height: 44px;
+  min-height: 48px;
   padding: var(--space-1) var(--space-2);
-  border: var(--border-thin);
+  border: 1px solid transparent;
   background-color: var(--color-surface);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-small);
+  font-size: 15px;
   transition: border-color var(--dur-fast) var(--ease-physical),
               background-color var(--dur-fast) var(--ease-physical);
 }
@@ -2211,17 +2481,26 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   background-color: var(--color-surface-elevated);
 }
 
+.hub-wl-rk,
+.hub-wl-time,
+.hub-wl-pts {
+  font-family: var(--font-poster);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
+}
+
 .hub-wl-rk {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-accent);
-  font-weight: 600;
+  color: var(--color-ink);
 }
 
 .hub-wl-name {
   font-family: var(--font-body);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-ink);
   display: inline-flex;
   align-items: center;
@@ -2234,10 +2513,13 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-wl-pts {
   color: var(--color-ink);
-  font-weight: 600;
 }
 
-/* Sheet Controls, Single-Row Mobile Utility Bar & Expandable Filter/Sort Drawer */
+.hub-wl-pts .hub-inline-delta {
+  margin-left: 6px;
+}
+
+/* Sheet Controls: search and filters on the first row, view toggles on the second */
 .hub-sheet-controls-wrap {
   display: flex;
   flex-direction: column;
@@ -2253,8 +2535,22 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-sheet-controls .hub-sheet-search-wrap {
-  flex: 1 1 110px;
+  flex: 1 1 60%;
   min-width: 0;
+}
+
+.hub-sheet-controls .hub-micro-chip,
+.hub-mobile-filter-drawer .hub-micro-chip,
+.hub-sheet-controls .hub-pinned-filter-btn,
+.hub-sheet-controls .hub-run1-doubled-btn,
+.hub-mobile-filter-toggle,
+.hub-sort-pill {
+  min-height: 48px;
+  min-width: 48px;
+  font-family: var(--font-poster);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .hub-status-group-desktop {
@@ -2270,17 +2566,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-mobile-filter-toggle {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 8px;
+  padding: 0 14px;
   flex-shrink: 0;
-  border: var(--border-thin);
+  border: var(--border-strong);
   background-color: var(--color-surface-deep);
-  color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  color: var(--color-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2295,7 +2585,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   background-color: var(--color-ink);
   color: var(--color-bg);
   border-color: var(--color-ink);
-  font-weight: 600;
 }
 
 .hub-filter-active-dot {
@@ -2309,10 +2598,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
-  font-size: 10px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 13px;
   font-weight: 700;
   background-color: var(--color-accent);
   color: var(--color-bg);
@@ -2334,10 +2623,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-drawer-section-lbl {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  letter-spacing: 0.02em;
   color: var(--color-ink-faint);
 }
 
@@ -2366,20 +2654,20 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-drawer-rules-grid .hub-select.is-compact {
   flex: 1 1 auto;
-  min-height: 44px;
+  min-height: 48px;
 }
 
 .hub-drawer-reset-btn {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
   border: var(--border-accent);
   background-color: var(--color-accent-subtle);
   color: var(--color-accent);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-family: var(--font-poster);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -2395,22 +2683,20 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-mobile-rules-bar {
   display: flex;
   flex-direction: column;
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
+  border-bottom: var(--border-thin);
 }
 
 .hub-mobile-rules-toggle {
-  min-height: 44px;
-  padding: 0 var(--space-2);
+  min-height: 48px;
+  padding: 0;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 15px;
   font-weight: 500;
-  letter-spacing: 0.06em;
   color: var(--color-ink-muted);
 }
 
@@ -2441,13 +2727,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-timemode-group .hub-micro-chip {
-    padding: 0 5px;
-    font-size: 10px;
+    padding: 0 6px;
   }
 
   .hub-mobile-filter-toggle {
-    padding: 0 6px;
-    font-size: 10px;
+    padding: 0 10px;
   }
 }
 
@@ -2459,6 +2743,14 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   .hub-sheet-controls {
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .hub-sheet-controls .hub-sheet-search-wrap {
+    flex: 1 1 200px;
+  }
+
+  .hub-sheet-controls .hub-sheet-search {
+    min-height: 48px;
   }
 
   .hub-status-group-desktop {
@@ -2479,14 +2771,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-sort-pill {
-  min-height: 44px;
-  min-width: 44px;
   padding: 0 var(--space-2);
-  border: var(--border-subtle);
+  border: var(--border-thin);
   background-color: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  color: var(--color-ink-faint);
+  color: var(--color-ink-muted);
   transition: color var(--dur-fast) var(--ease-physical),
               background-color var(--dur-fast) var(--ease-physical),
               border-color var(--dur-fast) var(--ease-physical);
@@ -2501,7 +2789,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   border-color: var(--color-ink);
   background-color: var(--color-ink);
   color: var(--color-bg);
-  font-weight: 600;
 }
 
 /* Split-Pane Desktop Cockpit (>= 1200px) */
@@ -2544,7 +2831,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 /* Timing Sheet Table Geometry (Zero overflow at 320px; >= 96px name width guaranteed; generous TIME <-> EXP PTS gutter) */
 .hub-cockpit .hub-sheet-list {
-  border: var(--border-thin);
   border-top: var(--border-strong);
   background-color: var(--color-bg);
   font-variant-numeric: tabular-nums;
@@ -2552,11 +2838,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-cockpit .hub-sheet-head {
   display: grid;
-  grid-template-columns: 34px 20px minmax(96px, 1fr) 50px 52px 8px;
+  grid-template-columns: 28px 22px minmax(96px, 1fr) 58px 54px 8px;
   align-items: center;
-  column-gap: 3px;
-  padding: 0 3px 0 5px;
-  background-color: var(--color-surface-deep);
+  column-gap: 4px;
+  padding: 0 0 0 7px;
   border-bottom: var(--border-thin);
 }
 
@@ -2567,17 +2852,16 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-pin-btn {
-  width: 44px;
-  min-width: 44px;
+  width: 48px;
+  min-width: 48px;
   min-height: 52px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 18px;
   color: var(--color-ink-subtle);
-  background-color: var(--color-surface-deep);
-  border-right: var(--border-subtle);
+  background-color: transparent;
   transition: color var(--dur-fast) var(--ease-physical),
               background-color var(--dur-fast) var(--ease-physical);
 }
@@ -2598,18 +2882,18 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   width: 100%;
   text-align: left;
   display: grid;
-  grid-template-columns: 34px 20px minmax(96px, 1fr) 50px 52px 8px;
+  grid-template-columns: 28px 22px minmax(96px, 1fr) 58px 54px 8px;
   align-items: center;
-  column-gap: 3px;
-  padding: var(--space-2) 3px var(--space-2) 2px;
-  min-height: 52px;
+  column-gap: 4px;
+  padding: var(--space-2) 0 var(--space-2) 4px;
+  min-height: 56px;
   border-left: 3px solid transparent;
   background-color: var(--color-bg);
 }
 
 .hub-head-pts,
 .hub-racer-pts {
-  padding-left: 6px;
+  padding-left: 4px;
 }
 
 .hub-col-wide-only {
@@ -2617,27 +2901,20 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 @media (min-width: 360px) {
-  .hub-cockpit .hub-sheet-head {
-    grid-template-columns: 36px 22px minmax(96px, 1fr) 54px 56px 8px;
-    column-gap: 3px;
-    padding: 0 4px 0 6px;
-  }
-
+  .hub-cockpit .hub-sheet-head,
   .hub-cockpit .hub-racer-row {
-    grid-template-columns: 36px 22px minmax(96px, 1fr) 54px 56px 8px;
-    column-gap: 3px;
-    padding: var(--space-2) 4px var(--space-2) 3px;
+    grid-template-columns: 30px 26px minmax(96px, 1fr) 62px 62px 8px;
   }
 
   .hub-head-pts,
   .hub-racer-pts {
-    padding-left: 10px;
+    padding-left: 8px;
   }
 }
 
 @media (min-width: 480px) {
   .hub-cockpit .hub-sheet-head.has-pin-col {
-    grid-template-columns: 44px 56px 40px minmax(0, 1fr) 74px 72px 14px;
+    grid-template-columns: 48px 56px 40px minmax(0, 1fr) 78px 80px 14px;
     column-gap: 6px;
     padding: 0 var(--space-2) 0 0;
   }
@@ -2648,7 +2925,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit .hub-racer-row {
-    grid-template-columns: 56px 40px minmax(0, 1fr) 74px 72px 14px;
+    grid-template-columns: 56px 40px minmax(0, 1fr) 78px 80px 14px;
     column-gap: 6px;
     padding: var(--space-2);
   }
@@ -2661,23 +2938,24 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 @media (min-width: 640px) {
   .hub-cockpit .hub-sheet-head.has-pin-col {
-    grid-template-columns: 44px 62px 42px minmax(0, 1fr) 80px 76px 16px;
+    grid-template-columns: 48px 62px 42px minmax(0, 1fr) 88px 88px 16px;
     column-gap: var(--space-2);
   }
 
   .hub-cockpit .hub-racer-row {
-    grid-template-columns: 62px 42px minmax(0, 1fr) 80px 76px 16px;
+    grid-template-columns: 62px 42px minmax(0, 1fr) 88px 88px 16px;
     column-gap: var(--space-2);
   }
 }
 
 .hub-head-sort-btn {
-  min-height: 44px;
+  min-height: 48px;
   min-width: 44px;
-  padding: 0 2px;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.05em;
+  padding: 0;
+  font-family: var(--font-poster);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--color-ink-faint);
   display: inline-flex;
   align-items: center;
@@ -2693,13 +2971,27 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-head-static {
   min-height: 28px;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-family: var(--font-poster);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--color-ink-faint);
   display: inline-flex;
   align-items: center;
+}
+
+@media (max-width: 479px) {
+  .hub-head-static {
+    font-size: 14px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .hub-head-static {
+    font-size: 13px;
+  }
 }
 
 .hub-head-time.is-diff-mode {
@@ -2729,11 +3021,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-cockpit .hub-sheet-head.has-pin-col {
-    grid-template-columns: 44px 62px 42px minmax(0, 1fr) 74px 74px 82px 76px 16px;
+    grid-template-columns: 48px 62px 42px minmax(0, 1fr) 80px 80px 88px 88px 16px;
   }
 
   .hub-cockpit .hub-racer-row {
-    grid-template-columns: 62px 42px minmax(0, 1fr) 74px 74px 82px 76px 16px;
+    grid-template-columns: 62px 42px minmax(0, 1fr) 80px 80px 88px 88px 16px;
   }
 }
 
@@ -2783,6 +3075,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   opacity: 0.78;
 }
 
+/* Fading a row drops it below 7:1 on white, so Snow quiets the name instead */
+html[data-theme='snow'] .hub-cockpit .hub-racer-row.is-dnf {
+  opacity: 1;
+}
+
+html[data-theme='snow'] .hub-cockpit .hub-racer-row.is-dnf .hub-racer-name {
+  color: var(--color-ink-muted);
+}
+
 .hub-racer-row-wrap.is-my-fis .hub-racer-row {
   background-color: var(--color-positive-subtle);
   border-left-color: var(--color-signal-positive);
@@ -2797,12 +3098,25 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   animation: hubPollFlash 180ms var(--ease-physical) 1;
 }
 
-.hub-racer-rk {
+/* Timing numerals: condensed poster face, tabular, kerning off so every digit keeps its column */
+.hub-cockpit .hub-racer-rk,
+.hub-cockpit .hub-racer-bib,
+.hub-cockpit .hub-racer-split,
+.hub-cockpit .hub-racer-time,
+.hub-cockpit .hub-racer-pts,
+.hub-cockpit .hub-racer-splits-mobile {
+  font-family: var(--font-poster);
+  font-weight: 700;
+  font-kerning: none;
+}
+
+.hub-cockpit .hub-racer-rk {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  font-weight: 600;
+  font-size: 22px;
+  line-height: 1;
   color: var(--color-ink);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -2817,12 +3131,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-rk-delta {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
+  gap: 2px;
+  font-family: var(--font-poster);
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.03em;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2842,47 +3155,17 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: block;
 }
 
+/* Phones: places gained or lost sit under the rank, which frees width for the name and time */
 @media (max-width: 479px) {
-  .hub-racer-rk {
+  .hub-cockpit .hub-racer-rk {
+    flex-direction: column;
+    align-items: flex-start;
     gap: 1px;
-    font-size: 12px;
-  }
-
-  .hub-racer-bib {
-    font-size: 11px;
-  }
-
-  .hub-rk-delta {
-    font-size: 9.5px;
-  }
-
-  .hub-rk-arrow {
-    width: 8px;
-    height: 8px;
-  }
-
-  .hub-racer-time,
-  .hub-racer-pts {
-    font-size: 12px;
   }
 }
 
-@media (min-width: 640px) {
-  .hub-racer-rk {
-    gap: 4px;
-  }
-
-  .hub-rk-delta {
-    font-size: var(--text-micro);
-  }
-
-  .hub-rk-arrow {
-    width: 10px;
-    height: 10px;
-  }
-}
-
-.hub-racer-bib {
+.hub-cockpit .hub-racer-bib {
+  font-size: 17px;
   color: var(--color-ink-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -2903,26 +3186,22 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-myfis-chip {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  padding: 1px 4px;
-  border: var(--border-positive);
-  background-color: var(--color-positive-subtle);
+  line-height: 1.2;
   color: var(--color-signal-positive);
   flex-shrink: 0;
 }
 
 .hub-pinned-mark {
   color: var(--color-signal-warning);
-  font-size: 12px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
 .hub-cockpit .hub-racer-meta {
-  font-size: var(--text-micro);
-  line-height: 1.2;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2945,13 +3224,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-time-primary {
   color: var(--color-ink);
+  font-size: 20px;
   font-weight: 700;
-  line-height: 1.15;
-}
-
-.hub-racer-time.is-mode-diff .hub-time-primary {
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .hub-time-primary.is-leader-zero,
@@ -2962,14 +3237,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-pts-primary {
   color: var(--color-ink);
-  font-weight: 600;
-  line-height: 1.15;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .hub-time-sub,
 .hub-pts-delta {
-  font-size: 10.5px;
-  font-weight: 400;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--color-ink-faint);
   line-height: 1.1;
 }
@@ -3088,7 +3364,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-inline-meta {
   color: var(--color-ink-faint);
-  font-size: var(--text-micro);
+  font-size: 0.8em;
 }
 
 .is-live-text {
@@ -3123,13 +3399,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-2);
   padding: 6px var(--space-3);
   border-top: 2px solid var(--color-signal-warning);
-  border-left: 3px solid var(--color-accent);
-  border-bottom: var(--border-warning);
   background-color: var(--color-warning-subtle);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-family: var(--font-poster);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--color-signal-warning);
 }
 
@@ -3152,11 +3426,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-detail-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--border-thin);
+}
+
+.hub-detail-identity {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .hub-detail-kicker {
@@ -3164,17 +3442,18 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  color: var(--color-accent);
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
+  color: var(--color-ink-faint);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
 }
 
 .hub-detail-name {
-  font-family: var(--font-body);
-  font-size: var(--text-lead);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 32px;
+  font-weight: 700;
   color: var(--color-ink);
-  line-height: 1.25;
+  line-height: 1;
+  overflow-wrap: anywhere;
 }
 
 .hub-detail-head-actions {
@@ -3184,14 +3463,27 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   flex-shrink: 0;
 }
 
+/* One hairline per row of figures instead of a box around each */
 .hub-drawer-cell {
-  padding: var(--space-2);
-  background-color: var(--color-surface);
-  border: var(--border-subtle);
+  padding: var(--space-2) 0 0;
+  border-top: var(--border-subtle);
 }
 
-.hub-racer-drawer.is-inspector-body .hub-drawer-cell {
-  background-color: var(--color-surface-deep);
+.hub-drawer-cell > .hub-mono {
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-kerning: none;
+}
+
+.hub-drawer-cell .hub-inline-delta {
+  margin-left: 6px;
+  font-size: 0.8em;
+}
+
+.hub-drawer-cell .hub-rk-delta {
+  font-size: 22px;
 }
 
 /* Aligned Sector Split Timeline */
@@ -3204,8 +3496,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-sector-timeline {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-  border: var(--border-thin);
-  background-color: var(--color-surface);
+  border-block: var(--border-thin);
 }
 
 .hub-sector-node {
@@ -3220,25 +3511,28 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   border-right: none;
 }
 
+.hub-sector-node:first-child {
+  padding-left: 0;
+}
+
 .hub-sector-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   color: var(--color-ink-faint);
-  letter-spacing: 0.06em;
 }
 
 .hub-sector-time {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
   color: var(--color-ink);
 }
 
 /* Inline Run 2 Target Mini-Slider */
 .hub-inline-target {
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin);
-  border-left: 2px solid var(--color-accent);
+  padding: var(--space-3);
   background-color: var(--color-surface-elevated);
   display: flex;
   flex-direction: column;
@@ -3253,14 +3547,16 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-inline-target-pts {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   color: var(--color-accent);
 }
 
 .hub-mini-slider {
-  height: 32px;
+  height: 48px;
 }
 
 .hub-inline-target-metrics {
@@ -3276,8 +3572,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-inline-target-val {
-  font-size: var(--text-lead);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
   color: var(--color-ink);
 }
 
@@ -3287,9 +3586,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 /* ---------- Phase 2C: Penalty Equation Strip & Threats/Flip-30 ---------- */
 .hub-equation-card {
-  padding: var(--space-3);
-  border: var(--border-strong);
-  background-color: var(--color-surface-deep);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -3306,67 +3602,57 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-equation-strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
 }
 
 .hub-eq-group {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-1);
 }
 
 .hub-eq-paren,
 .hub-eq-op,
 .hub-eq-arrow {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
+  align-self: flex-end;
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 24px;
   color: var(--color-ink-faint);
-  padding: 0 2px;
-}
-
-.hub-eq-arrow {
-  color: var(--color-accent);
-  font-weight: 600;
 }
 
 .hub-eq-term {
-  padding: var(--space-1) var(--space-2);
-  border: var(--border-thin);
-  background-color: var(--color-surface);
   display: inline-flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 72px;
-}
-
-.hub-eq-term.is-warning {
-  border-color: var(--color-warning-border);
-  background-color: var(--color-warning-subtle);
-}
-
-.hub-eq-term.is-result {
-  border-color: var(--color-accent-border);
-  background-color: var(--color-accent-subtle);
-  min-width: 88px;
 }
 
 .hub-eq-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-family: var(--font-body);
+  font-size: 12px;
   color: var(--color-ink-faint);
 }
 
 .hub-eq-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-lead);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 24px;
+  font-kerning: none;
   color: var(--color-ink);
 }
 
+.hub-eq-term.is-warning .hub-eq-val {
+  color: var(--color-signal-warning);
+}
+
+/* The applied penalty is the answer, so it is the largest figure on the view */
 .hub-eq-val.is-accent {
+  font-size: 56px;
+  line-height: 0.85;
   color: var(--color-accent);
 }
 
@@ -3390,13 +3676,33 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-threat-pts {
+  font-family: var(--font-poster);
+  font-size: 20px;
   color: var(--color-ink);
-  font-weight: 600;
+  font-weight: 700;
+  font-kerning: none;
 }
 
 .hub-flip-pos {
   color: var(--color-accent);
-  font-weight: 600;
+}
+
+.hub-threats-wrap .hub-group-title {
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+}
+
+.hub-threats-wrap .hub-group-count {
+  font-family: var(--font-poster);
+  font-size: 20px;
+  font-weight: 700;
+  padding: 0;
+  border: none;
+  background-color: transparent;
 }
 
 
@@ -3406,9 +3712,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-instrument-panel {
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  padding: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -3417,7 +3720,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 @media (min-width: 640px) {
   .hub-instrument-panel {
-    padding: var(--space-4);
+    padding-block: var(--space-2) var(--space-3);
     gap: var(--space-4);
   }
 }
@@ -3428,8 +3731,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--border-thin);
 }
 
 .hub-instrument-title-group {
@@ -3443,14 +3744,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   color: var(--color-signal-positive);
-  padding: 4px var(--space-2);
-  border: var(--border-positive);
-  background-color: var(--color-positive-subtle);
 }
 
 .hub-sync-sq {
@@ -3489,21 +3787,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   min-width: 0;
 }
 
+/* The answer leads: one oversized figure, then the second result under a single hairline */
 .hub-hero-readout-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  border: var(--border-strong);
-  background-color: var(--color-surface-deep);
-}
-
-@media (min-width: 480px) {
-  .hub-hero-readout-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  border-block: var(--border-strong);
 }
 
 .hub-hero-kpi {
-  padding: var(--space-3);
+  padding: var(--space-3) 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -3515,49 +3807,59 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   border-bottom: none;
 }
 
-@media (min-width: 480px) {
-  .hub-hero-kpi {
-    border-bottom: none;
-    border-right: var(--border-thin);
+@media (min-width: 640px) {
+  .hub-hero-readout-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: end;
   }
 
-  .hub-hero-kpi:last-child {
-    border-right: none;
+  .hub-hero-kpi {
+    border-bottom: none;
   }
 }
 
-.hub-hero-kpi.is-primary {
-  background-color: var(--color-surface-elevated);
+.hub-cockpit .hub-hero-kpi.is-primary .hub-stat-value.is-hero {
+  font-size: clamp(76px, 25vw, 112px);
+  line-height: 0.85;
+}
+
+.hub-hero-kpi .hub-stat-label,
+.hub-hero-kpi .hub-stat-sub {
+  font-size: 15px;
 }
 
 /* Custom Precision Swiss SVG Slider with Shaded Penalty Floor Zone */
 .hub-precision-slider-box {
-  padding: var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
+}
+
+.hub-precision-slider-box .hub-slider-head {
+  flex-wrap: wrap;
+  align-items: baseline;
 }
 
 .hub-slider-head-meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
-  font-family: var(--font-mono);
+  gap: 0 6px;
 }
 
 .hub-slider-floor-badge {
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
   color: var(--color-signal-danger);
 }
 
 .hub-svg-slider-shell {
   position: relative;
   width: 100%;
-  min-height: 44px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
 }
 
 .hub-precision-slider-svg {
@@ -3615,8 +3917,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   color: var(--color-ink-faint);
 }
 
@@ -3669,8 +3971,13 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   background-color: var(--color-positive-subtle);
 }
 
+/* Dropped scores step back through colour, not opacity, so they stay readable on snow */
 .hub-score-chip.is-dropped {
-  opacity: 0.65;
+  border-style: dashed;
+}
+
+.hub-score-chip.is-dropped .hub-score-chip-val {
+  color: var(--color-ink-faint);
 }
 
 .hub-score-chip-meta {
@@ -3682,16 +3989,17 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-score-chip-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
   color: var(--color-ink);
 }
 
 .hub-score-chip-tag {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  font-family: var(--font-body);
+  font-size: 12px;
   color: var(--color-ink-faint);
 }
 
@@ -3700,9 +4008,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-score-chip-remove {
-  min-width: 44px;
-  min-height: 44px;
-  border-left: var(--border-subtle);
+  min-width: 48px;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3717,32 +4024,38 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-score-slot-empty {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 var(--space-3);
   border: 1px dashed var(--color-warning-border);
-  background-color: var(--color-warning-subtle);
   color: var(--color-signal-warning);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   display: inline-flex;
   align-items: center;
 }
 
 /* Reverse Target Simulator */
 .hub-reverse-box {
-  padding: var(--space-3);
-  border: var(--border-thin);
-  border-left: 2px solid var(--color-signal-positive);
-  background-color: var(--color-surface-deep);
+  padding-top: var(--space-3);
+  border-top: var(--border-thin);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
+.hub-cockpit .hub-reverse-head .hub-field-label {
+  font-family: var(--font-poster);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--color-ink);
+}
+
 .hub-reverse-desc {
   font-family: var(--font-body);
-  font-size: var(--text-small);
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--color-ink-muted);
   margin-top: 2px;
 }
@@ -3761,18 +4074,17 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-reverse-output {
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .hub-reverse-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-lead);
-  font-weight: 600;
+  font-family: var(--font-poster);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
 }
 
 .hub-reverse-val.is-positive {
@@ -3794,41 +4106,83 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 }
 
+/* Phones: bib, name and remove on one line; points, time and status under them.
+   The column names use the same grid, so they sit above the fields they describe. */
+.hub-sandbox-head,
+.hub-sandbox-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
 .hub-sandbox-head {
-  display: none;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--color-ink-faint);
 }
 
 .hub-sandbox-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border: var(--border-subtle);
-  background-color: var(--color-surface-deep);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-thin);
 }
 
-.hub-sandbox-input {
+.hub-sandbox-row .hub-btn {
+  font-size: 20px;
+}
+
+.hub-cockpit .hub-sandbox-input {
   padding: 0 var(--space-2);
 }
 
+@media (max-width: 639px) {
+  .hub-sandbox-head > :nth-child(2),
+  .hub-sandbox-row > :nth-child(2) {
+    grid-column: 2 / 6;
+  }
+
+  .hub-sandbox-head > :nth-child(3),
+  .hub-sandbox-row > :nth-child(3) {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .hub-sandbox-head > :nth-child(4),
+  .hub-sandbox-row > :nth-child(4) {
+    grid-column: 3 / 5;
+    grid-row: 2;
+  }
+
+  .hub-sandbox-head > :nth-child(5),
+  .hub-sandbox-row > :nth-child(5) {
+    grid-column: 5 / 7;
+    grid-row: 2;
+  }
+
+  .hub-sandbox-head > :nth-child(6),
+  .hub-sandbox-row > :nth-child(6) {
+    grid-column: 6;
+    grid-row: 1;
+  }
+
+  .hub-cockpit .hub-sandbox-row > .hub-sandbox-input:first-child {
+    padding: 0 6px;
+  }
+
+  .hub-cockpit .hub-sandbox-row > .hub-btn {
+    min-width: 44px;
+    padding: 0;
+  }
+}
+
 @media (min-width: 640px) {
-  .hub-sandbox-head {
-    display: grid;
-    grid-template-columns: 58px minmax(0, 1fr) 96px 104px 96px 44px;
-    gap: var(--space-1);
-    padding: 0 2px var(--space-1);
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    letter-spacing: 0.06em;
-    color: var(--color-ink-faint);
-    border-bottom: var(--border-subtle);
+  .hub-sandbox-head,
+  .hub-sandbox-row {
+    grid-template-columns: 64px minmax(0, 1fr) 104px 112px 104px 48px;
   }
 
   .hub-sandbox-row {
-    grid-template-columns: 58px minmax(0, 1fr) 96px 104px 96px 44px;
     padding: 0;
     border: none;
-    background-color: transparent;
   }
 }
 
@@ -3842,10 +4196,22 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-3);
 }
 
-.hub-athlete-toolbar {
+.hub-athletes-panel .hub-athlete-btn {
   padding: var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
+}
+
+.hub-athletes-panel .hub-athlete-btn:hover,
+.hub-athletes-panel .hub-athlete-btn.is-active {
+  border-left-color: var(--color-accent);
+}
+
+.hub-athletes-panel .hub-athlete-btn .hub-race-name {
+  font-family: var(--font-poster);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .hub-athlete-shortcuts {
@@ -3894,7 +4260,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-h2h-picker {
   padding: var(--space-3);
-  border: var(--border-strong);
   background-color: var(--color-surface-deep);
   display: flex;
   flex-direction: column;
@@ -3910,7 +4275,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-h2h-pick-btn {
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: var(--space-2);
   border-bottom: var(--border-subtle);
   display: flex;
@@ -3928,8 +4293,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-h2h-pick-name {
   font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--color-ink);
 }
 
@@ -3958,7 +4323,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-scouting-matrix {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 @media (min-width: 480px) {
@@ -3968,38 +4333,48 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-disc-card {
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
+  padding-top: var(--space-2);
+  border-top: var(--border-strong);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   min-width: 0;
 }
 
 .hub-disc-card-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1);
 }
 
+.hub-disc-card .hub-stat-label {
+  font-family: var(--font-poster);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hub-disc-card .hub-stat-value {
+  font-size: 44px;
+  line-height: 0.95;
+}
+
 .hub-disc-sim-btn {
-  margin-top: var(--space-1);
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   width: 100%;
-  padding: 0 var(--space-1);
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 500;
+  padding: 0;
+  border: 1px solid transparent;
+  background-color: transparent;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
   color: var(--color-accent);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
+  justify-content: flex-start;
+  text-align: left;
   transition: border-color var(--dur-fast) var(--ease-physical),
               background-color var(--dur-fast) var(--ease-physical);
 }
@@ -4011,9 +4386,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 /* D3 Athlete Trajectory Chart */
 .hub-trajectory-wrap {
-  padding: var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -4034,27 +4406,35 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-legend-chip {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
   border: var(--border-thin);
-  background-color: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  background-color: transparent;
+  font-family: var(--font-poster);
+  font-size: 18px;
+  font-weight: 700;
   color: var(--color-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
 }
 
+/* A hidden series is struck through; the label itself stays readable */
 .hub-legend-chip.is-off {
-  opacity: 0.45;
+  border-style: dashed;
+  color: var(--color-ink-faint);
+  text-decoration: line-through;
+}
+
+.hub-legend-chip.is-off .hub-legend-sq {
+  opacity: 0.35;
 }
 
 .hub-legend-sq {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   flex-shrink: 0;
 }
 
@@ -4076,10 +4456,18 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   stroke-width: 1;
 }
 
+/* Sizes are in viewBox units (460 wide): the chart shrinks on phones, so the axis type grows */
 .hub-traj-axis {
   fill: var(--color-ink-faint);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-poster);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+@media (max-width: 479px) {
+  .hub-traj-axis {
+    font-size: 19px;
+  }
 }
 
 .hub-traj-crosshair {
@@ -4116,8 +4504,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: var(--border-thin);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
 }
 
 .hub-traj-list-name {
@@ -4127,33 +4515,42 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-traj-vals {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-3);
+  font-family: var(--font-poster);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  font-kerning: none;
 }
 
-.hub-traj-val.is-disc-gs { color: var(--color-accent); font-weight: 600; }
-.hub-traj-val.is-disc-sl { color: var(--color-ink); font-weight: 600; }
-.hub-traj-val.is-disc-sg { color: var(--color-signal-positive); font-weight: 600; }
-.hub-traj-val.is-disc-dh { color: var(--color-signal-warning); font-weight: 600; }
+.hub-traj-val.is-disc-gs { color: var(--color-accent); }
+.hub-traj-val.is-disc-sl { color: var(--color-ink); }
+.hub-traj-val.is-disc-sg { color: var(--color-signal-positive); }
+.hub-traj-val.is-disc-dh { color: var(--color-signal-warning); }
 
 .hub-traj-hint {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.05em;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--color-ink-faint);
 }
 
 .hub-chart-empty {
-  padding: var(--space-4) var(--space-3);
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
+  padding: var(--space-3) 0;
+  border-top: var(--border-thin);
+  font-family: var(--font-body);
+  font-size: 15px;
   color: var(--color-ink-faint);
 }
 
 /* Clickable Recent FIS Results Rows */
+.hub-athletes-panel .hub-search-row > .hub-btn,
+.hub-calc-suite .hub-search-row > .hub-btn {
+  flex-shrink: 0;
+}
+
 .hub-recent-hint {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.05em;
   color: var(--color-ink-faint);
 }
@@ -4229,40 +4626,94 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 
+/* Athlete profile: recent results share the timing sheet's numerals and hairlines */
+.hub-athletes-panel .hub-group-head {
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.hub-athletes-panel .hub-recent-hint {
+  font-family: var(--font-body);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.hub-athletes-panel .hub-recent-list {
+  border: none;
+  border-top: var(--border-strong);
+  background-color: transparent;
+}
+
+.hub-athletes-panel .hub-recent-head,
+.hub-athletes-panel .hub-recent-row {
+  padding-inline: 0;
+}
+
+.hub-athletes-panel .hub-recent-head {
+  padding-block: 6px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  background-color: transparent;
+}
+
+.hub-athletes-panel .hub-recent-row {
+  min-height: 56px;
+}
+
+.hub-athletes-panel .hub-recent-row .hub-cell-primary {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hub-athletes-panel .hub-recent-row .hub-col-num {
+  font-family: var(--font-poster);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: right;
+  font-kerning: none;
+}
+
+.hub-athletes-panel .hub-recent-head .hub-col-num {
+  text-align: right;
+}
+
+.hub-athletes-panel .hub-race-subline a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  .hub-athletes-panel .hub-race-subline a {
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 /* ---------- Phase 4: Mobile Above-the-Fold Compression & CLS=0 Polish ---------- */
 @media (min-width: 768px) {
-  .hub-cockpit .hub-health-pill {
+  .fis-calc-header .hub-health-pill {
     min-width: 224px;
     justify-content: center;
   }
 }
 
-.hub-cockpit .hub-telemetry-strip.is-ribbon .hub-badge {
-  white-space: nowrap;
-  font-size: 10px;
-  padding: 1px 5px;
-  line-height: 1.3;
+/* Rule flags beside the penalty: coloured words, no box around each */
+.hub-cockpit .hub-telemetry-strip.is-ribbon .hub-badge-row {
+  gap: 0 var(--space-2);
 }
 
-@media (max-width: 959px) {
-  .hub-cockpit-header.is-race-compact {
-    margin-bottom: 2px;
-  }
-
-  .hub-cockpit-header.is-race-compact .hub-title {
-    font-size: var(--text-lead);
-    line-height: 1.15;
-    margin: 0;
-  }
-
-  .hub-cockpit-header.is-race-compact .hub-underline-switchboard {
-    margin-top: 0;
-  }
-
-  .hub-cockpit-header.is-race-compact .hub-underline-switchboard .hub-mode-btn {
-    min-height: 48px;
-    padding: 2px;
-  }
+.hub-cockpit .hub-telemetry-strip.is-ribbon .hub-badge {
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  line-height: 1.35;
 }
 
 @media (max-width: 479px) {
@@ -4313,9 +4764,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-race-header.is-compact .hub-btn-compact {
-    min-height: 44px;
-    padding: 0 10px;
-    font-size: 10.5px;
+    padding: 0 12px;
   }
 
   .hub-race-header.is-compact .hub-race-title-bar {
@@ -4323,95 +4772,95 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   }
 
   .hub-race-header.is-compact .hub-race-heading-row {
-    gap: 3px 6px;
-  }
-
-  .hub-race-header.is-compact .hub-race-heading {
-    font-size: 15px;
-    line-height: 1.15;
+    gap: 4px var(--space-2);
   }
 
   .hub-race-header.is-compact .hub-race-subline-row {
-    gap: 2px 6px;
-  }
-
-  .hub-race-header.is-compact .hub-race-subline {
-    font-size: var(--text-micro);
-    line-height: 1.2;
-  }
-
-  .hub-race-header.is-compact .hub-phase-badge,
-  .hub-race-header.is-compact .hub-race-source-tag,
-  .hub-race-header.is-compact .hub-sync-age,
-  .hub-race-header.is-compact .hub-sync-pill {
-    padding: 1px 5px;
-    font-size: 10px;
-    line-height: 1.25;
+    gap: 2px 10px;
   }
 
   .hub-race-header.is-compact .hub-override-row {
     gap: var(--space-2);
   }
 
+  /* Penalty and leader time get the wide top row; F-value and finishers sit under them */
   .hub-telemetry-strip.is-ribbon {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hub-telemetry-strip.is-ribbon .hub-stat-cell {
-    padding: 4px 5px;
-    gap: 1px;
-    border-bottom: none;
-    border-right: var(--border-thin);
-  }
-
-  .hub-telemetry-strip.is-ribbon .hub-stat-cell:last-child {
+    flex-flow: row wrap;
+    align-content: flex-start;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    padding: 6px var(--space-2) 6px 0;
     border-right: none;
   }
 
+  .hub-telemetry-strip.is-ribbon .hub-stat-cell:nth-child(n + 3) {
+    border-top: var(--border-subtle);
+  }
+
   .hub-telemetry-strip.is-ribbon .hub-stat-label {
-    font-size: 9.5px;
-    line-height: 1.15;
+    flex: 0 0 100%;
+  }
+
+  .hub-telemetry-strip.is-ribbon .hub-badge-row {
+    flex: 1 1 64px;
+    align-self: center;
   }
 
   .hub-telemetry-strip.is-ribbon .hub-stat-value {
-    font-size: 15px;
-    line-height: 1.05;
+    font-size: 36px;
+  }
+
+  .hub-telemetry-strip.is-ribbon .hub-stat-value.is-accent {
+    font-size: 48px;
+    line-height: 0.85;
+  }
+
+  .hub-telemetry-strip.is-ribbon .hub-stat-cell:nth-child(n + 3) .hub-stat-value {
+    font-size: 24px;
   }
 
   .hub-telemetry-strip.is-ribbon .hub-stat-sub {
-    font-size: 10px;
-    line-height: 1.15;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .hub-cockpit .hub-race-panel .hub-subtab-btn {
-    min-height: 44px;
-    padding: 2px 4px;
-    font-size: 10px;
-    line-height: 1.15;
+    font-size: 12px;
   }
 
   .hub-race-panel .hub-sheet-controls-wrap {
-    gap: 4px;
+    gap: 6px;
+  }
+
+  /* Time mode, pinned and run 1 estimate share one line, wrapping their text if needed */
+  .hub-race-panel .hub-sheet-controls .hub-micro-chip,
+  .hub-race-panel .hub-sheet-controls .hub-pinned-filter-btn,
+  .hub-race-panel .hub-sheet-controls .hub-run1-doubled-btn {
+    padding-inline: 7px;
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+
+  .hub-race-panel .hub-sheet-controls .hub-pinned-filter-btn,
+  .hub-race-panel .hub-sheet-controls .hub-run1-doubled-btn {
+    flex: 1 1 0;
+    min-width: 72px;
+    line-height: 1.1;
+    white-space: normal;
+  }
+
+  .hub-race-panel .hub-sheet-controls .hub-run1-doubled-btn {
+    flex-grow: 1.8;
   }
 
   .hub-race-panel .hub-sheet-controls .hub-sheet-search {
-    min-height: 44px;
     font-size: 16px;
-    padding-left: 8px;
-    padding-right: 44px;
+    padding-left: 12px;
+    padding-right: 48px;
   }
 
   .hub-race-panel .hub-sheet-controls .hub-search-clear-btn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
-  .hub-race-panel .hub-sheet-controls .hub-timemode-group .hub-micro-chip,
-  .hub-race-panel .hub-sheet-controls .hub-mobile-filter-toggle {
-    min-height: 44px;
+    min-height: 48px;
+    min-width: 48px;
   }
 
   .hub-watchlist-strip {
@@ -4433,24 +4882,12 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     flex-shrink: 0;
   }
 
-  .hub-cockpit .hub-head-static {
-    min-height: 26px;
-    font-size: 10px;
-  }
-
   .hub-cockpit .hub-racer-row {
-    min-height: 48px;
-    padding: 3px 4px 3px 3px;
+    padding-block: 6px;
   }
 
   .hub-cockpit .hub-calc-readout {
     order: -1;
-  }
-}
-
-@media (max-width: 359px) {
-  .hub-cockpit .hub-racer-row {
-    padding: 3px 3px 3px 2px;
   }
 }
 
@@ -4473,10 +4910,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-phase-badge {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   padding: 2px 6px;
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
@@ -4526,6 +4963,16 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   white-space: nowrap;
 }
 
+/* In the race header the feed name is context, not a status: plain text */
+.hub-race-header .hub-race-source-tag {
+  font-family: var(--font-body);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+}
+
 .hub-race-heading-row {
   display: flex;
   flex-wrap: wrap;
@@ -4556,11 +5003,12 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-split-primary {
   color: var(--color-ink-muted);
-  line-height: 1.2;
+  font-size: 18px;
+  line-height: 1.1;
 }
 
 .hub-split-sub {
-  font-size: 10px;
+  font-size: 15px;
   color: var(--color-ink-faint);
   line-height: 1.1;
   white-space: nowrap;
@@ -4577,11 +5025,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
-  padding-top: 2px;
-  margin-top: 2px;
-  border-top: var(--border-subtle);
-  font-size: 10.5px;
+  gap: 0 var(--space-3);
+  padding-top: var(--space-1);
+  font-size: 16px;
   line-height: 1.15;
   color: var(--color-ink-muted);
   min-width: 0;
@@ -4595,24 +5041,15 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   white-space: nowrap;
 }
 
-.hub-mobile-split-lbl {
-  color: var(--color-ink-faint);
-  font-weight: 600;
-}
-
+.hub-mobile-split-lbl,
 .hub-mobile-split-diff {
-  font-size: 10px;
   color: var(--color-ink-faint);
 }
 
 @media (max-width: 359px) {
   .hub-racer-splits-mobile {
-    font-size: 10px;
-    gap: 2px 8px;
-  }
-
-  .hub-mobile-split-diff {
-    font-size: 9px;
+    font-size: 15px;
+    gap: 0 var(--space-2);
   }
 }
 
@@ -4624,7 +5061,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 /* Inspector per-run diff & position movement refinements */
 .hub-inline-diff {
-  font-size: var(--text-micro);
+  font-size: 0.8em;
   color: var(--color-ink-faint);
 }
 
@@ -4701,12 +5138,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     min-width: 0;
     overflow: hidden;
   }
-
-  .hub-cockpit-header:not(.fis-calc-header) .hub-health-pill {
-    flex: 1 0 100%;
-    min-width: 0;
-    overflow: hidden;
-  }
 }
 
 .fis-calc-locale-link {
@@ -4718,7 +5149,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   background-color: var(--color-surface);
   color: var(--color-ink-muted);
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-decoration: none;
@@ -4753,7 +5184,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   margin: 0;
   max-width: 72ch;
   font-family: var(--font-body);
-  font-size: var(--text-small);
+  font-size: 15px;
   line-height: 1.55;
   color: var(--color-ink-faint);
 }
@@ -4780,7 +5211,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   background-color: var(--color-surface-deep);
   color: var(--color-ink-faint);
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-decoration: none;
   transition: border-color var(--dur-fast) var(--ease-physical),
@@ -4821,7 +5252,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   display: block;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.09em;
   color: var(--color-accent);
@@ -4953,7 +5384,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .fis-guide-table thead th {
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.07em;
   color: var(--color-ink-faint);
@@ -4973,7 +5404,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .fis-guide-table td.is-mono {
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   color: var(--color-ink-faint);
 }
 
@@ -5066,11 +5497,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-guide-link {
-  min-height: 44px;
+  min-height: 48px;
   display: inline-flex;
   align-items: center;
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.05em;
   color: var(--color-accent);
@@ -5102,7 +5533,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .fis-quick-f-badge {
   font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--color-ink);
@@ -5134,14 +5565,14 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .fis-quick-disc-btn {
   width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
   color: var(--color-ink-faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-family: var(--font-poster);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease-physical),
               color var(--dur-fast) var(--ease-physical),
@@ -5174,21 +5605,24 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .fis-quick-val {
-  font-family: var(--font-mono);
-  font-size: var(--text-kpi-ribbon);
-  font-weight: 600;
-  line-height: 1.1;
+  font-family: var(--font-poster);
+  font-size: 32px;
+  font-weight: 700;
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   color: var(--color-ink);
 }
 
 .fis-quick-val.is-accent {
+  font-size: 44px;
   color: var(--color-accent);
 }
 
 .fis-quick-error {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   color: var(--color-signal-warning);
 }
 
@@ -5210,7 +5644,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
   .fis-calc-locale-link,
   .fis-calc-jump-link {
-    min-height: 44px;
+    min-height: 48px;
   }
 
   .fis-quick-card,
@@ -5315,8 +5749,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 .hub-startlist-drop-hint {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   color: var(--color-ink-faint);
 }
 
@@ -5344,7 +5778,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-startlist-optin {
-  min-height: 44px;
+  min-height: 48px;
   padding: var(--space-2) var(--space-3);
   border: var(--border-thin);
   background-color: var(--color-surface);
@@ -5381,8 +5815,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-startlist-optin-hint {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   color: var(--color-ink-faint);
 }
 
@@ -5412,7 +5846,8 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
    RUN 1 DOUBLED ESTIMATE, CACHE STALENESS BADGES & NON-COLOR DELTAS
    ========================================================================== */
 
-/* Bottom Thumb-Zone Dock (< 768px fixed bottom >= 48px targets; >= 768px flow bar) */
+/* Bottom Thumb-Zone Dock (< 768px fixed bottom >= 48px targets; >= 768px flow bar).
+   The theme switch lives in the site header at every width, so docks do not repeat it. */
 .hub-thumb-dock {
   width: 100%;
 }
@@ -5437,7 +5872,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     box-sizing: border-box;
     overflow: hidden;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 52px;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
     border-top: var(--border-strong);
     background-color: var(--color-surface-deep);
@@ -5461,9 +5896,10 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     border-top: 2px solid transparent;
     border-right: var(--border-subtle);
     margin-bottom: 0;
-    font-size: 10.5px;
+    font-size: 13px;
     letter-spacing: 0.02em;
-    gap: 3px;
+    gap: 4px;
+    touch-action: manipulation;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -5493,58 +5929,27 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
     border-bottom: none;
     border-top: 2px solid transparent;
     border-right: var(--border-subtle);
-    font-size: 10px;
+    font-size: 15px;
+    line-height: 1.1;
     letter-spacing: 0.02em;
-    white-space: nowrap;
+    white-space: normal;
+    text-wrap: balance;
     overflow: hidden;
-    text-overflow: ellipsis;
+    touch-action: manipulation;
   }
 
   .hub-thumb-dock.is-calc-dock .hub-subtab-btn.is-active {
     border-top-color: var(--color-accent);
     background-color: var(--color-surface);
   }
-
-  .hub-thumb-theme-btn {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 52px;
-    width: 52px;
-    min-width: 52px;
-    max-width: 52px;
-    padding: 0 2px;
-    overflow: hidden;
-    background-color: var(--color-surface);
-    color: var(--color-ink);
-    font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    gap: 2px;
-  }
-
-  .hub-thumb-theme-btn.is-snow {
-    background-color: var(--color-ink);
-    color: var(--color-bg);
-  }
 }
 
 @media (max-width: 379px) {
   .hub-cockpit .hub-thumb-dock .hub-underline-switchboard .hub-mode-btn {
-    font-size: 9px;
-    letter-spacing: 0.01em;
-    gap: 2px;
-    padding: 0 2px;
-  }
-
-  .hub-thumb-theme-btn {
-    font-size: 8.5px;
-    letter-spacing: 0.02em;
-    width: 52px;
-    min-width: 52px;
-    overflow: hidden;
+    font-size: 12px;
+    letter-spacing: 0;
+    gap: 3px;
+    padding: 0 1px;
   }
 }
 
@@ -5577,7 +5982,7 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 
 /* Non-Color Delta Arrows (▼ / ▲) & Points Delta Badges */
 .hub-rk-delta-glyph {
-  font-size: 9px;
+  font-size: max(12px, 0.85em);
   line-height: 1;
   display: inline-block;
 }
@@ -5605,44 +6010,37 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 .hub-staleness-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: var(--border-thin);
-  background-color: var(--color-surface-deep);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  gap: 5px;
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   color: var(--color-ink-muted);
   white-space: nowrap;
 }
 
 .hub-staleness-glyph {
-  font-size: 8px;
+  font-size: 12px;
   line-height: 1;
 }
 
 .hub-staleness-badge.is-fresh {
-  border-color: var(--color-positive-border);
-  background-color: var(--color-positive-subtle);
   color: var(--color-signal-positive);
 }
 
 .hub-staleness-badge.is-cached {
-  border-color: var(--color-line-strong);
-  background-color: var(--color-surface);
   color: var(--color-ink-muted);
 }
 
+/* Only stale data earns a box: it is the one state that needs action */
 .hub-staleness-badge.is-stale {
-  border-color: var(--color-warning-border);
+  padding: 2px 6px;
+  border: var(--border-warning);
   background-color: var(--color-warning-subtle);
   color: var(--color-signal-warning);
 }
 
 .hub-staleness-badge.is-frozen {
-  border-color: var(--color-line);
-  background-color: var(--color-surface-deep);
   color: var(--color-ink-faint);
 }
 
@@ -5730,26 +6128,6 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 /* Team Roster Pinning Bar & Sheet Controls */
-.hub-roster-trigger {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 var(--space-2);
-  border: var(--border-thin);
-  background-color: var(--color-surface);
-  color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  white-space: nowrap;
-}
-
-.hub-roster-trigger.is-active {
-  border-color: var(--color-signal-positive);
-  background-color: var(--color-positive-subtle);
-  color: var(--color-signal-positive);
-}
-
 .hub-roster-bar {
   display: flex;
   flex-direction: column;
@@ -5787,11 +6165,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-roster-chip-btn {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   padding: 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
+  font-family: var(--font-body);
+  font-size: 15px;
   font-weight: 600;
   color: var(--color-ink);
   display: inline-flex;
@@ -5800,11 +6178,11 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-roster-remove-btn {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
   border-left: var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: var(--text-small);
+  font-size: var(--text-body);
   color: var(--color-ink-faint);
 }
 
@@ -5826,30 +6204,31 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   gap: var(--space-2);
 }
 
+@media (max-width: 767px) {
+  .hub-roster-form-actions {
+    grid-column: 1 / -1;
+  }
+
+  .hub-roster-form-actions .hub-btn {
+    flex: 1 1 auto;
+  }
+}
+
 .hub-team-chip {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  padding: 1px 4px;
-  border: var(--border-positive);
-  background-color: var(--color-positive-subtle);
+  line-height: 1.2;
   color: var(--color-signal-positive);
   flex-shrink: 0;
 }
 
 /* RUN 1 ESTIMATE · DOUBLED Toggle & Banner */
 .hub-run1-doubled-btn {
-  min-height: 44px;
-  min-width: 44px;
   padding: 0 var(--space-2);
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
   color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
   white-space: nowrap;
 }
 
@@ -5864,10 +6243,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   border: var(--border-warning);
   background-color: var(--color-warning-subtle);
   color: var(--color-signal-warning);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5876,24 +6254,18 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
 }
 
 .hub-doubled-tag {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-poster);
+  font-size: 13px;
   font-weight: 700;
   color: var(--color-signal-warning);
   margin-left: 3px;
 }
 
 .hub-pinned-filter-btn {
-  min-height: 44px;
-  min-width: 44px;
   padding: 0 var(--space-2);
   border: var(--border-thin);
   background-color: var(--color-surface-deep);
   color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
   white-space: nowrap;
 }
 
@@ -5909,10 +6281,9 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   border: var(--border-positive);
   background-color: var(--color-positive-subtle);
   color: var(--color-signal-positive);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5925,23 +6296,609 @@ html[data-theme='snow'] .hub-date-stepper .hub-date-input {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 48px;
+  min-width: 48px;
 }
 
-.hub-board-meta-strip {
+.hub-race-panel .hub-link-timing-btn {
+  min-height: 48px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+/* Provisional-data notice inside a race: a plain sentence, always shown */
+.hub-race-panel .hub-provisional-notice {
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: none;
+  background-color: transparent;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
+/* ---------- LIVE race board: phone-first controls, quiet cards ---------- */
+
+/* A hidden LIVE tab keeps its layout (content-visibility), so take its controls out of reach too */
+.hub-workspace.is-tab-hidden > .hub-live-panel {
+  visibility: hidden;
+}
+
+.hub-live-panel {
+  gap: var(--space-2);
+}
+
+.hub-live-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.hub-live-panel .hub-date-stepper-wrap {
+  flex-wrap: nowrap;
+}
+
+.hub-live-panel .hub-date-stepper {
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.hub-live-panel .hub-stepper-btn {
+  min-width: 48px;
+  font-size: var(--text-body);
+}
+
+.hub-live-panel .hub-stepper-btn,
+.hub-live-panel .hub-input,
+.hub-live-panel .hub-btn,
+.hub-live-panel .hub-search-clear-btn {
+  min-height: 48px;
+}
+
+.hub-live-panel .hub-btn {
+  font-size: var(--text-small);
+  letter-spacing: 0;
+}
+
+.hub-live-panel .hub-search-clear-btn {
+  min-width: 48px;
+}
+
+.hub-live-search-row {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hub-live-search-row .hub-live-search-wrap {
+  flex: 1 1 0;
+}
+
+.hub-filter-open-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+
+.hub-filter-open-btn.is-open {
+  border-color: var(--color-ink);
+}
+
+.hub-filter-open-count {
+  min-width: 20px;
+  padding: 2px 4px;
+  background-color: var(--color-ink);
+  color: var(--color-bg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.hub-live-filter-panel {
+  display: none;
+}
+
+.hub-live-filter-panel.is-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-thin);
+  background-color: var(--color-surface-deep);
+}
+
+.hub-live-tools {
+  order: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--border-thin);
+}
+
+.hub-live-tools .hub-btn {
+  flex: 1 1 200px;
+}
+
+.hub-live-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.hub-filter-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink-faint);
+}
+
+.hub-live-panel .hub-filter-bar .hub-fis-toggle,
+.hub-live-panel .hub-filter-bar .hub-filter-label {
+  grid-column: 1 / -1;
+}
+
+.hub-live-panel .hub-filter-bar .hub-filter-label {
+  margin-top: var(--space-2);
+}
+
+.hub-live-panel .hub-filter-btn {
+  min-height: 48px;
+  padding: 0 var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .hub-live-panel .hub-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+
+  .hub-live-panel .hub-filter-btn {
+    grid-column: span 2;
+  }
+
+  .hub-live-panel .hub-filter-btn:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+
+.hub-live-panel .hub-subfilter-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.hub-live-panel .hub-subfilter-row .hub-filter-label:not(:first-child) {
+  margin-top: var(--space-2);
+}
+
+.hub-live-panel .hub-chip-group {
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.hub-live-panel .hub-micro-chip {
+  flex: 1 1 auto;
+  min-height: 48px;
+  min-width: 48px;
+  font-size: var(--text-small);
+  letter-spacing: 0;
+  color: var(--color-ink-muted);
+}
+
+.hub-live-panel .hub-micro-chip.is-active {
+  color: var(--color-bg);
+}
+
+/* Board status line: count, freshness, refresh */
+.hub-live-panel .hub-board-meta-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  flex: 1 0 100%;
-  min-height: 22px;
+  gap: 0 var(--space-2);
+  min-height: 48px;
 }
 
-@media (min-width: 960px) {
-  .hub-board-meta-strip {
+.hub-live-panel .hub-board-tally {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-ink);
+}
+
+.hub-board-tally-fis {
+  color: var(--color-ink-faint);
+}
+
+.hub-live-panel .hub-staleness-badge,
+.hub-live-panel .hub-staleness-glyph {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.hub-live-panel .hub-board-meta-strip .hub-staleness-badge {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+
+.hub-live-panel .hub-live-refresh-btn {
+  margin-left: auto;
+  border: 0;
+  background-color: transparent;
+  color: var(--color-ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.hub-filter-summary {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+  border-top: var(--border-subtle);
+}
+
+.hub-filter-reset-btn {
+  flex-shrink: 0;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.hub-live-panel .hub-live-refresh-btn:hover,
+.hub-filter-reset-btn:hover {
+  color: var(--color-accent);
+}
+
+.hub-live-notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-warning);
+  background-color: var(--color-warning-subtle);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--color-ink);
+}
+
+.hub-live-panel .hub-state-box {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  color: var(--color-ink);
+}
+
+.hub-live-panel .hub-sources-hint,
+.hub-live-panel .hub-badge {
+  font-size: var(--text-small);
+}
+
+/* Group headings */
+.hub-live-panel .hub-group-head {
+  align-items: baseline;
+}
+
+.hub-live-panel .hub-group-title {
+  font-family: var(--font-poster);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+
+.hub-live-panel .hub-group-title.is-live {
+  color: var(--color-accent);
+}
+
+.hub-live-panel .hub-group-title.is-danger {
+  color: var(--color-ink-muted);
+}
+
+.hub-live-panel .hub-group-count {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: var(--text-small);
+}
+
+/* Race cards: one outline per race, links as a quiet footer line */
+.hub-live-panel .hub-race-item {
+  border: var(--border-thin);
+  background-color: var(--color-surface);
+}
+
+.hub-live-panel .hub-race-item .hub-race-card {
+  min-height: 0;
+  padding: var(--space-3);
+  gap: var(--space-2);
+  border-width: 0 0 0 2px;
+}
+
+.hub-live-panel .hub-race-top,
+.hub-live-panel .hub-race-bottom,
+.hub-live-panel .hub-race-time {
+  font-size: var(--text-small);
+}
+
+.hub-live-panel .hub-race-top {
+  flex-wrap: nowrap;
+}
+
+.hub-live-panel .hub-race-time {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--color-ink);
+}
+
+.hub-live-panel .hub-zone-badge,
+.hub-live-panel .hub-phase-badge,
+.hub-live-panel .hub-race-status-pair .hub-badge,
+.hub-live-panel .hub-race-pdf-tag {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.hub-live-panel .hub-race-name {
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hub-live-panel .hub-race-bottom {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.hub-race-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  min-width: 0;
+}
+
+.hub-live-panel .hub-race-tags {
+  gap: var(--space-2);
+}
+
+.hub-live-panel .hub-race-tag {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: var(--text-small);
+  color: var(--color-ink-muted);
+}
+
+.hub-live-panel .hub-race-tag.is-disc {
+  color: var(--color-ink);
+}
+
+.hub-live-panel .hub-race-resort {
+  flex: 0 1 auto;
+  white-space: normal;
+  color: var(--color-ink-faint);
+}
+
+.hub-live-panel .hub-race-status-pair {
+  text-transform: uppercase;
+}
+
+.hub-live-panel .hub-race-actions-strip {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  padding: 0 var(--space-3);
+  border: 0;
+  background-color: transparent;
+}
+
+.hub-live-panel .hub-race-ext-links {
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+
+.hub-live-panel .hub-fis-ext-link,
+.hub-live-panel .hub-race-more-btn {
+  min-height: 48px;
+  min-width: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--color-ink-faint);
+}
+
+.hub-live-panel .hub-race-more-btn {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.hub-live-panel .hub-fis-ext-link:hover,
+.hub-live-panel .hub-race-more-btn:hover {
+  color: var(--color-accent);
+}
+
+.hub-live-panel .hub-race-card-btns {
+  display: flex;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.hub-live-panel .hub-link-timing-btn {
+  flex: 1 1 160px;
+  justify-content: center;
+  min-height: 48px;
+  font-size: var(--text-small);
+  letter-spacing: 0;
+}
+
+.hub-live-panel .hub-link-form {
+  padding: 0 var(--space-3) var(--space-3);
+  border: 0;
+  background-color: transparent;
+}
+
+.hub-live-panel .hub-link-error {
+  font-size: var(--text-small);
+}
+
+/* Recently viewed */
+.hub-live-panel .hub-recent-races-strip {
+  margin-top: var(--space-3);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+
+.hub-live-panel .hub-recent-races-head .hub-field-label,
+.hub-live-panel .hub-recent-race-meta {
+  font-size: 12px;
+}
+
+.hub-live-panel .hub-recent-race-card,
+.hub-live-panel .hub-roster-remove-btn {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+.hub-live-panel .hub-recent-race-card {
+  min-width: 196px;
+}
+
+@media (max-width: 359px) {
+  .hub-live-panel .hub-filter-btn {
+    grid-column: span 3;
+  }
+
+  .hub-live-panel .hub-filter-btn:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 379px) {
+  .hub-live-panel .hub-date-iso-overlay {
+    inset: 2px;
+    letter-spacing: 0;
+  }
+
+  .hub-live-panel .hub-micro-chip {
+    padding: 0 var(--space-1);
+  }
+}
+
+@media (min-width: 768px) {
+  .hub-live-command {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'date search'
+      'filters filters'
+      'tools tools';
+    gap: 12px var(--space-3);
+  }
+
+  .hub-live-panel .hub-date-stepper-wrap {
+    grid-area: date;
+  }
+
+  .hub-live-panel .hub-date-stepper {
+    flex: 0 0 256px;
+  }
+
+  .hub-live-search-row {
+    grid-area: search;
+  }
+
+  .hub-filter-open-btn,
+  .hub-live-panel .hub-filter-done-btn,
+  .hub-filter-label,
+  .hub-board-tally-fis {
+    display: none;
+  }
+
+  .hub-live-filter-panel,
+  .hub-live-filter-panel.is-open {
+    display: contents;
+  }
+
+  .hub-live-tools {
+    grid-area: tools;
+    flex-wrap: nowrap;
+    padding: 0;
+    border: 0;
+  }
+
+  .hub-live-tools .hub-btn {
     flex: 0 0 auto;
+  }
+
+  .hub-live-filters {
+    grid-area: filters;
+    flex-flow: row wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .hub-live-panel .hub-filter-btn,
+  .hub-live-panel .hub-micro-chip {
+    min-height: 44px;
+  }
+
+  .hub-live-panel .hub-filter-btn {
+    padding: 0 12px;
+  }
+
+  .hub-live-panel .hub-subfilter-row {
+    flex-direction: row;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .hub-live-panel .hub-board-meta-strip,
+  .hub-live-panel .hub-live-refresh-btn,
+  .hub-filter-reset-btn {
+    min-height: 40px;
+  }
+
+  .hub-live-panel .hub-live-refresh-btn {
+    margin-left: 0;
+  }
+
+  .hub-filter-summary {
+    flex: 0 1 auto;
     margin-left: auto;
+    border-top: 0;
+  }
+
+  .hub-live-panel .hub-fis-ext-link,
+  .hub-live-panel .hub-race-more-btn {
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .hub-live-command {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'date search tools'
+      'filters filters filters';
   }
 }
 
