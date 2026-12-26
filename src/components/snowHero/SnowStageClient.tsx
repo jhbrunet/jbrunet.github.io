@@ -43,6 +43,21 @@ export function SnowStageClient() {
       wake.forEach((type) => window.addEventListener(type, lay, { passive: true }));
     };
 
+    // The portrait is lazy, and a reader who jumps past it before the hero has its final height leaves it
+    // out of range for good. Once someone moves, it is asked for: after the page's own first images.
+    const portrait = section.querySelector<HTMLImageElement>('.pitch-portrait-frame img');
+    const askPortrait = () => {
+      if (portrait) portrait.loading = 'eager';
+    };
+    const onMove = () => {
+      if (window.scrollY <= 0) return;
+      window.removeEventListener('scroll', onMove);
+      if (document.readyState === 'complete') askPortrait();
+      else window.addEventListener('load', askPortrait, { once: true });
+    };
+    window.addEventListener('scroll', onMove, { passive: true });
+    onMove();
+
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || conn?.saveData) {
       goStatic();
@@ -57,6 +72,8 @@ export function SnowStageClient() {
       gone = true;
       stop?.();
       window.removeEventListener('scroll', syncStaticLight);
+      window.removeEventListener('scroll', onMove);
+      window.removeEventListener('load', askPortrait);
       wake.forEach((type) => window.removeEventListener(type, lay));
     };
   }, []);

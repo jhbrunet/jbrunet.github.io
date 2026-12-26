@@ -64,6 +64,8 @@ const float LIP_FROM=420.;              // the roll-over leaves the ground alone
 const float LIP_AT=2400.;               // how far away the lip of our slope is: nearer = steeper, more snow left at the edge
 const float LIP_FALL=.00010;            // cross-fall of the lip toward the right of frame, per unit
 const float LIP_LIGHT=.09;              // how far the snow turns to the far sky as it rolls over
+const float CRISP=.85;                  // daylight sharpening of the racer, inside the figure only
+const float CRISP_R=1.7;                // ...and the size of the detail it picks out, units
 #define VA(o) texture(uVideo,vec2(vu.x+(o).x,.5+clamp(vu.y+(o).y,.004,.996)*.5)).r
 float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
@@ -241,6 +243,11 @@ void main(){
    if(m>.06){vec2 n=gA/m*e*EDGE_IN;V.rgb=mix(V.rgb,min(V.rgb,max(texture(uVideo,vec2(vu.x+n.x,clamp(vu.y+n.y,.004,.996)*.5)).rgb-.012,0.)*V.a),uDawn*smoothstep(.06,.25,m));}}
   // the departure plate ends below the boots: it thins out there, it is never cut
   V*=mix(1.,smoothstep(.995,.87,vu.y),step(uViR.z,1000.));}
+ // the racer is a frame of footage beside lettering drawn at screen resolution: by day its own detail is lifted a
+ // little. Only where the matte is solid all round, so the outline gets no halo, and never faint differences (grain)
+ float cr=CRISP*(1.-smoothstep(.35,.6,dusk));
+ if(cr>0.&&S.a>.9&&uVid>0.){vec2 e=CRISP_R/uStR.zw;vec4 m=.25*(texture(uStill,uv+vec2(e.x,0.))+texture(uStill,uv-vec2(e.x,0.))+texture(uStill,uv+vec2(0.,e.y))+texture(uStill,uv-vec2(0.,e.y)));
+  vec3 dt_=S.rgb-m.rgb;dt_*=smoothstep(.004,.022,length(dt_));S.rgb=clamp(S.rgb+cr*dt_*smoothstep(.95,1.,m.a),0.,S.a);}
  S*=1.-late*smoothstep(.80,.70,S.a)*smoothstep(765.,800.,b.y)*smoothstep(535.,600.,b.x);
  S=mix(V,S,uVid);S*=smoothstep(0.,.55,uShow)*(1.-uSpray.z*max(uVid,step(1000.,uViR.z))*smoothstep(70.,-10.,b.x-uSpray.x)*smoothstep(mix(-34.,-112.,uVid),mix(-6.,-60.,uVid),b.y-uSpray.y));
  // the camera panned faster than the back leg: from there on the plume off the edges covers it

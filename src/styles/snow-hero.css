@@ -52,12 +52,14 @@
   transition: opacity 260ms linear;
 }
 
-/* The name. Real text; once the hill is live it is redrawn as dye in the snow. */
+/* The name. Real text; once the hill is live it is redrawn as dye in the snow.
+   It sits high enough that the inner gate pole ends in the snow below it, never inside a letter;
+   on very short screens the header comes first. */
 .snow-name {
   position: absolute;
   z-index: 1;
   left: 50%;
-  top: calc(50% + (312 - var(--cy)) * var(--u));
+  top: max(calc(50% + (212 - var(--cy)) * var(--u)), calc(var(--header-height) - var(--space-2)));
   margin: 0;
   transform: translateX(-50%);
   font-family: var(--font-display);
@@ -360,6 +362,7 @@ html .snow-hero[data-light='dusk'] .snow-cue {
     color-mix(in srgb, black 45%, transparent) 80%,
     transparent 100%
   );
+  --mask-sleeve: linear-gradient(113.3deg, transparent 40.5%, black 47%);
   --mask-ski: radial-gradient(30% 13% at 26% 55%, transparent 80%, black 100%);
   --color-accent: var(--color-snow-night-accent);
   position: relative;
@@ -394,7 +397,8 @@ html[data-theme='snow'] .snow-dossier {
 /* No box: the face comes out of the dark the scene just left behind. --mask-head and
    --mask-shoulders are two soft ellipses added together, so no straight edge of the plate can ever
    show; --mask-ski is a third, cut out along the shouldered skis, which leaves them (and their
-   lettering) in shadow, as the ellipse at the right does the cut-off chest logo. Plain gradients:
+   lettering) in shadow, as the ellipse at the right does the cut-off chest logo.
+   --mask-sleeve trims the shoulders along the seam of the bright sleeve at the left. Plain gradients:
    an image mask here costs first paint. */
 .snow-dossier .pitch-portrait-frame {
   grid-column: 1;
@@ -413,8 +417,9 @@ html[data-theme='snow'] .snow-dossier {
     radial-gradient(48% 30% at 104% 87%, transparent 68%, black 112%),
     var(--mask-ski),
     var(--mask-head),
+    var(--mask-sleeve),
     var(--mask-shoulders);
-  mask-composite: intersect, intersect, intersect, intersect, add;
+  mask-composite: intersect, intersect, intersect, intersect, add, intersect;
 }
 
 .snow-dossier .pitch-portrait-frame.has-media::after {

@@ -13,10 +13,12 @@ const COMEBACK = 1.5;
 const AWAY_PACE = 0.92;
 /** Seconds into the intro at which the header starts to arrive; the mark docks into it at ~1.25. */
 const ARRIVE_AT = 0.8;
-/** The squad keeps up with the reader: from here (the racer sets off)... */
+/** The racer clears the gate at the reader's pace: from here (the racer sets off)... */
 const LEAD_FROM = -0.46;
 /** ...to here (the sentence has landed), in screen heights the first line has been held. */
 const LEAD_TO = 0.16;
+/** The squad skis under the headline: the first leaves as it appears, the last is down as the timing sheet is in. */
+const CALL_TO = 0.42;
 /** Lights out: starts as the face comes over the bottom edge, done once it holds the screen. */
 const OUT_FROM = 1.5;
 const OUT_TO = 0.94;
@@ -24,8 +26,9 @@ const OUT_TO = 0.94;
 const FACE_TOP = 0.15;
 /** The night camera on portrait screens is solved from the screen. Where the gate stands... */
 const TALL_BASE = 0.92;
-/** ...how far it may zoom before the lines' apex and the gate no longer both fit across... */
-const TALL_ZOOM = 0.93;
+/** ...how far it may zoom, and where it looks, so the racer's pole and the gate's outer foot both fit across... */
+const TALL_ZOOM = 0.885;
+const TALL_ASIDE = 88;
 /** ...how far under the text the horizon sits, in world units (the range rises ~250 above it)... */
 const TALL_SKY = 330;
 /** ...clear air under the text, as a share of the screen height, and where the gate's feet and top are. */
@@ -196,7 +199,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     night.zoom = u / layout.u - 1;
     night.dy = cy - layout.cy;
     night.shift = (base - h / 2) / u - (YP - cy - q * co) / z;
-    night.dx = 64;
+    night.dx = TALL_ASIDE;
     // By night the camera looks a little further down the hill, and lifts its eyes with the sun.
     night.lift = blocks.length > 1 ? Math.max(0, blocks[blocks.length - 1] - blocks[0]) / u : 0;
   };
@@ -444,6 +447,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
         night: p,
         dawn,
         lead: cues.length ? clamp((cues[0] - LEAD_FROM) / (LEAD_TO - LEAD_FROM)) : 0,
+        call: cues.length ? clamp(cues[0] / CALL_TO) : 0,
         clip: clip ? clip.currentTime : null,
         clipDone: Boolean(clip?.ended),
       });

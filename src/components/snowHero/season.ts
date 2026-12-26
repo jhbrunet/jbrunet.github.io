@@ -19,8 +19,8 @@ const SQUAD: ReadonlyArray<readonly [number, number]> = [
 /** Seconds each line takes to draw at its own pace. */
 const LINE_TIME = 1.15;
 /** When each athlete leaves the start. A squad never comes down evenly spaced. */
-const STARTS: readonly number[] = [0, 0.3, 0.52, 0.9, 1.14, 1.5, 1.74];
-export const SQUAD_TIME = LINE_TIME + STARTS[STARTS.length - 1];
+const STARTS: readonly number[] = [0, 0.42, 0.74, 1.22, 1.56, 2.04, 2.4];
+const SQUAD_TIME = LINE_TIME + STARTS[STARTS.length - 1];
 /** Seconds into the departure before the first athlete follows: the racer's own track leads the eye. */
 const FOLLOW = 0.4;
 /** A reader who is ahead of the hill is caught up within this many seconds... */
@@ -29,6 +29,8 @@ const CATCH = 0.2;
 const RUSH = 7;
 /** ...and once the reader has stopped, no faster than this: one athlete after another. */
 const STROLL = 3;
+/** Whatever is still to be drawn when the sky starts to lighten is down by this much of the dawn. */
+const LAST_CALL = 0.12;
 /** How much quicker the racer clears the gate for a reader who is already scrolling on. */
 const HURRY = 0.7;
 /** The return: seconds into the clip between which the racer comes out from behind the panel. */
@@ -88,6 +90,8 @@ export interface SeasonInput {
   dawn: number;
   /** How far the reader is into the night's sentence: 0 as the racer sets off, 1 once it has landed. */
   lead: number;
+  /** Which athlete the reader has got to: 0 as the headline comes up, 1 as the timing sheet does. */
+  call: number;
   /** Seconds into whichever clip is playing, or null when none can. */
   clip: number | null;
   clipDone: boolean;
@@ -127,22 +131,23 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
   let was = 0;
   let since = 1;
   let haste = STROLL;
-  const drawn = SQUAD.map(() => 0);
+  /** Seconds each athlete has been on the way down. */
+  const run = SQUAD.map(() => 0);
 
   const wipe = () => {
     engine.clear();
-    drawn.fill(0);
+    run.fill(0);
     season = 0;
     marked = false;
   };
 
-  return function step({ dt, night, dawn, lead, clip, clipDone }: SeasonInput): SeasonFrame {
+  return function step({ dt, night, dawn, lead, call, clip, clipDone }: SeasonInput): SeasonFrame {
     const wanted = night > 0.6 && dawn < 0.4 ? 'away' : 'home';
     const day = night < 0.3;
     const pace = 1 + HURRY * clamp(lead);
     // Only a reader who is still scrolling on is chased; one who has stopped gets to watch.
-    since = lead > was ? 0 : since + dt;
-    was = lead;
+    since = call > was ? 0 : since + dt;
+    was = call;
     haste += ((dawn > 0 || since < 0.12 ? RUSH : STROLL) - haste) * (1 - Math.exp(-dt / 0.15));
 
     if (state === 'home' && wanted === 'away') {
@@ -159,23 +164,28 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
     }
     if (day && marked && state === 'home') wipe();
 
-    // The squad comes through one by one, the first while the racer is still on the way out.
-    // A reader who scrolls on pulls them down the hill faster, but every line is still drawn.
-    const drawing =
-      marked && season < SQUAD_TIME && (state === 'away' || (state === 'leaving' && t >= FOLLOW) || dawn > 0);
-    if (drawing) {
-      const goal = SQUAD_TIME * Math.max(clamp(lead), smooth(0, 0.3, dawn));
-      season = Math.min(SQUAD_TIME, season + dt * clamp((goal - season) / CATCH, 1, haste));
+    // The squad comes through one by one while the headline is up. The reader's scroll sends each athlete
+    // off; one who has started always skis the line out, and the next waits for the reader.
+    let drawing = false;
+    if (marked && (state === 'away' || (state === 'leaving' && t >= FOLLOW) || dawn > 0)) {
+      const goal = SQUAD_TIME * clamp(call);
+      season = Math.max(season, Math.min(goal, season + dt * clamp((goal - season) / CATCH, 1, haste)));
+      drawing = season < goal;
+      const due = LINE_TIME * smooth(0, LAST_CALL, dawn);
       SQUAD.forEach((_, n) => {
-        const to = clamp((season - STARTS[n]) / LINE_TIME);
-        for (let s = drawn[n]; s < to; ) {
-          const next = Math.min(to, s + 0.014);
+        const from = run[n];
+        if (from >= LINE_TIME) return;
+        const to = Math.min(LINE_TIME, Math.max(season - STARTS[n], due, from > 0 ? from + dt : 0));
+        if (to <= from) return;
+        for (let s = from / LINE_TIME; s < to / LINE_TIME; ) {
+          const next = Math.min(to / LINE_TIME, s + 0.014);
           const a = squadAt(n, s);
           const b = squadAt(n, next);
           engine.carve(a[0], a[1], b[0], b[1], (0.62 + (n % 3) * 0.1) * (0.8 + 0.2 * Math.sin(s * 13 + n * 2.3)), 3.4 + (n % 3) * 0.5);
           s = next;
         }
-        drawn[n] = Math.max(drawn[n], to);
+        run[n] = to;
+        if (to < LINE_TIME) drawing = true;
       });
     }
 
@@ -229,7 +239,7 @@ export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') =
       pace,
       lines: marked,
       // Anything still moving keeps the frames coming, and nothing else does.
-      busy: state === 'leaving' || state === 'returning' || (drawing && season < SQUAD_TIME),
+      busy: state === 'leaving' || state === 'returning' || drawing,
     };
   };
 }
