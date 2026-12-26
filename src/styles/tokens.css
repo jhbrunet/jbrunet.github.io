@@ -38,7 +38,7 @@
   --color-snow-night: #08090b;
   --color-snow-night-ink-soft: color-mix(in srgb, #f5f3ee 66%, #08090b);
   --color-snow-night-line: color-mix(in srgb, #f5f3ee 30%, #08090b);
-  --color-snow-night-glass: color-mix(in srgb, #08090b 78%, transparent);
+  --color-snow-night-glass: color-mix(in srgb, #08090b 96%, transparent);
   --color-snow-night-accent: #86a4ff;
 
   /* Architectural Watermarks & Photo Overlays */

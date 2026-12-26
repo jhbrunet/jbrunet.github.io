@@ -1,5 +1,5 @@
-import { createSnowEngine, openSnow, type SnowEngine } from './engine';
-import { createSeason, type Presence } from './season';
+import { AWAY, createSnowEngine, openSnow, RUN, type SnowEngine } from './engine';
+import { createSeason } from './season';
 
 const SEEN_KEY = 'jb_run_seen';
 const YP = 862;
@@ -100,6 +100,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   const beats = Array.from(section.querySelectorAll<HTMLElement>('.snow-beat p'));
   const late = section.querySelector<HTMLElement>('[data-late]');
   const tagline = stage.querySelector<HTMLElement>('.snow-tagline');
+  const cue = stage.querySelector<HTMLElement>('.snow-cue');
   const dossier = section.querySelector<HTMLElement>('.snow-dossier');
 
   let dead = false;
@@ -135,11 +136,10 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   let touched = 0;
   let breeze = 0;
   let renamed = false;
-  let presence: Presence = 'home';
   let busy = false;
   let season: ReturnType<typeof createSeason> | null = null;
-  let clipReady = false;
-  let clipLive = false;
+  let away: HTMLVideoElement | null = null;
+  let clip: HTMLVideoElement | null = null;
 
   const cam = { cx: 0, cy: 0, u: 1, zoom: 1, tilt: 0, shift: 0 };
 
@@ -283,7 +283,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (!live) {
       zoom = Math.exp(Math.log(MARK_ZOOM) * (1 - glide(clock / 1.25)));
       ink = smooth(0.5, 1.95, clock);
-      if (!videoOn && clock > 0.42 && video) {
+      if (!videoOn && clock > 0.48 && video) {
         videoOn = true;
         show = 1;
         video.playbackRate = Math.min(rush * PACE, 3);
@@ -322,10 +322,10 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     parallax.x += (pointer.tx - parallax.x) * k;
     parallax.y += (pointer.ty - parallax.y) * k;
     cam.u = layout.u;
-    cam.zoom = zoom * (1 + 0.05 * e);
+    cam.zoom = zoom * (1 + (tall ? -0.13 : 0.05) * e);
     cam.tilt = 1.33 * e;
-    cam.shift = (tall ? 380 : 186) * e;
-    cam.cx = layout.cx + parallax.x * 9 - (tall ? 64 : 110) * e;
+    cam.shift = (tall ? 440 : 200) * e;
+    cam.cx = layout.cx + parallax.x * 9 + (tall ? 40 : -110) * e;
     cam.cy = layout.cy + parallax.y * 5;
     if (zoom > 1.0005) {
       const at = placeMark();
@@ -349,7 +349,7 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     }
     // Each line of the story holds, then clears before the next one lands.
     const bioTop = dossier?.getBoundingClientRect().top ?? 1e4;
-    if (tagline && live) tagline.style.opacity = `${1 - smooth(0.05, 0.2, p)}`;
+    if (live) [tagline, cue].forEach((el) => el?.style.setProperty('opacity', `${1 - smooth(0.05, 0.2, p)}`));
     const cues = beats.map((el) => {
       const r = (el.parentElement ?? el).getBoundingClientRect();
       const held = (0.13 * vh - r.top) / vh;
@@ -360,43 +360,43 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       return held;
     });
     // The timing sheet turns up after the sentence has had its moment.
-    if (late) late.style.opacity = `${smooth(0.46, 0.62, cues[0])}`;
+    if (late) late.style.opacity = `${smooth(0.3, 0.44, cues[0])}`;
     const dawn = cues.length > 1 ? smooth(-0.5, 0.35, cues[cues.length - 1]) : 0;
 
-    // Whoever came back without the intro still needs the clip for the return; fetch it on first scroll.
-    if (live && p > 0.04 && !video) loadClip();
-    let foot: readonly [number, number, number] = [866, 0, 0];
+    // The two later clips are only fetched once the page is actually being scrolled.
+    if (live && p > 0.02 && !away) {
+      away = loadClip('/media/hero/run-away.mp4');
+      video ??= loadClip(runSrc());
+    }
     let spray: number;
-    let ski = skiAt(2.2);
+    let ski: readonly [number, number] = skiAt(2.2);
     if (live && season) {
-      const was = presence;
       const act = season({
         dt,
         night: p,
         dawn,
-        clip: clipLive && video ? video.currentTime : null,
-        clipDone: clipLive && Boolean(video?.ended),
+        clip: clip ? clip.currentTime : null,
+        clipDone: Boolean(clip?.ended),
       });
-      presence = act.state;
       busy = act.busy;
-      foot = act.foot;
+      ski = act.ski;
       show = act.show;
       spray = act.spray;
-      if (presence === 'returning' && clipLive && video) {
-        engine.pushVideoFrame();
-        ski = skiAt(video.currentTime);
-        foot = [ski[1], 0, 0];
-        settle = 0;
-        if (video.currentTime < 0.02) show = 0;
-      } else if (was === 'returning' && presence === 'home') {
-        clipLive = false;
+      if (act.state === 'home' || act.state === 'away') clip = null;
+      if (clip) {
+        const rolling = engine.pushVideoFrame();
+        if (act.state === 'returning') {
+          ski = skiAt(clip.currentTime);
+          settle = 0;
+          if (!rolling) show = 0;
+        } else if (rolling) settle = clamp(settle - dt / 0.1);
       }
     } else {
       const runT = videoDone ? 2.2 : (video?.currentTime ?? 0);
       ski = skiAt(runT);
       spray = show * smooth(0.45, 1.15, runT);
     }
-    if (videoDone && !clipLive && settle < 1) settle = clamp(settle + dt / 0.3);
+    if (videoDone && !clip && settle < 1) settle = clamp(settle + dt / 0.3);
     engine.render({
       cam,
       dusk: smooth(0.02, 0.98, p),
@@ -408,9 +408,9 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
       time: breeze,
       sun: tall ? 150 : 165,
       spray: [ski[0] - 44, ski[1] - 2, spray],
-      foot,
+      foot: ski[1],
       // Your tracks close over at dusk; the squad's are the only ones the night keeps.
-      tracks: p < 0.4 ? 1 - smooth(0.05, 0.22, p) : 0.9 - 0.35 * dawn,
+      tracks: p < 0.4 ? 1 - smooth(0.05, 0.22, p) : 0.9 - 0.4 * dawn,
       wind: gust,
       out: smooth(1.1, 0.62, bioTop / vh),
     });
@@ -459,31 +459,32 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
   };
   const ro = new ResizeObserver(onResize);
 
-  const loadClip = () => {
+  const loadClip = (src: string) => {
     const v = document.createElement('video');
     v.muted = true;
     v.playsInline = true;
     v.preload = 'auto';
-    v.addEventListener('canplaythrough', () => (clipReady = true), { once: true });
-    v.src = window.matchMedia('(max-aspect-ratio: 5/4)').matches
-      ? '/media/hero/run-900.mp4'
-      : '/media/hero/run-1600.mp4';
-    video = v;
+    v.src = src;
     v.load();
     return v;
   };
+  const runSrc = () =>
+    window.matchMedia('(max-aspect-ratio: 5/4)').matches
+      ? '/media/hero/run-900.mp4'
+      : '/media/hero/run-1600.mp4';
 
-  /** Sunrise: the same turn again, this time over seven other lines. */
-  const comeback = () => {
-    if (!video || !engine || !clipReady) return false;
-    const v = video;
+  /** Dusk: the end of the real turn. Sunrise: the same run again, over seven other lines. */
+  const play = (which: 'away' | 'back') => {
+    const v = which === 'away' ? away : video;
+    // Not there yet: the scene has a quieter way to do both.
+    if (!v || !engine || v.readyState < 3) return false;
     v.pause();
     v.currentTime = 0;
-    v.playbackRate = COMEBACK;
-    engine.setVideo(v);
-    clipLive = true;
+    v.playbackRate = which === 'away' ? 0.92 : COMEBACK;
+    engine.setVideo(v, which === 'away' ? AWAY : RUN);
+    clip = v;
     v.play().catch(() => {
-      clipLive = false;
+      clip = null;
     });
     return true;
   };
@@ -497,7 +498,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     const portrait = window.matchMedia('(max-aspect-ratio: 5/4)').matches;
     let ready: Promise<unknown> = Promise.resolve();
     if (full) {
-      const v = loadClip();
+      const v = loadClip(runSrc());
+      video = v;
       ready = new Promise<void>((ok) => {
         v.addEventListener('canplaythrough', () => ok(), { once: true });
         v.addEventListener('error', () => ok(), { once: true });
@@ -515,8 +517,8 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     if (dead) return;
     engine = made;
     if (!engine) throw new Error('webgl2');
-    if (video) engine.setVideo(video);
-    season = createSeason(engine, comeback);
+    if (video) engine.setVideo(video, RUN);
+    season = createSeason(engine, play);
     measure();
     paintName();
     // The line that led in from the previous gate.
@@ -584,8 +586,10 @@ export function runStage({ canvas, section, stage, setLight, goStatic, bootAt }:
     window.removeEventListener('touchmove', hurry);
     window.removeEventListener('keydown', hurry);
     document.removeEventListener('visibilitychange', onVis);
-    video?.pause();
-    video?.removeAttribute('src');
+    [video, away].forEach((v) => {
+      v?.pause();
+      v?.removeAttribute('src');
+    });
     // StrictMode re-mounts on the same canvas, so the context is left to the browser.
   };
 }

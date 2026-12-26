@@ -78,6 +78,7 @@ export function StartGateHero({ routeLocale = 'en' }: StartGateHeroProps = {}) {
             <span key={line}>{line} </span>
           ))}
         </p>
+        <span className="snow-cue" aria-hidden="true" />
         <div className="snow-cover" aria-hidden="true" />
         <div className="snow-mark" aria-hidden="true">
           <BrandLogoMark variant="splash" />

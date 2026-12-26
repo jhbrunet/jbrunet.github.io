@@ -251,12 +251,6 @@
 
 /* ---------- Hero: Option C ("The Pitch Drop") Architecture ---------- */
 /* Faint organic grid crosshair lines matching S/C Labs & Tom de Koning */
-.pitch-grid-trace {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-}
 
 .reg-mark {
   position: absolute;
@@ -274,39 +268,8 @@
 .reg-mark-br { bottom: var(--space-3); right: var(--space-3); }
 
 /* Horizontal bisecting timing hairline from Reference 1 (Tom de Koning) */
-@keyframes horizonRuleReveal {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-.pitch-horizon-rule {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 46%;
-  height: 1px;
-  background-color: var(--color-line);
-  pointer-events: none;
-  z-index: 2;
-  transform-origin: left center;
-  animation: horizonRuleReveal 0.55s var(--ease-physical) both;
-}
 
 /* Top Metadata Row */
-.pitch-meta-top {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-1) var(--space-3);
-  z-index: 4;
-  padding-bottom: var(--space-3);
-}
 
 .meta-slash-group {
   display: flex;
@@ -418,44 +381,6 @@
 }
 
 /* Matte architectural image placeholder (4:5 aspect ratio, zero gradients/glows) */
-.portrait-frame-grid {
-  position: absolute;
-  inset: 0;
-  border-bottom: var(--border-thin);
-  pointer-events: none;
-}
-
-.portrait-crosshair {
-  position: absolute;
-  top: 46%;
-  left: 50%;
-  width: var(--space-4);
-  height: var(--space-4);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.portrait-crosshair::before,
-.portrait-crosshair::after {
-  content: '';
-  position: absolute;
-  background-color: var(--color-accent-secondary);
-}
-
-.portrait-crosshair::before {
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: 1px;
-}
-
-.portrait-crosshair::after {
-  left: 50%;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-}
 
 .portrait-frame-tag {
   position: relative;
@@ -470,50 +395,6 @@
 }
 
 /* Oversized H1 Display Statement (Breaks the grid and overlaps the portrait edge like Ref 1 & Ref 3) */
-.pitch-title-block {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  position: relative;
-  z-index: 5;
-  margin-top: calc(var(--space-5) * -1);
-  pointer-events: none;
-}
-
-.pitch-h1 {
-  font-family: var(--font-display);
-  font-size: var(--text-hero-mobile);
-  font-weight: 700;
-  line-height: 0.9;
-  letter-spacing: -0.025em;
-  color: var(--color-ink);
-  text-transform: uppercase;
-}
-
-.pitch-h1-italic {
-  display: block;
-  font-style: italic;
-  font-weight: 400;
-  color: var(--color-ink);
-}
-
-.pitch-best-gs {
-  margin-top: var(--space-3);
-  display: inline-flex;
-  align-items: center;
-  border-top: var(--border-strong);
-  border-bottom: var(--border-thin);
-  padding: var(--space-2) 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  letter-spacing: 0.08em;
-  color: var(--color-ink);
-  pointer-events: auto;
-}
-
-.pitch-best-gs-value {
-  color: var(--color-accent);
-  font-weight: 600;
-}
 
 /* Bottom Row: Factual Voice Copy + Crisp 1px Vertical Fall Line */
 .pitch-bottom-band {
@@ -592,16 +473,6 @@
   .reg-mark-bl { bottom: var(--space-4); left: var(--space-4); }
   .reg-mark-br { bottom: var(--space-4); right: var(--space-4); }
 
-  .pitch-horizon-rule {
-    top: 47%;
-  }
-
-  .pitch-meta-top {
-    grid-column: 1 / 11;
-    grid-row: 1;
-    padding-bottom: var(--space-4);
-  }
-
   .meta-slash-group {
     gap: var(--space-3);
   }
@@ -619,26 +490,6 @@
   }
 
   /* Intentional Grid Break: Hero H1 spans Columns 1-10, cutting across the lower portrait like Ref 1 & Ref 3 */
-  .pitch-title-block {
-    grid-column: 1 / 11;
-    grid-row: 3;
-    align-self: start;
-    margin-top: var(--space-7);
-  }
-
-  .pitch-h1 {
-    font-size: var(--text-hero-desktop);
-    line-height: 0.88;
-  }
-
-  .pitch-h1-italic {
-    padding-left: var(--space-6);
-  }
-
-  .pitch-best-gs {
-    margin-top: var(--space-4);
-    margin-left: var(--space-6);
-  }
 
   .pitch-bottom-band {
     grid-column: 1 / 11;
@@ -3602,122 +3453,14 @@
 }
 
 /* ---------- Redesigned Alpine Topographic + Swiss Editorial StartGateHero ---------- */
-.pitch-topo-field {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.pitch-topo-path {
-  fill: none;
-  stroke: var(--color-topo-stroke);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.pitch-topo-path.is-major {
-  stroke-width: 1.5;
-}
-
-.pitch-topo-path.is-ridge {
-  stroke-dasharray: 6 6;
-}
-
-.pitch-hero-atmosphere {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.pitch-hero-atmosphere::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 78% 38%, var(--color-accent-subtle) 0%, transparent 54%);
-  opacity: 0.7;
-}
-
-.pitch-hero-atmosphere::after {
-  content: none;
-}
 
 /* Hero Top Bar: Single-line mobile meta, 4-column Swiss Proof Index on PC */
-.pitch-meta-top {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 0 var(--space-2);
-  border-bottom: var(--border-subtle);
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.09em;
-  color: var(--color-ink-faint);
-}
-
-.pitch-meta-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.pitch-meta-cell.is-right {
-  text-align: right;
-  align-items: flex-end;
-}
-
-.pitch-meta-k {
-  color: var(--color-ink-faint);
-  font-size: var(--text-micro);
-  letter-spacing: 0.09em;
-  white-space: nowrap;
-}
-
-.pitch-meta-v {
-  color: var(--color-ink);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.pitch-meta-v.is-accent {
-  color: var(--color-accent);
-}
 
 .is-desktop-only {
   display: none;
 }
 
 /* Mobile Layout Grid: Side stats + 4:5 portrait side-by-side, H1 + statement + CTAs below */
-.pitch-hero-inner {
-  grid-template-columns: minmax(112px, 1fr) auto;
-  grid-template-rows: auto auto auto;
-  column-gap: var(--space-3);
-  row-gap: var(--space-2);
-}
-
-.pitch-mobile-side-stats {
-  grid-column: 1 / 2;
-  grid-row: 2;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) 0;
-  border-right: var(--border-thin);
-  align-self: stretch;
-}
 
 .mobile-side-stat {
   display: flex;
@@ -3797,84 +3540,6 @@
   background-color: var(--color-bg);
   color: var(--color-ink-muted);
   border-top: var(--border-thin);
-}
-
-.pitch-meta-bib {
-  display: none;
-  align-items: center;
-  gap: 6px;
-}
-
-.pitch-stage-copy {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-1);
-  z-index: 4;
-  min-width: 0;
-}
-
-.pitch-title-block {
-  grid-column: auto;
-  grid-row: auto;
-  margin-top: 0;
-  pointer-events: auto;
-}
-
-.pitch-h1 {
-  font-family: var(--font-display);
-  font-size: var(--text-hero-mobile);
-  font-weight: 700;
-  line-height: 0.87;
-  letter-spacing: -0.03em;
-  color: var(--color-ink);
-  text-transform: uppercase;
-}
-
-.pitch-h1-line {
-  display: inline-block;
-}
-
-.pitch-h1-line.pitch-h1-italic {
-  display: block;
-  font-style: italic;
-  font-weight: 400;
-  padding-left: 0;
-}
-
-.pitch-telemetry-strip {
-  margin-top: var(--space-2);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  border-top: var(--border-strong);
-  border-bottom: var(--border-thin);
-  padding: 6px 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  letter-spacing: 0.08em;
-}
-
-.pitch-telemetry-strip .pitch-best-gs {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.pitch-best-gs-value {
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-.pitch-cred-sep {
-  color: var(--color-ink-faint);
-}
-
-.pitch-cred-item {
-  color: var(--color-ink-muted);
 }
 
 .is-desktop-sep {
@@ -3971,86 +3636,14 @@
   display: none;
 }
 
-.pitch-horizon-rule {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: auto;
-  bottom: 0;
-  height: 1px;
-  background-color: var(--color-line);
-  pointer-events: none;
-  z-index: 2;
-  transform-origin: left center;
-  animation: horizonRuleReveal 0.36s var(--ease-physical) both;
-}
-
 /* Desktop Hero Composition (>= 960px — 1440x900 Showcase) */
 @media (min-width: 960px) {
   .is-desktop-only {
     display: flex;
   }
 
-  .pitch-meta-top {
-    grid-column: 1 / 11;
-    grid-row: 1;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-    padding: 0;
-    border-bottom: var(--border-thin);
-  }
-
-  .pitch-meta-cell {
-    padding: var(--space-3) var(--space-4) var(--space-3) 0;
-    border-right: var(--border-subtle);
-  }
-
-  .pitch-meta-cell + .pitch-meta-cell {
-    padding-left: var(--space-4);
-  }
-
-  .pitch-meta-cell:last-child {
-    border-right: none;
-    padding-right: 0;
-  }
-
-  .pitch-hero-inner {
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: var(--space-4);
-    row-gap: 0;
-  }
-
-  .pitch-mobile-side-stats {
-    display: none;
-  }
-
   .is-desktop-sep {
     display: inline;
-  }
-
-  .pitch-stage-copy {
-    grid-column: 1 / 7;
-    grid-row: 2;
-    justify-content: center;
-    gap: var(--space-4);
-    padding-block: var(--space-5);
-    padding-right: var(--space-4);
-  }
-
-  .pitch-h1 {
-    font-size: var(--text-hero-desktop);
-    line-height: 0.85;
-    letter-spacing: -0.032em;
-  }
-
-  .pitch-h1-line.pitch-h1-italic {
-    padding-left: var(--space-6);
-  }
-
-  .pitch-telemetry-strip {
-    display: none;
   }
 
   .pitch-portrait-frame {
@@ -4067,10 +3660,6 @@
     display: block;
     padding: var(--space-1) var(--space-2);
     font-size: var(--text-micro);
-  }
-
-  .pitch-meta-bib {
-    display: inline-flex;
   }
 
   .pitch-bottom-band {
@@ -4743,9 +4332,6 @@
   }
 
   /* Hide decorative bottom-corner + marks on mobile so CTA edges stay razor-clean */
-  .pitch-grid-trace {
-    display: none;
-  }
 }
 
 .finish-header-copy {
@@ -6984,143 +6570,10 @@
 }
 
 /* ---------- 2. Monumental Athlete Poster Hero (#start-gate) ---------- */
-.pitch-hero {
-  position: relative;
-  border-bottom: var(--border-thin);
-  background-color: var(--color-bg);
-  overflow: clip;
-}
-
-.pitch-hero-watermark {
-  display: none;
-}
-
-@media (min-width: 960px) {
-  .pitch-hero-watermark {
-    display: block;
-    position: absolute;
-    left: -0.025em;
-    top: 86px;
-    z-index: 1;
-    font-family: var(--font-poster);
-    font-size: clamp(140px, 21.5vw, 320px);
-    font-weight: 800;
-    line-height: 0.8;
-    letter-spacing: -0.025em;
-    color: var(--color-hero-watermark);
-    white-space: nowrap;
-    pointer-events: none;
-    user-select: none;
-  }
-}
-
-.pitch-topo-path {
-  stroke: var(--color-topo-stroke);
-  stroke-width: 1.15;
-}
-
-.pitch-topo-path.is-major {
-  stroke-width: 1.65;
-}
-
-.pitch-hero-atmosphere {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 64% 58% at 76% 44%,
-    var(--color-accent-subtle) 0%,
-    transparent 68%
-  );
-}
-
-.pitch-meta-top {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: var(--border-subtle);
-  padding: clamp(10px, 1.5svh, 16px) 0;
-}
-
-.pitch-role-eyebrow {
-  font-family: var(--font-mono);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--color-accent);
-  margin-bottom: var(--space-2);
-}
 
 /* Mobile-First Poster Grid (fits initial viewport height cleanly without scroll stretch on URL-bar collapse) */
-.pitch-hero-inner {
-  --hero-portrait-w: clamp(144px, min(48vw, 31svh), 336px);
-  min-height: calc(100vh - var(--header-height));
-  min-height: calc(100svh - var(--header-height));
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  column-gap: clamp(var(--space-3), 4vw, var(--space-5));
-  row-gap: clamp(var(--space-2), 2.1svh, var(--space-4));
-  padding: 0 clamp(var(--space-3), 4vw, var(--space-5))
-    calc(clamp(var(--space-3), 3.2svh, var(--space-5)) + env(safe-area-inset-bottom, 0px));
-}
-
-@media (max-width: 359px) {
-  .pitch-hero-inner {
-    --hero-portrait-w: clamp(128px, min(44vw, 28svh), 152px);
-    column-gap: var(--space-2);
-    padding-inline: var(--space-2);
-  }
-}
-
-.pitch-title-block {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  padding-top: clamp(var(--space-1), 1.2svh, var(--space-3));
-}
-
-.pitch-h1 {
-  font-family: var(--font-display);
-  font-size: var(--text-hero-mobile);
-  font-weight: 700;
-  line-height: 0.84;
-  letter-spacing: -0.036em;
-  color: var(--color-ink);
-  text-transform: uppercase;
-}
-
-.pitch-h1-line {
-  display: block;
-}
-
-.pitch-h1-line.pitch-h1-italic {
-  display: block;
-  font-style: italic;
-  font-weight: 400;
-  padding-left: var(--space-3);
-}
 
 /* Unboxed hairline metric stack beside 4:5 portrait on mobile */
-.pitch-mobile-side-stats {
-  grid-column: 1 / 2;
-  grid-row: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0;
-  padding: 0;
-  margin: 0;
-  border: none;
-  border-top: var(--border-thin);
-  border-bottom: var(--border-thin);
-  border-radius: 0;
-  background-color: transparent;
-  align-self: center;
-  min-height: calc(var(--hero-portrait-w) * 1.25);
-  min-width: 0;
-}
 
 .mobile-side-stat {
   display: flex;
@@ -7208,15 +6661,6 @@
   font-weight: 500;
   letter-spacing: 0.14em;
   color: var(--color-photo-ink);
-}
-
-.pitch-stage-copy {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-top: clamp(var(--space-1), 1.4svh, var(--space-3));
 }
 
 .pitch-bottom-band {
@@ -7313,52 +6757,8 @@
   display: none;
 }
 
-.pitch-horizon-rule {
-  display: none;
-}
-
 /* Desktop Poster Hero (1440x900 Full Impact Above the Fold) */
 @media (min-width: 960px) {
-  .pitch-hero-inner {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    column-gap: var(--space-5);
-    row-gap: 0;
-    padding: 0 var(--space-5);
-    min-height: calc(100svh - var(--header-height));
-    max-height: 840px;
-  }
-
-  .pitch-meta-top {
-    grid-column: 1 / 13;
-    grid-row: 1;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 0;
-  }
-
-  .pitch-title-block {
-    grid-column: 1 / 8;
-    grid-row: 2;
-    align-self: end;
-    padding-top: var(--space-4);
-    padding-bottom: var(--space-3);
-    z-index: 4;
-  }
-
-  .pitch-h1 {
-    font-size: var(--text-hero-desktop);
-    line-height: 0.82;
-    letter-spacing: -0.04em;
-  }
-
-  .pitch-h1-line.pitch-h1-italic {
-    padding-left: clamp(48px, 6vw, 96px);
-  }
-
-  .pitch-mobile-side-stats {
-    display: none;
-  }
 
   .pitch-portrait-frame {
     grid-column: 8 / 13;
@@ -7376,16 +6776,6 @@
 
   .pitch-portrait-frame .media-slot-caption {
     display: block;
-  }
-
-  .pitch-stage-copy {
-    grid-column: 1 / 8;
-    grid-row: 3;
-    align-self: start;
-    gap: var(--space-3);
-    padding-top: 0;
-    padding-bottom: var(--space-4);
-    z-index: 4;
   }
 
   .pitch-bottom-band {

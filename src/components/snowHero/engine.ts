@@ -34,8 +34,8 @@ export interface SceneState {
   sun: number;
   /** Snow thrown by the edges: where the boots are, and how much. */
   spray: readonly [number, number, number];
-  /** Ground line of the racer, then how far the picture has moved from where it was cut. */
-  foot: readonly [number, number, number];
+  /** Ground line the racer stands on. */
+  foot: number;
   /** How visible the drawn tracks are. */
   tracks: number;
   wind: number;
@@ -45,7 +45,9 @@ export interface SceneState {
 
 const STILL: Rect = { x: 250, y: 490, w: 940, h: 440 };
 const GATE: Rect = { x: 942.67, y: 241.33, w: 403.33, h: 889.33 };
-const VIDEO: Rect = { x: 250, y: 400, w: 1600, h: 720 };
+/** World rectangles the two clips were cut from: the run in, and the ski away. */
+export const RUN: Rect = { x: 250, y: 400, w: 1600, h: 720 };
+export const AWAY: Rect = { x: 290, y: 384, w: 900, h: 520 };
 const TRAIL: Rect = { x: -200, y: -420, w: 2240, h: 1820 };
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
@@ -57,12 +59,13 @@ interface Program {
 export interface SnowEngine {
   resize(width: number, height: number, dpr: number): void;
   setText(source: HTMLCanvasElement, rect: Rect): void;
-  setVideo(video: HTMLVideoElement): void;
-  pushVideoFrame(): void;
+  setVideo(video: HTMLVideoElement, rect: Rect): void;
+  /** Uploads the current frame; true once this clip has put at least one on screen. */
+  pushVideoFrame(): boolean;
   carve(ax: number, ay: number, bx: number, by: number, depth: number, width?: number): void;
   groove(ax: number, ay: number, bx: number, by: number): void;
   heal(dt: number): void;
-  /** Fresh snow: every drawn track goes, his own groove stays. */
+  /** Fresh snow: every drawn track goes, the racer’s own groove stays. */
   clear(): void;
   render(s: SceneState): void;
   destroy(): void;
@@ -240,7 +243,9 @@ export async function createSnowEngine(
   await caughtUp();
 
   let videoEl: HTMLVideoElement | null = null;
+  let videoRect = RUN;
   let fresh = true;
+  let rolling = false;
   let counted = false;
   let stirred = true;
   let wasFlat = false;
@@ -290,12 +295,15 @@ export async function createSnowEngine(
       upload(text, source, true);
       textRect = rect;
     },
-    setVideo(v) {
+    setVideo(v, rect) {
       videoEl = v;
+      videoRect = rect;
+      rolling = false;
       fresh = !counted;
       // Upload each frame of the clip once, not once per screen refresh.
       if ('requestVideoFrameCallback' in v) {
         const next = () => {
+          if (videoEl !== v) return;
           counted = true;
           fresh = true;
           if (!v.ended) v.requestVideoFrameCallback(next);
@@ -304,10 +312,12 @@ export async function createSnowEngine(
       }
     },
     pushVideoFrame() {
-      if (!videoEl || !fresh || videoEl.readyState < 2) return;
+      if (!videoEl || !fresh || videoEl.readyState < 2) return rolling;
       fresh = !counted;
       gl.bindTexture(gl.TEXTURE_2D, video);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, videoEl);
+      rolling = true;
+      return true;
     },
     carve(ax, ay, bx, by, depth, width = 4.4) {
       stamp(ax, ay, bx, by, width, 10, depth, false);
@@ -367,7 +377,7 @@ export async function createSnowEngine(
       gl.uniform1f(u.uSun, s.sun);
       gl.uniform1f(u.uWind, s.wind);
       gl.uniform1f(u.uTrk, s.tracks);
-      gl.uniform3f(u.uFoot, s.foot[0], s.foot[1], s.foot[2]);
+      gl.uniform1f(u.uFoot, s.foot);
       gl.uniform1f(u.uOut, s.out);
       gl.uniform1f(u.uVid, s.settle);
       gl.uniform1f(u.uShow, s.show);
@@ -375,7 +385,7 @@ export async function createSnowEngine(
       rect4(u.uTxR, textRect);
       rect4(u.uStR, STILL);
       rect4(u.uGaR, GATE);
-      rect4(u.uViR, VIDEO);
+      rect4(u.uViR, videoRect);
       [tile, trail, text, still, gate, video].forEach((t, i) => {
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, t);

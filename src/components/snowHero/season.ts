@@ -1,5 +1,5 @@
-// The season he spent coaching: he skis away at dusk, his athletes' lines fill the empty gate,
-// and at sunrise he carves back in over their tracks.
+// The season spent coaching: Julian skis away at dusk, the athletes' lines fill the empty gate,
+// and at sunrise the same turn is carved back in over their tracks.
 import type { SnowEngine } from './engine';
 
 type Pt = readonly [number, number];
@@ -21,6 +21,10 @@ const LINE_GAP = 0.46;
 export const SQUAD_TIME = LINE_TIME + LINE_GAP * (SQUAD.length - 1);
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
 
 function along(s: number): [number, number] {
   const f = clamp(s) * (LINE.length - 1);
@@ -51,8 +55,8 @@ function squadAt(n: number, s: number): [number, number] {
 export type Presence = 'home' | 'leaving' | 'away' | 'returning';
 
 export interface SeasonFrame {
-  /** Where the racer stands on the hill, and how far that is from where the picture was cut. */
-  foot: readonly [number, number, number];
+  /** Where the edges are on the hill; the second number is also the ground line of the picture. */
+  ski: readonly [number, number];
   show: number;
   spray: number;
   busy: boolean;
@@ -61,17 +65,32 @@ export interface SeasonFrame {
 
 export interface SeasonInput {
   dt: number;
-  /** 0 by day, 1 once the camera is down behind him. */
+  /** 0 by day, 1 once the camera is down behind the racer. */
   night: number;
   dawn: number;
-  /** Seconds into the returning clip, or null when it cannot play. */
+  /** Seconds into whichever clip is playing, or null when none can. */
   clip: number | null;
   clipDone: boolean;
 }
 
-const HOME: SeasonFrame['foot'] = [866, 0, 0];
+const HOME: SeasonFrame['ski'] = [470, 866];
 
-export function createSeason(engine: SnowEngine, playClip: () => boolean) {
+/** The way out of the real turn: seconds into the clip, then where the boots are. */
+const LEAVE: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 470, 866], [0.25, 482, 833], [0.5, 559, 799], [0.75, 650, 757], [0.92, 697, 738],
+  [1.08, 738, 735], [1.25, 775, 732], [1.42, 808, 728],
+];
+
+function leaveAt(t: number): [number, number] {
+  let i = 1;
+  while (i < LEAVE.length - 1 && t > LEAVE[i][0]) i += 1;
+  const a = LEAVE[i - 1];
+  const b = LEAVE[i];
+  const k = clamp((t - a[0]) / (b[0] - a[0]));
+  return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+export function createSeason(engine: SnowEngine, play: (clip: 'away' | 'back') => boolean) {
   let state: Presence = 'home';
   let t = 0;
   let fade = 1;
@@ -88,7 +107,7 @@ export function createSeason(engine: SnowEngine, playClip: () => boolean) {
   };
 
   return function step({ dt, night, dawn, clip, clipDone }: SeasonInput): SeasonFrame {
-    const wanted = night > 0.5 && dawn < 0.4 ? 'away' : 'home';
+    const wanted = night > 0.6 && dawn < 0.4 ? 'away' : 'home';
     const day = night < 0.3;
 
     if (state === 'home' && wanted === 'away') {
@@ -96,10 +115,11 @@ export function createSeason(engine: SnowEngine, playClip: () => boolean) {
       t = 0;
       wipe();
       marked = true;
+      filmed = play('away');
     } else if (state === 'away' && wanted === 'home') {
       state = 'returning';
       t = 0;
-      filmed = playClip();
+      filmed = play('back');
       fade = 0;
     }
     if (day && marked && state === 'home') wipe();
@@ -113,37 +133,33 @@ export function createSeason(engine: SnowEngine, playClip: () => boolean) {
           const next = Math.min(to, s + 0.014);
           const a = squadAt(n, s);
           const b = squadAt(n, next);
-          engine.carve(a[0], a[1], b[0], b[1], 0.72 + (n % 3) * 0.1, 4);
+          engine.carve(a[0], a[1], b[0], b[1], (0.7 + (n % 3) * 0.09) * (0.8 + 0.2 * Math.sin(s * 13 + n * 2.3)), 3.4 + (n % 3) * 0.5);
           s = next;
         }
         drawn[n] = Math.max(drawn[n], to);
       });
     }
 
-    let foot = HOME;
+    let ski = HOME;
     let show = 1;
     let spray = 1;
     if (state === 'leaving') {
       const from = t;
-      t = Math.min(1, t + dt / (1.9 - 0.7 * night));
-      // Slow time lets go: he is still, then he is gone.
-      const ease = (x: number) => x * x * (0.55 + 0.45 * x);
-      const s0 = APEX_S + (1 - APEX_S) * ease(from);
-      const s1 = APEX_S + (1 - APEX_S) * ease(t);
-      for (let s = s0; s < s1; ) {
-        const next = Math.min(s1, s + 0.01);
-        const a = along(s);
-        const b = along(next);
-        engine.carve(a[0], a[1], b[0], b[1], 0.9, 4.4);
-        s = next;
+      // Real footage of the end of the turn; without it, the dark simply closes in.
+      t = filmed && clip !== null ? Math.max(t, clip) : t + dt;
+      if (filmed) {
+        ski = leaveAt(t);
+        for (let s = from; s < t; ) {
+          const next = Math.min(t, s + 0.03);
+          const a = leaveAt(s);
+          const b = leaveAt(next);
+          engine.carve(a[0], a[1], b[0], b[1], 0.85 * smooth(0.12, 0.45, s) * smooth(1.34, 0.85, s), 4.4);
+          s = next;
+        }
       }
-      const [x, y] = along(s1);
-      // Past the end of the drawn hill he keeps running straight down it.
-      const run = Math.max(0, ease(t) - 0.62) * 5200;
-      foot = [y - run, x + run * 0.1 - 470, y - run - 866];
-      show = 1 - clamp((t - 0.82) / 0.18);
-      spray = 1 - clamp((t - 0.05) / 0.5) * 0.55;
-      if (t >= 1) state = 'away';
+      show = 1 - smooth(0.9, 1.36, t);
+      spray = (1 - 0.4 * smooth(0.2, 1, t)) * show;
+      if (t >= 1.38 || clipDone) state = 'away';
     }
     if (state === 'away') {
       show = 0;
@@ -161,7 +177,7 @@ export function createSeason(engine: SnowEngine, playClip: () => boolean) {
       }
     }
     return {
-      foot,
+      ski,
       show,
       spray,
       state,
