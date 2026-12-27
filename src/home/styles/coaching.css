@@ -133,7 +133,7 @@
 }
 
 .method-text p,
-.proof-row div > p {
+.proof-text > p {
   max-width: 30em;
   margin-top: var(--space-4);
   font-size: clamp(17px, 1.3vw, 20px);
@@ -243,38 +243,84 @@
 
 /* ---------- Still racing ---------- */
 .proof {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-5);
   padding: var(--air) var(--edge) 0;
 }
 
-.proof-row {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.proof h2 {
-  max-width: 10em;
+.proof .season-mark {
+  grid-column: 1;
+  align-self: end;
+  text-align: left;
 }
 
 .proof .season-mark span {
   max-width: 17em;
-  margin-left: auto;
+}
+
+/* Runs off the right edge, like the racer, up to the size the footage can take. */
+.run-clip {
+  --bleed: min(var(--edge), 280px);
+  grid-area: 1 / 2 / -1 / auto;
+  margin-right: calc(var(--bleed) * -1);
+}
+
+.run-clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.run-clip figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  align-items: center;
+  padding-right: var(--bleed);
+  font-size: 16px;
+  color: var(--color-ink-muted);
+}
+
+.run-clip button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
 }
 
 /* ---------- Three courses to set ---------- */
 .courses {
   position: relative;
-  padding: var(--space-6) 0 0;
+  padding: var(--air) 0 0;
 }
 
 .courses-head {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-rows: 1fr auto;
   gap: var(--space-4) var(--space-5);
-  align-items: end;
   padding-inline: var(--edge);
+}
+
+/* The far hill goes into the night, the course stays lit. */
+.courses-photo {
+  display: block;
+  grid-area: 1 / 2 / -1 / auto;
+  width: calc(100% + min(var(--edge), 280px));
+  max-width: none;
+  height: auto;
+  mask-image: linear-gradient(180deg, transparent 0, black 22%);
 }
 
 .courses-head p {
@@ -485,14 +531,6 @@
       animation-timeline: view();
       animation-range: entry 55% contain 60%;
     }
-
-    @media (min-width: 960px) {
-      .proof .story-photo.is-wide img {
-        transform-origin: 100% 50%;
-        animation: photoDrift linear both;
-        animation-timeline: view();
-      }
-    }
   }
 }
 
@@ -584,20 +622,28 @@
     gap: var(--space-4);
   }
 
-  .proof-row {
-    display: block;
-  }
-
-  .proof .season-mark span {
-    margin-left: 0;
-  }
-
-  .proof .story-photo.is-wide {
-    margin: calc(var(--space-5) * -1) calc(var(--edge) * -1) 0;
-  }
-
+  .proof,
   .courses-head {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .run-clip,
+  .courses-photo {
+    grid-area: auto;
+    width: auto;
+    margin-inline: calc(var(--edge) * -1);
+  }
+
+  .run-clip figcaption {
+    padding-left: var(--edge);
+  }
+
+  .courses-photo {
+    width: calc(100% + var(--edge) * 2);
+    aspect-ratio: 5 / 4;
+    object-fit: cover;
+    object-position: 50% 0;
   }
 
   .to-set-row {

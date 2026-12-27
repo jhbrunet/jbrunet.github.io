@@ -4,12 +4,12 @@ import { SiteHeader } from '@/home/components/SiteHeader';
 import { SiteLegalFooter } from '@/home/components/SiteLegalFooter';
 import { COURSE_SOCIALS, COURSE_STORY } from '@/home/components/courseStory';
 import { COACHING_COPY, COACH_EMAIL } from '@/home/data/coachingData';
-import { getMediaSlot } from '@/home/data/mediaManifest';
 import type { Locale } from '@/home/data/runStore';
 import '@/home/styles/course.css';
 import '@/home/styles/coaching.css';
 import { buildCoachingJsonLd } from '@/data/seoData';
 import { CoursesToSet } from './CoursesToSet';
+import { RunClip } from './RunClip';
 
 /** *Stars* turn italic, as on the home page. */
 function rich(text: string): ReactNode {
@@ -43,7 +43,6 @@ const LATE = 'M150 -2C360 110 640 236 800 420C900 536 760 612 560 650';
 export function CoachingPage({ locale }: { locale: Locale }) {
   const { hero, method, proof, courses } = COACHING_COPY[locale];
   const { contact } = COURSE_STORY[locale];
-  const glacier = getMediaSlot('gate05EquipeQuebec');
 
   return (
     <div className="course-shell">
@@ -103,28 +102,14 @@ export function CoachingPage({ locale }: { locale: Locale }) {
           </section>
 
           <section className="proof is-night" aria-labelledby="proof-title">
-            <div className="proof-row">
-              <div>
-                <h2 id="proof-title">{rich(proof.title)}</h2>
-                <p>{proof.copy}</p>
-              </div>
-              <p className="season-mark tabular-nums">
-                <b>{proof.mark}</b> <span>{proof.markLabel}</span>
-              </p>
+            <div className="proof-text">
+              <h2 id="proof-title">{rich(proof.title)}</h2>
+              <p>{proof.copy}</p>
             </div>
-            {glacier.webpSrc && (
-              <figure className="story-photo is-wide">
-                <Image
-                  src={glacier.webpSrc}
-                  alt={glacier.alt[locale]}
-                  width={glacier.width}
-                  height={glacier.height}
-                  loading="lazy"
-                  quality={85}
-                  sizes="(max-width: 959px) 230vw, 115vw"
-                />
-              </figure>
-            )}
+            <RunClip src="/media/coaching/gs-2023.mp4" poster="/media/coaching/gs-2023-poster.webp" {...proof.clip} />
+            <p className="season-mark tabular-nums">
+              <b>{proof.mark}</b> <span>{proof.markLabel}</span>
+            </p>
           </section>
 
           <section id="courses" className="courses is-night" aria-labelledby="courses-title">
@@ -134,6 +119,16 @@ export function CoachingPage({ locale }: { locale: Locale }) {
                 <p>{courses.lead}</p>
                 <p className="courses-terms">{courses.terms}</p>
               </div>
+              <Image
+                src="/media/coaching/set-course.webp"
+                alt={courses.photo}
+                width={768}
+                height={704}
+                loading="lazy"
+                quality={85}
+                sizes="(max-width: 959px) 100vw, 42vw"
+                className="courses-photo"
+              />
             </header>
             <CoursesToSet locale={locale} />
             <span className="finish-line" aria-hidden="true" />

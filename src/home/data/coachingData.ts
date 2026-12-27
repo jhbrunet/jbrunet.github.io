@@ -25,8 +25,14 @@ interface CoachingCopy {
     drawing: string;
     steps: Array<{ title: string; copy: string }>;
   };
-  proof: { title: string; copy: string; mark: string; markLabel: string };
-  courses: { title: string; lead: string; terms: string };
+  proof: {
+    title: string;
+    copy: string;
+    mark: string;
+    markLabel: string;
+    clip: { label: string; caption: string; play: string; pause: string };
+  };
+  courses: { title: string; lead: string; terms: string; photo: string };
   items: Record<CourseId, { title: string; copy: string; mailSubject: string }>;
   gate: {
     total: string;
@@ -69,11 +75,18 @@ export const COACHING_COPY: Record<Locale, CoachingCopy> = {
       copy: 'What I ask of my eight racers, I test in FIS races myself.',
       mark: '75',
       markLabel: 'Days on snow with the squad each winter',
+      clip: {
+        label: 'Julian Brunet skiing through giant slalom gates in training',
+        caption: 'Me in giant slalom training, 2023',
+        play: 'Play the run',
+        pause: 'Pause',
+      },
     },
     courses: {
       title: 'Three courses *to set.*',
       lead: 'Each person sets one gate. When a course has all its gates, I open it.',
       terms: 'Free and anonymous. No account, no payment.',
+      photo: 'An empty giant slalom course seen from above, red and blue gates on groomed snow',
     },
     items: {
       'private-on-snow': {
@@ -132,11 +145,18 @@ export const COACHING_COPY: Record<Locale, CoachingCopy> = {
       copy: 'Ce que je demande à mes huit coureurs, je le teste moi-même en course FIS.',
       mark: '75',
       markLabel: 'Jours sur neige avec le groupe chaque hiver',
+      clip: {
+        label: 'Julian Brunet passe des portes de slalom géant à l’entraînement',
+        caption: 'Moi à l’entraînement, 2023',
+        play: 'Lire la manche',
+        pause: 'Pause',
+      },
     },
     courses: {
       title: 'Trois tracés *à compléter.*',
       lead: 'Chaque personne plante une porte. Quand un tracé a toutes ses portes, je l’ouvre.',
       terms: 'Gratuit et anonyme. Ni compte, ni paiement.',
+      photo: 'Un tracé de slalom géant désert vu d’en haut, portes rouges et bleues sur la neige damée',
     },
     items: {
       'private-on-snow': {
