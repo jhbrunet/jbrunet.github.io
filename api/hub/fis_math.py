@@ -116,7 +116,7 @@ DEFAULT_CATEGORIES: Dict[str, Dict[str, Any]] = {
     "TRA": {"min": Decimal("60.00"), "max": Decimal("999.00"), "level": 4},
 }
 
-# Exact 29 official FIS Alpine scoring categories from AL2027cat.csv (every race type that awards FIS points)
+# Official FIS Alpine scoring categories (every race type that awards FIS points)
 FIS_POINTS_CATEGORIES = frozenset(
     {
         # Level 0 — Olympic / World Championships / World Cup
@@ -151,6 +151,8 @@ FIS_POINTS_CATEGORIES = frozenset(
         "YOG",
         "CIT",
         "CITWC",
+        # Challenge League: in Fiscategory.txt (minimum penalty 40), not in the list's cat.csv
+        "CHL",
         # Level 4 — Entry League FIS
         "ENL",
     }
@@ -160,7 +162,6 @@ FIS_POINTS_CATEGORIES = frozenset(
 NON_FIS_POINTS_CATEGORIES = frozenset(
     {
         "CHI",
-        "CHL",
         "TRA",
         "EXI",
         "DAR",
@@ -246,6 +247,7 @@ _CATEGORY_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
     ("WORLD UNIVERSITY GAMES", "UVS"),
     ("UNIVERSIADE", "UVS"),
     ("ENTRY LEAGUE", "ENL"),
+    ("CHALLENGE LEAGUE", "CHL"),
     ("NATIONAL JUNIOR CHAMPIONSHIP", "NJC"),
     ("NATIONAL JUNIOR", "NJR"),
     ("NATIONAL CHAMPIONSHIP", "NC"),
@@ -294,6 +296,7 @@ _RACE_TITLE_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
     ("WORLD UNIVERSITY GAMES", "UVS"),
     ("UNIVERSIADE", "UVS"),
     ("ENTRY LEAGUE", "ENL"),
+    ("CHALLENGE LEAGUE", "CHL"),
     ("NATIONAL JUNIOR CHAMPIONSHIP", "NJC"),
     ("NATIONAL JUNIOR RACE", "NJR"),
     ("NATIONAL CHAMPIONSHIP", "NC"),
@@ -302,7 +305,7 @@ _RACE_TITLE_PHRASE_MAP: Tuple[Tuple[str, str], ...] = (
 )
 
 _RACE_TITLE_EXPLICIT_CODE_RE = re.compile(
-    r"\b(OWG|WSC|WJC|NAC|SAC|ANC|FEC|UVS|NJC|NJR|ENL|CITWC|CIT)\b"
+    r"\b(OWG|WSC|WJC|NAC|SAC|ANC|FEC|UVS|NJC|NJR|ENL|CHL|CITWC|CIT)\b"
 )
 
 
@@ -384,7 +387,9 @@ _NON_FIS_MISC_RE = re.compile(
     r"|exhibition"
     r"|non[- ]?scored"
     r"|high\s*school|middle\s*school|varsity|junior\s*varsity|jv"
-    r"|nastar|fun\s*race|town\s*series|banked\s+slalom|snowboard|amicale"
+    r"|nastar|fun\s*race|town\s*series|banked\s+slalom|amicale"
+    # Other FIS sports timed on live-timing.com
+    r"|snowboard\w*|sbx|pgs|psl|ski[- ]?cross|slopestyle|big\s*air|half\s*pipe|moguls?"
     r")\b",
     re.IGNORECASE,
 )
@@ -392,65 +397,90 @@ _USSS_MASTERS_CODE_RE = re.compile(r"^M\d{3,}$", re.IGNORECASE)
 _USSS_PARA_CODE_RE = re.compile(r"^P\d{3,}$", re.IGNORECASE)
 
 
+# CJP: "Championnat junior provincial", Quebec's U19+ provincial circuit. Scored with
+# provincial points, so it is shown without FIS points unless it also carries a FIS code.
+_CJP_RE = re.compile(
+    r"\bcjp\b|\b(?:championnats?|circuit|coupe)\s+juniors?\s+provincia(?:l|le|ux)\b",
+    re.IGNORECASE,
+)
+
+HUB_BLOCK_NOT_FIS = "not_fis"
+HUB_BLOCK_NO_CODE = "no_fis_code"
+
+
+def _is_excluded_race(race: Dict[str, Any]) -> bool:
+    """True when the race is youth, masters, para, training, club or fun racing, whatever its codes say."""
+    if str(race.get("source_type") or "").strip().upper() in ("C2", "N"):
+        return True
+
+    raw_cat = str(race.get("fis_category") or "").strip().upper()
+    norm_cat = normalize_category(raw_cat) if raw_cat else ""
+    if raw_cat in NON_FIS_POINTS_CATEGORIES or norm_cat in NON_FIS_POINTS_CATEGORIES:
+        return True
+
+    gender = str(race.get("gender") or "")
+    discipline = str(race.get("discipline") or "")
+    nat_codex = str(race.get("national_codex") or "").strip().upper()
+    text = f"{race.get('name') or ''} {discipline}"
+
+    for pattern in (_NON_FIS_YOUTH_RE, _NON_FIS_MASTERS_RE, _NON_FIS_PARA_RE):
+        if pattern.search(text) or pattern.search(gender):
+            return True
+    if _USSS_MASTERS_CODE_RE.fullmatch(nat_codex) or _USSS_PARA_CODE_RE.fullmatch(nat_codex):
+        return True
+    return bool(_NON_FIS_MISC_RE.search(text)) or "training" in discipline.lower()
+
+
+def _has_fis_id(race: Dict[str, Any]) -> bool:
+    return bool(race.get("fis_codex") or race.get("fis_race_id") or race.get("fis_live_codex"))
+
+
 def is_fis_points_race(race: Dict[str, Any]) -> bool:
-    """Return True iff the race is a FIS points-scoring Alpine race (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.).
+    """Return True iff the race is a FIS points-scoring Alpine race (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, CHL, ENL, etc.).
 
     Strictly excludes U16 and under / Children (CHI, Whistler Cup, U16/U14/U12/U10/U8, Ragazzi/Allievi/Cuccioli/Baby),
     Masters (MAS, FMC, Masters), Downhill Training (TRA), Exhibition (EXI), Para/Disabled (DAR/WPAS/Para),
     Club2020 (C2), NASTAR (N), FISI non-FIS, High School/Varsity, and non-scored/friendly races.
     """
+    if _is_excluded_race(race):
+        return False
+
+    has_fis_id = _has_fis_id(race)
     source_type = str(race.get("source_type") or "").strip().upper()
-    if source_type in ("C2", "N"):
+    if source_type in ("FIS_LIVE", "FIS_CALENDAR"):
+        has_fis_id = has_fis_id or bool(race.get("event_id"))
+    elif source_type != "FICR" and not has_fis_id:
+        # Live-timing.com standard races (U / C) or other sources require an explicit FIS identifier
         return False
 
     raw_cat = str(race.get("fis_category") or "").strip().upper()
-    norm_cat = normalize_category(raw_cat) if raw_cat else ""
-    if raw_cat in NON_FIS_POINTS_CATEGORIES or norm_cat in NON_FIS_POINTS_CATEGORIES:
-        return False
-
-    name = str(race.get("name") or "")
-    discipline = str(race.get("discipline") or "")
-    gender = str(race.get("gender") or "")
-    nat_codex = str(race.get("national_codex") or "").strip().upper()
-    text = f"{name} {discipline}"
-
-    if _NON_FIS_YOUTH_RE.search(text) or _NON_FIS_YOUTH_RE.search(gender):
-        return False
-    if _NON_FIS_MASTERS_RE.search(text) or _NON_FIS_MASTERS_RE.search(gender):
-        return False
-    if nat_codex and _USSS_MASTERS_CODE_RE.fullmatch(nat_codex):
-        return False
-    if _NON_FIS_PARA_RE.search(text) or _NON_FIS_PARA_RE.search(gender):
-        return False
-    if nat_codex and _USSS_PARA_CODE_RE.fullmatch(nat_codex):
-        return False
-    if _NON_FIS_MISC_RE.search(text) or "training" in discipline.lower():
-        return False
-
-    has_fis_id = bool(
-        race.get("fis_codex")
-        or race.get("fis_race_id")
-        or race.get("fis_live_codex")
-    )
-
-    if source_type in ("FIS_LIVE", "FIS_CALENDAR"):
-        if raw_cat:
-            return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
-        return has_fis_id or bool(race.get("event_id"))
-
-    if source_type == "FICR":
-        if raw_cat:
-            return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
-        return has_fis_id
-
-    # Live-timing.com standard races (U / C) or other sources require an explicit FIS identifier
-    if not has_fis_id:
-        return False
     if raw_cat:
-        return raw_cat in FIS_POINTS_CATEGORIES or norm_cat in FIS_POINTS_CATEGORIES
-    return True
+        return raw_cat in FIS_POINTS_CATEGORIES or normalize_category(raw_cat) in FIS_POINTS_CATEGORIES
+    return has_fis_id
 
 
+def is_cjp_race(race: Dict[str, Any]) -> bool:
+    """True for a Championnat junior provincial (CJP) race on live-timing.com."""
+    if str(race.get("source_type") or "U").strip().upper() not in ("U", "C"):
+        return False
+    return bool(_CJP_RE.search(str(race.get("name") or ""))) and not _is_excluded_race(race)
+
+
+def is_hub_race(race: Dict[str, Any]) -> bool:
+    """The site covers FIS races and CJP only. Anything else is neither listed, opened nor stored."""
+    return is_fis_points_race(race) or is_cjp_race(race)
+
+
+def hub_race_block_reason(race: Dict[str, Any]) -> Optional[str]:
+    """None when the race may be shown, else why not.
+
+    HUB_BLOCK_NO_CODE can change (organisers add the FIS code late); HUB_BLOCK_NOT_FIS cannot.
+    """
+    if is_hub_race(race):
+        return None
+    if _is_excluded_race(race) or _has_fis_id(race):
+        return HUB_BLOCK_NOT_FIS
+    return HUB_BLOCK_NO_CODE
 
 
 def get_discipline_params(
@@ -1120,10 +1150,18 @@ def simulate_next_list(
     results: List[Any],
     current_list_points: Optional[Any] = None,
     base_list_points: Optional[Any] = None,
+    has_base_points: bool = True,
 ) -> Dict[str, Any]:
     """
-    Simulate Next FIS List Points under 2026/27 (SL/GS Best-3, Speed Best-2)
-    vs 2025/26 (Best-2 across all disciplines) rules.
+    Simulate next FIS list points (FIS Points Rules 2026/27, art. 4.2.1.2 and 4.2.2).
+
+    SL/GS count the best 3 results, speed events the best 2 (season 2026: best 2 everywhere).
+    - Racer with base points: they stay until every counting result is in AND the average beats them.
+    - Racer without base points (first FIS season): average +20% with one result missing, +44% with two.
+
+    ``current_list_points`` stands in for the base points when ``base_list_points`` is not given,
+    unless ``has_base_points`` is False. Flags match the published list: "*" base points held,
+    "" full average, "^" / "+" missing results.
     """
     d_code = normalize_discipline(discipline)
     season_int = int(season)
@@ -1140,61 +1178,64 @@ def simulate_next_list(
     parsed.sort()
     used = parsed[:counting_slots]
 
-    cur_dec = to_decimal(current_list_points)
-    if cur_dec is not None and cur_dec < ZERO:
-        raise ValueError(f"current_list_points cannot be negative: {current_list_points}")
-    cur_rounded = round_half_up(cur_dec) if cur_dec is not None else None
-    base_dec = to_decimal(base_list_points)
-    if base_dec is not None and base_dec < ZERO:
-        raise ValueError(f"base_list_points cannot be negative: {base_list_points}")
-    base_rounded = round_half_up(base_dec) if base_dec is not None else None
+    def _points(label: str, raw: Optional[Any]) -> Optional[Decimal]:
+        dec = to_decimal(raw)
+        if dec is None:
+            return None
+        if dec < ZERO:
+            raise ValueError(f"{label} cannot be negative: {raw}")
+        return round_half_up(dec)
 
-    if not used:
-        fallback = cur_rounded if cur_rounded is not None else base_rounded
-        return {
-            "discipline": d_code,
-            "season": season_int,
-            "counting_slots": counting_slots,
-            "results_used": [],
-            "raw_average": None,
-            "multiplier": 1.0,
-            "penalty_flag": ">" if fallback is not None else "",
-            "penalty_note": "No race results entered; retains Base/Current list fallback.",
-            "simulated_points": float(fallback) if fallback is not None else None,
-            "current_list_points": float(cur_rounded) if cur_rounded is not None else None,
-            "delta_vs_current": 0.0 if (fallback is not None and cur_rounded is not None) else None,
-        }
+    current = _points("current_list_points", current_list_points)
+    base = _points("base_list_points", base_list_points)
+    if base is None and has_base_points:
+        base = current
 
-    missing = counting_slots - len(used)
-    raw_avg = sum(used, ZERO) / Decimal(len(used))
-    raw_avg_disp = round_half_up(raw_avg)
+    count = len(used)
+    missing = counting_slots - count
+    average = sum(used, ZERO) / Decimal(count) if count else None
+    multiplier = Decimal("1.00")
+    held = base is not None and (missing > 0 or round_half_up(average) >= base)
 
-    if missing == 0:
-        multiplier = Decimal("1.00")
+    if held:
+        simulated: Optional[Decimal] = base
         flag = "*"
+        if missing > 0:
+            note = f"Base points stay until {counting_slots} results are in ({count}/{counting_slots} for {d_code} {season_int})."
+        else:
+            note = f"Base points stay: they are better than the {counting_slots}-result average."
+    elif average is None:
+        simulated = current
+        flag = ""
+        note = "No race results entered."
+    elif missing == 0:
+        simulated = round_half_up(average)
+        flag = ""
         note = f"Full {counting_slots}-result average ({d_code}, season {season_int})."
     elif missing == 1:
         multiplier = Decimal("1.20")
+        simulated = round_half_up(average * multiplier)
         flag = "^" if counting_slots == 3 else "+"
-        note = f"+20% single missing result penalty ({len(used)}/{counting_slots} results for {d_code} {season_int})."
+        note = f"No base points: +20% for one missing result ({count}/{counting_slots} for {d_code} {season_int})."
     else:
         multiplier = Decimal("1.44")
-        flag = "^^"
-        note = f"+44% (x1.44) two missing results penalty (1/{counting_slots} results for {d_code} {season_int})."
+        simulated = round_half_up(average * multiplier)
+        flag = "+"
+        note = f"No base points: +44% (x1.44) for two missing results ({count}/{counting_slots} for {d_code} {season_int})."
 
-    simulated = round_half_up(raw_avg * multiplier)
-    delta = (simulated - cur_rounded) if cur_rounded is not None else None
+    delta = simulated - current if (simulated is not None and current is not None) else None
 
     return {
         "discipline": d_code,
         "season": season_int,
         "counting_slots": counting_slots,
         "results_used": [float(x) for x in used],
-        "raw_average": float(raw_avg_disp),
+        "raw_average": float(round_half_up(average)) if average is not None else None,
         "multiplier": float(multiplier),
         "penalty_flag": flag,
         "penalty_note": note,
-        "simulated_points": float(simulated),
-        "current_list_points": float(cur_rounded) if cur_rounded is not None else None,
+        "base_points_held": held,
+        "simulated_points": float(simulated) if simulated is not None else None,
+        "current_list_points": float(current) if current is not None else None,
         "delta_vs_current": float(delta) if delta is not None else None,
     }

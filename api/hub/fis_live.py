@@ -20,6 +20,7 @@ from api.hub.cache import shared_cache
 import api.hub.fis_client as _fis_client
 from api.hub.fis_client import (
     NotFoundError,
+    RaceNotCoveredError,
     UpstreamError,
     fis_season_for_date,
     get_bulk_index,
@@ -28,6 +29,7 @@ from api.hub.fis_math import (
     calculate_penalty,
     format_ms,
     get_discipline_params,
+    is_fis_points_race,
     normalize_category,
     normalize_discipline,
 )
@@ -797,7 +799,8 @@ def parse_fis_live_main_xml(
 
     if "training" in f"{event_title} {race_name_raw}".lower():
         cat_raw = "TRA"
-    cat_code = normalize_category(category_override or cat_raw or "FIS")
+    feed_category = normalize_category(cat_raw or "FIS")
+    cat_code = normalize_category(category_override) if category_override else feed_category
 
     # Parse athlete directory: fiscode -> {last, first, nation, category}
     racers_by_fcode: Dict[str, Dict[str, Any]] = {}
@@ -1328,6 +1331,7 @@ def parse_fis_live_main_xml(
         "hide_times_mode": 0,
         "run_phase": run_phase,
         "zone_status": zone_status,
+        "feed_category": feed_category,
         "race": {
             "name": full_name,
             "discipline": disc_label,
@@ -1493,6 +1497,15 @@ def fetch_fis_live_race(
             category_override=category,
             date_hint=effective_date_hint,
         )
+        if not is_fis_points_race(
+            {
+                "source_type": "FIS_LIVE",
+                "fis_live_codex": norm_codex,
+                "fis_category": parsed["feed_category"],
+                "name": (parsed.get("race") or {}).get("name"),
+            }
+        ):
+            raise RaceNotCoveredError(f"FIS Live race al{norm_codex} is not covered")
         if dir_hint:
             race_meta = parsed.get("race") or {}
             if not race_meta.get("country") and dir_hint.get("nation"):

@@ -44,6 +44,8 @@ from api.hub.rate_guard import rate_guard
 from api.index import app
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+# The FIS code normally comes from the day list; put it in the feed so these tests need one URL only
+FIS_RACE_309223 = (FIXTURES / "aj_309223.txt").read_bytes().replace(b"|hN=U=", b"|hFCODE=0484|hN=U=", 1)
 
 
 def _call_asgi(
@@ -158,17 +160,13 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         self._tdir.cleanup()
 
     def test_01_finalized_races_zero_upstream_calls_and_overrides(self) -> None:
-        """Completed races (U/C2/N) hit live-timing.com ONCE, finalize in DB, and NEVER poll again."""
+        """Completed races hit live-timing.com ONCE, finalize in DB, and NEVER poll again."""
         calls: List[str] = []
 
         def _router(url: str, **_kw: Any) -> bytes:
             calls.append(url)
             if "r=309223" in url:
                 return (FIXTURES / "aj_309223.txt").read_bytes()
-            if "r=304208" in url:
-                return (FIXTURES / "aj_club_304208.txt").read_bytes()
-            if "r=309135" in url:
-                return (FIXTURES / "aj_nastar_309135.txt").read_bytes()
             if "races_2026-04-11" in url or "2026-04-11.txt" in url:
                 return (FIXTURES / "races_2026-04-11.txt").read_bytes()
             raise NotFoundError(url)
@@ -214,27 +212,13 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
                     julian = next(r for r in data["racers"] if r["fis_code"] == "6100596")
                     self.assertEqual(julian["expected_fis_points"], 34.95)
 
-            # 3. C2 & NASTAR completed races also finalize and serve 100% from DB
-            for lt_id, src, expected_n in ((304208, "C2", 117), (309135, "N", 325)):
-                st_a, _, d_a = _call_asgi("GET", f"/api/hub/races/{lt_id}/live", f"source_type={src}")
-                self.assertEqual(st_a, 200)
-                self.assertTrue(d_a["sync"]["is_finalized"])
-                self.assertEqual(len(d_a["racers"]), expected_n)
-                c_now = len(calls)
-                race_db.clear_memory()
-                st_b, _, d_b = _call_asgi("GET", f"/api/hub/races/{lt_id}/live")
-                self.assertEqual(st_b, 200)
-                self.assertEqual(len(calls), c_now)
-                self.assertEqual(d_b["sync"]["source"], "database_final")
-                self.assertEqual(len(d_b["racers"]), expected_n)
-
-            # 4. Health endpoint reports timing_db counts accurately
+            # 3. Health endpoint reports timing_db counts accurately
             st_h, _, h = _call_asgi("GET", "/api/hub/health")
             self.assertEqual(st_h, 200)
             self.assertEqual(h["cache_mode"], "memory+tmp")
-            self.assertEqual(h["timing_db"]["cached_races"], 3)
-            self.assertEqual(h["timing_db"]["finalized_races"], 3)
-            self.assertEqual(h["timing_db"]["stored_athletes"], 132 + 117 + 325)
+            self.assertEqual(h["timing_db"]["cached_races"], 1)
+            self.assertEqual(h["timing_db"]["finalized_races"], 1)
+            self.assertEqual(h["timing_db"]["stored_athletes"], 132)
 
     def test_02_finished_athletes_routed_from_db_without_reparse_or_reenrich(self) -> None:
         """Finished athletes are routed straight from DB without re-enriching or rewriting untouched rows."""
@@ -246,7 +230,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
             and 1.0 <= float(pts) <= 40.0
         )
         base_stream = (
-            f"1=0=2000.0=Y=5|clearC|hNR=0|hN=U=DB ROUTING GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
+            f"1=0=2000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=DB ROUTING GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
             f"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             f"b=1|m=FIN, One|t=CAN|fn={active_gs_code}|fp=0|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
             f"b=2|m=FIN, Two|t=CAN|fp=3000|r1=50.50=50500|r2=50.50=50500|tt=1:41.00|"
@@ -313,7 +297,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         """When a late racer takes 1st place, diffs/ranks/race_points/expected_fis_points update
         accurately for all previously finished athletes and compact patches match a fresh full parse 100%."""
         base_stream = (
-            b"1=0=3000.0=Y=5|clearC|hNR=0|hN=U=LEADER CHANGE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=3000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=LEADER CHANGE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=A, First|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
             b"b=2|m=B, Second|t=CAN|fp=2800|r1=50.50=50500|r2=50.50=50500|tt=1:41.00|"
@@ -328,7 +312,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
             b"b=6|r2=49.00=49000|tt=1:38.00|endC|"
         )
         full_reference_bytes = (
-            b"1=0=3010.0=Y=5|clearC|hNR=0|hN=U=LEADER CHANGE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=3010.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=LEADER CHANGE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=A, First|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
             b"b=2|m=B, Second|t=CAN|fp=2800|r1=50.50=50500|r2=50.50=50500|tt=1:41.00|"
@@ -381,7 +365,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         """Even after an athlete is marked finished (QLF), a late jury DSQ or timing correction
         is detected via content_hash and accurately updates standings & FIS penalty."""
         base_stream = (
-            b"1=0=4000.0=Y=5|clearC|hNR=0|hN=U=JURY TEST SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=4000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=JURY TEST SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=WINNER, One|t=CAN|fp=1000|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
             b"b=2|m=SECOND, Two|t=CAN|fp=2500|r1=50.50=50500|r2=50.50=50500|tt=1:41.00|"
@@ -423,7 +407,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         """Compact mode emits not_modified on unchanged state, patch on updates, and full on
         clearC reset, hHT transition, db_epoch mismatch, or season/category rule switch."""
         base = (
-            b"1=0=5000.0=Y=5|clearC|hNR=0|hN=U=COMPACT TEST|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=5000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=COMPACT TEST|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=ONE, A|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
             b"b=2|m=TWO, B|t=CAN|fp=3000|r1=51.00=51000|r2=0=0|endC|"
@@ -431,7 +415,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         hb = b"1=5000.0=5005.0=Y=5|hNR=0|"
         hht1_delta = b"1=5005.0=5010.0=Y=5|hNR=0|hHT=1|"
         reset_delta = (
-            b"1=5010.0=5020.0=Y=5|clearC|hNR=0|hN=U=COMPACT TEST|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=5010.0=5020.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=COMPACT TEST|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=ONE, A|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|endC|"
         )
@@ -640,7 +624,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         the freshness window hit DB with ZERO upstream calls."""
         upstream_calls: List[str] = []
         live_stream = (
-            b"1=0=6000.0=Y=5|clearC|hNR=0|hN=U=CROWDED LIVE|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=6000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=CROWDED LIVE|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=ONE, A|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|endC|"
         )
@@ -677,7 +661,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         """HTTP 429 with Retry-After engages persisted circuit breaker (zero tight-loop retries),
         returns intact DB leaderboard with rate_guarded=True when warm, and HTTP 429 when cold."""
         live_stream = (
-            b"1=0=7000.0=Y=5|clearC|hNR=0|hN=U=RATE GUARD RACE|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=7000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=RATE GUARD RACE|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=SAFE, One|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|endC|"
         )
@@ -759,7 +743,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
             "api.hub.live_timing.fetch_calendar_for_date", return_value=([], True)
         ):
             b_all = fetch_races_for_date("2026-04-11", fis_only=False)
-            self.assertGreater(b_all["count"], 5)
+            self.assertGreaterEqual(b_all["count"], 5)
             board_calls_after = len(board_calls)
 
             # Clear memory cache + toggle fis_only=True -> 0 upstream calls (served from daily_boards DB!)
@@ -842,7 +826,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
 
         with mock.patch("urllib.request.urlopen", side_effect=_fake_kv_urlopen), mock.patch(
             "api.hub.live_timing.fetch_url_bytes",
-            return_value=(FIXTURES / "aj_309223.txt").read_bytes(),
+            return_value=FIS_RACE_309223,
         ):
             r_init = fetch_live_race(lt_id=309223)
             self.assertTrue(r_init["sync"]["is_finalized"])
@@ -889,7 +873,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
 
         with mock.patch("urllib.request.urlopen", side_effect=_fake_turso_urlopen), mock.patch(
             "api.hub.live_timing.fetch_url_bytes",
-            return_value=(FIXTURES / "aj_309223.txt").read_bytes(),
+            return_value=FIS_RACE_309223,
         ):
             r_turso = fetch_live_race(lt_id=309223)
             self.assertEqual(r_turso["sync"]["db_backend"], "sqlite+turso")
@@ -901,7 +885,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
         skiers, and preserves same-day Run 1->Run 2 intermission as num_runs=2 / INTERMISSION."""
         # 1. Stale & excess concurrent on-course skiers expire cleanly through fetch_live_race + DB
         stream_oc = (
-            b"1=0=2000.0=Y=5|clearC|hNR=0|hN=U=LIVE CAP GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
+            b"1=0=2000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=LIVE CAP GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
             b"hST=12/6/2026 9:30 AM|hHT=0|hE|"
             b"b=1|m=FIN, One|t=CAN|fp=2500|r1=55.00=55000|r2=55.00=55000|tt=1:50.00|"
             b"b=2|m=FIN, Two|t=CAN|fp=3000|r1=55.50=55500|r2=55.50=55500|tt=1:51.00|"
@@ -934,7 +918,7 @@ class TestRaceSyncDatabaseEngine(unittest.TestCase):
 
         # 2. Same-day 2-run intermission (online=N, tt==r1, only Run 1 PDF) stays num_runs=2 & INTERMISSION
         intermission_stream = (
-            b"1=0=5000.0=N=30|clearC|hNR=0|hN=U=SAME DAY INTERMISSION GS|hT=Giant Slalom=Men|"
+            b"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=SAME DAY INTERMISSION GS|hT=Giant Slalom=Men|"
             b"hC=CAN=QC|hR=MSA|hST=12/6/2026 9:30 AM|hP=pdf=Run 1 Results|hE|"
             b"b=1|m=ONE, Fast|t=CAN|fp=2500|r1=52.10=52100|r2=0=0|tt=52.10|"
             b"b=2|m=TWO, Mid|t=CAN|fp=3000|r1=52.80=52800|r2=0=0|tt=52.80|endC|"

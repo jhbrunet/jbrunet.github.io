@@ -11,13 +11,24 @@ import uuid
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from api.hub.cache import shared_cache
-from api.hub.fis_client import NotFoundError, UpstreamError, UpstreamRateLimitError
+from api.hub.coverage import stored_race_is_covered
+from api.hub.fis_client import (
+    NotFoundError,
+    RaceNotCoveredError,
+    UpstreamError,
+    UpstreamRateLimitError,
+)
 from api.hub.fis_math import (
+    HUB_BLOCK_NO_CODE,
+    HUB_BLOCK_NOT_FIS,
     calculate_penalty,
     format_ms,
     get_category_params,
     get_discipline_params,
+    hub_race_block_reason,
     infer_category_from_race_text,
+    is_fis_points_race,
+    is_hub_race,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -77,33 +88,6 @@ def _u_raw_hash(c: Dict[str, Any]) -> str:
             "tm": c.get("tm"),
             "i": c.get("intermediates_cs") or {},
             "sp": c.get("speeds") or {},
-        }
-    )
-
-
-def _c2_raw_hash(comp: Dict[str, Any], res: Dict[str, Any]) -> str:
-    return compute_athlete_content_hash(
-        {
-            "id": comp.get("id", ""),
-            "bib": int(comp.get("bib") or 0),
-            "name": comp.get("name", ""),
-            "c": comp.get("category_class", ""),
-            "t": comp.get("club", ""),
-            "runs": res.get("runs") or {},
-            "total": res.get("total", ""),
-        }
-    )
-
-
-def _n_raw_hash(comp: Dict[str, Any], runs: List[Dict[str, str]]) -> str:
-    return compute_athlete_content_hash(
-        {
-            "id": comp.get("id", ""),
-            "bib": int(comp.get("bib") or 0),
-            "name": comp.get("name", ""),
-            "d": comp.get("category_class", ""),
-            "h": comp.get("club", ""),
-            "runs": runs,
         }
     )
 
@@ -814,108 +798,99 @@ def build_live_race_response_from_db(
     hide_mode = int(meta.get("hide_times_mode", 0))
     online = bool(meta.get("online", False))
     num_runs = int(meta.get("num_runs", 2))
-    is_non_fis = src_type in ("C2", "N")
+    # CJP races carry provincial points: same live results, no FIS penalty or points
+    has_fis_points = is_fis_points_race({**header_meta, "source_type": src_type})
 
     rules_tables = bulk_idx.rules_tables if bulk_idx else None
 
-    if is_non_fis:
-        eff_season = int(meta.get("default_season", 2027))
-        eff_cat = src_type
-        disc_code = "SL"
-        gender_code = header_meta.get("gender", "")
-        f_value = 0
-        max_points = 0.0
-        adder = 0.0
-        z_value = 0.0
-        penalty_dict = copy.deepcopy(meta.get("default_penalty") or {})
+    disc_code = normalize_discipline(header_meta.get("discipline", ""))
+    gender_code = header_meta.get("gender") if header_meta.get("gender") in ("M", "W") else "M"
+    default_season = int(meta.get("default_season", 2027))
+    stored_default_cat = str(meta.get("default_category", "FIS"))
+    raw_fis_cat = header_meta.get("fis_category")
+    if raw_fis_cat:
+        default_cat = normalize_category(raw_fis_cat)
+    else:
+        inferred_cat = infer_category_from_race_text(header_meta.get("name"))
+        default_cat = (
+            inferred_cat
+            if (stored_default_cat == "FIS" and inferred_cat)
+            else normalize_category(stored_default_cat)
+        )
+    eff_season = int(season_override) if season_override is not None else default_season
+    eff_cat = normalize_category(category_override) if category_override else default_cat
+    rules_sig = f"{eff_season}:{eff_cat}"
+    custom_override = (eff_season != default_season) or (eff_cat != stored_default_cat)
+    if not has_fis_points:
+        eff_season, eff_cat, custom_override = default_season, stored_default_cat, False
+        rules_sig = f"{eff_season}:CJP"
+
+    dis_params = get_discipline_params(disc_code, gender_code, rules_tables)
+    cat_params = get_category_params(eff_cat, eff_season, disc_code, gender_code, rules_tables)
+    f_value = int(dis_params["f_value"])
+    max_points = float(dis_params["max_points"])
+    adder = float(cat_params["adder"])
+    z_value = float(cat_params["z_value"])
+
+    override_derived = {}
+    if hide_mode in (1, 2):
+        penalty_dict = _hidden_penalty_dict(cat_params, hide_mode)
+        leader_ms = None
+        leader_disp = None
+    elif not custom_override and meta.get("default_penalty") is not None:
+        penalty_dict = copy.deepcopy(meta["default_penalty"])
         leader_ms = meta.get("leader_time_ms")
         leader_disp = meta.get("leader_time_display")
-        custom_override = False
-        rules_sig = f"{eff_season}:{eff_cat}"
-        override_derived: Dict[str, Tuple[Optional[int], Optional[int], Optional[float], Optional[float]]] = {}
     else:
-        disc_code = normalize_discipline(header_meta.get("discipline", ""))
-        gender_code = header_meta.get("gender") if header_meta.get("gender") in ("M", "W") else "M"
-        default_season = int(meta.get("default_season", 2027))
-        stored_default_cat = str(meta.get("default_category", "FIS"))
-        raw_fis_cat = header_meta.get("fis_category")
-        if raw_fis_cat:
-            default_cat = normalize_category(raw_fis_cat)
-        else:
-            inferred_cat = infer_category_from_race_text(header_meta.get("name"))
-            default_cat = (
-                inferred_cat
-                if (stored_default_cat == "FIS" and inferred_cat)
-                else normalize_category(stored_default_cat)
+        # Compute custom season/category override cleanly from DB athletes (ZERO upstream calls!)
+        ordered = sorted(athletes.values(), key=lambda x: x.get("seq_order", 0))
+        has_live = online or any(
+            a["status"] in ("NOT_STARTED", "ON_COURSE", "RUN1_FINISHED", "PENDING_R2", "PENDING_R3")
+            for a in ordered
+        )
+        pen_inputs = [
+            {
+                "bib": a["bib"],
+                "name": a["name"],
+                "nation": a["nation"],
+                "fis_code": a["fis_code"],
+                "list_points": _fis_points_decimal(a["fis_points"]),
+                "total_ms": a["total_ms"],
+                "status": a["status"],
+                "prior_runs_ms": a.get("prior_runs_ms"),
+                "elapsed_live_ms": a.get("elapsed_live_ms"),
+                "is_on_course": bool(a.get("is_on_course")),
+                "is_on_final_run": bool(a.get("is_on_final_run")),
+            }
+            for a in ordered
+        ]
+        calc_out = calculate_penalty(
+            discipline=disc_code,
+            gender=gender_code,
+            category=cat_params["category"],
+            season=eff_season,
+            competitors=pen_inputs,
+            is_live_in_progress=has_live,
+            rules_tables=rules_tables,
+        )
+        penalty_dict = calc_out["penalty"]
+        leader_ms = calc_out["leader_time_ms"]
+        leader_disp = calc_out["leader_time_display"]
+        for a, c_res in zip(ordered, calc_out["competitor_results"]):
+            diff_v = (
+                (a["total_ms"] - leader_ms)
+                if (a["status"] == "QLF" and a["total_ms"] and leader_ms)
+                else None
             )
-        eff_season = int(season_override) if season_override is not None else default_season
-        eff_cat = normalize_category(category_override) if category_override else default_cat
-        rules_sig = f"{eff_season}:{eff_cat}"
-        custom_override = (eff_season != default_season) or (eff_cat != stored_default_cat)
-
-        dis_params = get_discipline_params(disc_code, gender_code, rules_tables)
-        cat_params = get_category_params(eff_cat, eff_season, disc_code, gender_code, rules_tables)
-        f_value = int(dis_params["f_value"])
-        max_points = float(dis_params["max_points"])
-        adder = float(cat_params["adder"])
-        z_value = float(cat_params["z_value"])
-
-        override_derived = {}
-        if hide_mode in (1, 2):
-            penalty_dict = _hidden_penalty_dict(cat_params, hide_mode)
-            leader_ms = None
-            leader_disp = None
-        elif not custom_override and meta.get("default_penalty") is not None:
-            penalty_dict = copy.deepcopy(meta["default_penalty"])
-            leader_ms = meta.get("leader_time_ms")
-            leader_disp = meta.get("leader_time_display")
-        else:
-            # Compute custom season/category override cleanly from DB athletes (ZERO upstream calls!)
-            ordered = sorted(athletes.values(), key=lambda x: x.get("seq_order", 0))
-            has_live = online or any(
-                a["status"] in ("NOT_STARTED", "ON_COURSE", "RUN1_FINISHED", "PENDING_R2", "PENDING_R3")
-                for a in ordered
+            override_derived[a["athlete_key"]] = (
+                c_res["rank"],
+                diff_v,
+                c_res["race_points"],
+                c_res["expected_fis_points"],
             )
-            pen_inputs = [
-                {
-                    "bib": a["bib"],
-                    "name": a["name"],
-                    "nation": a["nation"],
-                    "fis_code": a["fis_code"],
-                    "list_points": _fis_points_decimal(a["fis_points"]),
-                    "total_ms": a["total_ms"],
-                    "status": a["status"],
-                    "prior_runs_ms": a.get("prior_runs_ms"),
-                    "elapsed_live_ms": a.get("elapsed_live_ms"),
-                    "is_on_course": bool(a.get("is_on_course")),
-                    "is_on_final_run": bool(a.get("is_on_final_run")),
-                }
-                for a in ordered
-            ]
-            calc_out = calculate_penalty(
-                discipline=disc_code,
-                gender=gender_code,
-                category=cat_params["category"],
-                season=eff_season,
-                competitors=pen_inputs,
-                is_live_in_progress=has_live,
-                rules_tables=rules_tables,
-            )
-            penalty_dict = calc_out["penalty"]
-            leader_ms = calc_out["leader_time_ms"]
-            leader_disp = calc_out["leader_time_display"]
-            for a, c_res in zip(ordered, calc_out["competitor_results"]):
-                diff_v = (
-                    (a["total_ms"] - leader_ms)
-                    if (a["status"] == "QLF" and a["total_ms"] and leader_ms)
-                    else None
-                )
-                override_derived[a["athlete_key"]] = (
-                    c_res["rank"],
-                    diff_v,
-                    c_res["race_points"],
-                    c_res["expected_fis_points"],
-                )
+    if not has_fis_points:
+        eff_cat = "CJP"
+        penalty_dict = _provincial_penalty_dict(athletes)
 
     rev = int(meta["revision"])
     db_epoch = str(meta["db_epoch"])
@@ -995,6 +970,9 @@ def build_live_race_response_from_db(
                         )
 
             rem_keys = [k for k, drev in (deleted_log or {}).items() if int(drev) > known_rev]
+            if not has_fis_points:
+                _clear_fis_points(upd_rows)
+                _clear_fis_points(der_patches)
             updated_racers_out = upd_rows
             derived_patches_out = der_patches
             removed_keys_out = rem_keys
@@ -1012,8 +990,9 @@ def build_live_race_response_from_db(
             if hide_mode in (1, 2):
                 _apply_hht_mask_to_row(row, hide_mode)
             racers_out.append(row)
-        if not is_non_fis:
-            _sort_u_racer_rows(racers_out, hide_mode)
+        if not has_fis_points:
+            _clear_fis_points(racers_out)
+        _sort_u_racer_rows(racers_out, hide_mode)
 
     lifecycle_str = str(meta.get("lifecycle", "LIVE_ACTIVE"))
     is_finalized = lifecycle_str == LIFECYCLE_FINALIZED
@@ -1077,9 +1056,9 @@ def build_live_race_response_from_db(
             "region": header_meta.get("region", ""),
             "race_date": race_date_iso or meta.get("race_date"),
             "start_time": start_time_iso,
-            "fis_codex": None if is_non_fis else header_meta.get("fis_codex"),
+            "fis_codex": header_meta.get("fis_codex"),
             "national_codex": header_meta.get("national_codex"),
-            "fis_race_id": None if is_non_fis else header_meta.get("fis_race_id"),
+            "fis_race_id": header_meta.get("fis_race_id"),
             "fis_live_codex": None,
             "ficr_id": None,
             "live_source": "live-timing",
@@ -1191,53 +1170,8 @@ def _recompute_u_derived_and_diff(
     return penalty_dict, leader_ms, leader_disp, derived_only_keys, any_derived_changed
 
 
-def _recompute_non_fis_derived_and_diff(
-    athletes: Dict[str, Dict[str, Any]],
-    changed_keys: Set[str],
-    new_rev: int,
-    allow_ties: bool,
-) -> Tuple[Optional[int], Optional[str], List[str], bool]:
-    finishers = [a for a in athletes.values() if a["status"] == "QLF" and a.get("total_ms")]
-    finishers.sort(key=lambda a: (a["total_ms"], a.get("seq_order", 0)))
-    leader_ms = finishers[0]["total_ms"] if finishers else None
-    leader_disp = format_ms(leader_ms) if leader_ms else None
-
-    new_ranks: Dict[str, Tuple[Optional[int], Optional[int]]] = {}
-    prev_ms: Optional[int] = None
-    rk = 0
-    for idx, f in enumerate(finishers, start=1):
-        if allow_ties:
-            if f["total_ms"] != prev_ms:
-                rk = idx
-                prev_ms = f["total_ms"]
-            rank_val = rk
-        else:
-            rank_val = idx
-        diff_val = (f["total_ms"] - leader_ms) if leader_ms else None
-        new_ranks[f["athlete_key"]] = (rank_val, diff_val)
-
-    derived_only_keys: List[str] = []
-    any_changed = False
-    for ak, a in list(athletes.items()):
-        nr, nd = new_ranks.get(ak, (None, None))
-        if (a.get("rank"), a.get("diff_ms")) != (nr, nd):
-            any_changed = True
-            if ak not in changed_keys:
-                a = dict(a)
-                athletes[ak] = a
-                derived_only_keys.append(ak)
-            a["rank"] = nr
-            a["diff_ms"] = nd
-            a["derived_rev"] = new_rev
-    return leader_ms, leader_disp, derived_only_keys, any_changed
-
-
-def _non_fis_penalty_dict(source_type: str, athletes: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    note = (
-        "Club/Dual race (non-FIS); FIS penalty calculation does not apply."
-        if source_type == "C2"
-        else "NASTAR recreational race (non-FIS); FIS penalty calculation does not apply."
-    )
+def _provincial_penalty_dict(athletes: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """CJP races use provincial points: results are shown, FIS penalty and points are not."""
     return {
         "status": "NON_FIS",
         "provisional_calc": None,
@@ -1258,9 +1192,29 @@ def _non_fis_penalty_dict(source_type: str, athletes: Dict[str, Dict[str, Any]])
         "starters_count": len(athletes),
         "fis_finishers_top10_count": 0,
         "fis_starters_count": 0,
-        "confidence_note": note,
+        "confidence_note": "Provincial race (CJP): scored with provincial points, no FIS points.",
         "threats": [],
     }
+
+
+def _clear_fis_points(rows: List[Dict[str, Any]]) -> None:
+    for row in rows:
+        row["race_points"] = None
+        row["expected_fis_points"] = None
+
+
+def _refuse_race(lt_id: int, code_missing: bool = False) -> None:
+    raise RaceNotCoveredError(
+        f"Live-timing race {lt_id} is neither a FIS race nor a CJP", code_missing=code_missing
+    )
+
+
+def _is_club_feed(source_type: str, tokens: Sequence[str]) -> bool:
+    """Club2020 (C2) and NASTAR (N) feeds, recognised by header or by their own block markers."""
+    return source_type in ("C2", "N") or any(
+        t in ("*=C", "*=R") or t.startswith("Crs1=") or (t.startswith("r=") and "=" not in t[2:])
+        for t in tokens
+    )
 
 
 def sync_live_race(
@@ -1305,6 +1259,9 @@ def sync_live_race(
     4. Finished athletes -> routed straight from DB without re-parsing/re-enriching; only changed
        athletes & shifted derived fields (diffs/ranks/points) update.
     5. Upstream 429/503/network errors -> graceful DB fallback with adaptive backoff.
+
+    Races that are neither FIS nor CJP raise RaceNotCoveredError and are never stored: they are
+    refused from the day list when it already says so, otherwise from the feed header.
     """
     now = get_sync_now()
     explicit_src = normalize_source_type_fn(source_type)
@@ -1328,6 +1285,15 @@ def sync_live_race(
         if found is not None:
             known_src, f_meta, f_ath, f_del = found
             existing_bundle = (f_meta, f_ath, f_del)
+
+    if existing_bundle is not None and not stored_race_is_covered(existing_bundle[0]):
+        race_db.delete_race(str(existing_bundle[0]["source_type"]), lt_id)
+        existing_bundle = None
+    if existing_bundle is None and (
+        known_src in ("C2", "N")
+        or (daily_meta and hub_race_block_reason(daily_meta) == HUB_BLOCK_NOT_FIS)
+    ):
+        _refuse_race(lt_id)
 
     client_m = float(m) if m and m > 0 else 0.0
 
@@ -1512,6 +1478,7 @@ def sync_live_race(
                     False, len(ca), 0, 0, rec_ms, False, None,
                 )
 
+        day_list_error: Optional[Exception] = None
         # Acquire optional distributed lock (Upstash KV) so multi-lambda cold races don't double-poll
         dist_token = race_db.acquire_remote_lock(eff_src_initial, lt_id, ttl_ms=8000)
         try:
@@ -1617,45 +1584,15 @@ def sync_live_race(
                                     if dr.get("lt_id") == lt_id:
                                         daily_meta = dr
                                         break
-                            except Exception:
+                            except NotFoundError:
                                 pass
+                            except Exception as exc:
+                                day_list_error = exc
 
-            # Auto-upgrade cold C2 / N fetched via aj_race.php
             if explicit_src is None and endpoint_url == aj_race_url:
-                m_hn = re.search(r"(?:^|\|)hN=(C2|N|C|U)=", text_decoded[:2000])
-                detected_src = m_hn.group(1) if m_hn else None
-                if detected_src is None and daily_meta:
-                    detected_src = normalize_source_type_fn(daily_meta.get("source_type"))
-                if detected_src in ("C2", "N"):
-                    effective_src, endpoint_url = endpoint_for_source_type_fn(detected_src)
-                    legacy_set_race_source_fn(lt_id, effective_src)
-                    race_db.set_race_source_type(lt_id, effective_src)
-                    # Re-check DB under upgraded source_type before refetching!
-                    upgraded_bundle = race_db.load_race(effective_src, lt_id, check_remote=True)
-                    if upgraded_bundle is not None and upgraded_bundle[0].get("lifecycle") == LIFECYCLE_FINALIZED:
-                        um, ua, ud = upgraded_bundle
-                        rate_guard.record_db_routed_hit()
-                        return (
-                            um, ua, ud, client_m, bool(client_m > 0), "database_final",
-                            False, len(ua), 0, 0, None, False, None,
-                        )
-                    if "|*=CD|" not in text_decoded and "|*=R|" not in text_decoded:
-                        redirect_url = f"{endpoint_url}?r={lt_id}&m={upstream_m}&u=5"
-                        raw_bytes = fetch_url_bytes_fn(
-                            redirect_url,
-                            cache_key=f"lt_race:{effective_src}:{lt_id}:m0",
-                            ttl_seconds=5,
-                            timeout=8,
-                            use_cache=use_http_cache,
-                            persist_tmp=use_http_cache,
-                            retries=2,
-                        )
-                        text_decoded = decode_lt_bytes_fn(raw_bytes).strip()
-                        if not text_decoded or text_decoded.startswith("invalidRaceID"):
-                            race_db.delete_race(effective_src, lt_id)
-                            raise NotFoundError(f"Live-timing race {lt_id} not found")
-                elif detected_src in ("C", "U"):
-                    effective_src = detected_src
+                m_hn = re.search(r"(?:^|\|)hN=(C|U)=", text_decoded[:2000])
+                if m_hn:
+                    effective_src = m_hn.group(1)
 
             # Now parse + merge into DB with per-race serialization lock so concurrent deltas never lose updates
             bulk_idx = get_bulk_index_fn()
@@ -1666,6 +1603,7 @@ def sync_live_race(
                     if found_latest is not None:
                         _, lm, la, ld = found_latest
                         latest_bundle = (lm, la, ld)
+                merge_base = latest_bundle if latest_bundle is not None else cur_bundle
                 return _merge_stream_into_db(
                     text=text_decoded,
                     lt_id=lt_id,
@@ -1673,7 +1611,7 @@ def sync_live_race(
                     upstream_m=upstream_m,
                     daily_meta=daily_meta,
                     bulk_idx=bulk_idx,
-                    cur_bundle=latest_bundle if latest_bundle is not None else cur_bundle,
+                    cur_bundle=merge_base,
                     now=t_now,
                     clean_lt_text_fn=clean_lt_text_fn,
                     parse_ht_mode_fn=parse_ht_mode_fn,
@@ -1685,6 +1623,13 @@ def sync_live_race(
                     decode_run_token_fn=decode_run_token_fn,
                     legacy_set_race_source_fn=legacy_set_race_source_fn,
                 )
+        except RaceNotCoveredError as refused:
+            # Drop the short-lived copy of the feed too: it lists the racers
+            shared_cache.delete(f"lt_race:{eff_src_initial}:{lt_id}:m0")
+            if refused.code_missing and day_list_error is not None:
+                # FIS codes come from the day list, so without it the race may well be a FIS race
+                raise UpstreamError(f"Day list for live-timing race {lt_id} is not reachable") from day_list_error
+            raise
         finally:
             race_db.release_remote_lock(eff_src_initial, lt_id, dist_token)
 
@@ -1881,61 +1826,13 @@ def _merge_stream_into_db(
         header_meta["pdf_reports"] = [build_report_ref_fn(lt_id, r) for r in raw_reports]
 
     src_type = header_meta.get("source_type", effective_src or "U")
-    is_c2 = (
-        src_type == "C2"
-        or any(t == "*=C" for t in tokens)
-        or (any(t == "*=R" for t in tokens) and any(t.startswith("I=") for t in tokens))
-    )
-    if is_c2:
-        header_meta["source_type"] = "C2"
-        legacy_set_race_source_fn(lt_id, "C2")
-        race_db.set_race_source_type(lt_id, "C2")
-        return _merge_c2_stream(
-            tokens=tokens,
-            lt_id=lt_id,
-            server_stamp=server_stamp,
-            req_m=req_m,
-            online=online,
-            refresh_seconds=refresh_seconds,
-            header_meta=header_meta,
-            is_delta=is_delta,
-            has_full_reset=has_full_reset,
-            ex_meta=ex_meta if (ex_meta and ex_meta.get("source_type") == "C2") else None,
-            ex_athletes=ex_athletes if (ex_meta and ex_meta.get("source_type") == "C2") else {},
-            ex_deletes=ex_deletes if (ex_meta and ex_meta.get("source_type") == "C2") else {},
-            now=now,
-            clean_lt_text_fn=clean_lt_text_fn,
-            season_from_start_time_fn=season_from_start_time_fn,
-            date_iso_from_start_time_fn=date_iso_from_start_time_fn,
-        )
-
-    is_nastar = (
-        src_type == "N"
-        or any(t.startswith("Crs1=") for t in tokens)
-        or (any(t == "*=R" for t in tokens) and any(t.startswith("x=") for t in tokens))
-        or any(t.startswith("r=") and "=" not in t[2:] for t in tokens)
-    )
-    if is_nastar:
-        header_meta["source_type"] = "N"
-        legacy_set_race_source_fn(lt_id, "N")
-        race_db.set_race_source_type(lt_id, "N")
-        return _merge_nastar_stream(
-            tokens=tokens,
-            lt_id=lt_id,
-            server_stamp=server_stamp,
-            req_m=req_m,
-            online=online,
-            refresh_seconds=refresh_seconds,
-            header_meta=header_meta,
-            is_delta=is_delta,
-            has_full_reset=has_full_reset,
-            ex_meta=ex_meta if (ex_meta and ex_meta.get("source_type") == "N") else None,
-            ex_athletes=ex_athletes if (ex_meta and ex_meta.get("source_type") == "N") else {},
-            ex_deletes=ex_deletes if (ex_meta and ex_meta.get("source_type") == "N") else {},
-            now=now,
-            clean_lt_text_fn=clean_lt_text_fn,
-            season_from_start_time_fn=season_from_start_time_fn,
-            date_iso_from_start_time_fn=date_iso_from_start_time_fn,
+    is_club = _is_club_feed(src_type, tokens)
+    if is_club or not is_hub_race(header_meta):
+        if ex_meta is not None:
+            race_db.delete_race(str(ex_meta["source_type"]), lt_id)
+        _refuse_race(
+            lt_id,
+            code_missing=not is_club and hub_race_block_reason(header_meta) == HUB_BLOCK_NO_CODE,
         )
 
     # Standard U / C race stream
@@ -2826,687 +2723,6 @@ def _merge_u_stream(
         True,
         routed_from_db_count,
         len(all_changed_keys),
-        len(derived_only_keys),
-        rec_poll_ms,
-        False,
-        None,
-    )
-
-
-def _merge_c2_stream(
-    *,
-    tokens: List[str],
-    lt_id: int,
-    server_stamp: float,
-    req_m: float,
-    online: bool,
-    refresh_seconds: int,
-    header_meta: Dict[str, Any],
-    is_delta: bool,
-    has_full_reset: bool,
-    ex_meta: Optional[Dict[str, Any]],
-    ex_athletes: Dict[str, Dict[str, Any]],
-    ex_deletes: Dict[str, int],
-    now: float,
-    clean_lt_text_fn: Callable[[str], str],
-    season_from_start_time_fn: Callable[[str, int], int],
-    date_iso_from_start_time_fn: Callable[[str], Optional[str]],
-) -> Tuple[
-    Dict[str, Any],
-    Dict[str, Dict[str, Any]],
-    Dict[str, int],
-    float,
-    bool,
-    str,
-    bool,
-    int,
-    int,
-    int,
-    Optional[int],
-    bool,
-    Optional[float],
-]:
-    is_full_reset = (ex_meta is None) or has_full_reset
-    new_rev = 1 if ex_meta is None else (int(ex_meta["revision"]) + 1)
-    db_epoch = ex_meta["db_epoch"] if ex_meta is not None else uuid.uuid4().hex[:10]
-
-    athletes_map: Dict[str, Dict[str, Any]] = {} if is_full_reset else dict(ex_athletes)
-    deleted_log = {} if is_full_reset else dict(ex_deletes)
-    next_seq = 0 if is_full_reset else (
-        max((int(a.get("seq_order", 0)) for a in athletes_map.values()), default=-1) + 1
-    )
-
-    # Extract delta competitor / result / delete mutations from tokens
-    mut_comps: Dict[str, Dict[str, Any]] = {}
-    mut_results: Dict[str, Dict[str, Any]] = {}
-    del_ids: List[str] = []
-    saw_all_deleted = False
-
-    mode: Optional[str] = None
-    cur_c: Optional[Dict[str, Any]] = None
-    cur_r: Optional[Dict[str, Any]] = None
-
-    def _commit_c(comp: Optional[Dict[str, Any]]) -> None:
-        if not comp or not comp.get("id"):
-            return
-        cid = comp["id"]
-        if cid in mut_comps and "name" not in comp:
-            mut_comps[cid] = {**mut_comps[cid], **comp}
-        else:
-            mut_comps[cid] = comp
-
-    def _commit_r(res: Optional[Dict[str, Any]]) -> None:
-        if not res or not res.get("id"):
-            return
-        mut_results[res["id"]] = res
-
-    for tok in tokens:
-        if tok == "*=CD":
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = cur_r = None
-            mode = "CD"
-            continue
-        if tok == "endD":
-            mode = None
-            continue
-        if tok == "*=C":
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_r = None
-            mode = "C"
-            cur_c = {}
-            continue
-        if tok == "endC":
-            _commit_c(cur_c)
-            cur_c = None
-            mode = None
-            continue
-        if tok == "*=R":
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = None
-            mode = "R"
-            cur_r = {"runs": {}}
-            continue
-        if tok == "endR":
-            _commit_r(cur_r)
-            cur_r = None
-            mode = None
-            continue
-        if tok.startswith("*="):
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = cur_r = None
-            mode = None
-            continue
-
-        if mode == "CD":
-            if tok == "AllDeleted":
-                saw_all_deleted = True
-                athletes_map.clear()
-                mut_comps.clear()
-                mut_results.clear()
-                del_ids.clear()
-                deleted_log.clear()
-                continue
-            if "=" in tok:
-                k, v = tok.split("=", 1)
-                if k == "dc":
-                    del_ids.append(v.strip())
-            continue
-
-        if "=" not in tok:
-            continue
-        k, v = tok.split("=", 1)
-        if mode == "C" and cur_c is not None:
-            if k == "I":
-                cur_c["id"] = v.strip()
-            elif k == "b":
-                cur_c["bib"] = int(v) if v.strip().isdigit() else 0
-            elif k == "n":
-                cur_c["name"] = clean_lt_text_fn(v)
-            elif k == "c":
-                cur_c["category_class"] = clean_lt_text_fn(v)
-            elif k == "t":
-                cur_c["club"] = clean_lt_text_fn(v)
-        elif mode == "R" and cur_r is not None:
-            if k == "I":
-                cur_r["id"] = v.strip()
-            elif k == "r" and "=" in v:
-                r_idx, r_str = v.split("=", 1)
-                cur_r["runs"][r_idx.strip()] = clean_lt_text_fn(r_str)
-            elif k == "f":
-                cur_r["total"] = clean_lt_text_fn(v)
-
-    _commit_c(cur_c)
-    _commit_r(cur_r)
-
-    if saw_all_deleted:
-        is_full_reset = True
-
-    removed_keys: List[str] = []
-    for did in del_ids:
-        ak = f"id:{did}"
-        if ak in athletes_map:
-            athletes_map.pop(ak, None)
-            removed_keys.append(ak)
-            deleted_log[ak] = new_rev
-
-    touched_ids = list(dict.fromkeys([*mut_comps.keys(), *mut_results.keys()]))
-    changed_keys: Set[str] = set()
-    for cid in touched_ids:
-        ak = f"id:{cid}"
-        existing = athletes_map.get(ak)
-        ex_extra = (existing.get("extra") or {}) if existing else {}
-        base_comp = {
-            "id": cid,
-            "bib": existing["bib"] if existing else 0,
-            "name": existing["name"] if existing else "",
-            "category_class": existing["category_class"] if existing else "",
-            "club": existing["club"] if existing else "",
-        }
-        if cid in mut_comps:
-            mc = mut_comps[cid]
-            if "name" in mc:
-                base_comp = {
-                    "id": cid,
-                    "bib": mc.get("bib", 0),
-                    "name": mc.get("name", ""),
-                    "category_class": mc.get("category_class", ""),
-                    "club": mc.get("club", ""),
-                }
-            else:
-                base_comp.update(mc)
-        elif existing is None:
-            continue
-
-        base_res = mut_results.get(cid) if cid in mut_results else {
-            "runs": dict(ex_extra.get("runs") or {}),
-            "total": ex_extra.get("total", existing["total_display"] if existing else ""),
-        }
-        new_hash = _c2_raw_hash(base_comp, base_res)
-        if existing is not None and existing.get("content_hash") == new_hash:
-            continue
-
-        runs = base_res.get("runs") or {}
-        r1_disp = runs.get("0", "")
-        r2_disp = runs.get("1", "")
-        tot_disp = base_res.get("total", "")
-        r1_ms = parse_time_to_ms(r1_disp)
-        r2_ms = parse_time_to_ms(r2_disp)
-        tot_ms = parse_time_to_ms(tot_disp)
-        status = "QLF" if tot_ms else ("NOT_STARTED" if not tot_disp else tot_disp.upper())
-        term = is_terminal_status(status)
-        seq = int(existing["seq_order"]) if existing else next_seq
-        if existing is None:
-            next_seq += 1
-
-        athletes_map[ak] = {
-            "athlete_key": ak,
-            "seq_order": seq,
-            "bib": int(base_comp.get("bib", 0)),
-            "name": base_comp.get("name", ""),
-            "nation": header_meta.get("country", ""),
-            "club": base_comp.get("club", ""),
-            "category_class": base_comp.get("category_class", ""),
-            "fis_code": None,
-            "fis_points": None,
-            "points_enriched": False,
-            "national_id": None,
-            "national_points": None,
-            "status": status,
-            "is_terminal": term,
-            "is_on_course": False,
-            "is_on_final_run": False,
-            "r1_raw": r1_disp,
-            "r2_raw": r2_disp,
-            "r3_raw": "",
-            "r1_display": r1_disp,
-            "r1_ms": r1_ms,
-            "r2_display": r2_disp,
-            "r2_ms": r2_ms,
-            "r3_display": "",
-            "r3_ms": None,
-            "total_display": tot_disp,
-            "total_ms": tot_ms,
-            "tm": tot_ms,
-            "my_stamp": None,
-            "prior_runs_ms": None,
-            "elapsed_live_ms": None,
-            "intermediates_cs": {},
-            "speeds": {},
-            "extra": {"runs": runs, "total": tot_disp},
-            "rank": existing.get("rank") if existing else None,
-            "diff_ms": existing.get("diff_ms") if existing else None,
-            "race_points": None,
-            "expected_fis_points": None,
-            "content_hash": new_hash,
-            "updated_rev": new_rev,
-            "derived_rev": new_rev,
-            "finished_at": (existing.get("finished_at") or now) if (existing and term) else (now if term else None),
-        }
-        changed_keys.add(ak)
-
-    routed_cnt = max(0, len(athletes_map) - len(changed_keys))
-    leader_ms, leader_disp, derived_only_keys, any_der = _recompute_non_fis_derived_and_diff(
-        athletes_map, changed_keys, new_rev, allow_ties=True
-    )
-    pen_dict = _non_fis_penalty_dict("C2", athletes_map)
-    num_runs = 2 if any(a.get("r2_display") for a in athletes_map.values()) else 1
-    race_date_iso = date_iso_from_start_time_fn(header_meta.get("start_time", ""))
-    material = bool(is_full_reset or changed_keys or removed_keys or any_der or ex_meta is None)
-    eff_rev = new_rev if material else int(ex_meta["revision"])
-    last_change_at = now if material else float(ex_meta.get("last_data_change_at", now))
-
-    lifecycle, is_fin, fin_reason, recheck_s, rec_poll_ms = classify_race_lifecycle(
-        online=online,
-        race_date_iso=race_date_iso,
-        athletes=list(athletes_map.values()),
-        hide_times_mode=int(header_meta.get("hide_times_mode", 0)),
-        pdf_reports=header_meta.get("pdf_reports") or [],
-        refresh_seconds=refresh_seconds,
-        last_data_change_at=last_change_at,
-        now=now,
-    )
-    finished_cnt = sum(1 for a in athletes_map.values() if a.get("is_terminal"))
-    new_meta: Dict[str, Any] = {
-        "source_type": "C2",
-        "lt_id": lt_id,
-        "db_epoch": db_epoch,
-        "lifecycle": lifecycle,
-        "online": online,
-        "server_stamp": server_stamp,
-        "revision": eff_rev,
-        "last_reset_rev": eff_rev if is_full_reset else int(ex_meta.get("last_reset_rev", 1)) if ex_meta else 1,
-        "last_hht_change_rev": int(ex_meta.get("last_hht_change_rev", 1)) if ex_meta else 1,
-        "last_structure_change_rev": int(ex_meta.get("last_structure_change_rev", 1)) if ex_meta else 1,
-        "last_scoring_rev": eff_rev if material else int(ex_meta.get("last_scoring_rev", 1)) if ex_meta else 1,
-        "refresh_seconds": refresh_seconds,
-        "num_runs": num_runs,
-        "hide_times_mode": int(header_meta.get("hide_times_mode", 0)),
-        "h_nr": 0,
-        "race_date": race_date_iso,
-        "default_season": season_from_start_time_fn(header_meta.get("start_time", ""), 2027),
-        "default_category": "C2",
-        "leader_time_ms": leader_ms,
-        "leader_time_display": leader_disp,
-        "default_penalty": pen_dict,
-        "header_meta": header_meta,
-        "extra_state": {},
-        "total_athletes": len(athletes_map),
-        "finished_athletes": finished_cnt,
-        "active_athletes": len(athletes_map) - finished_cnt,
-        "last_upstream_poll_at": now,
-        "last_data_change_at": last_change_at,
-        "recheck_after": None if is_fin else (now + float(recheck_s or 10.0)),
-        "finalized_at": now if is_fin else (ex_meta.get("finalized_at") if ex_meta else None),
-        "finalize_reason": fin_reason or (ex_meta.get("finalize_reason") if ex_meta else None),
-        "created_at": float(ex_meta.get("created_at", now)) if ex_meta else now,
-        "updated_at": now,
-    }
-    race_db.save_race_delta(
-        meta=new_meta,
-        all_athletes=athletes_map,
-        changed_athlete_keys=list(changed_keys),
-        derived_only_keys=derived_only_keys,
-        deleted_keys=removed_keys,
-        deleted_log=deleted_log,
-        full_replace=is_full_reset,
-    )
-    return (
-        new_meta,
-        athletes_map,
-        deleted_log,
-        req_m,
-        is_delta,
-        "live_full" if is_full_reset else "live_delta",
-        True,
-        routed_cnt,
-        len(changed_keys),
-        len(derived_only_keys),
-        rec_poll_ms,
-        False,
-        None,
-    )
-
-
-def _merge_nastar_stream(
-    *,
-    tokens: List[str],
-    lt_id: int,
-    server_stamp: float,
-    req_m: float,
-    online: bool,
-    refresh_seconds: int,
-    header_meta: Dict[str, Any],
-    is_delta: bool,
-    has_full_reset: bool,
-    ex_meta: Optional[Dict[str, Any]],
-    ex_athletes: Dict[str, Dict[str, Any]],
-    ex_deletes: Dict[str, int],
-    now: float,
-    clean_lt_text_fn: Callable[[str], str],
-    season_from_start_time_fn: Callable[[str, int], int],
-    date_iso_from_start_time_fn: Callable[[str], Optional[str]],
-) -> Tuple[
-    Dict[str, Any],
-    Dict[str, Dict[str, Any]],
-    Dict[str, int],
-    float,
-    bool,
-    str,
-    bool,
-    int,
-    int,
-    int,
-    Optional[int],
-    bool,
-    Optional[float],
-]:
-    is_full_reset = (ex_meta is None) or has_full_reset
-    new_rev = 1 if ex_meta is None else (int(ex_meta["revision"]) + 1)
-    db_epoch = ex_meta["db_epoch"] if ex_meta is not None else uuid.uuid4().hex[:10]
-
-    athletes_map: Dict[str, Dict[str, Any]] = {} if is_full_reset else dict(ex_athletes)
-    deleted_log = {} if is_full_reset else dict(ex_deletes)
-    next_seq = 0 if is_full_reset else (
-        max((int(a.get("seq_order", 0)) for a in athletes_map.values()), default=-1) + 1
-    )
-
-    mut_comps: Dict[str, Dict[str, Any]] = {}
-    mut_runs: Dict[str, List[Dict[str, str]]] = {}
-    del_ids: List[str] = []
-    saw_all_deleted = False
-
-    cur_c: Optional[Dict[str, Any]] = None
-    mode: Optional[str] = None
-    cur_r: Optional[Dict[str, Any]] = None
-
-    def _commit_c(comp: Optional[Dict[str, Any]]) -> None:
-        if not comp or not comp.get("id"):
-            return
-        xid = comp["id"]
-        if xid in mut_comps and "name" not in comp:
-            mut_comps[xid] = {**mut_comps[xid], **comp}
-        else:
-            mut_comps[xid] = comp
-
-    def _commit_r(res: Optional[Dict[str, Any]]) -> None:
-        if not res or not res.get("x"):
-            return
-        xid = res["x"]
-        mut_runs.setdefault(xid, []).extend(res["runs"])
-
-    for tok in tokens:
-        if tok == "*=CD":
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = cur_r = None
-            mode = "CD"
-            continue
-        if tok == "endD":
-            mode = None
-            continue
-        if tok.startswith("*=Photos"):
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = cur_r = None
-            mode = "PHOTOS"
-            continue
-        if tok == "*=PhotosEnd":
-            mode = None
-            continue
-        if mode == "PHOTOS":
-            continue
-        if tok == "endC":
-            _commit_c(cur_c)
-            cur_c = None
-            continue
-        if tok == "*=R":
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = None
-            mode = "R"
-            cur_r = {"runs": []}
-            continue
-        if tok == "endR":
-            _commit_r(cur_r)
-            cur_r = None
-            mode = None
-            continue
-        if tok.startswith("*="):
-            _commit_c(cur_c)
-            _commit_r(cur_r)
-            cur_c = cur_r = None
-            mode = None
-            continue
-
-        if mode == "CD":
-            if tok == "AllDeleted":
-                saw_all_deleted = True
-                athletes_map.clear()
-                mut_comps.clear()
-                mut_runs.clear()
-                del_ids.clear()
-                deleted_log.clear()
-                continue
-            if "=" in tok:
-                k, v = tok.split("=", 1)
-                if k == "dc":
-                    del_ids.append(v.strip())
-            continue
-
-        if "=" not in tok:
-            continue
-        k, v = tok.split("=", 1)
-        if mode != "R":
-            if k == "r":
-                _commit_c(cur_c)
-                cur_c = {"id": v.strip()}
-            elif cur_c is not None:
-                if k == "b":
-                    cur_c["bib"] = int(v) if v.strip().isdigit() else 0
-                elif k == "n":
-                    cur_c["name"] = clean_lt_text_fn(v)
-                elif k == "d":
-                    cur_c["category_class"] = clean_lt_text_fn(v)
-                elif k == "h":
-                    cur_c["club"] = clean_lt_text_fn(v)
-        elif cur_r is not None:
-            if k == "x":
-                cur_r["x"] = v.strip()
-            elif k == "y":
-                parts = v.replace("{58}", ":").split("=")
-                if len(parts) >= 2:
-                    cur_r["runs"].append(
-                        {"course": parts[0], "time": clean_lt_text_fn(parts[1]), "best": parts[-1]}
-                    )
-
-    _commit_c(cur_c)
-    _commit_r(cur_r)
-
-    if saw_all_deleted:
-        is_full_reset = True
-
-    removed_keys: List[str] = []
-    for did in del_ids:
-        ak = f"id:{did}"
-        if ak in athletes_map:
-            athletes_map.pop(ak, None)
-            removed_keys.append(ak)
-            deleted_log[ak] = new_rev
-
-    touched_ids = list(dict.fromkeys([*mut_comps.keys(), *mut_runs.keys()]))
-    changed_keys: Set[str] = set()
-    for xid in touched_ids:
-        ak = f"id:{xid}"
-        existing = athletes_map.get(ak)
-        ex_extra = (existing.get("extra") or {}) if existing else {}
-        base_comp = {
-            "id": xid,
-            "bib": existing["bib"] if existing else 0,
-            "name": existing["name"] if existing else "",
-            "category_class": existing["category_class"] if existing else "",
-            "club": existing["club"] if existing else "",
-        }
-        if xid in mut_comps:
-            mc = mut_comps[xid]
-            if "name" in mc:
-                base_comp = {
-                    "id": xid,
-                    "bib": mc.get("bib", 0),
-                    "name": mc.get("name", ""),
-                    "category_class": mc.get("category_class", ""),
-                    "club": mc.get("club", ""),
-                }
-            else:
-                base_comp.update(mc)
-        elif existing is None:
-            continue
-
-        runs = mut_runs[xid] if xid in mut_runs else list(ex_extra.get("runs") or [])
-        new_hash = _n_raw_hash(base_comp, runs)
-        if existing is not None and existing.get("content_hash") == new_hash:
-            continue
-
-        best_disp = ""
-        best_ms: Optional[int] = None
-        for r_item in runs:
-            t_ms = parse_time_to_ms(r_item["time"])
-            if t_ms is not None and (best_ms is None or t_ms < best_ms):
-                best_ms = t_ms
-                best_disp = r_item["time"]
-        r1_disp = runs[0]["time"] if runs else ""
-        r2_disp = runs[1]["time"] if len(runs) > 1 else ""
-        status = "QLF" if best_ms else "NOT_STARTED"
-        term = is_terminal_status(status)
-        seq = int(existing["seq_order"]) if existing else next_seq
-        if existing is None:
-            next_seq += 1
-
-        athletes_map[ak] = {
-            "athlete_key": ak,
-            "seq_order": seq,
-            "bib": int(base_comp.get("bib", 0)),
-            "name": base_comp.get("name", ""),
-            "nation": header_meta.get("country", ""),
-            "club": base_comp.get("club", ""),
-            "category_class": base_comp.get("category_class", ""),
-            "fis_code": None,
-            "fis_points": None,
-            "points_enriched": False,
-            "national_id": None,
-            "national_points": None,
-            "status": status,
-            "is_terminal": term,
-            "is_on_course": False,
-            "is_on_final_run": False,
-            "r1_raw": r1_disp,
-            "r2_raw": r2_disp,
-            "r3_raw": "",
-            "r1_display": r1_disp,
-            "r1_ms": parse_time_to_ms(r1_disp),
-            "r2_display": r2_disp,
-            "r2_ms": parse_time_to_ms(r2_disp),
-            "r3_display": "",
-            "r3_ms": None,
-            "total_display": best_disp,
-            "total_ms": best_ms,
-            "tm": best_ms,
-            "my_stamp": None,
-            "prior_runs_ms": None,
-            "elapsed_live_ms": None,
-            "intermediates_cs": {},
-            "speeds": {},
-            "extra": {"runs": runs},
-            "rank": existing.get("rank") if existing else None,
-            "diff_ms": existing.get("diff_ms") if existing else None,
-            "race_points": None,
-            "expected_fis_points": None,
-            "content_hash": new_hash,
-            "updated_rev": new_rev,
-            "derived_rev": new_rev,
-            "finished_at": (existing.get("finished_at") or now) if (existing and term) else (now if term else None),
-        }
-        changed_keys.add(ak)
-
-    routed_cnt = max(0, len(athletes_map) - len(changed_keys))
-    leader_ms, leader_disp, derived_only_keys, any_der = _recompute_non_fis_derived_and_diff(
-        athletes_map, changed_keys, new_rev, allow_ties=False
-    )
-    pen_dict = _non_fis_penalty_dict("N", athletes_map)
-    num_runs = 2 if any(a.get("r2_display") for a in athletes_map.values()) else 1
-    race_date_iso = date_iso_from_start_time_fn(header_meta.get("start_time", ""))
-    material = bool(is_full_reset or changed_keys or removed_keys or any_der or ex_meta is None)
-    eff_rev = new_rev if material else int(ex_meta["revision"])
-    last_change_at = now if material else float(ex_meta.get("last_data_change_at", now))
-
-    lifecycle, is_fin, fin_reason, recheck_s, rec_poll_ms = classify_race_lifecycle(
-        online=online,
-        race_date_iso=race_date_iso,
-        athletes=list(athletes_map.values()),
-        hide_times_mode=int(header_meta.get("hide_times_mode", 0)),
-        pdf_reports=header_meta.get("pdf_reports") or [],
-        refresh_seconds=refresh_seconds,
-        last_data_change_at=last_change_at,
-        now=now,
-    )
-    finished_cnt = sum(1 for a in athletes_map.values() if a.get("is_terminal"))
-    new_meta: Dict[str, Any] = {
-        "source_type": "N",
-        "lt_id": lt_id,
-        "db_epoch": db_epoch,
-        "lifecycle": lifecycle,
-        "online": online,
-        "server_stamp": server_stamp,
-        "revision": eff_rev,
-        "last_reset_rev": eff_rev if is_full_reset else int(ex_meta.get("last_reset_rev", 1)) if ex_meta else 1,
-        "last_hht_change_rev": int(ex_meta.get("last_hht_change_rev", 1)) if ex_meta else 1,
-        "last_structure_change_rev": int(ex_meta.get("last_structure_change_rev", 1)) if ex_meta else 1,
-        "last_scoring_rev": eff_rev if material else int(ex_meta.get("last_scoring_rev", 1)) if ex_meta else 1,
-        "refresh_seconds": refresh_seconds,
-        "num_runs": num_runs,
-        "hide_times_mode": int(header_meta.get("hide_times_mode", 0)),
-        "h_nr": 0,
-        "race_date": race_date_iso,
-        "default_season": season_from_start_time_fn(header_meta.get("start_time", ""), 2027),
-        "default_category": "N",
-        "leader_time_ms": leader_ms,
-        "leader_time_display": leader_disp,
-        "default_penalty": pen_dict,
-        "header_meta": header_meta,
-        "extra_state": {},
-        "total_athletes": len(athletes_map),
-        "finished_athletes": finished_cnt,
-        "active_athletes": len(athletes_map) - finished_cnt,
-        "last_upstream_poll_at": now,
-        "last_data_change_at": last_change_at,
-        "recheck_after": None if is_fin else (now + float(recheck_s or 10.0)),
-        "finalized_at": now if is_fin else (ex_meta.get("finalized_at") if ex_meta else None),
-        "finalize_reason": fin_reason or (ex_meta.get("finalize_reason") if ex_meta else None),
-        "created_at": float(ex_meta.get("created_at", now)) if ex_meta else now,
-        "updated_at": now,
-    }
-    race_db.save_race_delta(
-        meta=new_meta,
-        all_athletes=athletes_map,
-        changed_athlete_keys=list(changed_keys),
-        derived_only_keys=derived_only_keys,
-        deleted_keys=removed_keys,
-        deleted_log=deleted_log,
-        full_replace=is_full_reset,
-    )
-    return (
-        new_meta,
-        athletes_map,
-        deleted_log,
-        req_m,
-        is_delta,
-        "live_full" if is_full_reset else "live_delta",
-        True,
-        routed_cnt,
-        len(changed_keys),
         len(derived_only_keys),
         rec_poll_ms,
         False,

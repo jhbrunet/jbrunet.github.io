@@ -94,43 +94,62 @@ class TestFisMathEngine(unittest.TestCase):
         self.assertIsNone(res_unach["run2_needed_seconds"])
         self.assertIsNone(res_unach["run2_needed_display"])
 
-    def test_next_list_simulator_2027_and_2026(self) -> None:
-        # Julian's verified List #8 2026/27 GS: [42.95, 54.35] -> 48.65 * 1.20 = 58.38
-        sim = simulate_next_list(
-            discipline="GS",
-            season=2027,
-            results=[42.95, 54.35],
-            current_list_points=60.00,
+    def test_next_list_simulator_without_base_points(self) -> None:
+        # First FIS season: average of the results so far, +20% / +44% for missing ones.
+        # Values from FIS list 26 (2026/27): [94.38, 108.05] -> 121.46, [236.24] -> 340.19
+        two = simulate_next_list(discipline="SL", season=2027, results=[94.38, 108.05])
+        self.assertEqual((two["counting_slots"], two["multiplier"], two["penalty_flag"]), (3, 1.2, "^"))
+        self.assertEqual(two["simulated_points"], 121.46)
+        self.assertFalse(two["base_points_held"])
+
+        one = simulate_next_list(discipline="SL", season=2027, results=[236.24])
+        self.assertEqual((one["multiplier"], one["penalty_flag"]), (1.44, "+"))
+        self.assertEqual(one["simulated_points"], 340.19)
+
+        # Points already on the list are not base points in a first season
+        first = simulate_next_list(
+            discipline="GS", season=2027, results=[42.95, 54.35], current_list_points=60.00, has_base_points=False
         )
-        self.assertEqual(sim["counting_slots"], 3)
-        self.assertEqual(sim["raw_average"], 48.65)
-        self.assertEqual(sim["multiplier"], 1.2)
-        self.assertEqual(sim["penalty_flag"], "^")
-        self.assertEqual(sim["simulated_points"], 58.38)
-        self.assertEqual(sim["delta_vs_current"], -1.62)
+        self.assertEqual(first["simulated_points"], 58.38)
+        self.assertEqual(first["delta_vs_current"], -1.62)
 
-        # Single GS/SL result in 2027 -> +44% (x1.44)
-        sim_one = simulate_next_list(discipline="SL", season=2027, results=[50.00])
-        self.assertEqual(sim_one["counting_slots"], 3)
-        self.assertEqual(sim_one["multiplier"], 1.44)
-        self.assertEqual(sim_one["simulated_points"], 72.00)
-
-        # Speed DH/SG/AC Best-2 in 2027: 1 result -> +20%; 2 results -> 1.0x
-        sim_sg1 = simulate_next_list(discipline="SG", season=2027, results=[85.50])
-        self.assertEqual(sim_sg1["counting_slots"], 2)
-        self.assertEqual(sim_sg1["multiplier"], 1.2)
-        self.assertEqual(sim_sg1["simulated_points"], 102.60)
-
-        sim_sg2 = simulate_next_list(discipline="SG", season=2027, results=[85.50, 99.73, 120.00])
-        self.assertEqual(sim_sg2["multiplier"], 1.0)
-        self.assertEqual(sim_sg2["results_used"], [85.50, 99.73])
-        self.assertEqual(sim_sg2["simulated_points"], 92.62)
+        # Speed counts two results: [133.04] -> 159.65
+        sg_one = simulate_next_list(discipline="SG", season=2027, results=[133.04])
+        self.assertEqual((sg_one["counting_slots"], sg_one["multiplier"], sg_one["penalty_flag"]), (2, 1.2, "+"))
+        self.assertEqual(sg_one["simulated_points"], 159.65)
+        sg_full = simulate_next_list(discipline="SG", season=2027, results=[10.77, 26.16, 40.00])
+        self.assertEqual((sg_full["simulated_points"], sg_full["penalty_flag"]), (18.47, ""))
 
         # Season 2026 used Best-2 even for SL/GS
         sim_gs26 = simulate_next_list(discipline="GS", season=2026, results=[34.95, 46.35])
         self.assertEqual(sim_gs26["counting_slots"], 2)
-        self.assertEqual(sim_gs26["multiplier"], 1.0)
         self.assertEqual(sim_gs26["simulated_points"], 40.65)
+
+    def test_next_list_simulator_keeps_base_points(self) -> None:
+        # Art. 4.2.2.1 and 4.2.2.3: base points stay until the results are all in and better
+        def points(results: list, disc: str = "GS", current: float = 58.38) -> tuple:
+            out = simulate_next_list(
+                discipline=disc, season=2027, results=results, current_list_points=current
+            )
+            return out["simulated_points"], out["base_points_held"], out["delta_vs_current"]
+
+        self.assertEqual(points([]), (58.38, True, 0.0))
+        self.assertEqual(points([40.0]), (58.38, True, 0.0))
+        self.assertEqual(points([40.0, 42.0]), (58.38, True, 0.0))
+        self.assertEqual(points([40.0, 42.0, 44.0]), (42.0, False, -16.38))
+        self.assertEqual(points([60.0, 62.0, 64.0]), (58.38, True, 0.0))
+        self.assertEqual(points([40.0], disc="SG"), (58.38, True, 0.0))
+        self.assertEqual(points([40.0, 42.0], disc="SG"), (41.0, False, -17.38))
+        # Real rows from list 26: base points kept with 1, 2 and 3 results
+        self.assertEqual(points([7.38], "SL", 6.9)[0], 6.9)
+        self.assertEqual(points([235.58, 248.24], "SL", 301.88)[0], 301.88)
+        self.assertEqual(points([10.04, 17.57, 26.54], "SL", 14.42)[0], 14.42)
+
+        # Explicit base points win over the current list points
+        out = simulate_next_list(
+            discipline="GS", season=2027, results=[40.0], current_list_points=50.0, base_list_points=55.0
+        )
+        self.assertEqual((out["simulated_points"], out["penalty_flag"]), (55.0, "*"))
 
     def test_art_446_tie_break_on_fifth_slot(self) -> None:
         # Finishers 5 and 6 tie on list_points (50.00); Art. 4.4.6 selects higher race_points
@@ -382,8 +401,9 @@ class TestFisMathEngine(unittest.TestCase):
             is_fis_points_race,
         )
 
-        # Every single one of the 29 official FIS Alpine scoring categories (incl. WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.)
-        self.assertEqual(len(FIS_POINTS_CATEGORIES), 29)
+        # Every official FIS Alpine scoring category (incl. WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, CHL, ENL, etc.)
+        self.assertEqual(len(FIS_POINTS_CATEGORIES), 30)
+        self.assertFalse(FIS_POINTS_CATEGORIES & NON_FIS_POINTS_CATEGORIES)
         for cat in sorted(FIS_POINTS_CATEGORIES):
             self.assertTrue(
                 is_fis_points_race(
@@ -472,6 +492,9 @@ class TestFisMathEngine(unittest.TestCase):
             {"source_type": "U", "fis_codex": None, "national_codex": "U0830", "name": "LOVELAND DERBY", "discipline": "Slalom"},
             {"source_type": "U", "fis_codex": None, "name": "Varsity Slalom - Laramie HS", "discipline": "Slalom"},
             {"source_type": "U", "fis_codex": None, "name": "COURSE PARENTS ENFANTS CSMO", "discipline": "1 Run Giant Slalom"},
+            # FIS-coded snowboard events are not alpine skiing
+            {"source_type": "U", "fis_codex": "7197", "name": "Coupe Quebec and FIS", "discipline": "Snowboardcross"},
+            {"source_type": "U", "fis_codex": "6990", "fis_category": "NAC", "name": "Alpine NorAm PSL", "discipline": "PGS PSL"},
         ]
         for case in excluded_cases:
             self.assertFalse(is_fis_points_race(case), f"Expected excluded: {case}")

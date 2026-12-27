@@ -1008,11 +1008,11 @@ class TestMultiSourceAndPhases(unittest.TestCase):
                 "start_time_local": "",
                 "place": "Copper Mountain Resort",
                 "nation": "USA",
-                "category": "TRA",
-                "discipline": "Downhill Training",
+                "category": "NAC",
+                "discipline": "Downhill",
                 "discipline_code": "DH",
                 "gender": "W",
-                "name": "Copper Mountain Resort (TRA)",
+                "name": "Copper Mountain Resort (NAC)",
                 "live_badge": "live",
                 "is_official": False,
                 "is_cancelled": False,
@@ -1038,8 +1038,7 @@ class TestMultiSourceAndPhases(unittest.TestCase):
         self.assertEqual(copper["zone_status"], "S")
         self.assertEqual(copper["run_phase"], "SCHEDULED")
         self.assertIsNone(copper["fis_live_codex"])
-        # Training (TRA) is marked non-FIS-points
-        self.assertFalse(copper["is_fis_points_race"])
+        self.assertTrue(copper["is_fis_points_race"])
 
     def test_10_multisource_fis_only_includes_wc_and_excludes_u16_masters_tra_fisi(self) -> None:
         # Mix of World Cup (FIS_LIVE), Europa Cup (FIS_CALENDAR), FIS (live-timing), NJR (FICR),
@@ -1181,6 +1180,7 @@ class TestMultiSourceAndPhases(unittest.TestCase):
             patch("api.hub.live_timing.fetch_ficr_races_for_date", return_value=(ficr_entries, True)),
         ):
             fis_board = fetch_races_for_date("2026-12-07", fis_only=True, today=dt.date(2026, 12, 10))
+            default_board = fetch_races_for_date("2026-12-07", today=dt.date(2026, 12, 10))
 
         names = {r["name"] for r in fis_board["races"]}
         # All 4 FIS points-scoring races included (WC, EC, FIS, NJR)
@@ -1190,6 +1190,8 @@ class TestMultiSourceAndPhases(unittest.TestCase):
         self.assertIn("Passo San Pellegrino — NJR GS", names)
         self.assertEqual(len(fis_board["races"]), 4)
         self.assertTrue(all(r["is_fis_points_race"] for r in fis_board["races"]))
+        # Same list by default: children, masters, club and training never show (no CJP that day)
+        self.assertEqual({r["name"] for r in default_board["races"]}, names)
 
     def test_11_run2_phase_transition_without_stale_run1_lock(self) -> None:
         from api.hub.live_sync import _reconcile_on_course_bounds, set_sync_clock

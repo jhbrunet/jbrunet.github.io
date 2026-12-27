@@ -18,6 +18,7 @@ from api.hub.cache import shared_cache
 import api.hub.fis_client as _fis_client
 from api.hub.fis_client import (
     NotFoundError,
+    RaceNotCoveredError,
     UpstreamError,
     fis_season_for_date,
     get_bulk_index,
@@ -26,6 +27,7 @@ from api.hub.fis_math import (
     calculate_penalty,
     format_ms,
     get_discipline_params,
+    is_fis_points_race,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -161,6 +163,27 @@ def _map_ficr_status(raw_status: Optional[str], has_r1: bool, has_r2: bool, num_
     return st
 
 
+_FICR_MASTERS_RE = re.compile(r"\bmasters?\b", re.IGNORECASE)
+_FICR_YOUTH_RE = re.compile(
+    r"\b(?:ragazzi|ragazze|allievi|allieve|cuccioli|pulcini|super\s*baby|baby|u-?(?:16|14|12|10|8)|children)\b",
+    re.IGNORECASE,
+)
+
+
+def _ficr_fis_category(description: str, federation_type: Any, age_class: str) -> str:
+    """FIS category of an Italian race, from its title, federation type and age class ("FISI": national)."""
+    text = f"{description} {age_class}"
+    if _FICR_MASTERS_RE.search(text):
+        return "MAS"
+    if _FICR_YOUTH_RE.search(text):
+        return "CHI"
+    if re.search(r"\bnjr\b", description, re.IGNORECASE):
+        return "NJR"
+    if str(federation_type or "") == "1" or re.search(r"\bfis\b", description, re.IGNORECASE):
+        return "FIS"
+    return "FISI"
+
+
 def fetch_ficr_races_for_date(
     date_str: str,
     today: Optional[dt.date] = None,
@@ -223,21 +246,6 @@ def fetch_ficr_races_for_date(
         desc = _clean(f"{ev.get('Descrizione') or ''} {ev.get('Descrizione2') or ''}")
         place = _clean(ev.get("Luogo") or "")
         fed_type = ev.get("TipoFederazione")
-        desc_low = desc.lower()
-        is_fis_fed = str(fed_type) == "1" or bool(re.search(r"\bfis\b", desc_low))
-        if re.search(r"\bnjr\b", desc_low):
-            fis_cat = "NJR"
-        elif re.search(r"\bmasters?\b", desc_low):
-            fis_cat = "MAS"
-        elif re.search(
-            r"\b(?:ragazzi|ragazze|allievi|allieve|cuccioli|pulcini|super\s*baby|baby|u-?(?:16|14|12|10|8)|children)\b",
-            desc_low,
-        ):
-            fis_cat = "CHI"
-        elif is_fis_fed:
-            fis_cat = "FIS"
-        else:
-            fis_cat = "FISI"
         disc_code, disc_label = _infer_ficr_disc(desc, ev.get("Specialita"))
 
         cats: List[Dict[str, Any]] = []
@@ -269,15 +277,7 @@ def fetch_ficr_races_for_date(
             if not cat_cod:
                 continue
             gender = _infer_ficr_gender(cat_cod, cat_name)
-            cat_text_low = f"{cat_cod} {cat_name}".lower()
-            race_fis_cat = fis_cat
-            if re.search(r"\bmasters?\b", cat_text_low):
-                race_fis_cat = "MAS"
-            elif re.search(
-                r"\b(?:ragazzi|ragazze|allievi|allieve|cuccioli|pulcini|super\s*baby|baby|u-?(?:16|14|12|10|8)|children)\b",
-                cat_text_low,
-            ):
-                race_fis_cat = "CHI"
+            race_fis_cat = _ficr_fis_category(desc, fed_type, f"{cat_cod} {cat_name}")
             ficr_id = f"{cal_year}/{eq}/{gara}/{cat_cod}"
             zone_status = "R" if d_obj < ref_today else ("L" if is_active_day and ev.get("VersioneProgramma") == "LIVE" else "S")
             run_phase = "OFFICIAL" if zone_status == "R" else ("RUN_1" if zone_status == "L" else "SCHEDULED")
@@ -372,8 +372,14 @@ def fetch_ficr_race(
                 ):
                     ev_meta = item
                     break
-        except Exception:
-            ev_meta = {}
+        except Exception as exc:
+            raise UpstreamError(f"FICr schedule for {year} is not reachable") from exc
+
+        # Decide before asking for results: they list the racers by name
+        desc = _clean(f"{ev_meta.get('Descrizione') or ''} {ev_meta.get('Descrizione2') or ''}")
+        native_cat = _ficr_fis_category(desc, ev_meta.get("TipoFederazione"), clean_cat)
+        if not is_fis_points_race({"source_type": "FICR", "name": desc, "fis_category": native_cat}):
+            raise RaceNotCoveredError(f"FICr race {year}/{equipe}/{gara}/{clean_cat} is not covered")
 
         tot_manches = 2
         try:
@@ -441,14 +447,11 @@ def fetch_ficr_race(
         if not source_rows:
             raise NotFoundError(f"FICr race {year}/{equipe}/{gara}/{clean_cat} has no results")
 
-        desc = _clean(f"{ev_meta.get('Descrizione') or ''} {ev_meta.get('Descrizione2') or ''}")
         resort = _clean(ev_meta.get("Luogo") or desc or f"FICr {gara}")
         race_date_iso = _ficr_date_to_iso(ev_meta.get("Data")) or dt.date.today().isoformat()
         disc_code, disc_label = _infer_ficr_disc(desc, ev_meta.get("Specialita"))
         gender = _infer_ficr_gender(clean_cat, clean_cat) or "M"
-        is_fis = str(ev_meta.get("TipoFederazione") or "") == "1" or "fis" in desc.lower()
-        default_cat = "NJR" if "njr" in desc.lower() else ("FIS" if is_fis else "FISI")
-        cat_code = normalize_category(category_override or default_cat)
+        cat_code = normalize_category(category_override or native_cat)
 
         try:
             d_obj = dt.date.fromisoformat(race_date_iso)
