@@ -97,6 +97,19 @@ const CATEGORIES = [
   'ENL',
 ];
 
+/** Error code of the API for a race that is neither a FIS race nor a CJP. */
+const NOT_COVERED = 'race_not_covered';
+
+async function readRaceError(res: Response): Promise<Error> {
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    detail?: string;
+  };
+  return new Error(
+    body.error === NOT_COVERED ? NOT_COVERED : body.detail || `HTTP ${res.status}`
+  );
+}
+
 export function RaceTelemetry({
   locale,
   selection,
@@ -276,8 +289,7 @@ export function RaceTelemetry({
             { cache: 'no-store', signal: controller.signal }
           );
           if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `HTTP ${res.status}`);
+            throw await readRaceError(res);
           }
           const json = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
@@ -311,8 +323,7 @@ export function RaceTelemetry({
             { cache: 'no-store', signal: controller.signal }
           );
           if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `HTTP ${res.status}`);
+            throw await readRaceError(res);
           }
           const rawJson = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
@@ -349,8 +360,7 @@ export function RaceTelemetry({
             { cache: 'no-store', signal: controller.signal }
           );
           if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.detail || `HTTP ${res.status}`);
+            throw await readRaceError(res);
           }
           const rawJson = (await res.json()) as LiveRaceResponse;
           if (controller.signal.aborted) return null;
@@ -373,8 +383,7 @@ export function RaceTelemetry({
           signal: controller.signal,
         });
         if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          throw new Error(errBody.detail || `HTTP ${res.status}`);
+          throw await readRaceError(res);
         }
         const json = (await res.json()) as FisRaceResponse;
         if (controller.signal.aborted) return null;
@@ -387,6 +396,12 @@ export function RaceTelemetry({
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return null;
         if (controller.signal.aborted) return null;
+
+        const msg = err instanceof Error ? err.message : t.loadError;
+        if (msg === NOT_COVERED) {
+          setError(NOT_COVERED);
+          return null;
+        }
 
         // Automatic fallback to Official FIS or FIS Live on initial load failure so results are never unviewable
         if (mode === 'initial') {
@@ -419,7 +434,6 @@ export function RaceTelemetry({
           6,
           consecutiveErrorsRef.current + 1
         );
-        const msg = err instanceof Error ? err.message : t.loadError;
         const { cachedLiveData, cachedFisData } = useHubStore.getState();
         if (cachedLiveData || cachedFisData) {
           setPollError(msg);
@@ -448,6 +462,7 @@ export function RaceTelemetry({
       return;
     }
     let cancelled = false;
+    setError(null);
     stampRef.current = 0;
     pollCountRef.current = 0;
     liveSnapshotRef.current = null;
@@ -1167,7 +1182,12 @@ export function RaceTelemetry({
       ? 'is-accent'
       : 'is-warning';
 
-  const hasSheetData = Boolean(liveData || fisData);
+  const isNotCovered = error === NOT_COVERED;
+  const hasSheetData = Boolean(liveData || fisData) && !isNotCovered;
+  // Provincial junior races (CJP) have times and ranks, but no FIS penalty or points
+  const isProvincial = penalty?.status === 'NON_FIS';
+  const hasFisRules = isLiveKind && !isProvincial;
+  const activeSubTab: RaceSubTab = isProvincial ? 'SHEET' : subTab;
   const hasRulesOverride = isSeasonModified || isCategoryModified;
 
   const flip30Racers: LiveRacerRow[] = liveData
@@ -1225,7 +1245,8 @@ export function RaceTelemetry({
         displayPenaltyValue={displayPenaltyValue}
         leaderDisplay={leaderDisplay}
         disciplineForCalc={disciplineForCalc}
-        canSendToSandbox={sandboxCandidateRows.length > 0}
+        canSendToSandbox={!isProvincial && sandboxCandidateRows.length > 0}
+        showRuleControls={hasFisRules}
         pdfReports={safePdfReports}
         reportsOpen={reportsOpen}
         copiedLink={copiedLink}
@@ -1248,26 +1269,30 @@ export function RaceTelemetry({
         onCategoryChange={handleCategorySelect}
       />
 
-      <RaceTelemetryRibbon
-        t={t}
-        displayPenaltyValue={displayPenaltyValue}
-        leaderDisplay={leaderDisplay}
-        fValue={fValue}
-        maxPoints={maxPoints}
-        penalty={penalty}
-        fisData={fisData}
-        statusToneClass={statusToneClass}
-      />
+      {!isNotCovered && (
+        <RaceTelemetryRibbon
+          t={t}
+          displayPenaltyValue={displayPenaltyValue}
+          leaderDisplay={leaderDisplay}
+          fValue={fValue}
+          maxPoints={maxPoints}
+          penalty={penalty}
+          fisData={fisData}
+          statusToneClass={statusToneClass}
+        />
+      )}
 
-      <RaceSubTabs
-        t={t}
-        subTab={subTab}
-        threatsCount={penalty?.threats.length ?? 0}
-        onSubTabChange={onSubTabChange}
-      />
+      {!isProvincial && !isNotCovered && (
+        <RaceSubTabs
+          t={t}
+          subTab={subTab}
+          threatsCount={penalty?.threats.length ?? 0}
+          onSubTabChange={onSubTabChange}
+        />
+      )}
 
       {/* Compact Collapsible Mobile Rules Override Bar on Penalty / Threats Tabs */}
-      {hasSheetData && isLiveKind && subTab !== 'SHEET' && (
+      {hasSheetData && hasFisRules && activeSubTab !== 'SHEET' && (
         <div className="hub-mobile-rules-bar">
           <button
             type="button"
@@ -1365,7 +1390,23 @@ export function RaceTelemetry({
         </div>
       )}
 
-      {error && !hasSheetData && (
+      {isNotCovered && (
+        <div className="hub-state-box" role="status">
+          <div>{t.notCoveredTitle}</div>
+          <p className="hub-sources-hint">{t.notCoveredBody}</p>
+          <div className="hub-empty-actions">
+            <button
+              type="button"
+              className="hub-btn hub-btn-accent"
+              onClick={onBackToLive}
+            >
+              {t.backToLive}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && !isNotCovered && !hasSheetData && (
         <div className="hub-state-box hub-state-error" role="alert">
           <div>{error}</div>
           <p className="hub-sources-hint">{t.rateLimitedHint}</p>
@@ -1428,15 +1469,15 @@ export function RaceTelemetry({
 
       {hasSheetData && (
         <p className="hub-provisional-notice" role="note">
-          {t.provisionalNotice}
+          {isProvincial ? t.provincialNotice : t.provisionalNotice}
         </p>
       )}
 
-      {hasSheetData && subTab === 'PENALTY' && penalty && (
+      {hasSheetData && activeSubTab === 'PENALTY' && penalty && (
         <PenaltyBreakdown locale={locale} penalty={penalty} />
       )}
 
-      {hasSheetData && subTab === 'THREATS' && penalty && (
+      {hasSheetData && activeSubTab === 'THREATS' && penalty && (
         <PenaltyBreakdown
           locale={locale}
           penalty={penalty}
@@ -1445,7 +1486,7 @@ export function RaceTelemetry({
         />
       )}
 
-      {hasSheetData && subTab === 'SHEET' && (
+      {hasSheetData && activeSubTab === 'SHEET' && (
         <>
           <RaceLiveStrips
             t={t}
@@ -1468,7 +1509,7 @@ export function RaceTelemetry({
             timeMode={timeMode}
             mobileFiltersOpen={mobileFiltersOpen}
             isLiveFeed={Boolean(liveData)}
-            isLiveSourceKind={isLiveKind}
+            showRuleControls={hasFisRules}
             isHiddenMode={liveData?.hide_times_mode === 2}
             isFisArchive={Boolean(!liveData && fisData)}
             displayedSeason={displayedSeason}

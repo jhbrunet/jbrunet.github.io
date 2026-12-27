@@ -43,6 +43,7 @@ interface RaceHeaderBarProps {
   leaderDisplay: string;
   disciplineForCalc: string;
   canSendToSandbox: boolean;
+  showRuleControls: boolean;
   pdfReports: SafePdfReport[];
   reportsOpen: boolean;
   copiedLink: boolean;
@@ -88,6 +89,7 @@ export function RaceHeaderBar({
   leaderDisplay,
   disciplineForCalc,
   canSendToSandbox,
+  showRuleControls,
   pdfReports,
   reportsOpen,
   copiedLink,
@@ -319,7 +321,7 @@ export function RaceHeaderBar({
           </div>
         </div>
 
-        {isLiveSourceKind && (
+        {showRuleControls && (
           <div className="hub-override-row hub-override-row-desktop">
             <div className="hub-field-inline is-compact">
               <label htmlFor="hub-race-season" className="hub-field-label">
@@ -442,7 +444,9 @@ export function RaceTelemetryRibbon({
             : '—'}
         </span>
         <span className={`hub-stat-sub ${statusToneClass}`}>
-          {penalty?.status ?? (fisData ? t.statusOfficial : '—')}
+          {penalty?.status === 'NON_FIS'
+            ? t.statusProvincial
+            : penalty?.status ?? (fisData ? t.statusOfficial : '—')}
         </span>
       </div>
     </div>

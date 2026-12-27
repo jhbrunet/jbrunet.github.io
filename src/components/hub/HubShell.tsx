@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { AthleteLookup } from './AthleteLookup';
 import { CalcSuite } from './CalcSuite';
+import { FisListBadge } from './FisListBadge';
 import { HUB_COPY, HUB_MODES } from './hubCopy';
 import {
   useHubStore,
@@ -12,7 +13,6 @@ import {
 } from './hubStore';
 import { LiveBoard } from './LiveBoard';
 import { RaceTelemetry } from './RaceTelemetry';
-import { isFisPointsRace } from './raceTelemetryUtils';
 import type { HealthResponse } from './types';
 
 export type { RaceSubTab, TargetPrefill };
@@ -46,7 +46,6 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
   const setMyFisCode = useHubStore((s) => s.setMyFisCode);
 
   const liveRacesData = useHubStore((s) => s.liveRacesData);
-  const liveFisOnly = useHubStore((s) => s.liveFisOnly);
 
   const selectedRace = useHubStore((s) => s.selectedRace);
   const selectRace = useHubStore((s) => s.selectRace);
@@ -62,7 +61,6 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
   const cachedRaceKey = useHubStore((s) => s.cachedRaceKey);
   const setRaceDataLoaded = useHubStore((s) => s.setRaceDataLoaded);
 
-  const prefillTarget = useHubStore((s) => s.prefillTarget);
   const openTargetCalc = useHubStore((s) => s.openTargetCalc);
 
   const athleteQuery = useHubStore((s) => s.athleteQuery);
@@ -264,29 +262,13 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [myFisOpen]);
 
-  const isDegraded = Boolean(
-    health?.upstream_sources &&
-      (health.upstream_sources.live_timing !== 'ok' ||
-        health.upstream_sources.fis_ski !== 'ok')
-  );
-
   const liveNowCount = useMemo(
     () =>
       liveRacesData
-        ? liveRacesData.races.filter(
-            (r) => r.zone_status === 'L' && (!liveFisOnly || isFisPointsRace(r))
-          ).length
+        ? liveRacesData.races.filter((r) => r.zone_status === 'L').length
         : 0,
-    [liveRacesData, liveFisOnly]
+    [liveRacesData]
   );
-
-  const healthToneClass = healthErr
-    ? 'is-danger'
-    : isDegraded
-    ? 'is-warning'
-    : health
-    ? 'is-positive'
-    : '';
 
   const handleSaveMyFis = (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,18 +311,7 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
               </span>
             </button>
 
-            <span className={`hub-health-pill ${healthToneClass}`}>
-              <span className="hub-status-sq" aria-hidden="true" />
-              <span className="hub-health-text">
-                {health
-                  ? `${health.fis_list.list_name}${
-                      isDegraded ? ` · ${t.degradedTag}` : ''
-                    }`
-                  : healthErr
-                  ? t.listOffline
-                  : t.listLoading}
-              </span>
-            </span>
+            <FisListBadge locale={locale} />
           </div>
         </div>
 
@@ -472,7 +443,7 @@ export function HubShell({ routeLocale }: HubShellProps = {}) {
         )}
 
         {mode === 'CALC' && (
-          <CalcSuite locale={locale} prefillTarget={prefillTarget} />
+          <CalcSuite locale={locale} />
         )}
 
         {mode === 'ATHLETES' && (

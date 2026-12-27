@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Locale } from '@/data/runStore';
 import {
   computeTargetTimeLocal,
+  formatMsClient,
+  parseTypedTimeToMs,
   simulateNextListLocal,
+  solveNextRacesNeeded,
 } from '@/lib/fisMathClient';
 import {
   formatDecimal,
@@ -20,18 +23,11 @@ import {
   type CalcSubTab,
 } from './hubStore';
 import { PenaltyBreakdown } from './PenaltyBreakdown';
-import type { PenaltyCalcResponse, TargetTimeResponse } from './types';
+import { TimeInput } from './TimeInput';
+import type { PenaltyCalcResponse } from './types';
 
 interface CalcSuiteProps {
   locale: Locale;
-  prefillTarget?: {
-    discipline: string;
-    leaderDisplay: string;
-    penalty: number;
-    run1Display?: string;
-    targetPts?: number;
-    nonce?: number;
-  } | null;
 }
 
 const PENALTY_STATUSES = ['QLF', 'DNF1', 'DNF2', 'DNS', 'DSQ'] as const;
@@ -61,73 +57,7 @@ function parseOptionalNumber(raw: string): number | undefined {
   return parseLocaleNumber(raw);
 }
 
-/**
- * Compute the highest single new race score (centisecond precision) that,
- * when added to `existingScores`, yields a simulated list <= `desiredTarget`.
- */
-function solveSingleRaceNeeded(params: {
-  discipline: string;
-  season: number;
-  existingScores: number[];
-  desiredTarget: number;
-}): { state: 'achieved' | 'achievable' | 'impossible'; scoreNeeded: number | null } {
-  const { discipline, season, existingScores, desiredTarget } = params;
-  if (!Number.isFinite(desiredTarget) || desiredTarget < 0) {
-    return { state: 'impossible', scoreNeeded: null };
-  }
-
-  const currentSim = simulateNextListLocal({
-    discipline,
-    season,
-    results: existingScores,
-  });
-  if (
-    currentSim.simulated_points !== null &&
-    currentSim.simulated_points <= desiredTarget
-  ) {
-    return { state: 'achieved', scoreNeeded: null };
-  }
-
-  // Verify best possible single race (0.00)
-  const bestPossible = simulateNextListLocal({
-    discipline,
-    season,
-    results: [...existingScores, 0],
-  });
-  if (
-    bestPossible.simulated_points === null ||
-    bestPossible.simulated_points > desiredTarget
-  ) {
-    return { state: 'impossible', scoreNeeded: null };
-  }
-
-  // Binary search in centiseconds [0 .. 99900] for exact highest passing score
-  let lo = 0;
-  let hi = 99900;
-  let bestCs = 0;
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    const candidate = mid / 100;
-    const sim = simulateNextListLocal({
-      discipline,
-      season,
-      results: [...existingScores, candidate],
-    });
-    if (sim.simulated_points !== null && sim.simulated_points <= desiredTarget) {
-      bestCs = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-
-  return {
-    state: 'achievable',
-    scoreNeeded: Number((bestCs / 100).toFixed(2)),
-  };
-}
-
-export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
+export function CalcSuite({ locale }: CalcSuiteProps) {
   const t = HUB_COPY[locale].calc;
   const hatchId = useId();
 
@@ -151,6 +81,8 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const setSimScores = useHubStore((s) => s.setSimScores);
   const simCurrentPts = useHubStore((s) => s.simCurrentPts);
   const setSimCurrentPts = useHubStore((s) => s.setSimCurrentPts);
+  const simHasBase = useHubStore((s) => s.simHasBase);
+  const setSimHasBase = useHubStore((s) => s.setSimHasBase);
   const simReverseTarget = useHubStore((s) => s.simReverseTarget);
   const setSimReverseTarget = useHubStore((s) => s.setSimReverseTarget);
   const simAthleteLabel = useHubStore((s) => s.simAthleteLabel);
@@ -168,14 +100,12 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const setPenOut = useHubStore((s) => s.setPenOut);
   const penSourceLabel = useHubStore((s) => s.penSourceLabel);
 
-  const [serverTargetOut, setServerTargetOut] =
-    useState<TargetTimeResponse | null>(null);
   const [newScoreDraft, setNewScoreDraft] = useState<string>('');
   const [penErr, setPenErr] = useState<string | null>(null);
   const [penBusy, setPenBusy] = useState<boolean>(false);
 
   // Zero-latency instant client-side Target Time computation
-  const liveTargetOut = useMemo(() => {
+  const targetOut = useMemo(() => {
     const penVal = parseOptionalNumber(targetPenalty);
     const ptsVal = parseOptionalNumber(targetPts);
     if (penVal === undefined || ptsVal === undefined) return null;
@@ -187,37 +117,6 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
       run1Display: run1Time || undefined,
     });
   }, [targetDisc, leaderTime, targetPenalty, targetPts, run1Time]);
-
-  const displayedTargetOut = liveTargetOut ?? serverTargetOut;
-
-  // Silent server verification on prefill handoff from RACE
-  useEffect(() => {
-    if (!prefillTarget) return;
-    let active = true;
-    fetch('/api/hub/calc/target', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        discipline: prefillTarget.discipline,
-        leader_time_display: prefillTarget.leaderDisplay.trim(),
-        penalty: prefillTarget.penalty,
-        target_fis_points:
-          prefillTarget.targetPts ?? parseOptionalNumber(targetPts) ?? 0,
-        run1_display: prefillTarget.run1Display?.trim() || undefined,
-      }),
-    })
-      .then((res) => (res.ok ? (res.json() as Promise<TargetTimeResponse>) : null))
-      .then((json) => {
-        if (active && json) setServerTargetOut(json);
-      })
-      .catch(() => {
-        // Client-side exact math remains primary
-      });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefillTarget]);
 
   // Custom Swiss Precision Slider geometry (includes visible Below Penalty floor zone!)
   const penaltyNum = Math.max(0, parseOptionalNumber(targetPenalty) ?? 23);
@@ -256,9 +155,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
       season: simSeason,
       results: simScores,
       currentListPoints: parseOptionalNumber(simCurrentPts),
+      hasBasePoints: simHasBase,
       locale,
     });
-  }, [simDisc, simSeason, simScores, simCurrentPts, locale]);
+  }, [simDisc, simSeason, simScores, simCurrentPts, simHasBase, locale]);
+
+  // With base points but no value for them, an incomplete set of results cannot be projected
+  const needsCurrentPts =
+    simHasBase &&
+    parseOptionalNumber(simCurrentPts) === undefined &&
+    liveSimOut.results_used.length < liveSimOut.counting_slots;
 
   const sortedIndexedScores = useMemo(() => {
     return simScores
@@ -269,13 +175,15 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
   const reverseOutcome = useMemo(() => {
     const desired = parseOptionalNumber(simReverseTarget);
     if (desired === undefined) return null;
-    return solveSingleRaceNeeded({
+    return solveNextRacesNeeded({
       discipline: simDisc,
       season: simSeason,
-      existingScores: simScores,
-      desiredTarget: desired,
+      results: simScores,
+      currentListPoints: parseOptionalNumber(simCurrentPts),
+      hasBasePoints: simHasBase,
+      target: desired,
     });
-  }, [simDisc, simSeason, simScores, simReverseTarget]);
+  }, [simDisc, simSeason, simScores, simCurrentPts, simHasBase, simReverseTarget]);
 
   const parseScoresInput = (raw: string): number[] => {
     const tokens = raw.includes(';') || /\s/.test(raw.trim())
@@ -315,6 +223,13 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
 
   const handlePenaltySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const badTime = penRows.find(
+      (r) => r.time_display.trim() !== '' && parseTypedTimeToMs(r.time_display) === null
+    );
+    if (badTime) {
+      setPenErr(`${badTime.name.trim() || badTime.bib}: ${t.timeInvalid}`);
+      return;
+    }
     setPenBusy(true);
     setPenErr(null);
     try {
@@ -330,7 +245,8 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
             bib: parseOptionalNumber(r.bib),
             name: r.name.trim() || 'RACER',
             list_points: parseOptionalNumber(r.list_points),
-            time_display: r.time_display.trim() || undefined,
+            time_display:
+              formatMsClient(parseTypedTimeToMs(r.time_display)) || undefined,
             status: r.status || 'QLF',
           })),
         }),
@@ -416,12 +332,12 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   <label htmlFor="target-leader" className="hub-field-label">
                     {t.targetLeader}
                   </label>
-                  <input
+                  <TimeInput
                     id="target-leader"
-                    type="text"
+                    locale={locale}
                     className="hub-input"
                     value={leaderTime}
-                    onChange={(e) => setTargetField('leaderTime', e.target.value)}
+                    onChange={(next) => setTargetField('leaderTime', next)}
                   />
                 </div>
 
@@ -459,13 +375,13 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   <label htmlFor="target-run1" className="hub-field-label">
                     {t.targetRun1}
                   </label>
-                  <input
+                  <TimeInput
                     id="target-run1"
-                    type="text"
-                    inputMode="decimal"
+                    locale={locale}
                     className="hub-input"
                     value={run1Time}
-                    onChange={(e) => setTargetField('run1Time', e.target.value)}
+                    hint=""
+                    onChange={(next) => setTargetField('run1Time', next)}
                   />
                 </div>
               </div>
@@ -473,24 +389,24 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
 
             {/* Right Column: Oversized Live Readout + Custom Precision Swiss Slider */}
             <div className="hub-calc-readout tabular-nums">
-              {displayedTargetOut && !displayedTargetOut.achievable ? (
+              {targetOut && !targetOut.achievable ? (
                 <div className="hub-state-box hub-state-error" role="status">
                   {t.targetUnachievable}
                 </div>
-              ) : displayedTargetOut ? (
+              ) : targetOut ? (
                 <div className="hub-hero-readout-grid">
                   <div className="hub-hero-kpi is-primary">
                     <span className="hub-stat-label">{t.targetTotalOut}</span>
                     <span className="hub-stat-value is-hero is-accent">
                       {formatTimeDisplayLocale(
-                        displayedTargetOut.target_time_display,
+                        targetOut.target_time_display,
                         locale
                       )}
                     </span>
                     <span className="hub-stat-sub">
                       {t.targetDiffOut}:{' '}
                       {formatTimeDisplayLocale(
-                        displayedTargetOut.diff_behind_leader_display,
+                        targetOut.diff_behind_leader_display,
                         locale
                       )}
                     </span>
@@ -500,21 +416,25 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     <span className="hub-stat-label">{t.targetRun2Out}</span>
                     <span className="hub-stat-value is-hero is-positive">
                       {formatTimeDisplayLocale(
-                        displayedTargetOut.run2_needed_display,
+                        targetOut.run2_needed_display,
                         locale
                       )}
                     </span>
                     <span className="hub-stat-sub">
                       {t.targetRacePtsOut}:{' '}
                       {formatDecimal(
-                        displayedTargetOut.target_race_points,
+                        targetOut.target_race_points,
                         locale,
                         2
                       )}
                     </span>
                   </div>
                 </div>
-              ) : null}
+              ) : (
+                <div className="hub-state-box" role="status">
+                  {t.targetNeedTime}
+                </div>
+              )}
 
               {/* Custom Precision Swiss SVG Track + Accessible Range Overlay */}
               <div className="hub-precision-slider-box">
@@ -763,7 +683,23 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                   </div>
                 </div>
 
-                <div className="hub-field hub-field-wide">
+                <div className="hub-field hub-field-wide-sm">
+                  <label htmlFor="sim-base" className="hub-field-label">
+                    {t.simBase}
+                  </label>
+                  <select
+                    id="sim-base"
+                    name="has_base_points"
+                    className="hub-select"
+                    value={simHasBase ? 'yes' : 'no'}
+                    onChange={(e) => setSimHasBase(e.target.value === 'yes')}
+                  >
+                    <option value="yes">{t.simBaseYes}</option>
+                    <option value="no">{t.simBaseNo}</option>
+                  </select>
+                </div>
+
+                <div className="hub-field hub-field-wide-sm">
                   <label htmlFor="sim-current" className="hub-field-label">
                     {t.simCurrent}
                   </label>
@@ -839,7 +775,7 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       className="hub-score-slot-empty"
                       aria-hidden="true"
                     >
-                      {t.simEmptySlotTag}
+                      {simHasBase ? t.simOpenSlotTag : t.simEmptySlotTag}
                     </div>
                   ))}
                 </div>
@@ -852,12 +788,15 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                 <div className="hub-hero-kpi is-primary">
                   <span className="hub-stat-label">{t.simOutPts}</span>
                   <span className="hub-stat-value is-hero is-accent">
-                    {formatDecimal(liveSimOut.simulated_points, locale, 2)}
+                    {formatDecimal(
+                      needsCurrentPts ? null : liveSimOut.simulated_points,
+                      locale,
+                      2
+                    )}
                   </span>
                   <span className="hub-stat-sub">
                     {t.simOutAvg}:{' '}
-                    {formatDecimal(liveSimOut.raw_average, locale, 2)} · ×
-                    {formatDecimal(liveSimOut.multiplier, locale, 2)}
+                    {formatDecimal(liveSimOut.raw_average, locale, 2)}
                   </span>
                 </div>
 
@@ -874,20 +813,27 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     {formatSignedDecimal(liveSimOut.delta_vs_current, locale, 2)}
                   </span>
                   <span className="hub-stat-sub">
-                    {t.simOutMult}: ×{formatDecimal(liveSimOut.multiplier, locale, 2)}
+                    {needsCurrentPts
+                      ? '—'
+                      : liveSimOut.base_points_held
+                      ? t.simBaseHeld
+                      : `${t.simOutMult}: ×${formatDecimal(liveSimOut.multiplier, locale, 2)}`}
                   </span>
                 </div>
               </div>
 
-              {liveSimOut.penalty_note && (
-                <div
-                  className={`hub-note-bar ${
-                    liveSimOut.multiplier > 1 ? 'is-warning' : 'is-positive'
-                  }`}
-                >
-                  {liveSimOut.penalty_note}
-                </div>
-              )}
+              <div
+                className={`hub-note-bar ${
+                  needsCurrentPts || liveSimOut.multiplier > 1
+                    ? 'is-warning'
+                    : liveSimOut.base_points_held
+                    ? ''
+                    : 'is-positive'
+                }`}
+                role="status"
+              >
+                {needsCurrentPts ? t.simNeedCurrent : liveSimOut.penalty_note}
+              </div>
 
               {/* Reverse Target Simulator */}
               <div className="hub-reverse-box">
@@ -916,18 +862,23 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                     <span className="hub-field-label">
                       {t.simReverseOutLabel}
                     </span>
-                    {reverseOutcome?.state === 'achieved' ? (
+                    {!reverseOutcome || needsCurrentPts ? (
+                      <span className="hub-reverse-val">—</span>
+                    ) : reverseOutcome.state === 'achieved' ? (
                       <span className="hub-reverse-val is-positive">
                         {t.simReverseAchieved}
                       </span>
-                    ) : reverseOutcome?.state === 'achievable' &&
-                      reverseOutcome.scoreNeeded !== null ? (
+                    ) : reverseOutcome.state === 'achievable' ? (
                       <span className="hub-reverse-val is-positive">
-                        ≤ {formatDecimal(reverseOutcome.scoreNeeded, locale, 2)} PTS
+                        {reverseOutcome.races > 1
+                          ? `${reverseOutcome.races} ${t.simReverseRacesAt} `
+                          : ''}
+                        ≤ {formatDecimal(reverseOutcome.score, locale, 2)} PTS
                       </span>
                     ) : (
                       <span className="hub-reverse-val is-danger">
-                        {t.simReverseImpossible}
+                        {t.simReverseImpossible} {reverseOutcome.races}{' '}
+                        {reverseOutcome.races > 1 ? t.simReverseRaces : t.simReverseRace}
                       </span>
                     )}
                   </div>
@@ -1085,16 +1036,16 @@ export function CalcSuite({ locale, prefillTarget }: CalcSuiteProps) {
                       setPenRows(next);
                     }}
                   />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`${t.penTimeAria} ${idx + 1}`}
+                  <TimeInput
+                    compact
+                    locale={locale}
+                    ariaLabel={`${t.penTimeAria} ${idx + 1}`}
                     className="hub-input hub-sandbox-input"
                     placeholder={t.penTimePlaceholder}
                     value={row.time_display}
-                    onChange={(e) => {
+                    onChange={(value) => {
                       const next = [...penRows];
-                      next[idx] = { ...next[idx], time_display: e.target.value };
+                      next[idx] = { ...next[idx], time_display: value };
                       setPenRows(next);
                     }}
                   />

@@ -426,6 +426,7 @@ export interface ListSimResponse {
   multiplier: number;
   penalty_flag: string;
   penalty_note: string;
+  base_points_held: boolean;
   simulated_points: number | null;
   current_list_points: number | null;
   delta_vs_current: number | null;
