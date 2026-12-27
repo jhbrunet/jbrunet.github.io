@@ -65,6 +65,33 @@ export function parseTimeToMsClient(raw: string): number | null {
 const MIN_TYPED_TIME_MS = 10_000;
 
 /**
+ * Read one or more race scores, typed or pasted: "42.5, 38.1", "42,5 38,1", "42,5; 38,1", "42.5,38.1".
+ *
+ * A comma is a decimal comma only when it is the token's one comma, one or two digits follow it and
+ * the token has no point. Anything that is not a score from 0 to 999 comes back in `unread`, so the
+ * caller can say so instead of dropping it.
+ */
+export function parseScoreList(raw: string): { scores: number[]; unread: string[] } {
+  const scores: number[] = [];
+  const unread: string[] = [];
+  for (const chunk of raw.split(/[;\s]+/)) {
+    const token = chunk.replace(/^,+|,+$/g, '');
+    if (!token) continue;
+    const parts = /^\d+,\d{1,2}$/.test(token) ? [token.replace(',', '.')] : token.split(',');
+    // 42,50,38,10 could be two scores or four
+    if (parts.length > 2 && parts.length % 2 === 0 && !token.includes('.')) {
+      unread.push(token);
+      continue;
+    }
+    for (const part of parts) {
+      if (/^\d{1,3}(\.\d+)?$/.test(part)) scores.push(Number(Number(part).toFixed(2)));
+      else if (part) unread.push(part);
+    }
+  }
+  return { scores, unread };
+}
+
+/**
  * Read a race time the way people type it, including on phone keypads that have no colon.
  *
  * - Digits only fill from the right, like timing software: 14100 is 1:41.00, 5696 is 56.96, 56 is 56.00.

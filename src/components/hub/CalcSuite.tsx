@@ -7,6 +7,7 @@ import {
   computeTargetTimeLocal,
   formatMsClient,
   parseTypedTimeToMs,
+  parseScoreList,
   simulateNextListLocal,
   solveNextRacesNeeded,
 } from '@/lib/fisMathClient';
@@ -101,6 +102,7 @@ export function CalcSuite({ locale }: CalcSuiteProps) {
   const penSourceLabel = useHubStore((s) => s.penSourceLabel);
 
   const [newScoreDraft, setNewScoreDraft] = useState<string>('');
+  const [isScoreUnread, setIsScoreUnread] = useState(false);
   const [penErr, setPenErr] = useState<string | null>(null);
   const [penBusy, setPenBusy] = useState<boolean>(false);
 
@@ -185,23 +187,17 @@ export function CalcSuite({ locale }: CalcSuiteProps) {
     });
   }, [simDisc, simSeason, simScores, simCurrentPts, simHasBase, simReverseTarget]);
 
-  const parseScoresInput = (raw: string): number[] => {
-    const tokens = raw.includes(';') || /\s/.test(raw.trim())
-      ? raw.split(/[;\s]+/)
-      : raw.split(/,(?!\d{1,2}\b)/);
-    return tokens
-      .map((s) => s.trim().replace(',', '.'))
-      .filter(Boolean)
-      .map((s) => Number(s))
-      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 999)
-      .map((n) => Number(n.toFixed(2)));
+  const addScores = (raw: string): boolean => {
+    const { scores, unread } = parseScoreList(raw);
+    if (unread.length > 0 || scores.length === 0) return false;
+    setSimScores([...simScores, ...scores]);
+    setNewScoreDraft('');
+    setIsScoreUnread(false);
+    return true;
   };
 
   const handleAddScores = (raw: string) => {
-    const nums = parseScoresInput(raw);
-    if (nums.length === 0) return;
-    setSimScores([...simScores, ...nums]);
-    setNewScoreDraft('');
+    if (raw.trim() && !addScores(raw)) setIsScoreUnread(true);
   };
 
   const handlePasteScores = (e: React.ClipboardEvent<HTMLInputElement>) => {
@@ -209,12 +205,8 @@ export function CalcSuite({ locale }: CalcSuiteProps) {
       e.clipboardData?.getData('text/plain') ||
       e.clipboardData?.getData('text') ||
       '';
-    if (!/[,\s;]/.test(pasted)) return;
-    const nums = parseScoresInput(pasted);
-    if (nums.length === 0) return;
-    e.preventDefault();
-    setSimScores([...simScores, ...nums]);
-    setNewScoreDraft('');
+    // A single score, or text that is not all scores, goes into the field as usual
+    if (/[,\s;]/.test(pasted.trim()) && addScores(pasted)) e.preventDefault();
   };
 
   const handleRemoveScore = (origIdx: number) => {
@@ -670,7 +662,12 @@ export function CalcSuite({ locale }: CalcSuiteProps) {
                       className="hub-input"
                       placeholder={t.simResultsHint}
                       value={newScoreDraft}
-                      onChange={(e) => setNewScoreDraft(e.target.value)}
+                      aria-invalid={isScoreUnread || undefined}
+                      aria-describedby="sim-results-note"
+                      onChange={(e) => {
+                        setNewScoreDraft(e.target.value);
+                        setIsScoreUnread(false);
+                      }}
                       onPaste={handlePasteScores}
                     />
                     <button
@@ -681,6 +678,9 @@ export function CalcSuite({ locale }: CalcSuiteProps) {
                       {t.simAddScoreBtn}
                     </button>
                   </div>
+                  <span id="sim-results-note" className="hub-time-note is-invalid" role="status">
+                    {isScoreUnread ? t.simScoreUnread : ''}
+                  </span>
                 </div>
 
                 <div className="hub-field hub-field-wide-sm">

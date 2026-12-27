@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   computeRacePointsLocal,
   formatMsClient,
+  parseScoreList,
   parseTypedTimeToMs,
   simulateNextListLocal,
   solveNextRacesNeeded,
@@ -105,4 +106,20 @@ test('the reverse target covers every race still needed', () => {
   assert.equal(need([40], 60).state, 'achieved');
   assert.equal(need([90, 90], 45).state, 'impossible');
   assert.deepEqual(need([48], 50, { hasBasePoints: false }), { state: 'achievable', races: 1, score: 35.34 });
+});
+
+test('several scores typed or pasted at once are all kept', () => {
+  for (const raw of ['42.5, 38.1, 45', '42.5 38.1 45', '42,5; 38,1; 45', '42,5, 38,1, 45', '42.5,38.1,45', '42.5\n38.1\t45\n']) {
+    assert.deepEqual(parseScoreList(raw), { scores: [42.5, 38.1, 45], unread: [] }, raw);
+  }
+  assert.deepEqual(parseScoreList('42,5').scores, [42.5]);
+  assert.deepEqual(parseScoreList('42,38,45').scores, [42, 38, 45]);
+  assert.deepEqual(parseScoreList('  '), { scores: [], unread: [] });
+});
+
+test('scores that cannot be read are reported, not dropped or guessed', () => {
+  assert.deepEqual(parseScoreList('42.5, DNF, 38.1'), { scores: [42.5, 38.1], unread: ['DNF'] });
+  assert.deepEqual(parseScoreList('42,50,38,10').unread, ['42,50,38,10']);
+  assert.deepEqual(parseScoreList('-4').unread, ['-4']);
+  assert.deepEqual(parseScoreList('1200').unread, ['1200']);
 });
