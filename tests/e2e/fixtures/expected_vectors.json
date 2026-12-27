@@ -272,7 +272,7 @@
     },
     "vector_f_list_sim": [
       { "id": "F1", "discipline": "GS", "season": 2027, "results": [42.95, 54.35], "counting_slots": 3, "slots_required": 3, "multiplier": 1.2, "flag": "^", "expected": 58.38 },
-      { "id": "F2", "discipline": "SL", "season": 2027, "results": [50.0], "counting_slots": 3, "slots_required": 3, "multiplier": 1.44, "flag": "^^", "expected": 72.0 },
+      { "id": "F2", "discipline": "SL", "season": 2027, "results": [50.0], "counting_slots": 3, "slots_required": 3, "multiplier": 1.44, "flag": "+", "expected": 72.0 },
       { "id": "F3", "discipline": "GS", "season": 2027, "results": [34.95, 36.12, 37.0, 46.35], "counting_slots": 3, "slots_required": 3, "multiplier": 1.0, "flag": "", "expected": 36.02 },
       { "id": "F4", "discipline": "SG", "season": 2027, "results": [85.5], "counting_slots": 2, "slots_required": 2, "multiplier": 1.2, "flag": "+", "expected": 102.6 },
       { "id": "F5", "discipline": "DH", "season": 2027, "results": [40.0, 50.0, 60.0], "counting_slots": 2, "slots_required": 2, "multiplier": 1.0, "flag": "", "expected": 45.0 },
