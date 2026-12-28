@@ -7,7 +7,7 @@ import { GateCloth } from './GateCloth';
 
 const NAME_MAX = 24;
 
-const GateNameContext = createContext<{ name: string; setName: (name: string) => void }>({
+export const GateNameContext = createContext<{ name: string; setName: (name: string) => void }>({
   name: '',
   setName: () => {},
 });

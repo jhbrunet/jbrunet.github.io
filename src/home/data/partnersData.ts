@@ -5,13 +5,6 @@ export const BUSINESS_EMAIL = 'business@jbrunet.com';
 export const FIS_PROFILE_URL =
   'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564';
 
-/** An official supporter. The name is also what the gate's cloth reads. */
-interface Supporter {
-  name: string;
-  role: string;
-  href?: string;
-}
-
 /** *Stars* turn italic. {name} is the brand typed on the gate. */
 interface PartnersCopy {
   hero: {
@@ -25,7 +18,8 @@ interface PartnersCopy {
     kit: string;
   };
   photoCaption: string;
-  supporters: { title: string; items: Supporter[] };
+  /** Who they are lives in data/supporters.ts, one entry per gate. */
+  supporters: { title: string; alt: string; behind: string; free: string; pause: string; play: string };
   offers: {
     title: string;
     lead: string;
@@ -75,32 +69,32 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     },
     supporters: {
       title: 'Already *with me.*',
-      items: [
-        { name: 'Level', role: 'Gloves', href: 'https://levelgloves.com/' },
-        { name: 'Club de Ski Garceau', role: 'The club where I coach', href: 'https://skigarceau.com/' },
-        { name: 'Patio Design', role: 'Partner of the club', href: 'https://patiodesign.ca/' },
-      ],
+      alt: 'Julian Brunet in a giant slalom turn beside a gate. Every gate down the hill carries a supporter’s name.',
+      behind: 'And the companies behind it',
+      free: 'Your name here',
+      pause: 'Pause',
+      play: 'Play',
     },
     photoCaption: 'Giant slalom, Super Series',
     offers: {
       title: 'What we can do *together.*',
-      lead: 'I race, I coach and I build timing tools. Here are three ways to work with me. If you have another in mind, write to me.',
+      lead: 'Three ways to start. Another in mind? Write to me.',
       items: [
         {
           title: 'Put your gear through a race',
-          copy: 'Skis, suits, tuning tools, timing gear. I can use it on snow and at the bench, then tell people what held up and what didn’t.',
+          copy: 'I use it on snow and at the bench, then say what held up and what didn’t.',
           mark: '147',
           markLabel: 'FIS race entries',
         },
         {
           title: 'Tell it in two languages',
-          copy: 'Short videos filmed on snow, and posts, in English and in French, for my own channels or for yours.',
+          copy: 'Short videos from the snow, for my channels or yours.',
           mark: 'EN/FR',
           markLabel: 'filmed, written, spoken',
         },
         {
           title: 'Quote a racer',
-          copy: 'Interviews, comments and plain answers on FIS points, line choice and race timing. I built the points calculator and the timing room on this site.',
+          copy: 'Plain answers on FIS points, line choice and timing. I built these:',
           mark: '#459',
           markLabel: 'world GS rank, 2024–25',
           links: [
@@ -120,7 +114,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
         { label: 'Best world rank', value: '#459 in giant slalom', note: '2024–25. Top 500 on FIS lists 5 to 13' },
         { label: 'FIS record', value: '147 entries, 96 finishes', note: '1 win, 6 podiums, to April 2026' },
         { label: 'Title', value: 'U18 Super Series champion', note: 'Québec, 2021–22' },
-        { label: 'Official supporters', value: 'Level, Club de Ski Garceau', note: 'With the club’s partners, including Patio Design' },
+        { label: 'Official supporters', value: 'Level, Club de Ski Garceau', note: 'And the companies behind the club, including Patio Design' },
         { label: 'FIS code', value: '6100596', note: 'See the FIS profile', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copy this bio',
@@ -152,32 +146,32 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     },
     supporters: {
       title: 'Déjà *avec moi.*',
-      items: [
-        { name: 'Level', role: 'Gants', href: 'https://levelgloves.com/' },
-        { name: 'Club de Ski Garceau', role: 'Le club où j’entraîne', href: 'https://skigarceau.com/' },
-        { name: 'Patio Design', role: 'Partenaire du club', href: 'https://patiodesign.ca/' },
-      ],
+      alt: 'Julian Brunet en virage de slalom géant à côté d’une porte. Chaque porte de la piste affiche un nom qui m’appuie.',
+      behind: 'Et les entreprises derrière lui',
+      free: 'Votre nom ici',
+      pause: 'Pause',
+      play: 'Lecture',
     },
     photoCaption: 'Slalom géant, Super Série',
     offers: {
       title: 'Ce qu’on peut faire *ensemble.*',
-      lead: 'Je cours, j’entraîne et je bâtis des outils de chrono. Voici trois façons de travailler avec moi. Si vous avez une autre idée, écrivez-moi.',
+      lead: 'Trois façons de commencer. Une autre idée? Écrivez-moi.',
       items: [
         {
           title: 'Tester votre matériel en course',
-          copy: 'Skis, combinaisons, outils d’affûtage, appareils de chronométrage. Je peux m’en servir sur la neige et à l’atelier, puis dire aux gens ce qui a tenu le coup et ce qui n’a pas tenu.',
+          copy: 'Je m’en sers sur la neige et à l’atelier, puis je dis ce qui a tenu et ce qui n’a pas tenu.',
           mark: '147',
           markLabel: 'inscriptions FIS',
         },
         {
           title: 'En parler en deux langues',
-          copy: 'De courtes vidéos filmées sur la neige et des publications, en français et en anglais, pour mes réseaux ou pour les vôtres.',
+          copy: 'De courtes vidéos tournées sur la neige, pour mes réseaux ou les vôtres.',
           mark: 'FR/EN',
           markLabel: 'filmé, écrit, parlé',
         },
         {
           title: 'Citer un coureur',
-          copy: 'Entrevues, commentaires et réponses claires sur les points FIS, le choix de ligne et le chronométrage. J’ai bâti le calculateur de points et la salle de chrono de ce site.',
+          copy: 'Des réponses claires sur les points FIS, la ligne et le chrono. J’ai bâti ces outils\u00a0:',
           mark: '#459',
           markLabel: 'rang mondial en géant, 2024–25',
           links: [
@@ -197,7 +191,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
         { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25. Top 500 sur les listes FIS 5 à 13' },
         { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums, jusqu’en avril 2026' },
         { label: 'Titre', value: 'Champion de la Super Série U18', note: 'Québec, 2021–22' },
-        { label: 'Partenaires officiels', value: 'Level, Club de Ski Garceau', note: 'Avec les partenaires du club, dont Patio Design' },
+        { label: 'Avec l’appui de', value: 'Level, Club de Ski Garceau', note: 'Et des entreprises derrière le club, dont Patio Design' },
         { label: 'Code FIS', value: '6100596', note: 'Voir la fiche FIS', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copier cette bio',

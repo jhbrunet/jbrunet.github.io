@@ -7,12 +7,13 @@ import { COURSE_SOCIALS, COURSE_STORY } from '@/home/components/courseStory';
 import { getMediaSlot } from '@/home/data/mediaManifest';
 import { BUSINESS_EMAIL, PARTNERS_COPY, PRESS_BIO } from '@/home/data/partnersData';
 import type { Locale } from '@/home/data/runStore';
+import { SUPPORTERS } from '@/home/data/supporters';
 import '@/home/styles/course.css';
 import '@/home/styles/partners.css';
 import { buildPartnersJsonLd } from '@/data/seoData';
-import { GateCloth } from './GateCloth';
 import { ContactTitle, GateNameField, GateNameProvider, NamedGate, PartnerMail } from './GateName';
 import { CopyButton, PrintButton } from './KitActions';
+import { SupportersRun } from './run/SupportersRun';
 
 /** *Stars* turn italic, as on the home page. */
 function rich(text: string): ReactNode {
@@ -38,6 +39,15 @@ export function PartnersPage({ locale }: { locale: Locale }) {
   const { hero, supporters, photoCaption, offers, kit, contact, copied, copyFailed } = PARTNERS_COPY[locale];
   const { contact: shared } = COURSE_STORY[locale];
   const other: Locale = locale === 'fr' ? 'en' : 'fr';
+  /** A name, linked when there is somewhere to go. */
+  const outside = (name: string, href?: string) =>
+    href ? (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {name} <span className="sr-only">{shared.newTab}</span>
+      </a>
+    ) : (
+      name
+    );
   const race = getMediaSlot('gate03SuperSeries');
   const portrait = getMediaSlot('heroPortrait');
 
@@ -63,28 +73,30 @@ export function PartnersPage({ locale }: { locale: Locale }) {
               </div>
             </section>
 
-            <section className="supporters is-snow" aria-labelledby="supporters-title">
+            <section className="run is-snow" aria-labelledby="supporters-title">
               <h2 id="supporters-title">{rich(supporters.title)}</h2>
-              <ul>
-                {supporters.items.map((item) => (
-                  <li key={item.name}>
-                    <div className="supporter-gate" aria-hidden="true">
-                      <div>
-                        <GateCloth name={item.name} sizes="(max-width: 599px) 52vw, 30vw" />
-                      </div>
-                    </div>
-                    <div className="supporter-text">
-                      <h3>
-                        {item.href ? (
-                          <a href={item.href} target="_blank" rel="noopener noreferrer">
-                            {item.name} <span className="sr-only">{shared.newTab}</span>
-                          </a>
-                        ) : (
-                          item.name
-                        )}
-                      </h3>
-                      <p>{item.role}</p>
-                    </div>
+              <div className="run-view">
+                <picture>
+                  <source media="(max-width: 599px)" srcSet="/media/supporters/run-still-s.webp" />
+                  <img src="/media/supporters/run-still.webp" alt={supporters.alt} loading="lazy" decoding="async" />
+                </picture>
+                <SupportersRun free={supporters.free} pause={supporters.pause} play={supporters.play} />
+              </div>
+              <ul className="run-names">
+                {SUPPORTERS.map((who) => (
+                  <li key={who.id} data-gate={who.id}>
+                    <h3>{outside(who.name, who.href)}</h3>
+                    <p>{who.role[locale]}</p>
+                    {who.backers && (
+                      <>
+                        <h4>{supporters.behind}</h4>
+                        <ul>
+                          {who.backers.map((backer) => (
+                            <li key={backer.name}>{outside(backer.name, backer.href)}</li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

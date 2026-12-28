@@ -182,59 +182,164 @@
   transition: background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
 }
 
-/* ---------- Real names, on gates set down the hill ---------- */
-.supporters {
-  padding: var(--air) var(--edge) 0;
+/* ---------- The run: every gate carries a supporter ---------- */
+.run {
+  padding-top: var(--air);
 }
 
-.supporters ul {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-5);
-  margin-top: var(--space-5);
+.run h2 {
+  padding-inline: var(--edge);
 }
 
-/* Left, right, left, as a course is set. */
-.supporters li:nth-child(even) {
-  margin-top: clamp(32px, 6vw, 96px);
-}
-
-/* The cloth and a little of each pole: y 610–1240 of the picture. */
-.supporter-gate {
+/* From edge to edge, melting into the page's own snow above and below. */
+.run-view {
   position: relative;
-  aspect-ratio: 605 / 630;
+  height: clamp(420px, 56.25vw, calc(100svh - var(--header-height)));
+  margin-top: var(--space-4);
   overflow: clip;
-  mask-image: linear-gradient(180deg, transparent, black 16%, black 82%, transparent);
 }
 
-.supporter-gate > div {
+.run-view::before,
+.run-view::after {
+  content: '';
   position: absolute;
-  inset: -96.8% 0 auto;
-  aspect-ratio: 605 / 1334;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 14%;
+  background-image: linear-gradient(180deg, var(--color-snow), transparent);
+  pointer-events: none;
 }
 
-.supporter-text h3 {
+.run-view::after {
+  inset: auto 0 0;
+  height: 12%;
+  background-image: linear-gradient(0deg, var(--color-snow), transparent);
+}
+
+.run-view img,
+.run-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.run-canvas {
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+
+.run-view[data-live] .run-canvas {
+  opacity: 1;
+}
+
+.run-toggle {
+  position: absolute;
+  right: var(--edge);
+  bottom: var(--space-4);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-emphasis);
+  border-radius: 0;
+  background-color: var(--color-snow);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.run-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+/* The same names, to read and to follow. The one coming up is in dye. */
+.run-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-5);
+  padding: var(--space-5) var(--edge) 0;
+}
+
+.run-names h3 {
   font-family: var(--font-display);
-  font-size: clamp(22px, 2.1vw, 32px);
+  font-size: clamp(26px, 2.5vw, 38px);
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: -0.015em;
 }
 
-.supporter-text a {
-  display: inline-block;
-  padding-block: var(--space-2);
-  color: var(--color-ink);
+.run-names a {
+  color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--color-line-emphasis);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.22em;
 }
 
-.supporter-text p {
+.run-names h3 a {
+  display: inline-block;
+  padding-block: var(--space-2);
+}
+
+.run-names > li > h3 {
+  transition: color 200ms linear;
+}
+
+.run-names > li[data-next] > h3 {
+  color: var(--color-snow-dye);
+}
+
+.run-names > li[data-next] > h3 a {
+  text-decoration-color: currentColor;
+}
+
+.run-names p,
+.run-names h4 {
+  font-family: var(--font-body);
   font-size: clamp(16px, 1.2vw, 18px);
+  font-weight: 400;
   line-height: 1.5;
+  letter-spacing: 0;
   color: var(--color-ink-muted);
+}
+
+.run-names > li:has(ul) {
+  grid-column: span 2;
+}
+
+.run-names h4 {
+  margin-top: var(--space-3);
+}
+
+/* The club's own backers. The first is the largest, here as on the cloth. */
+.run-names ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+  font-size: clamp(16px, 1.2vw, 18px);
+}
+
+.run-names ul li:first-child {
+  flex-basis: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 1.8vw, 26px);
+}
+
+.run-names ul a {
+  display: inline-block;
+  padding-block: 6px;
+  text-decoration-color: var(--color-line);
 }
 
 /* ---------- What a name gets ---------- */
@@ -560,7 +665,7 @@
     color: var(--color-bg);
   }
 
-  .supporter-text a:hover,
+  .run-names a:hover,
   .partner-mail:hover {
     text-decoration-color: currentColor;
   }
@@ -759,27 +864,18 @@
     order: 2;
   }
 
-  .supporters ul {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    margin-top: var(--space-4);
+  .run-view {
+    height: min(132vw, 82svh);
+    margin-top: var(--space-3);
   }
 
-  .supporters li,
-  .supporters li:nth-child(even) {
-    display: grid;
-    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-    gap: var(--space-3);
-    align-items: center;
-    margin-top: 0;
+  .run-names {
+    gap: var(--space-4);
+    padding-top: var(--space-4);
   }
 
-  .supporters li:nth-child(even) {
-    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
-  }
-
-  .supporters li:nth-child(even) .supporter-gate {
-    order: 1;
+  .run-names > li:has(ul) {
+    grid-column: auto;
   }
 
   .kit-facts dl > div {
@@ -814,7 +910,7 @@
   }
 
   .name-here,
-  .supporters,
+  .run,
   .offers,
   .race-photo,
   .kit-portrait,
