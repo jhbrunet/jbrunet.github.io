@@ -115,7 +115,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       photos: 'Need photos? Write to me for the originals.',
       factsLabel: 'Key facts',
       facts: [
-        { label: 'Role', value: 'Head coach, U18 FIS men', note: 'Club de Ski Garceau' },
+        { label: 'Role', value: 'Head coach, U18 FIS men', note: 'Club de Ski Garceau, at Mont Garceau' },
         { label: 'Best GS race', value: '34.95 FIS points', note: '12th, Mont Sainte-Anne, April 11, 2026' },
         { label: 'Best world rank', value: '#459 in giant slalom', note: '2024–25. Top 500 on FIS lists 5 to 13' },
         { label: 'FIS record', value: '147 entries, 96 finishes', note: '1 win, 6 podiums, to April 2026' },
@@ -192,7 +192,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       photos: 'Besoin de photos? Écrivez-moi pour recevoir les originaux.',
       factsLabel: 'Faits saillants',
       facts: [
-        { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Garceau' },
+        { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Garceau, au Mont Garceau' },
         { label: 'Meilleure course en géant', value: '34,95 points FIS', note: '12e, Mont Sainte-Anne, 11 avril 2026' },
         { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25. Top 500 sur les listes FIS 5 à 13' },
         { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums, jusqu’en avril 2026' },
