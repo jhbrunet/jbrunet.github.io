@@ -20,6 +20,19 @@ function rich(text: string): ReactNode {
     .map((part, i) => (part.startsWith('*') ? <em key={i}>{part.slice(1, -1)}</em> : part));
 }
 
+/** Keeps a season such as 2024–25 on one line. The text to copy stays untouched. */
+function seasons(text: string): ReactNode {
+  return text.split(/(\d{4}–\d{2})/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function PartnersPage({ locale }: { locale: Locale }) {
   const { hero, photoCaption, offers, kit, contact, copied, copyFailed } = PARTNERS_COPY[locale];
   const { contact: shared } = COURSE_STORY[locale];
@@ -113,7 +126,7 @@ export function PartnersPage({ locale }: { locale: Locale }) {
                   <b>Julian Hyun Brunet</b> <span>{kit.printRole}</span>
                 </p>
                 <blockquote>
-                  <p>{PRESS_BIO[locale]}</p>
+                  <p>{seasons(PRESS_BIO[locale])}</p>
                 </blockquote>
                 <div className="kit-actions">
                   <CopyButton text={PRESS_BIO[locale]} label={kit.copyBio} copied={copied} failed={copyFailed} />

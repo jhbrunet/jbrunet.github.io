@@ -154,7 +154,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
           title: 'Citer un coureur',
           copy: 'Entrevues, commentaires et réponses claires sur les points FIS, le choix de ligne et le chronométrage. J’ai bâti le calculateur de points et la salle de chrono de ce site.',
           mark: '#459',
-          markLabel: 'rang mondial en GS, 2024–25',
+          markLabel: 'rang mondial en géant, 2024–25',
           links: [
             { label: 'Calculateur de points', href: '/calculateur-points-fis' },
             { label: 'Salle de chrono', href: '/fr/chrono' },
@@ -168,7 +168,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       factsLabel: 'Faits saillants',
       facts: [
         { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Mont Garceau' },
-        { label: 'Meilleure course en GS', value: '34,95 points FIS', note: '12e, Mont Sainte-Anne, 11 avril 2026' },
+        { label: 'Meilleure course en géant', value: '34,95 points FIS', note: '12e, Mont Sainte-Anne, 11 avril 2026' },
         { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25. Top 500 sur les listes FIS 5 à 13' },
         { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums, jusqu’en avril 2026' },
         { label: 'Titre', value: 'Champion de la Super Série U18', note: 'Québec, 2021–22' },

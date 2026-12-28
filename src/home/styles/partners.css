@@ -5,8 +5,9 @@
    write on, and ends inside the cloth itself.
    ========================================================================== */
 
+/* The page already leaves 84px above a jump. Land right under the header instead. */
 .partners section[id] {
-  scroll-margin-top: var(--header-height);
+  scroll-margin-top: calc(var(--header-height) - 84px);
 }
 
 /* ---------- The blank gate ---------- */
