@@ -46,12 +46,19 @@ function layouts(name: string): string[][] {
 }
 
 export function printOnCloth(canvas: HTMLCanvasElement, name: string): void {
-  canvas.width = CLOTH.width * SCALE;
-  canvas.height = CLOTH.height * SCALE;
-  const ctx = canvas.getContext('2d');
+  // Drawn large, then brought down to about its size on screen: browsers leave small lettering jagged otherwise.
+  const shown = canvas.clientWidth * window.devicePixelRatio * 1.4;
+  const shrink = shown ? Math.min(1, shown / (CLOTH.width * SCALE)) : 1;
+  canvas.width = Math.round(CLOTH.width * SCALE * shrink);
+  canvas.height = Math.round(CLOTH.height * SCALE * shrink);
+  const sheet = document.createElement('canvas');
+  sheet.width = CLOTH.width * SCALE;
+  sheet.height = CLOTH.height * SCALE;
+  const screen = canvas.getContext('2d');
+  const ctx = sheet.getContext('2d');
   const flat = document.createElement('canvas');
   const type = flat.getContext('2d');
-  if (!ctx || !type || !name) return;
+  if (!screen || !ctx || !type || !name) return;
 
   flat.width = FLAT.width;
   flat.height = FLAT.height;
@@ -105,4 +112,6 @@ export function printOnCloth(canvas: HTMLCanvasElement, name: string): void {
     const width = Math.min(step + 3, FLAT.width - i * step);
     ctx.drawImage(flat, i * step, 0, width, FLAT.height, 0, 0, width, FLAT.height);
   }
+  screen.imageSmoothingQuality = 'high';
+  screen.drawImage(sheet, 0, 0, canvas.width, canvas.height);
 }

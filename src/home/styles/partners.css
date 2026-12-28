@@ -182,6 +182,61 @@
   transition: background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
 }
 
+/* ---------- Real names, on gates set down the hill ---------- */
+.supporters {
+  padding: var(--air) var(--edge) 0;
+}
+
+.supporters ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+/* Left, right, left, as a course is set. */
+.supporters li:nth-child(even) {
+  margin-top: clamp(32px, 6vw, 96px);
+}
+
+/* The cloth and a little of each pole: y 610–1240 of the picture. */
+.supporter-gate {
+  position: relative;
+  aspect-ratio: 605 / 630;
+  overflow: clip;
+  mask-image: linear-gradient(180deg, transparent, black 16%, black 82%, transparent);
+}
+
+.supporter-gate > div {
+  position: absolute;
+  inset: -96.8% 0 auto;
+  aspect-ratio: 605 / 1334;
+}
+
+.supporter-text h3 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.1vw, 32px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.supporter-text a {
+  display: inline-block;
+  padding-block: var(--space-2);
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-emphasis);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.supporter-text p {
+  font-size: clamp(16px, 1.2vw, 18px);
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+}
+
 /* ---------- What a name gets ---------- */
 .offers {
   padding: var(--air) var(--edge);
@@ -505,6 +560,7 @@
     color: var(--color-bg);
   }
 
+  .supporter-text a:hover,
   .partner-mail:hover {
     text-decoration-color: currentColor;
   }
@@ -703,6 +759,29 @@
     order: 2;
   }
 
+  .supporters ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+
+  .supporters li,
+  .supporters li:nth-child(even) {
+    display: grid;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+    gap: var(--space-3);
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .supporters li:nth-child(even) {
+    grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
+  }
+
+  .supporters li:nth-child(even) .supporter-gate {
+    order: 1;
+  }
+
   .kit-facts dl > div {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -735,6 +814,7 @@
   }
 
   .name-here,
+  .supporters,
   .offers,
   .race-photo,
   .kit-portrait,

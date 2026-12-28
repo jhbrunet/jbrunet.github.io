@@ -10,6 +10,7 @@ import type { Locale } from '@/home/data/runStore';
 import '@/home/styles/course.css';
 import '@/home/styles/partners.css';
 import { buildPartnersJsonLd } from '@/data/seoData';
+import { GateCloth } from './GateCloth';
 import { ContactTitle, GateNameField, GateNameProvider, NamedGate, PartnerMail } from './GateName';
 import { CopyButton, PrintButton } from './KitActions';
 
@@ -34,7 +35,7 @@ function seasons(text: string): ReactNode {
 }
 
 export function PartnersPage({ locale }: { locale: Locale }) {
-  const { hero, photoCaption, offers, kit, contact, copied, copyFailed } = PARTNERS_COPY[locale];
+  const { hero, supporters, photoCaption, offers, kit, contact, copied, copyFailed } = PARTNERS_COPY[locale];
   const { contact: shared } = COURSE_STORY[locale];
   const other: Locale = locale === 'fr' ? 'en' : 'fr';
   const race = getMediaSlot('gate03SuperSeries');
@@ -60,6 +61,33 @@ export function PartnersPage({ locale }: { locale: Locale }) {
                 <p className="name-here-lead">{hero.lead}</p>
                 <GateNameField locale={locale} />
               </div>
+            </section>
+
+            <section className="supporters is-snow" aria-labelledby="supporters-title">
+              <h2 id="supporters-title">{rich(supporters.title)}</h2>
+              <ul>
+                {supporters.items.map((item) => (
+                  <li key={item.name}>
+                    <div className="supporter-gate" aria-hidden="true">
+                      <div>
+                        <GateCloth name={item.name} sizes="(max-width: 599px) 52vw, 30vw" />
+                      </div>
+                    </div>
+                    <div className="supporter-text">
+                      <h3>
+                        {item.href ? (
+                          <a href={item.href} target="_blank" rel="noopener noreferrer">
+                            {item.name} <span className="sr-only">{shared.newTab}</span>
+                          </a>
+                        ) : (
+                          item.name
+                        )}
+                      </h3>
+                      <p>{item.role}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
 
             <section className="offers is-snow" aria-labelledby="offers-title">

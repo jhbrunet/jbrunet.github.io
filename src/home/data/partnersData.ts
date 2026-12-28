@@ -5,6 +5,13 @@ export const BUSINESS_EMAIL = 'business@jbrunet.com';
 export const FIS_PROFILE_URL =
   'https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564';
 
+/** An official supporter. The name is also what the gate's cloth reads. */
+interface Supporter {
+  name: string;
+  role: string;
+  href?: string;
+}
+
 /** *Stars* turn italic. {name} is the brand typed on the gate. */
 interface PartnersCopy {
   hero: {
@@ -18,6 +25,7 @@ interface PartnersCopy {
     kit: string;
   };
   photoCaption: string;
+  supporters: { title: string; items: Supporter[] };
   offers: {
     title: string;
     lead: string;
@@ -49,8 +57,8 @@ interface PartnersCopy {
 
 /** The short biography, ready to paste. Third person, no pronoun in English. */
 export const PRESS_BIO: Record<Locale, string> = {
-  en: 'Julian Hyun Brunet is a FIS alpine racer and the head coach of the U18 FIS men at Club de Ski Mont Garceau, Québec. A giant slalom specialist, Brunet won Québec’s U18 Super Series in 2021–22, raced for Équipe du Québec in 2024–25 and has ranked as high as 459th in the world in that discipline. Brunet’s best race by FIS points, 34.95, came at Mont Sainte-Anne in April 2026 (lower is better).',
-  fr: 'Julian Hyun Brunet est coureur FIS en ski alpin et entraîneur-chef du groupe U18 FIS masculin au Club de Ski Mont Garceau, au Québec. Spécialiste du slalom géant, Brunet a remporté la Super Série U18 du Québec en 2021–22, a couru pour l’Équipe du Québec en 2024–25 et a atteint le 459e rang mondial dans cette discipline. Sa meilleure course, au Mont Sainte-Anne en avril 2026, lui a valu 34,95 points FIS (plus le chiffre est bas, meilleur est le résultat).',
+  en: 'Julian Hyun Brunet is a FIS alpine racer and the head coach of the U18 FIS men at Club de Ski Garceau, Québec. A giant slalom specialist, Brunet won Québec’s U18 Super Series in 2021–22, raced for Équipe du Québec in 2024–25 and has ranked as high as 459th in the world in that discipline. Brunet’s best race by FIS points, 34.95, came at Mont Sainte-Anne in April 2026 (lower is better).',
+  fr: 'Julian Hyun Brunet est coureur FIS en ski alpin et entraîneur-chef du groupe U18 FIS masculin au Club de Ski Garceau, au Québec. Spécialiste du slalom géant, Brunet a remporté la Super Série U18 du Québec en 2021–22, a couru pour l’Équipe du Québec en 2024–25 et a atteint le 459e rang mondial dans cette discipline. Sa meilleure course, au Mont Sainte-Anne en avril 2026, lui a valu 34,95 points FIS (plus le chiffre est bas, meilleur est le résultat).',
 };
 
 export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
@@ -64,6 +72,14 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       mail: 'Write to me about it',
       mailNamed: 'Write to me about {name}',
       kit: 'Press kit',
+    },
+    supporters: {
+      title: 'Already *with me.*',
+      items: [
+        { name: 'Level', role: 'Gloves', href: 'https://levelgloves.com/' },
+        { name: 'Club de Ski Garceau', role: 'The club where I coach', href: 'https://skigarceau.com/' },
+        { name: 'Patio Design', role: 'Partner of the club', href: 'https://patiodesign.ca/' },
+      ],
     },
     photoCaption: 'Giant slalom, Super Series',
     offers: {
@@ -99,17 +115,18 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       photos: 'Need photos? Write to me for the originals.',
       factsLabel: 'Key facts',
       facts: [
-        { label: 'Role', value: 'Head coach, U18 FIS men', note: 'Club de Ski Mont Garceau' },
+        { label: 'Role', value: 'Head coach, U18 FIS men', note: 'Club de Ski Garceau' },
         { label: 'Best GS race', value: '34.95 FIS points', note: '12th, Mont Sainte-Anne, April 11, 2026' },
         { label: 'Best world rank', value: '#459 in giant slalom', note: '2024–25. Top 500 on FIS lists 5 to 13' },
         { label: 'FIS record', value: '147 entries, 96 finishes', note: '1 win, 6 podiums, to April 2026' },
         { label: 'Title', value: 'U18 Super Series champion', note: 'Québec, 2021–22' },
+        { label: 'Official supporters', value: 'Level, Club de Ski Garceau', note: 'With the club’s partners, including Patio Design' },
         { label: 'FIS code', value: '6100596', note: 'See the FIS profile', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copy this bio',
       copyOtherBio: 'Copy it in French',
       print: 'Print the one-page version',
-      printRole: 'FIS alpine racer and head coach, U18 FIS men, Club de Ski Mont Garceau',
+      printRole: 'FIS alpine racer and head coach, U18 FIS men, Club de Ski Garceau',
     },
     contact: {
       title: ['Let’s ', 'talk.'],
@@ -132,6 +149,14 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       mail: 'M’écrire à ce sujet',
       mailNamed: 'M’écrire au sujet de {name}',
       kit: 'Dossier de presse',
+    },
+    supporters: {
+      title: 'Déjà *avec moi.*',
+      items: [
+        { name: 'Level', role: 'Gants', href: 'https://levelgloves.com/' },
+        { name: 'Club de Ski Garceau', role: 'Le club où j’entraîne', href: 'https://skigarceau.com/' },
+        { name: 'Patio Design', role: 'Partenaire du club', href: 'https://patiodesign.ca/' },
+      ],
     },
     photoCaption: 'Slalom géant, Super Série',
     offers: {
@@ -167,17 +192,18 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       photos: 'Besoin de photos? Écrivez-moi pour recevoir les originaux.',
       factsLabel: 'Faits saillants',
       facts: [
-        { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Mont Garceau' },
+        { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Garceau' },
         { label: 'Meilleure course en géant', value: '34,95 points FIS', note: '12e, Mont Sainte-Anne, 11 avril 2026' },
         { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25. Top 500 sur les listes FIS 5 à 13' },
         { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums, jusqu’en avril 2026' },
         { label: 'Titre', value: 'Champion de la Super Série U18', note: 'Québec, 2021–22' },
+        { label: 'Partenaires officiels', value: 'Level, Club de Ski Garceau', note: 'Avec les partenaires du club, dont Patio Design' },
         { label: 'Code FIS', value: '6100596', note: 'Voir la fiche FIS', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copier cette bio',
       copyOtherBio: 'La copier en anglais',
       print: 'Imprimer la version sur une page',
-      printRole: 'Coureur FIS en ski alpin et entraîneur-chef, U18 FIS masculin, Club de Ski Mont Garceau',
+      printRole: 'Coureur FIS en ski alpin et entraîneur-chef, U18 FIS masculin, Club de Ski Garceau',
     },
     contact: {
       title: ['Parlons-', 'en.'],

@@ -1,10 +1,9 @@
 'use client';
 
-import Image from 'next/image';
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 import { BUSINESS_EMAIL, PARTNERS_COPY } from '@/home/data/partnersData';
 import type { Locale } from '@/home/data/runStore';
-import { printOnCloth } from './clothPrint';
+import { GateCloth } from './GateCloth';
 
 const NAME_MAX = 24;
 
@@ -31,34 +30,10 @@ function useMailto(locale: Locale): string {
 /** The hero's gate. Its cloth stays blank until someone writes on it. */
 export function NamedGate() {
   const { name } = useContext(GateNameContext);
-  const canvas = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    let live = true;
-    const draw = () => {
-      if (live && canvas.current) printOnCloth(canvas.current, name.trim());
-    };
-    draw();
-    // The poster font is only fetched once something asks for it.
-    void document.fonts?.ready.then(draw);
-    return () => {
-      live = false;
-    };
-  }, [name]);
 
   return (
     <div className="named-gate" aria-hidden="true">
-      <Image
-        src="/media/hero/run-gate.webp"
-        alt=""
-        width={605}
-        height={1334}
-        quality={90}
-        sizes="(max-width: 959px) 90vw, 46vw"
-        priority
-        className="named-gate-img"
-      />
-      <canvas ref={canvas} className="named-gate-print" />
+      <GateCloth name={name} sizes="(max-width: 959px) 90vw, 46vw" priority />
       {name.trim() === '' && <span className="named-gate-caret" />}
     </div>
   );

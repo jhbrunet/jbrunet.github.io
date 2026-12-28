@@ -22,5 +22,6 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   redesign branch's `PartnersView`.
 - The brand typed in the hero only changes the picture and the subject of the mail links. It is never stored or sent.
 - `clothPrint.ts` holds the outline of the cloth in `run-gate.webp`. If that picture changes, measure it again.
+- `supporters` in `partnersData.ts` lists official supporters only. The name is what the gate's cloth reads.
 - The printed page is the press kit alone. The biography and the facts live in `partnersData.ts`; check them after
   each season against `careerData.ts`.
