@@ -620,14 +620,14 @@ export function buildPartnersJsonLd(locale: Locale = 'en') {
         url: `${SITE_URL}${path}`,
         inLanguage: isFr ? 'fr-CA' : 'en-CA',
         name: isFr
-          ? 'Julian Brunet (Julian Hyun Brunet) — Partenaires, Dossier FIS vérifié & Contact'
-          : 'Julian Brunet (Julian Hyun Brunet) — Partners, Verified FIS Dossier & Contact',
+          ? 'Partenaires et dossier de presse — Julian Brunet (Julian Hyun Brunet)'
+          : 'Partners & Media Kit — Julian Brunet (Julian Hyun Brunet)',
         mainEntity: { '@id': `${SITE_URL}/#person` },
       },
       buildBreadcrumbJsonLd([
         { name: 'Julian Brunet', path: isFr ? '/fr' : '/' },
         {
-          name: isFr ? 'Partenaires & Dossier vérifié' : 'Partners & Verified Dossier',
+          name: isFr ? 'Partenaires et dossier de presse' : 'Partners & Media Kit',
           path,
         },
       ]),

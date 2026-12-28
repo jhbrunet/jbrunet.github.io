@@ -219,6 +219,12 @@ summary,
     margin: 0.45in 0.5in;
   }
 
+  /* Without this the page margins print in the dark theme's black. */
+  :root,
+  html[data-theme] {
+    color-scheme: light;
+  }
+
   :root,
   html,
   html[data-theme='snow'],
@@ -252,9 +258,7 @@ summary,
   .course-mobile-bar,
   .course-float-dock,
   .telemetry-drawer,
-  .telemetry-drawer-backdrop,
-  .finish-print-btn,
-  .finish-actions {
+  .telemetry-drawer-backdrop {
     display: none;
   }
 

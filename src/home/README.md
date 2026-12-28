@@ -1,4 +1,4 @@
-# Home page and coaching page (`/`, `/fr`, `/coaching`, `/fr/coaching`)
+# Home, coaching and partners pages (`/`, `/coaching`, `/partners` and their French versions)
 
 The redesigned home page, taken from `t3/main-page-visual-review` and kept apart from the rest of the site.
 
@@ -15,3 +15,12 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - Coaching is not for sale yet. Each visitor can set one gate per course, and a course opens once it has all its gates.
   Goals are in `COURSE_GOALS`; counts come from `/api/hub/interest`, which stores totals only, so nobody can be
   contacted unless they write. To open a course, change its copy in `COACHING_COPY`.
+
+## Partners page
+
+- Also built here: `components/partners`, `data/partnersData.ts` and `styles/partners.css`. Keep these files over the
+  redesign branch's `PartnersView`.
+- The brand typed in the hero only changes the picture and the subject of the mail links. It is never stored or sent.
+- `clothPrint.ts` holds the outline of the cloth in `run-gate.webp`. If that picture changes, measure it again.
+- The printed page is the press kit alone. The biography and the facts live in `partnersData.ts`; check them after
+  each season against `careerData.ts`.

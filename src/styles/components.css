@@ -2147,11 +2147,10 @@
 }
 
 /* ==========================================================================
-   SHARED PRIMITIVES (/partners, /shop, /not-found, /sig, /hub)
+   SHARED PRIMITIVES (/shop, /not-found, /sig, /hub)
    /hub-specific styles live exclusively in src/styles/hub.css.
    ========================================================================== */
 
-.finish-container,
 .dnf-container {
   padding: var(--space-3) var(--space-3) var(--space-6);
   max-width: 1120px;
@@ -2159,44 +2158,14 @@
 }
 
 @media (max-width: 359px) {
-  .finish-container,
   .dnf-container {
     padding-inline: var(--space-2);
   }
 }
 
 @media (min-width: 960px) {
-  .finish-container,
   .dnf-container {
     padding: var(--space-5) var(--space-5) var(--space-7);
-  }
-}
-
-.finish-header {
-  border-bottom: var(--border-strong);
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-@media (min-width: 960px) {
-  .finish-header {
-    padding-bottom: var(--space-4);
-    margin-bottom: var(--space-4);
-  }
-}
-
-.finish-title {
-  font-family: var(--font-display);
-  font-size: clamp(28px, 7.2vw, 48px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  color: var(--color-ink);
-}
-
-@media (min-width: 960px) {
-  .finish-title {
-    font-size: var(--text-h2);
   }
 }
 
@@ -2276,136 +2245,6 @@
 .hub-btn-accent:hover:not(:disabled) {
   background-color: var(--color-accent);
   color: var(--color-bg);
-}
-
-/* Finish Area (/partners) — Open-Canvas Hairline Architecture */
-.finish-lead {
-  margin-top: var(--space-3);
-  max-width: 58ch;
-  color: var(--color-ink-muted);
-}
-
-.finish-focal-strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  padding-bottom: var(--space-4);
-}
-
-@media (min-width: 640px) {
-  .finish-focal-strip {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
-    gap: var(--space-5);
-    padding-bottom: var(--space-5);
-  }
-}
-
-.finish-focal-anchor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-@media (min-width: 640px) {
-  .finish-focal-anchor.is-secondary {
-    border-left: var(--border-thin);
-    padding-left: var(--space-5);
-  }
-}
-
-.finish-focal-num {
-  font-family: var(--font-display);
-  font-size: var(--text-apex);
-  font-weight: 700;
-  line-height: 0.88;
-  letter-spacing: -0.03em;
-  color: var(--color-accent);
-}
-
-.finish-focal-num.is-ink {
-  color: var(--color-ink);
-}
-
-.finish-focal-sub {
-  margin-top: var(--space-1);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  color: var(--color-ink-faint);
-}
-
-.finish-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-@media (min-width: 960px) {
-  .finish-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
-    gap: var(--space-6);
-  }
-}
-
-.finish-stats-col,
-.finish-inquiry-col {
-  border-top: var(--border-strong);
-  padding-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.finish-dl {
-  display: flex;
-  flex-direction: column;
-}
-
-.finish-dl-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) 0;
-  border-bottom: var(--border-thin);
-}
-
-@media (min-width: 640px) {
-  .finish-dl-row {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-}
-
-.finish-body {
-  color: var(--color-ink-muted);
-  max-width: 44ch;
-}
-
-.finish-channels {
-  display: flex;
-  flex-direction: column;
-  border-top: var(--border-thin);
-  padding-top: var(--space-3);
-}
-
-.finish-channel-link {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: var(--border-thin);
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  color: var(--color-ink);
-  transition: color var(--dur-fast) var(--ease-physical),
-              border-color var(--dur-fast) var(--ease-physical);
-}
-
-.finish-channel-link:hover {
-  color: var(--color-accent);
-  border-bottom-color: var(--color-accent);
 }
 
 .finish-actions {
@@ -4161,51 +4000,7 @@
 @media (min-width: 960px) {
 }
 
-@media (min-width: 760px) {
-}
-
-@media (min-width: 760px) {
-}
-
-.finish-channels.is-compact {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: none;
-}
-
-/* ---------- /partners Direct Email Contact Plate, Socials & Gate 08 Colophon ---------- */
-.finish-header-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.partners-email-plate {
-  margin-top: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-thin);
-  border-left: 2px solid var(--color-accent);
-  background-color: var(--color-surface-deep);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.partners-email-address {
-  font-family: var(--font-mono);
-  font-size: clamp(16px, 2vw, 19px);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--color-ink);
-  word-break: break-all;
-}
-
-.partners-socials-section {
-  margin-top: var(--space-3);
-}
+/* ---------- Gate 08 Colophon ---------- */
 
 .gate-08-colophon {
   margin-top: var(--space-4);
@@ -4344,26 +4139,10 @@
     gap: var(--space-2);
   }
 
-  /* Partners mobile clean title rhythm */
-  .finish-header-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-  }
-
-  .finish-print-btn {
-    margin-top: 0;
-  }
-
   /* Hide decorative bottom-corner + marks on mobile so CTA edges stay razor-clean */
   .pitch-grid-trace {
     display: none;
   }
-}
-
-.finish-header-copy {
-  min-width: 0;
-  width: 100%;
 }
 
 .course-gate-connector.is-side-finish {
@@ -4380,15 +4159,6 @@
 @media (min-width: 960px) {
   .gate-08-handoff {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .finish-header-row {
-    align-items: flex-start;
-  }
-
-  .finish-header-copy {
-    width: auto;
-    flex: 1 1 320px;
   }
 }
 

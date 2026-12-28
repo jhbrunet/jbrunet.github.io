@@ -8,7 +8,7 @@
 - FIS Code / Competitor ID: 6100596 / 256564
 - Current Role: Head Coach, U18 FIS Men at Club de Ski Mont Garceau (Mont Garceau, QC)
 - Athletic Career: Former Équipe du Québec Giant Slalom specialist; career-best GS race score 34.95 (Mont Sainte-Anne, Apr 11, 2026); peak World FIS GS rank #459 (Top 500, 2024/25 Lists 5–13); #1 U18 Super Series Champion (2021–22); 147 FIS entries, 96 finishes (65%), 6 podiums, 1 win.
-- Official Email: coach@jbrunet.com
+- Official Email: coach@jbrunet.com (partners and media: business@jbrunet.com)
 - Official Profiles:
   - Website: https://www.jbrunet.com/
   - FIS Athlete Biography: https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=256564
@@ -23,7 +23,7 @@
 - [Calculateur de Points FIS (2026/27 — Français)](https://www.jbrunet.com/calculateur-points-fis): Calculateur gratuit de points FIS ski alpin 2026/27 en français (points de course, pénalité FIS +8,00, temps cible 2e manche, simulateur de liste Best-3 et guide complet des valeurs F).
 - [FIS Live Timing & Live Points Hub (EN)](https://www.jbrunet.com/hub) & [Salle Chrono FIS (FR)](https://www.jbrunet.com/fr/chrono): Real-time alpine ski race board aggregating Live-Timing.com, FIS Live, FICR Italy, and official FIS results with live provisional 2026/27 penalty estimation and FIS athlete lookup. Covers FIS races (ENL to World Cup) and provincial junior championships (CJP, times and ranks only); club, youth, and masters races are excluded.
 - [Alpine Ski Coaching & FIS Strategy (EN)](https://www.jbrunet.com/coaching) & [Coaching ski alpin & Stratégie FIS (FR)](https://www.jbrunet.com/fr/coaching): Private coaching around Mont Garceau, GS/SL video review, and 2026/27 FIS points planning. Not open yet: visitors anonymously choose what opens first (legacy `/shop` permanently redirects 301 → `/coaching`).
-- [Verified FIS Dossier, Partners & Contact (EN)](https://www.jbrunet.com/partners) & [Dossier FIS & Contact (FR)](https://www.jbrunet.com/fr/partenaires): Printable 1-page verified alpine dossier, official social channels, and direct email contact.
+- [Partners & Media Kit (EN)](https://www.jbrunet.com/partners) & [Partenaires et dossier de presse (FR)](https://www.jbrunet.com/fr/partenaires): Ways to work with Julian Brunet (gear on snow, bilingual content, media comments), a short biography to quote, the verified FIS record with a printable one-page version, and the partner and media contact (business@jbrunet.com).
 - [Privacy Policy (Québec Law 25 — EN)](https://www.jbrunet.com/privacy) & [Politique de confidentialité (Loi 25 — FR)](https://www.jbrunet.com/confidentialite): Minimal-data, zero-form privacy disclosures and Privacy Officer contact (Julian Brunet, coach@jbrunet.com).
 - [Terms of Use & FIS Non-Affiliation (EN)](https://www.jbrunet.com/terms) & [Conditions d'utilisation (FR)](https://www.jbrunet.com/conditions): Independent project disclaimer — not affiliated with FIS, Live-Timing.com, or FICR; all points and timing readouts are provisional estimates.
 
