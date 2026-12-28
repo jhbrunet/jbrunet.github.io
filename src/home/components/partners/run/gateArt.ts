@@ -14,6 +14,9 @@ export const GATE = {
   cloth: { x: 0.02, y: 0.36, w: 0.62, h: 0.44 },
 };
 
+/** Where the poles end above the cloth, on the same scale. */
+const POLE_TOP = 0.2;
+
 const SHEET = { w: 1200, h: 852 };
 /** How far the hung edges dip, as shares of the cloth's box. */
 const SAG = { top: 0.07, bottom: 0.035 };
@@ -145,13 +148,14 @@ async function single(ctx: CanvasRenderingContext2D, name: string, gate: GateDes
   await printMark(ctx, who, gate.ink, family, { x: w * 0.07, y: top + tall * 0.13, w: w * 0.86, h: tall * 0.74 });
 }
 
-const LAP = 6;
+/** Backers printed under the first one, two by two, on each lap. */
+const LAP = 4;
 
-/** A club and the companies behind it: the club on top, its first backer large, six more beside it on each lap. */
+/** A club and the companies behind it: the club on top, its first backer large, four more under it on each lap. */
 async function club(ctx: CanvasRenderingContext2D, who: Supporter, backers: Backer[], lap: number, family: string) {
   const { w, h } = SHEET;
   const { gate } = who;
-  const split = h * 0.4;
+  const split = h * 0.38;
   await printMark(ctx, { name: who.name, logo: gate.logo }, gate.ink, family, { x: w * 0.1, y: h * 0.06, w: w * 0.8, h: split - h * 0.085 });
   ctx.fillStyle = gate.band?.color ?? '#ffffff';
   ctx.fillRect(0, split, w, h - split);
@@ -159,16 +163,16 @@ async function club(ctx: CanvasRenderingContext2D, who: Supporter, backers: Back
   ctx.fillRect(0, split, w, h * 0.017);
   const [first, ...others] = backers;
   const shown = others.slice(lap * LAP, lap * LAP + LAP);
-  await printMark(ctx, first, first.color ?? gate.cloth, family, { x: w * 0.13, y: split + h * 0.045, w: w * 0.74, h: h * (shown.length ? 0.235 : 0.46) });
-  const top = split + h * 0.305;
-  const cell = { w: (w * 0.9) / 3, h: h * 0.09 };
-  const rows = Math.ceil(shown.length / 3);
+  await printMark(ctx, first, first.color ?? gate.cloth, family, { x: w * 0.13, y: split + h * 0.045, w: w * 0.74, h: h * (shown.length ? 0.215 : 0.46) });
+  const top = split + h * 0.3;
+  const cell = { w: (w * 0.92) / 2, h: h * 0.108 };
+  const rows = Math.ceil(shown.length / 2);
   for (const [i, backer] of shown.entries()) {
-    const row = Math.floor(i / 3);
-    const inRow = Math.min(3, shown.length - row * 3);
-    const x = w * 0.05 + ((3 - inRow) * cell.w) / 2 + (i % 3) * cell.w;
-    const y = top + row * (cell.h + h * 0.046) + (rows === 1 ? cell.h * 0.5 : 0);
-    await printMark(ctx, backer, gate.cloth, family, { x: x + cell.w * 0.08, y, w: cell.w * 0.84, h: cell.h });
+    const row = Math.floor(i / 2);
+    const inRow = Math.min(2, shown.length - row * 2);
+    const x = w * 0.04 + ((2 - inRow) * cell.w) / 2 + (i % 2) * cell.w;
+    const y = top + row * (cell.h + h * 0.05) + (rows === 1 ? cell.h * 0.5 : 0);
+    await printMark(ctx, backer, gate.cloth, family, { x: x + cell.w * 0.15, y, w: cell.w * 0.7, h: cell.h });
   }
 }
 
@@ -253,7 +257,7 @@ export function drawPoles(tone: 'red' | 'blue', height: number): HTMLCanvasEleme
   const w = height * 0.019;
   for (const side of [0, 1]) {
     // Behind the cloth's sleeves the pole is straight; above them it leans in a little.
-    const inX = (cloth.x + (side ? cloth.w - 0.014 : 0.014)) * height;
+    const inX = (cloth.x + (side ? cloth.w - 0.009 : 0.009)) * height;
     const lean = (side ? -1 : 1) * height * 0.018;
     ctx.save();
     ctx.translate(inX, height);
@@ -262,7 +266,7 @@ export function drawPoles(tone: 'red' | 'blue', height: number): HTMLCanvasEleme
     [0, 0.3, 0.52, 1].forEach((at, i) => g.addColorStop(at, ink[i]));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.roundRect(-w / 2, -height + 3, w, height * 0.93, w / 2);
+    ctx.roundRect(-w / 2, -height * (1 - POLE_TOP), w, height * (0.93 - POLE_TOP), w / 2);
     ctx.fill();
     // The hinge near the snow.
     ctx.fillStyle = '#16181c';

@@ -237,8 +237,9 @@
 
 .run-toggle {
   position: absolute;
+  /* Up in the sky, where no gate ever passes. */
+  top: var(--space-3);
   right: var(--edge);
-  bottom: var(--space-4);
   z-index: 2;
   display: inline-flex;
   align-items: center;
@@ -261,49 +262,65 @@
   fill: currentColor;
 }
 
-/* The same names, to read and to follow. The one coming up is in dye. */
+/* The same names in their own marks, to follow. The one coming up is underlined in dye. */
 .run-names {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: var(--space-5);
-  padding: var(--space-5) var(--edge) 0;
+  padding: var(--space-4) var(--edge) 0;
 }
 
-.run-names h3 {
-  font-family: var(--font-display);
-  font-size: clamp(26px, 2.5vw, 38px);
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+.run-names > li {
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--color-line);
+  transition: border-color 200ms linear;
+}
+
+.run-names > li[data-next] {
+  border-top-color: var(--color-snow-dye);
+}
+
+.run-names > li:has(ul) {
+  grid-column: span 2;
 }
 
 .run-names a {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--color-line-emphasis);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-}
-
-.run-names h3 a {
   display: inline-block;
-  padding-block: var(--space-2);
+  border-bottom: 1px solid transparent;
+  color: inherit;
+  text-decoration: none;
 }
 
-.run-names > li > h3 {
-  transition: color 200ms linear;
+.run-names img {
+  display: block;
+  object-fit: contain;
+  object-position: left center;
 }
 
-.run-names > li[data-next] > h3 {
-  color: var(--color-snow-dye);
+.run-names h3 img {
+  width: 224px;
+  height: 76px;
 }
 
-.run-names > li[data-next] > h3 a {
-  text-decoration-color: currentColor;
+.run-lettered {
+  display: flex;
+  align-items: center;
+  font-family: var(--font-poster);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--color-mark);
+  text-transform: uppercase;
+}
+
+.run-names h3 .run-lettered {
+  min-height: 76px;
+  font-size: 44px;
 }
 
 .run-names p,
 .run-names h4 {
+  margin-top: var(--space-2);
   font-family: var(--font-body);
   font-size: clamp(16px, 1.2vw, 18px);
   font-weight: 400;
@@ -312,34 +329,39 @@
   color: var(--color-ink-muted);
 }
 
-.run-names > li:has(ul) {
-  grid-column: span 2;
-}
-
 .run-names h4 {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 /* The club's own backers. The first is the largest, here as on the cloth. */
 .run-names ul {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  margin-top: var(--space-1);
-  font-size: clamp(16px, 1.2vw, 18px);
-}
-
-.run-names ul li:first-child {
-  flex-basis: 100%;
-  font-family: var(--font-display);
-  font-size: clamp(20px, 1.8vw, 26px);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
 }
 
 .run-names ul a {
-  display: inline-block;
-  padding-block: 6px;
-  text-decoration-color: var(--color-line);
+  padding-block: 8px;
+}
+
+.run-names ul img {
+  width: 128px;
+  height: 40px;
+}
+
+.run-names ul .run-lettered {
+  min-height: 40px;
+  font-size: 24px;
+}
+
+.run-names ul li:first-child {
+  grid-column: 1 / -1;
+}
+
+.run-names ul li:first-child img {
+  width: 208px;
+  height: 58px;
 }
 
 /* ---------- What a name gets ---------- */
@@ -665,9 +687,12 @@
     color: var(--color-bg);
   }
 
-  .run-names a:hover,
   .partner-mail:hover {
     text-decoration-color: currentColor;
+  }
+
+  .run-names a:hover {
+    border-bottom-color: currentColor;
   }
 }
 

@@ -26,13 +26,13 @@ export const COURSE = {
   /** Metres from one gate to the next. */
   spacing: 30,
   /** Where along a turn its gate stands: late enough that its cloth hides the join between two turns. */
-  gateAt: 0.868,
+  gateAt: 0.89,
   /** How far the racer swings to each side of the fall line. */
-  swing: 2.9,
+  swing: 4,
   /** Where along a turn that swing is widest. */
   widest: 0.77,
   /** From the body's axis to the middle of the gate at the widest point. */
-  clearance: 1.72,
+  clearance: 1.85,
   gateHeight: 2.75,
   /** Height of the racer standing, skis included. */
   racer: 1.8,
@@ -75,6 +75,12 @@ export function edge(u: number) {
   return Math.max(1 - smooth(0, 0.2, s), smooth(0.46, 0.7, s));
 }
 
+/** Two turns meet while the cloth hides the racer: low as the last one ends, rising into the next. Metres. */
+export const dipAt = (u: number) => 0.34 * (1 - smooth(0, 0.036, u - Math.floor(u)));
+
+/** Which way the snow flies: until the edges change, still out of the turn before. */
+export const throwOf = (u: number) => sideOf(Math.floor(u - 0.2));
+
 export const gatePlace = (turn: number) => ({
   x: sideOf(turn) * (-COURSE.swing * 1.045 + COURSE.clearance),
   z: (turn + COURSE.gateAt) * COURSE.spacing,
@@ -99,7 +105,7 @@ const BEHIND = 9.6;
 export function lensFor(aspect: number): Lens {
   const narrow = 1 - smooth(0.62, 1.35, aspect);
   // The racer and the gate together are about 3.4 m wide at the gate.
-  const focal = Math.min(2.36, (aspect * BEHIND) / (3.75 + 0.35 * narrow));
+  const focal = Math.min(2.36, (aspect * BEHIND) / (3.75 + 1.05 * narrow));
   return {
     focal,
     behind: BEHIND,

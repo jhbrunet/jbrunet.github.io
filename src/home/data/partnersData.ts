@@ -147,7 +147,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     supporters: {
       title: 'Déjà *avec moi.*',
       alt: 'Julian Brunet en virage de slalom géant à côté d’une porte. Chaque porte de la piste affiche un nom qui m’appuie.',
-      behind: 'Et les entreprises derrière lui',
+      behind: 'Et les entreprises qui l’appuient',
       free: 'Votre nom ici',
       pause: 'Pause',
       play: 'Lecture',

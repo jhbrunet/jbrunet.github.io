@@ -15,12 +15,13 @@ import type { Locale } from './runStore';
  *   },
  *
  * Optional, inside `gate`:
- *   logo:    '/media/supporters/acme.svg'            // one-colour SVG; it is tinted with `ink`
+ *   logo:    '/media/supporters/acme.svg'            // one-colour SVG; the cloth tints it with `ink`,
+ *                                                    // the list under the scene shows it in its own fill
  *   band:    { color: '#fbe74a', edge: '#7ecbec' }   // a wide stripe behind the logo, with a thin one under it
  *   pattern: 'hex'                                   // a quiet honeycomb woven into the cloth
  *
  * Optional, beside `gate`: `backers`, the companies that help through this supporter. The first one is
- * printed large every time. The others follow it six at a time, a new six on every lap.
+ * printed large every time. The others follow it four at a time, a new four on every lap.
  *
  * The blank "Your name here" gate always comes last. It is not in this list.
  */

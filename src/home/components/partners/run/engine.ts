@@ -1,5 +1,5 @@
 import { QUAD_VS, TILE_FS } from '../../snowHero/shaders';
-import { COURSE, edge, gatePlace, bodyX, sideOf, skiX, type Shot } from './course';
+import { COURSE, bodyX, dipAt, edge, gatePlace, sideOf, skiX, throwOf, type Shot } from './course';
 import { drawPoles, GATE } from './gateArt';
 import { CARD_VS, GATE_FS, HILL_FS, RACER_FS, SPRAY_FS } from './shaders';
 
@@ -319,11 +319,11 @@ export async function createRunEngine(canvas: HTMLCanvasElement): Promise<RunEng
       // The racer: a card that always faces the lens, stood on the ground line under the body.
       const metre = COURSE.racer / CUT.racer;
       const [w, h] = [CUT.w * metre, CUT.h * metre];
-      const axis = (side > 0 ? CUT.axis : CUT.w - CUT.axis) * metre;
-      const sunk = (CUT.h - CUT.ground) * metre;
+      const sunk = (CUT.h - CUT.ground) * metre + dipAt(u);
       const body: V3 = [bodyX(u), 0, feet[2]];
       const racer = (shade: boolean) => {
         if (!side) return;
+        const axis = (side > 0 ? CUT.axis : CUT.w - CUT.axis) * metre;
         gl.useProgram(racerP.p);
         q = racerP.u;
         bind(0, video);
@@ -351,7 +351,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement): Promise<RunEng
         gl.uniform1f(q.uTime, time);
         gl.uniform1f(q.uPow, bite);
         gl.uniform1f(q.uSeed, 0.37);
-        const out = mul(r, side * GRAIN);
+        const out = mul(r, throwOf(u) * GRAIN);
         const low = add(add(feet, out, SPRAY.x), up, -(SPRAY.y + SPRAY.h) * GRAIN);
         lay(q, low, mul(out, SPRAY.w), mul(up, SPRAY.h * GRAIN));
       }

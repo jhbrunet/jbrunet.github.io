@@ -73,24 +73,30 @@ precision highp float;in vec2 v;out vec4 o;
 uniform sampler2D uCloth,uPoles;uniform vec4 uBox;uniform float uPull,uTime,uGust,uFog,uShade,uSoft;
 ${NOISE}
 vec4 at(vec2 p){
- vec4 P=textureLod(uPoles,p,uSoft)*step(0.,p.x)*step(p.x,1.)*step(0.,p.y)*step(p.y,1.);
- P=mix(texture(uPoles,p,-.4)*step(0.,p.x)*step(p.x,1.)*step(0.,p.y)*step(p.y,1.),P,step(.01,uSoft));
+ vec4 P=texture(uPoles,p,-.4)*step(0.,p.x)*step(p.x,1.)*step(0.,p.y)*step(p.y,1.);
  vec2 c=(p-uBox.xy)/uBox.zw;
  float hold=smoothstep(.0,.22,c.x)*smoothstep(1.,.78,c.x)*smoothstep(-.02,.3,c.y);
  float w=sin(uTime*7.3+c.x*7.-c.y*4.)+.5*sin(uTime*11.1+c.x*13.+c.y*6.);
  c+=vec2(.25,1.)*w*.010*hold*uGust;
- vec4 C=vec4(0.);if(c.x>0.&&c.x<1.&&c.y>0.&&c.y<1.){C=uSoft>.01?textureLod(uCloth,c,uSoft):texture(uCloth,c,-.55);C.rgb*=1.+w*.055*hold*uGust;}
+ vec4 C=vec4(0.);if(c.x>0.&&c.x<1.&&c.y>0.&&c.y<1.){C=texture(uCloth,c,-.55);C.rgb*=1.+w*.055*hold*uGust;}
  return P+C*(1.-P.a);}
+// Shade: soft close by, softer up the pole, and never finer than the screen can draw.
+float shade(vec2 p){
+ vec2 s=vec2(textureSize(uPoles,0));float l=log2(max(max(length(dFdx(p)*s),length(dFdy(p)*s)),1.));
+ l=max(l,uSoft+1.8*(1.-p.y));float e=exp2(l)/s.y;
+ vec2 c=(p-uBox.xy)/uBox.zw,k=e*1.3/uBox.zw;
+ vec2 i=smoothstep(-k,k,c)*smoothstep(1.+k,1.-k,c);
+ float P=textureLod(uPoles,p,l).a,C=textureLod(uCloth,clamp(c,.03,.97),l).a*i.x*i.y;
+ return max(P,C);}
 void main(){vec4 c;
-
+ if(uShade>0.){float a=shade(v)*uShade;o=vec4(vec3(.30,.41,.60)*a,a);return;}
  if(uPull>.004){c=vec4(0.);for(int i=0;i<7;i++){float k=(float(i)+hs(gl_FragCoord.xy))/7.-.5;c+=at(v+(v-vec2(.5,.62))*uPull*k);}c/=7.;}
  else c=at(v);
- if(uShade>0.){o=vec4(vec3(.30,.41,.60)*c.a*uShade,c.a*uShade);return;}
  vec3 rgb=mix(c.rgb,HAZE*c.a,uFog);o=vec4(rgb,c.a);}`;
 
 /** The racer: colour in the top half of the clip, matte in the bottom half. */
 export const RACER_FS = `#version 300 es
-precision highp float;in vec2 v;out vec4 o;uniform sampler2D uVideo;uniform float uSide,uShade;uniform vec4 uFeet;
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D uVideo;uniform float uSide,uShade;
 vec4 at(vec2 p,float b){p.y=clamp(p.y,.004,.996);
  return vec4(max(textureLod(uVideo,vec2(p.x,p.y*.5),b).rgb-.012,0.),clamp(1.03-1.05*textureLod(uVideo,vec2(p.x,.5+p.y*.5),b).r,0.,1.));}
 void main(){vec2 p=vec2(uSide>0.?v.x:1.-v.x,v.y);

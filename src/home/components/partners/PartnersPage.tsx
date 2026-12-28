@@ -40,7 +40,7 @@ export function PartnersPage({ locale }: { locale: Locale }) {
   const { contact: shared } = COURSE_STORY[locale];
   const other: Locale = locale === 'fr' ? 'en' : 'fr';
   /** A name, linked when there is somewhere to go. */
-  const outside = (name: string, href?: string) =>
+  const outside = (name: ReactNode, href?: string) =>
     href ? (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {name} <span className="sr-only">{shared.newTab}</span>
@@ -48,6 +48,9 @@ export function PartnersPage({ locale }: { locale: Locale }) {
     ) : (
       name
     );
+  /** A supporter's own mark, or its name in poster letters when it has none. */
+  const signed = (name: string, logo?: string) =>
+    logo ? <img src={logo} alt={name} loading="lazy" decoding="async" /> : <span className="run-lettered">{name}</span>;
   const race = getMediaSlot('gate03SuperSeries');
   const portrait = getMediaSlot('heroPortrait');
 
@@ -85,14 +88,14 @@ export function PartnersPage({ locale }: { locale: Locale }) {
               <ul className="run-names">
                 {SUPPORTERS.map((who) => (
                   <li key={who.id} data-gate={who.id}>
-                    <h3>{outside(who.name, who.href)}</h3>
+                    <h3>{outside(signed(who.name, who.gate.logo), who.href)}</h3>
                     <p>{who.role[locale]}</p>
                     {who.backers && (
                       <>
                         <h4>{supporters.behind}</h4>
                         <ul>
                           {who.backers.map((backer) => (
-                            <li key={backer.name}>{outside(backer.name, backer.href)}</li>
+                            <li key={backer.name}>{outside(signed(backer.name, backer.logo), backer.href)}</li>
                           ))}
                         </ul>
                       </>
