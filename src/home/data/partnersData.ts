@@ -15,6 +15,7 @@ interface PartnersCopy {
     hint: string;
     mail: string;
     mailNamed: string;
+    kit: string;
   };
   photoCaption: string;
   offers: {
@@ -38,7 +39,8 @@ interface PartnersCopy {
     print: string;
     printRole: string;
   };
-  contact: { title: string; copy: string; copyEmail: string };
+  /** The second half is italic. titleNamed goes around the brand. */
+  contact: { title: [string, string]; titleNamed: [string, string]; copy: string; copyEmail: string };
   copied: string;
   copyFailed: string;
   mailSubject: string;
@@ -47,25 +49,26 @@ interface PartnersCopy {
 
 /** The short biography, ready to paste. Third person, no pronoun in English. */
 export const PRESS_BIO: Record<Locale, string> = {
-  en: 'Julian Hyun Brunet is a FIS alpine racer and the head coach of the U18 FIS men at Club de Ski Mont Garceau, Québec. A giant slalom specialist, Brunet won the U18 Super Series in 2021–22, raced for Équipe du Québec in 2024–25 and has ranked as high as 459th in the world. Best race: 34.95 FIS points at Mont Sainte-Anne in April 2026.',
-  fr: 'Julian Hyun Brunet est coureur FIS en ski alpin et entraîneur-chef des U18 FIS masculins au Club de Ski Mont Garceau, au Québec. Spécialiste du slalom géant, Brunet a remporté la Super Série U18 en 2021–22, a couru pour l’Équipe du Québec en 2024–25 et a atteint le 459e rang mondial. Meilleure course\u00a0: 34,95 points FIS au Mont Sainte-Anne, en avril 2026.',
+  en: 'Julian Hyun Brunet is a FIS alpine racer and the head coach of the U18 FIS men at Club de Ski Mont Garceau, Québec. A giant slalom specialist, Brunet won Québec’s U18 Super Series in 2021–22, raced for Équipe du Québec in 2024–25 and has ranked as high as 459th in the world in that discipline. Brunet’s best race by FIS points, 34.95, came at Mont Sainte-Anne in April 2026 (lower is better).',
+  fr: 'Julian Hyun Brunet est coureur FIS en ski alpin et entraîneur-chef du groupe U18 FIS masculin au Club de Ski Mont Garceau, au Québec. Spécialiste du slalom géant, Brunet a remporté la Super Série U18 du Québec en 2021–22, a couru pour l’Équipe du Québec en 2024–25 et a atteint le 459e rang mondial dans cette discipline. Sa meilleure course, au Mont Sainte-Anne en avril 2026, lui a valu 34,95 points FIS (plus le chiffre est bas, meilleur est le résultat).',
 };
 
 export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
   en: {
     hero: {
-      kicker: 'Partners and media, Mont Garceau',
+      kicker: 'Julian Brunet, FIS alpine racer and coach',
       title: 'Your name *here.*',
       lead: 'Race gates carry names. Try yours.',
       label: 'Your brand',
       hint: 'Only a preview. Nothing is saved or sent.',
       mail: 'Write to me about it',
       mailNamed: 'Write to me about {name}',
+      kit: 'Press kit',
     },
     photoCaption: 'Giant slalom, Super Series',
     offers: {
       title: 'What we can do *together.*',
-      lead: 'I race, I coach and I build timing tools. Each one is a way to work with me.',
+      lead: 'I race, I coach and I build timing tools. Here are three ways to work with me. If you have another in mind, write to me.',
       items: [
         {
           title: 'Put your gear through a race',
@@ -75,13 +78,13 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
         },
         {
           title: 'Tell it in two languages',
-          copy: 'Short videos and posts in English and in French, filmed on snow, for my own channels or for yours.',
+          copy: 'Short videos filmed on snow, and posts, in English and in French, for my own channels or for yours.',
           mark: 'EN/FR',
           markLabel: 'filmed, written, spoken',
         },
         {
           title: 'Quote a racer',
-          copy: 'Interviews, comments and plain answers on FIS points, course lines and race timing. I built the points calculator and the timing room on this site.',
+          copy: 'Interviews, comments and plain answers on FIS points, line choice and race timing. I built the points calculator and the timing room on this site.',
           mark: '#459',
           markLabel: 'world GS rank, 2024–25',
           links: [
@@ -94,13 +97,13 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     kit: {
       title: 'Facts, ready *to quote.*',
       photos: 'Need photos? Write to me for the originals.',
-      factsLabel: 'Verified record',
+      factsLabel: 'Key facts',
       facts: [
         { label: 'Role', value: 'Head coach, U18 FIS men', note: 'Club de Ski Mont Garceau' },
         { label: 'Best GS race', value: '34.95 FIS points', note: '12th, Mont Sainte-Anne, April 11, 2026' },
-        { label: 'Best world rank', value: '#459 in giant slalom', note: '2024–25, FIS lists 5 to 13' },
-        { label: 'FIS record', value: '147 entries, 96 finishes', note: '1 win, 6 podiums' },
-        { label: 'Title', value: 'U18 Super Series champion', note: '2021–22' },
+        { label: 'Best world rank', value: '#459 in giant slalom', note: '2024–25. Top 500 on FIS lists 5 to 13' },
+        { label: 'FIS record', value: '147 entries, 96 finishes', note: '1 win, 6 podiums, to April 2026' },
+        { label: 'Title', value: 'U18 Super Series champion', note: 'Québec, 2021–22' },
         { label: 'FIS code', value: '6100596', note: 'See the FIS profile', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copy this bio',
@@ -109,7 +112,8 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       printRole: 'FIS alpine racer and head coach, U18 FIS men, Club de Ski Mont Garceau',
     },
     contact: {
-      title: 'Let’s *talk.*',
+      title: ['Let’s ', 'talk.'],
+      titleNamed: ['Let’s talk,', '.'],
       copy: 'Tell me who you are, what you have in mind and when. English or French, both work.',
       copyEmail: 'Copy the address',
     },
@@ -120,34 +124,35 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
   },
   fr: {
     hero: {
-      kicker: 'Partenaires et médias, Mont Garceau',
+      kicker: 'Julian Brunet, coureur FIS et entraîneur',
       title: 'Votre nom *ici.*',
       lead: 'Les portes de course affichent des noms. Essayez le vôtre.',
       label: 'Votre marque',
       hint: 'Simple aperçu. Rien n’est enregistré ni envoyé.',
       mail: 'M’écrire à ce sujet',
       mailNamed: 'M’écrire au sujet de {name}',
+      kit: 'Dossier de presse',
     },
     photoCaption: 'Slalom géant, Super Série',
     offers: {
       title: 'Ce qu’on peut faire *ensemble.*',
-      lead: 'Je cours, j’entraîne et je bâtis des outils de chrono. Chaque volet est une façon de travailler avec moi.',
+      lead: 'Je cours, j’entraîne et je bâtis des outils de chrono. Voici trois façons de travailler avec moi. Si vous avez une autre idée, écrivez-moi.',
       items: [
         {
-          title: 'Mettre votre matériel en course',
-          copy: 'Skis, combinaisons, outils d’affûtage, chronométrage. Je peux l’utiliser sur la neige et à l’atelier, puis dire aux gens ce qui a tenu et ce qui n’a pas tenu.',
+          title: 'Tester votre matériel en course',
+          copy: 'Skis, combinaisons, outils d’affûtage, appareils de chronométrage. Je peux m’en servir sur la neige et à l’atelier, puis dire aux gens ce qui a tenu le coup et ce qui n’a pas tenu.',
           mark: '147',
           markLabel: 'inscriptions FIS',
         },
         {
-          title: 'Le raconter en deux langues',
-          copy: 'De courtes vidéos et des publications en français et en anglais, filmées sur la neige, pour mes réseaux ou pour les vôtres.',
+          title: 'En parler en deux langues',
+          copy: 'De courtes vidéos filmées sur la neige et des publications, en français et en anglais, pour mes réseaux ou pour les vôtres.',
           mark: 'FR/EN',
           markLabel: 'filmé, écrit, parlé',
         },
         {
           title: 'Citer un coureur',
-          copy: 'Entrevues, commentaires et réponses claires sur les points FIS, les lignes et le chronométrage. J’ai bâti le calculateur de points et la salle de chrono de ce site.',
+          copy: 'Entrevues, commentaires et réponses claires sur les points FIS, le choix de ligne et le chronométrage. J’ai bâti le calculateur de points et la salle de chrono de ce site.',
           mark: '#459',
           markLabel: 'rang mondial en GS, 2024–25',
           links: [
@@ -159,23 +164,24 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     },
     kit: {
       title: 'Des faits, prêts *à citer.*',
-      photos: 'Besoin de photos? Écrivez-moi pour les originaux.',
-      factsLabel: 'Dossier vérifié',
+      photos: 'Besoin de photos? Écrivez-moi pour recevoir les originaux.',
+      factsLabel: 'Faits saillants',
       facts: [
         { label: 'Rôle', value: 'Entraîneur-chef, U18 FIS masculin', note: 'Club de Ski Mont Garceau' },
         { label: 'Meilleure course en GS', value: '34,95 points FIS', note: '12e, Mont Sainte-Anne, 11 avril 2026' },
-        { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25, listes FIS 5 à 13' },
-        { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums' },
-        { label: 'Titre', value: 'Champion de la Super Série U18', note: '2021–22' },
+        { label: 'Meilleur rang mondial', value: '#459 en slalom géant', note: '2024–25. Top 500 sur les listes FIS 5 à 13' },
+        { label: 'Bilan FIS', value: '147 inscriptions, 96 arrivées', note: '1 victoire, 6 podiums, jusqu’en avril 2026' },
+        { label: 'Titre', value: 'Champion de la Super Série U18', note: 'Québec, 2021–22' },
         { label: 'Code FIS', value: '6100596', note: 'Voir la fiche FIS', href: FIS_PROFILE_URL },
       ],
       copyBio: 'Copier cette bio',
       copyOtherBio: 'La copier en anglais',
-      print: 'Imprimer la version d’une page',
+      print: 'Imprimer la version sur une page',
       printRole: 'Coureur FIS en ski alpin et entraîneur-chef, U18 FIS masculin, Club de Ski Mont Garceau',
     },
     contact: {
-      title: 'Parlons-*en.*',
+      title: ['Parlons-', 'en.'],
+      titleNamed: ['Parlons-en,', '.'],
       copy: 'Dites-moi qui vous êtes, ce que vous avez en tête et pour quand. En français ou en anglais.',
       copyEmail: 'Copier l’adresse',
     },

@@ -78,10 +78,6 @@
   margin-top: var(--space-3);
 }
 
-.story-link.is-down::after {
-  content: '\00a0↓' / '';
-}
-
 /* One gate stands. The ones above it on the hill are only an intention. */
 .unset-hill {
   position: absolute;

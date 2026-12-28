@@ -25,6 +25,9 @@ const FLAT = { width: 1300, height: 700 };
 /** Banner lettering is drawn a little taller than it is typed. */
 const STRETCH = 1.22;
 
+/** Clear cloth between two lines, as a share of the font size. */
+const LEADING = 0.13;
+
 function edge(points: Array<[number, number]>, u: number): number {
   const next = Math.max(1, points.findIndex(([at]) => at >= u));
   const [fromU, fromY] = points[next - 1];
@@ -56,12 +59,19 @@ export function printOnCloth(canvas: HTMLCanvasElement, name: string): void {
   const font = (size: number) => `800 ${size}px ${fontFamily}`;
   type.font = font(100);
 
-  // Capitals stand about 0.7 of the font size; lines sit 0.84 apart.
+  // Lines are measured by their ink, so an accent or a Q's tail always has room.
   const best = layouts(name.toLocaleUpperCase(document.documentElement.lang))
     .map((lines) => {
-      const widest = Math.max(...lines.map((line) => type.measureText(line).width));
-      const size = Math.min((FLAT.width / widest) * 100, FLAT.height / STRETCH / (0.72 + (lines.length - 1) * 0.84));
-      return { lines, size };
+      const ink = lines.map((line) => type.measureText(line));
+      const widest = Math.max(...ink.map((line) => line.width));
+      let below = 0;
+      const baselines = ink.map((line, i) => {
+        const baseline = below + (i && LEADING) + line.actualBoundingBoxAscent / 100;
+        below = baseline + line.actualBoundingBoxDescent / 100;
+        return baseline;
+      });
+      const size = Math.min((FLAT.width / widest) * 100, (FLAT.height * 0.98) / STRETCH / below);
+      return { lines, size, baselines, height: below };
     })
     .reduce((a, b) => (b.size > a.size * 1.1 ? b : a));
 
@@ -69,9 +79,9 @@ export function printOnCloth(canvas: HTMLCanvasElement, name: string): void {
   type.fillStyle = color;
   type.textAlign = 'center';
   type.setTransform(1, 0, 0, STRETCH, 0, (FLAT.height * (1 - STRETCH)) / 2);
-  const block = best.size * (0.7 + (best.lines.length - 1) * 0.84);
+  const start = (FLAT.height - best.size * best.height) / 2;
   best.lines.forEach((line, i) => {
-    type.fillText(line, FLAT.width / 2, (FLAT.height - block) / 2 + best.size * (0.7 + i * 0.84));
+    type.fillText(line, FLAT.width / 2, start + best.size * best.baselines[i]);
   });
 
   /** A point of the flat lettering, on the cloth. */

@@ -51,6 +51,7 @@
   line-height: 0.88;
   letter-spacing: -0.035em;
   text-transform: none;
+  overflow-wrap: anywhere;
 }
 
 .partners h1 em {
@@ -81,10 +82,12 @@
   transform-origin: 50% 100%;
 }
 
+/* The poles sink into the snow instead of ending on it. */
 .named-gate-img {
   display: block;
   width: 100%;
   height: 100%;
+  mask-image: linear-gradient(180deg, black 88%, transparent 98%);
 }
 
 /* The canvas covers the panel only: x 30–550, y 720–1140 of the picture. */
@@ -153,12 +156,19 @@
   color: var(--color-ink-muted);
 }
 
+.gate-name-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+}
+
 .gate-name-mail {
   display: inline-flex;
   align-items: center;
   min-height: 56px;
   max-width: 100%;
-  margin-top: var(--space-3);
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-snow-dye);
   font-size: 17px;
@@ -240,7 +250,7 @@
 .offer-mark b {
   display: block;
   font-family: var(--font-display);
-  font-size: clamp(64px, 7.4vw, 116px);
+  font-size: clamp(64px, 6.5vw, 104px);
   font-weight: 700;
   line-height: 0.82;
   letter-spacing: -0.035em;
@@ -260,9 +270,15 @@
 .race-photo img {
   display: block;
   width: 100%;
-  height: min(58vw, 92svh);
-  object-fit: cover;
-  object-position: 50% 22%;
+  height: auto;
+}
+
+/* The picture is 1500 pixels wide. Past that it keeps to the text's margins. */
+@media (min-width: 1501px) {
+  .race-photo img {
+    width: calc(100% - var(--edge) * 2);
+    margin-inline: auto;
+  }
 }
 
 .race-photo figcaption {
@@ -441,8 +457,10 @@
 }
 
 .course .is-cloth h2 {
+  max-width: none;
   font-size: clamp(44px, 6.4vw, 104px);
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 .contact-copy {
@@ -467,6 +485,11 @@
   text-decoration-color: var(--color-line-emphasis);
   text-decoration-thickness: 2px;
   text-underline-offset: 0.16em;
+  overflow-wrap: anywhere;
+}
+
+.partners .contact-foot a {
+  min-width: 44px;
 }
 
 @media (hover: hover) {
@@ -493,7 +516,19 @@
   }
 
   .named-gate-caret {
-    animation: clothCaret 1100ms steps(1) infinite;
+    /* It rests, lit, before five seconds are up. */
+    animation: clothCaret 1100ms steps(1) 4;
+  }
+}
+
+@media (forced-colors: active) {
+  .name-here h1 {
+    mix-blend-mode: normal;
+  }
+
+  .named-gate-print,
+  .named-gate-caret {
+    forced-color-adjust: none;
   }
 }
 
@@ -579,6 +614,45 @@
   }
 }
 
+/* A short laptop screen: three lines of title still leave room for the button. */
+@media (min-width: 960px) and (max-height: 800px) {
+  .name-here-title {
+    font-size: min(13.2vw, 15.2svh);
+  }
+}
+
+/* A phone on its side: the cloth beside the field. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .name-here {
+    gap: var(--space-3);
+    min-height: 0;
+    padding-top: var(--space-3);
+  }
+
+  .name-here-kicker {
+    margin-bottom: var(--space-2);
+  }
+
+  .name-here-title {
+    max-width: none;
+    font-size: 7.4vw;
+  }
+
+  .name-here-foot {
+    max-width: 48vw;
+  }
+
+  .gate-name {
+    margin-top: var(--space-2);
+  }
+
+  .named-gate {
+    bottom: auto;
+    top: -46vw;
+    width: 42vw;
+  }
+}
+
 @media (max-width: 599px) {
   .name-here {
     min-height: 0;
@@ -588,7 +662,27 @@
 
   .name-here-title {
     max-width: none;
-    font-size: 23vw;
+    font-size: min(17vw, 11.5svh);
+  }
+
+  /* The field comes first and the cloth right under it, so both fit the first screen. */
+  .name-here-foot,
+  .gate-name {
+    display: contents;
+  }
+
+  .name-here-lead {
+    position: relative;
+    margin-top: 20px;
+  }
+
+  .gate-name label {
+    position: relative;
+    margin-top: 14px;
+  }
+
+  .gate-name input {
+    position: relative;
   }
 
   .named-gate {
@@ -597,17 +691,15 @@
     bottom: auto;
     order: 1;
     width: 92%;
-    /* The poles fade out below the title and above the words, so the field stays on the first screen. */
     height: auto;
-    margin: -68% auto -24%;
-    mask-image: linear-gradient(180deg, transparent 34%, black 52%, black 82%, transparent 89%);
+    margin: -86% auto -14%;
+    mask-image: linear-gradient(180deg, transparent 47%, black 54%, black 87%, transparent 94%);
     pointer-events: none;
   }
 
-  .name-here-foot {
+  .gate-name p,
+  .gate-name-next {
     order: 2;
-    max-width: none;
-    margin-top: var(--space-4);
   }
 
   .kit-facts dl > div {
@@ -664,7 +756,7 @@
   .kit-print-head {
     display: block;
     padding-bottom: 14pt;
-    border-bottom: 3pt solid var(--color-print-accent);
+    border-bottom: 3pt solid var(--color-snow-dye);
   }
 
   .kit-print-head b {
@@ -682,13 +774,13 @@
   }
 
   .kit-bio {
-    padding-bottom: 22pt;
+    padding-bottom: 18pt;
   }
 
   .kit blockquote {
     max-width: none;
-    margin-top: 18pt;
-    font-size: 15pt;
+    margin-top: 16pt;
+    font-size: 14pt;
   }
 
   .kit-facts h3 {
@@ -728,7 +820,7 @@
   }
 
   .partner-mail {
-    margin: 22pt 0 0;
+    margin: 16pt 0 0;
     padding: 0;
     font-size: 24pt;
     text-decoration: none;
@@ -739,11 +831,18 @@
   }
 
   .partners .contact-foot ul {
-    gap: 0 14pt;
+    display: block;
+  }
+
+  .partners .contact-foot a::after {
+    content: '\00a0\00a0' attr(href);
+    font-weight: 400;
   }
 
   .partners .contact-foot a {
+    display: block;
     min-height: 0;
     font-size: 9pt;
+    line-height: 1.6;
   }
 }

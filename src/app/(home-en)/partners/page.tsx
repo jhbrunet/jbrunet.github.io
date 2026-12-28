@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     absolute: 'Partners & Media Kit | Julian Brunet, FIS Alpine Racer & Coach',
   },
   description:
-    'Work with Julian Brunet (FIS 6100596), FIS alpine racer and U18 head coach at Mont Garceau, Québec: gear on snow, stories in English and French, and a verified press kit.',
+    'Work with Julian Brunet (FIS 6100596), FIS alpine racer and U18 head coach at Mont Garceau, Québec: gear on snow, stories in English and French, and a press kit.',
   keywords: [
     'Julian Brunet',
     'Julian Hyun Brunet',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     alternateLocale: ['fr_CA'],
     title: 'Your name here. Partners & Media Kit — Julian Brunet',
     description:
-      'Race gates carry names. Type yours, see it on the cloth, then write to me. Verified FIS record and press kit included.',
+      'Race gates carry names. Type yours, see it on the gate panel, then write to me. FIS record and press kit included.',
     images: [
       {
         url: '/media/og/og-partners.png',

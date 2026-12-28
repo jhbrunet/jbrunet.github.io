@@ -115,6 +115,10 @@ html[data-theme='snow'] .course {
   content: '\00a0→' / '';
 }
 
+.story-link.is-down::after {
+  content: '\00a0↓' / '';
+}
+
 .course :is(a, button, summary):focus-visible,
 .course + .site-legal-footer a:focus-visible {
   outline: 2px solid var(--color-accent);

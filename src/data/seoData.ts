@@ -222,7 +222,7 @@ export const CALC_GUIDE_COPY = {
       { href: '/hub', label: 'Live FIS Timing & Athlete Lookup →' },
       { href: '/calculateur-points-fis', label: 'Version française : Calculateur de points FIS →' },
       { href: '/coaching', label: 'Private Coaching & Alpine Lab →' },
-      { href: '/partners', label: 'Verified FIS Dossier & Contact →' },
+      { href: '/partners', label: 'Partners & Press Kit →' },
     ],
   },
   fr: {
@@ -314,7 +314,7 @@ export const CALC_GUIDE_COPY = {
       { href: '/fr/chrono', label: 'Chronométrage FIS en direct & Recherche d’athlètes →' },
       { href: '/fis-points-calculator', label: 'English version: FIS Points Calculator →' },
       { href: '/fr/coaching', label: 'Coaching ski alpin & Labo Alpin →' },
-      { href: '/fr/partenaires', label: 'Dossier FIS vérifié & Contact →' },
+      { href: '/fr/partenaires', label: 'Partenaires et dossier de presse →' },
     ],
   },
 } as const;
@@ -332,7 +332,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
       { href: '/fr/chrono', label: 'Version française : Salle de Chrono →' },
       { href: '/', label: 'Julian Brunet — Alpine Career & Coaching →' },
       { href: '/coaching', label: 'Private Coaching & Alpine Lab →' },
-      { href: '/partners', label: 'Verified FIS Dossier & Contact →' },
+      { href: '/partners', label: 'Partners & Press Kit →' },
     ],
     faqs: [
       {
@@ -357,7 +357,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
       { href: '/hub', label: 'English version: Timing Room →' },
       { href: '/fr', label: 'Julian Brunet — Parcours & Coaching →' },
       { href: '/fr/coaching', label: 'Coaching privé & Labo Alpin →' },
-      { href: '/fr/partenaires', label: 'Dossier FIS vérifié & Contact →' },
+      { href: '/fr/partenaires', label: 'Partenaires et dossier de presse →' },
     ],
     faqs: [
       {

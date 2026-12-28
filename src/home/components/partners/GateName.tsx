@@ -59,7 +59,7 @@ export function NamedGate() {
         className="named-gate-img"
       />
       <canvas ref={canvas} className="named-gate-print" />
-      {name === '' && <span className="named-gate-caret" />}
+      {name.trim() === '' && <span className="named-gate-caret" />}
     </div>
   );
 }
@@ -90,10 +90,33 @@ export function GateNameField({ locale }: { locale: Locale }) {
         }}
       />
       <p id={`${id}-hint`}>{hero.hint}</p>
-      <a href={mailto} className="gate-name-mail">
-        {brand ? hero.mailNamed.replace('{name}', () => brand) : hero.mail}
-      </a>
+      <div className="gate-name-next">
+        <a href={mailto} className="gate-name-mail">
+          {brand ? hero.mailNamed.replace('{name}', () => brand) : hero.mail}
+        </a>
+        <a href="#kit" className="story-link is-down">
+          {hero.kit}
+        </a>
+      </div>
     </div>
+  );
+}
+
+/** The last heading, addressed to the name on the gate once there is one. */
+export function ContactTitle({ locale }: { locale: Locale }) {
+  const { name } = useContext(GateNameContext);
+  const { title, titleNamed } = PARTNERS_COPY[locale].contact;
+  const [before, after] = titleNamed;
+  const brand = name.trim();
+  return brand ? (
+    <>
+      <span className="nowrap">{before}</span> <em>{/[.!?]$/.test(brand) ? brand : brand + after}</em>
+    </>
+  ) : (
+    <>
+      {title[0]}
+      <em>{title[1]}</em>
+    </>
   );
 }
 

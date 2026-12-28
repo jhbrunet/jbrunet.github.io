@@ -14,14 +14,20 @@ export function CopyButton({ text, label, copied, failed }: CopyButtonProps) {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  const settle = (next: 'copied' | 'failed', stay: number) => {
+    setStatus(next);
+    timer.current = window.setTimeout(() => setStatus('idle'), stay);
+  };
+
   const copy = async () => {
     window.clearTimeout(timer.current);
+    // Emptied first, so a second press is announced again.
+    setStatus('idle');
     try {
       await navigator.clipboard.writeText(text);
-      setStatus('copied');
-      timer.current = window.setTimeout(() => setStatus('idle'), 2400);
+      settle('copied', 2400);
     } catch {
-      setStatus('failed');
+      settle('failed', 7000);
     }
   };
 

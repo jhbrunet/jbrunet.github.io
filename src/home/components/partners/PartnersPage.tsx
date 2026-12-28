@@ -10,7 +10,7 @@ import type { Locale } from '@/home/data/runStore';
 import '@/home/styles/course.css';
 import '@/home/styles/partners.css';
 import { buildPartnersJsonLd } from '@/data/seoData';
-import { GateNameField, GateNameProvider, NamedGate, PartnerMail } from './GateName';
+import { ContactTitle, GateNameField, GateNameProvider, NamedGate, PartnerMail } from './GateName';
 import { CopyButton, PrintButton } from './KitActions';
 
 /** *Stars* turn italic, as on the home page. */
@@ -150,7 +150,7 @@ export function PartnersPage({ locale }: { locale: Locale }) {
               <svg className="cloth-hem" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M0 0H1000V4C880 20 760 52 620 74C440 102 210 104 0 84Z" />
               </svg>
-              <h2 id="contact-title">{rich(contact.title)}</h2>
+              <h2 id="contact-title"><ContactTitle locale={locale} /></h2>
               <p className="contact-copy">{contact.copy}</p>
               <PartnerMail locale={locale} />
               <div className="kit-actions">

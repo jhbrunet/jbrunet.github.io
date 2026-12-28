@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     absolute: 'Partenaires et dossier de presse | Julian Brunet, ski alpin FIS',
   },
   description:
-    'Travailler avec Julian Brunet (FIS 6100596), coureur FIS et entraîneur-chef U18 au Mont Garceau : matériel sur la neige, contenu en français et en anglais, dossier de presse vérifié.',
+    'Travailler avec Julian Brunet (FIS 6100596), coureur FIS et entraîneur-chef U18 au Mont Garceau : matériel sur la neige, contenu en français et en anglais, dossier de presse.',
   keywords: [
     'Julian Brunet',
     'Julian Hyun Brunet',
@@ -31,13 +31,13 @@ export const metadata: Metadata = {
     alternateLocale: ['en_CA'],
     title: 'Votre nom ici. Partenaires et dossier de presse — Julian Brunet',
     description:
-      'Les portes de course affichent des noms. Écrivez le vôtre, voyez-le sur le panneau, puis écrivez-moi. Bilan FIS vérifié et dossier de presse inclus.',
+      'Les portes de course affichent des noms. Inscrivez le vôtre, voyez-le sur la porte, puis écrivez-moi. Bilan FIS et dossier de presse inclus.',
     images: [
       {
         url: '/media/og/og-partners-fr.png',
         width: 1200,
         height: 630,
-        alt: 'Votre nom ici. Une porte de course au panneau vierge, en attente d’un partenaire de Julian Brunet',
+        alt: 'Votre nom ici. Une porte de course vierge, en attente d’un partenaire de Julian Brunet',
       },
     ],
   },
