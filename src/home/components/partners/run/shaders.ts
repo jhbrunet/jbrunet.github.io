@@ -1,4 +1,5 @@
 import { COURSE, TURN_LENGTH } from './course';
+import { GATE } from './gateArt';
 import { LAP, LIFT, UPRIGHT } from './world';
 
 /**
@@ -190,7 +191,8 @@ void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.y
  tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);
  // how much of a ski on its edge is in the snow: nothing at the edge change, a seventh of its width at full lean
  deep=uLens.w>0.&&a.y<.02&&a.z<.95?.3*smoothstep(.2,.8,abs(uTo[0].y))*smoothstep(.85,.6,a.z):0.;low=-sign(uTo[0].y);gl_Position=land(p);
- if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*uNear);
+ // (a pole's foot stays where it is, in the snow, and nothing is brought past the lens)
+ if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*(uLens.w>0.?uNear:min(uNear,.4*dist)*clamp(a.y*3.,0.,1.)));
   if(uLens.w>0.)gl_Position=land(p-uLens.xyz*dot(p-uFoot,uLens.xyz));
   gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
@@ -218,7 +220,7 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
 export const CLOTH_VS = `${VS}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec2 uSize;uniform float uTime,uGust;uniform vec3 uBow;
+in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec2 uSize;uniform float uTime,uGust,uNear;uniform vec3 uBow;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
  return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
 void main(){v=vec2(a.x,1.-a.y);float w=wave(a),e=.02;
@@ -226,8 +228,9 @@ void main(){v=vec2(a.x,1.-a.y);float w=wave(a),e=.02;
  float sx=(wave(a+vec2(e,0.))-w)/(e*uSize.x),sy=(wave(a+vec2(0.,e))-w)/(e*uSize.y);
  vec3 N=normalize(-n+uX*sx+vec3(0.,1.,0.)*sy);lit=max(dot(N,SUN),0.);
  vec3 p=uO+uX*a.x*uSize.x+vec3(0.,a.y*uSize.y,0.)+n*w;
- float k=clamp((p.y-uO.y+.8)/2.,0.,1.);p.xz+=uBow.yz*k*k*mix(uBow.x,1.-uBow.x,a.x);
- dist=length(p-uEye);gl_Position=land(p);}`;
+ float k=clamp((p.y-uO.y+${f(GATE.low)})/2.,0.,1.);p.xz+=uBow.yz*k*k*mix(1.-uBow.x,uBow.x,a.x); // with the pole it hangs on
+ dist=length(p-uEye);gl_Position=land(p);
+ if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*min(uNear,.4*dist));gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const CLOTH_FS = `${FS}
 in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;

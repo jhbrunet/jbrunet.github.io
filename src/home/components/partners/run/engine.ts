@@ -1,5 +1,5 @@
 import { lensFor, shotAt } from './camera';
-import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
+import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, smooth, TURN_LENGTH, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
@@ -68,6 +68,11 @@ const NEARBY = 0.35;
 const FILMED = 0.013;
 /** Half the curve of the ski's own side, per metre: 30 m. */
 const SIDECUT = 0.5 / 30;
+/** How long the racer's arm pushes a pole along, in seconds: film frames 286 to 302. */
+const PUSH = 0.067;
+/** The racer's picture counts as this much nearer than it stands, so that the boots cover the skis; a passed gate as this much. */
+const BEFORE = 1.1;
+const PASSED = 1.3;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
@@ -397,15 +402,21 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         // The panel faces the racer coming at it.
         const turned = s * 0.2;
         const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
-        // The racer's shoulder brushes the inside pole: it leans away, then rings.
-        const since = ((at - turn - GATE_AT) * TURN_LENGTH) / COURSE.speed + 0.03;
-        const knock = since > 0 ? 0.34 * Math.exp(-since * 3.4) * Math.cos(since * 13) : 0;
+        // The racer's arm reaches the inside pole as the boots come level with it, and takes it along for a moment,
+        // as in the film. Then the pole swings back and rings. Seconds, as the racer lives them.
+        const since = ((at - turn - GATE_AT) * TURN_LENGTH) / COURSE.speed;
+        const push = smooth(0, PUSH, since);
+        const free = Math.max(0, since - PUSH);
+        const knock = 0.34 * push * Math.exp(-free * 3.4) * Math.cos(free * 13);
         const bow: V3 = [s * knock * 0.35, knock, 0];
+        // Once passed, the gate stands between the racer and the camera, whatever the picture's own depth says.
+        const near = since > 0 ? PASSED : 0;
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
         gl.uniform1f(q.uSki, 0);
         gl.uniform1f(q.uLapZ, 0);
+        gl.uniform1f(q.uNear, near);
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
           const z = post.z + dir[2] * k * GATE.wide;
@@ -413,6 +424,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
           gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
           show(pole, 1);
         }
+        gl.uniform1f(q.uNear, 0);
         q = use(clothP);
         bind(0, cloth_);
         gl.uniform1i(q.uCloth, 0);
@@ -422,8 +434,9 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
         gl.uniform2f(q.uSize, GATE.wide, GATE.tall);
         gl.uniform1f(q.uTime, time + turn * 3.1);
-        gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
+        gl.uniform1f(q.uGust, 0.8 + 2.6 * push * Math.exp(-free * 2.6));
         gl.uniform3f(q.uBow, s > 0 ? 0 : 1, bow[0], bow[1]);
+        gl.uniform1f(q.uNear, near);
         // The hem is cut out of the print: let the edge fade over its last pixel.
         gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         show(cloth);
@@ -465,7 +478,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         bind(0, video);
         gl.uniform1i(q.uVideo, 0);
         gl.uniform1f(q.uSide, side);
-        gl.uniform1f(q.uNear, 1.1);
+        gl.uniform1f(q.uNear, BEFORE);
         gl.uniform1f(q.uPlumb, plumb ? 1 : 0);
         const x = side > 0 ? CARD.x : CARD.w - CARD.x;
         const wide: V3 = shade ? [1, 0, 0] : r;

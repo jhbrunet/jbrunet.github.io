@@ -32,6 +32,8 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   are measured in the footage (64 km/h, gates 24 m apart, 40 degrees across the hill as the edges change, 12 m radius
   at the tightest point); only the slope, 16 degrees, is an estimate. The gate stands at `GATE_AT`, where the racer's
   arms close in the film (film frame 286), 2.7 m below the tightest point.
+- The racer's arm takes the inside pole along (`PUSH` in `engine.ts`, film frames 286 to 302), then it swings back and
+  rings, and the cloth moves with it. A gate that has been passed is drawn in front of the racer's picture (`PASSED`).
 - `PACE` in `course.ts` is the speed ramp: 0.35 of real speed from the approach to just past the gate, real speed in
   between, one turn in 2.5 seconds. **The same ramp is baked into the clip**, so the browser plays it at a steady 60
   frames a second. Change `PACE` and both clips have to be made again, or the skis leave the boots.
