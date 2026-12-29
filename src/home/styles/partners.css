@@ -273,7 +273,6 @@
 .run-names > li {
   padding-top: var(--space-4);
   border-top: 2px solid var(--color-line);
-  transition: border-color 200ms linear;
 }
 
 .run-names > li[data-next] {

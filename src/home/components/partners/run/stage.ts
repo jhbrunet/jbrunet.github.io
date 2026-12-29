@@ -33,6 +33,12 @@ const FPS = CLIP_FRAMES / TURN_SECONDS;
 /** Seconds without a new picture before we call the run stuck. */
 const STUCK = 4;
 
+/** Where the racer is in a given picture of the clip, counted from the start of the run. */
+const placeOf = (picture: number) => {
+  const turn = Math.floor(picture / CLIP_FRAMES);
+  return turn + placeAt(START + (picture - turn * CLIP_FRAMES) / FPS);
+};
+
 /** Builds the run and draws its first frame. Null when the browser cannot. */
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -108,9 +114,9 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
 
   const draw = () => {
     // The picture is the clock: racer, skis, hill, gates and camera all belong to this one moment.
-    const turn = Math.floor(shown / CLIP_FRAMES);
-    const u = turn + placeAt(START + (shown - turn * CLIP_FRAMES) / FPS);
-    engine.render({ u, time: u * LIVING, shot: shotAt(u, lensFor(aspect), ground, aspect), clothFor });
+    const u = placeOf(shown);
+    const from = (at: number) => shotAt(at, lensFor(aspect), ground, aspect);
+    engine.render({ u, time: u * LIVING, shot: from(u), before: from(placeOf(shown - 1)), clothFor });
     // The gate that counts is the one still ahead of the camera.
     const next = Math.floor(u + 0.75 - GATE_AT);
     const { id } = SUPPORTERS[((next % N) + N) % N];

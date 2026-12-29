@@ -27,6 +27,8 @@ export interface RunState {
   /** Seconds, for everything that moves by itself. */
   time: number;
   shot: Shot;
+  /** Where the camera stood one picture ago: what lies between the two smears on the snow. */
+  before: Shot;
   /** Which cloth hangs on a given turn's gate. */
   clothFor(turn: number): string;
 }
@@ -330,7 +332,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   gl.bindTexture(gl.TEXTURE_2D, still.t);
   gl.generateMipmap(gl.TEXTURE_2D);
   sharpen(gl, 4);
-  const moving = target(gl, 1024, 2048, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+  // Red: what the sun does not reach. Green: how close a body is above.
+  const moving = target(gl, 1024, 2048, gl.RG8, gl.RG, gl.UNSIGNED_BYTE);
   await settled(gl);
 
   return {
@@ -375,6 +378,11 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         r[2] * kx, up[2] * ky, f[2] * za, f[2],
         -dot(eye, r) * kx, -dot(eye, up) * ky, back * za + zb, back,
       ]);
+
+      // Which way a line of sight of now looked one picture ago.
+      const was = state.before;
+      const turned = new Float32Array([0, 1, 2].flatMap((j) => [0, 1, 2].map((i) =>
+        was.right[i] * r[j] + was.up[i] * up[j] + was.ahead[i] * f[j])));
 
       const feet = lineAt(at);
       const foot: V3 = [feet.x, ground(feet.x, feet.z), feet.z];
@@ -451,13 +459,14 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uNear, 0);
       };
 
-      const racer = (shade: boolean) => {
+      const racer = (shade: boolean, plumb = false) => {
         if (!side) return;
         const q = use(racerP);
         bind(0, video);
         gl.uniform1i(q.uVideo, 0);
         gl.uniform1f(q.uSide, side);
         gl.uniform1f(q.uNear, 1.1);
+        gl.uniform1f(q.uPlumb, plumb ? 1 : 0);
         const x = side > 0 ? CARD.x : CARD.w - CARD.x;
         const wide: V3 = shade ? [1, 0, 0] : r;
         const tall: V3 = shade ? [0, 1, 0] : up;
@@ -483,6 +492,10 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uLayer, layer);
         gl.uniform3f(q.uTop, ...tall);
         gl.uniform1f(q.uHalf, 0.2);
+        // (never the map that is being drawn)
+        bind(2, window4 === NO_FLAT ? moving.t : still.t);
+        gl.uniform1i(q.uShade, 2);
+        gl.uniform4f(q.uShadeBox, box[0], box[1], box[2], box[3]);
         show(spray, GRAINS);
       };
 
@@ -497,10 +510,14 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.clear(gl.COLOR_BUFFER_BIT);
       window4 = [SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l];
       const box = window4;
+      gl.colorMask(true, false, false, false);
       for (let k = now - 1; k <= now + 2; k += 1) gate(k);
       skis(ski);
       racer(true);
       plume(up, 0);
+      gl.colorMask(false, true, false, false);
+      racer(true, true);
+      gl.colorMask(true, true, true, true);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       window4 = NO_FLAT;
       bind(0, moving.t);
@@ -536,6 +553,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.uniform4f(q.uStillBox, STILL.x, 0, 1 / STILL.w, 1 / LAP);
       gl.uniform4f(q.uShadeBox, box[0], box[1], box[2], box[3]);
       gl.uniform1f(q.uSkiZ, foot[2]);
+      gl.uniform3f(q.uWas, was.eye[0], was.eye[1], was.eye[2] - lapZ);
+      gl.uniformMatrix3fv(q.uTurn, false, turned);
       gl.uniform1f(q.uTime, time);
       show(snow);
 
