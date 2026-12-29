@@ -16,6 +16,14 @@ export const UPRIGHT = { y: Math.cos(COURSE.slope), z: Math.sin(COURSE.slope) };
 const TURNS = (n: number) => (2 * Math.PI * n) / LAP;
 const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
 
+/**
+ * The rolls of the hill, once per gate and finer. In the film the skis tilt against the line of sight as the snow
+ * under them rises and falls. These few centimetres give the snow here the same movement, so that in the picture it
+ * runs away along the skis, to within seven degrees. Sine and cosine, in metres, for one, two and three rolls per gate.
+ */
+const ROLLS = [[0.089, -0.029], [0.025, -0.017], [-0.009, -0.022]].map(([s, c], i) => ({ s, c, k: TURNS(COURSE.lap * (i + 1)) }));
+const rolls = (z: number) => ROLLS.reduce((sum, r) => sum + r.s * Math.sin(r.k * z) + r.c * Math.cos(r.k * z), 0);
+
 /** Height of the snow. The same sum as GROUND in shaders.ts: change both or neither. */
 export function ground(x: number, z: number) {
   const l = Math.max(-12.6 - x, 0);
@@ -24,7 +32,7 @@ export function ground(x: number, z: number) {
   const lumps =
     Math.sin(x * 0.31 + z * K3) * Math.sin(z * K7 + x * 0.17) + 0.5 * Math.sin(x * 0.71 - z * K9 + 1.7) * Math.sin(z * K5 + x * 0.43);
   return (
-    0.17 * Math.sin(z * K2) + 0.07 * Math.sin(z * K5 + 1.3) +
+    0.08 * Math.sin(z * K2) + rolls(z) +
     (0.52 * l * l) / (l + 7) - (0.16 * r * r) / (r + 9) + (0.62 * far * far) / (far + 16) +
     lumps * (Math.min(l * 0.09, 1.5) + Math.min(r * 0.05, 0.9))
   );

@@ -34,7 +34,8 @@ vec3 show(vec3 c){return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
 const GROUND = `
 float ground(vec2 p){float x=p.x,z=p.y*K,l=max(-12.6-x,0.),r=max(x-13.4,0.),q=max(r-24.,0.);
  float lumps=sin(x*.31+z*3.)*sin(z*7.+x*.17)+.5*sin(x*.71-z*9.+1.7)*sin(z*5.+x*.43);
- return .17*sin(z*2.)+.07*sin(z*5.+1.3)+.52*l*l/(l+7.)-.16*r*r/(r+9.)+.62*q*q/(q+16.)+lumps*(min(l*.09,1.5)+min(r*.05,.9));}`;
+ float roll=.089*sin(z*8.)-.029*cos(z*8.)+.025*sin(z*16.)-.017*cos(z*16.)-.009*sin(z*24.)-.022*cos(z*24.);
+ return .08*sin(z*2.)+roll+.52*l*l/(l+7.)-.16*r*r/(r+9.)+.62*q*q/(q+16.)+lumps*(min(l*.09,1.5)+min(r*.05,.9));}`;
 
 /**
  * Where things land on the screen. The hill rolls over ahead of the camera, so far things sink with it.
@@ -80,20 +81,30 @@ void main(){vec3 p=vec3(a.x,0.,uEye.z+a.y);p.y=ground(p.xz);w=p;dist=length(p-uE
 export const SNOW_FS = `${FS}${GROUND}
 in vec3 w;in float dist;
 uniform sampler2D uTile,uRelief,uLine,uStill,uShade;uniform vec3 uEye;uniform vec4 uStillBox,uShadeBox;uniform float uPix,uAt,uTime,uSkiZ;
+// where the camera was as the shutter opened: what passes a pixel until it closes is smeared, as on film
+uniform vec3 uWasEye,uWasR,uWasU,uWasF,uNowR,uNowU,uNowF;
+vec2 smear(){vec3 d=w-uEye;float D=dot(d,uNowF);vec3 q=uWasF+uWasR*(dot(d,uNowR)/D)+uWasU*(dot(d,uNowU)/D);
+ if(q.y>-.002)return vec2(0.);vec2 m=w.xz-uWasEye.xz-q.xz*((w.y-uWasEye.y)/q.y);return m*min(1.,.4/max(length(m),.0001));}
 // the racer's line at a given place down the hill: x, how hard the edges bite, and where each ski runs
 vec4 line(float z){float t=fract(z/${f(COURSE.spacing * 2)})*1024.-.5,i=floor(t);
  return mix(texelFetch(uLine,ivec2(int(mod(i,1024.)),0),0),texelFetch(uLine,ivec2(int(mod(i+1.,1024.)),0),0),t-i);}
 void main(){
  vec2 p=w.xz;float px=dist*uPix;
+ vec2 X=dFdx(p),Y=dFdy(p),go=smear(),X0=X,Y0=Y;
+ if(abs(dot(X,go))*length(Y)>abs(dot(Y,go))*length(X))X+=go*sign(dot(X,go));else Y+=go*sign(dot(Y,go));
+ // the ridges in four steps along the smear: then they turn into streaks, and not into fog
+#define RIDGE(K,O) textureGrad(uRelief,(p+go*K)/2.+O,X0/2.,(Y0+go*.25*sign(dot(Y0,go)))/2.)
+#define ALONG(T,S,O) textureGrad(T,p/S+O,X/S,Y/S)
+#define ACROSS(T,S,O) textureGrad(T,p.yx/S+O,X.yx/S,Y.yx/S)
  float side=max(max(-11.4-p.x,p.x-12.2),0.),wild=smoothstep(0.,2.2,side);
  // the shape of the hill
  const vec2 e=vec2(.25,0.);vec2 g=vec2(ground(p+e.xy)-ground(p-e.xy),ground(p+e.yx)-ground(p-e.yx))/.5;
  float slant=length(g);
- vec4 A=texture(uTile,p/vec2(3.25,3.25)),B=texture(uTile,p.yx/vec2(.8125,.79)+.31),D=texture(uTile,p/vec2(23.,52.)+.37);
+ vec4 A=ALONG(uTile,vec2(3.25),0.),B=ACROSS(uTile,vec2(.8125,.79),.31),D=ALONG(uTile,vec2(23.,52.),.37);
  float close=smoothstep(.034,.004,px);
  // fresh corduroy, worn down to hard snow along the racing line and wherever people have been
  vec4 L=line(p.y);float off=p.x-L.x,worn=max(exp(-off*off/4.2),smoothstep(.44,.66,D.a)*.8);
- vec4 R=.25*(texture(uRelief,p/2.)+texture(uRelief,p/2.+vec2(.0,.0113))+texture(uRelief,p/2.-vec2(.0,.0171))+texture(uRelief,p/2.+vec2(0.,.0307))),Q=texture(uRelief,p.yx/vec2(4.,4.6)+.4),V=texture(uRelief,p/vec2(10.4,13.)+.2);
+ vec4 R=.25*(RIDGE(-.375,0.)+RIDGE(-.125,vec2(.0,.0113))+RIDGE(.125,vec2(.0,-.0171))+RIDGE(.375,vec2(0.,.0307))),Q=ACROSS(uRelief,vec2(4.,4.6),.4),V=ALONG(uRelief,vec2(10.4,13.),.2);
  // (the ridges are a hand's width apart in life; past a few metres they are finer than a pixel)
  vec2 d=mix(R.rg*.48*smoothstep(.0095,.0035,px),R.ba*.66+Q.ab*.50,worn)+V.ba*1.;
  // passes of the groomer: long shallow seams
@@ -138,7 +149,7 @@ void main(){
  vec2 under=vec2(off/.42,(p.y-uSkiZ)/.75);c*=1.-vec3(.30,.26,.18)*exp(-dot(under,under));
  // single crystals catch the sun
  vec2 sp=p*52.,id=floor(sp);float rn=hs(id);
- c+=step(.9965,rn)*smoothstep(.5,.0,length(fract(sp)-.5))*.38*smoothstep(.012,.003,px)*(1.-dark)*(.5+.5*sin(uTime*2.+rn*900.));
+ c+=step(.9965,rn)*smoothstep(.5,.0,length(fract(sp)-.5))*.38*smoothstep(.012,.003,px+length(go)*.1)*(1.-dark)*(.5+.5*sin(uTime*2.+rn*900.));
  // under the trees
  c*=1.-.30*smoothstep(6.,26.,side);
  c=air(tone(c),dist);
@@ -195,8 +206,9 @@ float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
  return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
 // a point of the cloth: one edge goes with the pole that leans, the other stays, and what is slack between them blows out
 vec3 hang(vec2 q){float y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w);vec3 n=vec3(-uX.z,0.,uX.x),go=lean(vec3(0.,y,0.),uBow)-vec3(0.,y,0.);
- float slack=1.-length(uX*uSize.x*(uSize.w>.5?1.:-1.)-go)/uSize.x;
- return uO+uX*q.x*uSize.x+vec3(0.,y,0.)+go*own+n*(wave(q)+.42*uSize.x*max(slack,0.)*sin(q.x*3.14159));}
+ // cloth does not stretch: where the pole goes further than it reaches, it slips along
+ vec3 to=uX*uSize.x*(1.-2.*uSize.w)+go;float far=length(to)/uSize.x;to*=min(1.,1.04/far);
+ return uO+uX*uSize.x*uSize.w+vec3(0.,y,0.)+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159));}
 void main(){v=vec2(a.x,1.-a.y);const float e=.02;vec3 p=hang(a);
  lit=max(dot(normalize(cross(hang(a+vec2(0.,e))-p,hang(a+vec2(e,0.))-p)),SUN),0.);
  dist=length(p-uEye);gl_Position=land(p);}`;
@@ -302,9 +314,9 @@ const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec4 k;flat out vec2 seed;
 void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low=fract(i.x*613.7)<.15;
  // some of it never gets away: it boils up round the boots and the front of the skis while the edges hold
- if(low){p=fly(i,3.,.6,vec3(.1,.15,6.),vec3(1.9,1.7,13.),0.,6.);r=.028+.075*p.b.y*p.b.z+.25*p.q;m=.0011/(r*r+.0012);}
- else if(mist){p=fly(i,4.6,.20,vec3(.2,.2,2.),vec3(4.6,4.6,8.),0.,1.);r=.05+(.50+.80*p.b.y)*p.q;m=.0200/(r*r+.014);}
- else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.6,5.6,8.),0.,1.);r=.012+.046*p.b.x*p.b.y+.085*p.q;m=.0030/(r*r+.0016);}
+ if(low){p=fly(i,3.,.6,vec3(.1,.10,6.),vec3(1.7,1.0,13.),0.,6.);r=.022+.055*p.b.y*p.b.z+.20*p.q;m=.0011/(r*r+.0012);}
+ else if(mist){p=fly(i,4.6,.20,vec3(.2,.1,2.),vec3(4.4,2.4,8.),0.,1.);r=.04+(.40+.65*p.b.y)*p.q;m=.0105/(r*r+.014);}
+ else{p=fly(i,2.5,.80,vec3(.3,.3,2.),vec3(7.2,3.6,8.),0.,1.);r=.010+.036*p.b.x*p.b.y+.075*p.q;m=.0021/(r*r+.0016);}
  r=max(r,length(p.at-uEye)*uPix*1.3);
  float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.08+2.0*p.sheet);
  if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
@@ -324,11 +336,12 @@ export const VEIL_VS = `#version 300 es
 in vec2 a;out vec2 v;uniform float uDeep;void main(){v=a*.5+.5;gl_Position=vec4(a,uDeep,1.);}`;
 
 export const VEIL_FS = `${FS}
-in vec2 v;uniform sampler2D uCloud,uVideo;uniform float uLayer,uSide,uFeet;uniform vec2 uSun;uniform vec4 uCard;
+in vec2 v;uniform sampler2D uCloud,uVideo;uniform float uLayer,uSide,uFeet,uLid;uniform vec2 uSun;uniform vec4 uCard;
 void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;
- // Snow in front hides boots and skis. Higher up it flies past the racer, never between them and the camera.
+ // Snow in front hides what runs in the snow: skis and soles, a little higher where it is thick. Above that the film shows
+ // the boots clear, so there it flies past the racer, never between them and the camera.
  if(uLayer>.5){vec2 q=v*uCard.xy+uCard.zw;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)
-  t*=1.-clamp(1.02-1.03*texture(uVideo,vec2(uSide>0.?q.x:1.-q.x,1.-q.y*.5)).r,0.,1.)*smoothstep(.20,.42,(q.y-uFeet)*${f(CARD.h)});}
+  t*=1.-clamp(1.02-1.03*texture(uVideo,vec2(uSide>0.?q.x:1.-q.x,1.-q.y*.5)).r,0.,1.)*smoothstep(uLid*.35,uLid,(q.y-uFeet)*${f(CARD.h)}-.05*min(t,1.));}
  if(t<.004)discard;
  float a=1.-exp(-t),L=C.b/max(C.a,.0001);
  // the snow between here and the sun keeps some of the light, but most of what it takes comes back out white

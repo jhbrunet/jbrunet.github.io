@@ -1,5 +1,5 @@
 import { lensFor, shotAt } from './camera';
-import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, TURN_LIFE, type V3 } from './course';
+import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, mix, poleAt, sideOf, smooth, TURN_LIFE, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
@@ -27,6 +27,8 @@ export interface RunState {
   /** Seconds, for everything that moves by itself. */
   time: number;
   shot: Shot;
+  /** The same as the shutter opened, for what the snow smears. */
+  was: Shot;
   /** Which cloth hangs on a given turn's gate. */
   clothFor(turn: number): string;
 }
@@ -64,6 +66,14 @@ const STAND = 0.057;
 const SETBACK = -0.012;
 /** Half the ski's width underfoot. */
 const WAIST = 0.0335;
+/**
+ * How far above the soles the snow in front of the racer reaches, in metres. In the film the skis run under the snow
+ * from when they bite until just before the gate, and the boots stand clear of it all the way.
+ */
+const lidAt = (u: number) => {
+  const w = u - Math.floor(u);
+  return mix(mix(0.05, 0.17, smooth(0.08, 0.2, w)), mix(0.1, 0.03, smooth(0.53, 0.6, w)), smooth(0.32, 0.42, w));
+};
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
@@ -211,7 +221,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
     heights.forEach((t) => gl.deleteTexture(t));
     gl.bindTexture(gl.TEXTURE_2D, made.t);
     gl.generateMipmap(gl.TEXTURE_2D);
-    sharpen(gl);
+    sharpen(gl, 16);
     return made;
   };
   const tile = bake(tileP, TILE);
@@ -486,6 +496,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1i(veilP.u.uVideo, 1);
         gl.uniform1f(veilP.u.uSide, side || 1);
         gl.uniform1f(veilP.u.uFeet, CARD.y / CARD.h);
+        gl.uniform1f(veilP.u.uLid, lidAt(at));
         const from: V3 = [foot[0] - eye[0], foot[1] + PLATE - eye[1], foot[2] - eye[2]];
         const [sx, sy] = [(2 * deep) / (kx * CARD.w), (2 * deep) / (ky * CARD.h)];
         const middle = side < 0 ? CARD.w - CARD.x : CARD.x;
@@ -557,6 +568,14 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.uniform4f(q.uStillBox, STILL.x, 0, 1 / STILL.w, 1 / LAP);
       gl.uniform4f(q.uShadeBox, box[0], box[1], box[2], box[3]);
       gl.uniform1f(q.uSkiZ, foot[2]);
+      const { was } = state;
+      gl.uniform3f(q.uWasEye, was.eye[0], was.eye[1], was.eye[2] - lapZ);
+      gl.uniform3f(q.uWasR, ...was.right);
+      gl.uniform3f(q.uWasU, ...was.up);
+      gl.uniform3f(q.uWasF, ...was.ahead);
+      gl.uniform3f(q.uNowR, ...r);
+      gl.uniform3f(q.uNowU, ...up);
+      gl.uniform3f(q.uNowF, ...f);
       gl.uniform1f(q.uTime, time);
       show(snow);
 
