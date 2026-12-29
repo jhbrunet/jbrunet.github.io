@@ -257,30 +257,31 @@ const float SPEED=${f(COURSE.speed)},TURN=${f(TURN_LENGTH)},DOWN=${f(COURSE.spac
 vec4 row(float u,int k){float t=fract(u*.5)*1024.-.5,n=floor(t);vec4 A=texelFetch(uLine,ivec2(int(mod(n,1024.)),k),0),B=texelFetch(uLine,ivec2(int(mod(n+1.,1024.)),k),0);
  if(k==1){if(B.y<A.y-1.)B.y+=2.*DOWN;vec4 r=mix(A,B,t-n);if(n<0.)r.y-=2.*DOWN;r.y+=floor(u*.5)*2.*DOWN;return r;}return mix(A,B,t-n);}
 // how much snow the edges throw: next to nothing as they change, most from when they bite until past the gate
-float thrown(float u){float w=fract(u),a=smoothstep(.07,.24,w)*(1.-.72*smoothstep(.50,.74,w))*(1.-smoothstep(.80,1.,w))+.05;
+float thrown(float u){float w=fract(u),a=smoothstep(.05,.19,w)*(1.-.74*smoothstep(.57,.74,w))*(1.-smoothstep(.80,1.,w))+.05;
  return a*(.80+.20*sin(u*PI2*9.+1.)*sin(u*PI2*13.));}
 uniform sampler2D uTile;
 struct Bit{vec3 at,rel;float age,q,on,s,front,sheet;vec4 r,b;};
-Bit fly(vec4 i,float drag,float fall,vec3 lo,vec3 hi,float low){
- Bit o;float n=uU*TURN/SPEED/LIFE-i.x;o.age=fract(n)*LIFE;
+Bit fly(vec4 i,float drag,float fall,vec3 lo,vec3 hi,float low,float quick){
+ Bit o;float n=uU*TURN/SPEED/LIFE*quick-i.x;o.age=fract(n)*LIFE/quick;
  // new dice in every life
  vec4 r=fract(i.yzwy*vec4(1.,1.,1.,17.31)+mod(floor(n),LIVES)*vec4(.618034,.754878,.569841,.3819)),b=fract(r.yzwx*vec4(7.13,5.77,31.7,11.9)+r.wxyz*3.7);
  float ub=uU-o.age*SPEED/TURN;vec4 P=row(ub,1),S=row(ub,2);float s=P.w<0.?-1.:1.,bite=abs(P.w);
  vec3 F=vec3(sin(P.z),0.,cos(P.z)),O=vec3(-cos(P.z),0.,sin(P.z))*s;
  float much=thrown(ub);o.on=smoothstep(r.x*.92,r.x*.92+.08,much);
  // three in four come off the outside ski, most of them from under the boot back to the tail
- bool outer=(b.w<.74);vec2 ski=(s>0.)==outer?S.xy:S.zw;
- vec3 p=vec3(P.x+ski.x,0.,P.y+ski.y)+F*mix(-.86,.52,pow(b.x,1.25))+O*(.03+.05*b.y);p.y=ground(p.xz)+.01;
+ bool outer=(b.w<(quick>1.?.5:.70));vec2 ski=(s>0.)==outer?S.xy:S.zw;
+ vec3 p=vec3(P.x+ski.x,0.,P.y+ski.y)+F*(quick>1.?mix(-.62,1.02,b.x):mix(-.84,.92,pow(b.x,1.6)))+O*(quick>1.?.03+.05*b.y:-.05+.30*b.y*b.y);p.y=ground(p.xz)+.01;
  // a sheet: what goes out fast also goes up high
  float hard=mix(r.y*r.y,1.,low)*(.35+.65*bite);
- vec3 vel=O*mix(lo.x,hi.x,hard)+vec3(0.,mix(lo.y,hi.y,hard*r.z),0.)+F*mix(lo.z,hi.z,r.w);
+ float gust=smoothstep(.34,.66,textureLod(uTile,vec2(fract(ub*.125)*88.,.37),3.).b);
+ vec3 vel=O*mix(lo.x,hi.x,hard)*(.72+.45*gust)+vec3(0.,mix(lo.y,hi.y,hard*r.z)*(.55+.75*gust),0.)+F*mix(lo.z,hi.z,r.w);
  float q=(1.-exp(-drag*o.age))/drag;vec3 x=p+vel*q;x.y-=(o.age-q)/drag*9.81*fall;
  // the racer's wake stirs it
  vec3 w=vec3(sin(x.z*3.1+r.x*9.+o.age*7.),sin(x.x*4.3+r.y*9.+o.age*6.)*.6,sin(x.x*2.7+r.z*9.+o.age*5.));x+=w*q*(.25+.35*r.x);
  float h=ground(x.xz);o.on*=smoothstep(h-.03,h+.03,x.y);x.y=max(x.y,h+.004);
  vec4 N=row(uU,1);o.rel=vel*exp(-drag*o.age)-vec3(0.,9.81*fall*q,0.)-vec3(sin(N.z),0.,cos(N.z))*SPEED;
  // it leaves in gusts and strands, not evenly
- o.sheet=smoothstep(.30,.66,.6*textureLod(uTile,vec2(fract(ub*.125)*64.,hard*.55+(outer?0.:.5)),3.).b+.4*textureLod(uTile,vec2(fract(ub*.125)*176.,r.w*.4),2.).b);
+ o.sheet=(.45+.75*gust)*smoothstep(.36,.64,.6*textureLod(uTile,vec2(fract(ub*.125)*64.,hard*.55+(outer?0.:.5)),3.).b+.4*textureLod(uTile,vec2(fract(ub*.125)*176.,r.w*.4),2.).b);
  o.at=x;o.q=q;o.s=s;o.r=r;o.b=b;o.on*=smoothstep(1.0,2.6,length(x-uEye));o.front=smoothstep(.10,-.14,dot(x-uFoot,uAhead));return o;}
 // sun that reaches it: what lies along its ray is already on the shade map
 float sunny(vec3 p){if(uFlat.z>0.)return 1.;vec2 g=p.xz+CAST*max(p.y-ground(p.xz),0.),m=(g-uShadeBox.xy)*uShadeBox.zw;
@@ -289,11 +290,18 @@ float sunny(vec3 p){if(uFlat.z>0.)return 1.;vec2 g=p.xz+CAST*max(p.y-ground(p.xz
 export const CLOUD_VS = `${VS}
 const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec4 k;flat out vec2 seed;
-void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;
- if(mist){p=fly(i,4.6,.20,vec3(.2,.2,2.),vec3(4.6,4.6,8.),0.);r=.05+(.50+.80*p.b.y)*p.q;m=.0200/(r*r+.014);}
- else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.6,5.6,8.),0.);r=.012+.046*p.b.x*p.b.y+.085*p.q;m=.0030/(r*r+.0016);}
+void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low=fract(i.x*613.7)<.15;
+ // some of it never gets away: it boils up round the boots and the front of the skis while the edges hold
+ if(low){p=fly(i,3.,.6,vec3(.1,.15,6.),vec3(1.9,1.7,13.),0.,6.);r=.028+.075*p.b.y*p.b.z+.25*p.q;m=.0011/(r*r+.0012);}
+ else if(mist){p=fly(i,4.6,.20,vec3(.2,.2,2.),vec3(4.6,4.6,8.),0.,1.);r=.05+(.50+.80*p.b.y)*p.q;m=.0200/(r*r+.014);}
+ else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.6,5.6,8.),0.,1.);r=.012+.046*p.b.x*p.b.y+.085*p.q;m=.0030/(r*r+.0016);}
  r=max(r,length(p.at-uEye)*uPix*1.3);
- float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.12+1.75*p.sheet);
+ float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.08+2.0*p.sheet);
+ if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
+ // and none of it hangs like fog in front of the suit: where the eye sees it, at the racer's own distance
+ vec4 N=row(uU,1);vec3 out_=vec3(-cos(N.z),0.,sin(N.z))*(N.w<0.?-1.:1.);
+ vec3 see=uEye+(p.at-uEye)*dot(uFoot-uEye,uAhead)/max(dot(p.at-uEye,uAhead),.3)-uFoot;
+ fade*=1.-.97*p.front*smoothstep(.20,.42,see.y-r*.3)*smoothstep(.55,.20,dot(see,out_));
  float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
  k=vec4(m*fade,p.front,sunny(p.at),mist?1.:0.);seed=p.r.xy*17.;
  gl_Position=fade*m>.002?land(p.at+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
@@ -302,7 +310,7 @@ export const CLOUD_FS = `${FS}
 in vec2 v;flat in vec4 k;flat in vec2 seed;uniform sampler2D uTile;uniform vec4 uFlat;
 void main(){float r=dot(v,v);if(r>1.)discard;float a=(1.-r)*(1.-r);
  float n=texture(uTile,v*(k.w>.5?.10:.13)+seed).b;a*=smoothstep(k.w>.5?.12:.40,k.w>.5?.95:.92,n+(1.-r)*.38);a*=k.x*(k.w>.5?1.:1.5);
- if(uFlat.z>0.){o=vec4((1.-exp(-a*1.3))*.5);return;}
+ if(uFlat.z>0.){o=vec4((1.-exp(-a*1.1))*.34);return;}
  o=vec4(a*k.y,a*(1.-k.y),a*k.z,a);}`;
 
 /** Lays the cloud over the picture, at the racer's own distance, and lights it from the sun's side. */
@@ -324,7 +332,7 @@ void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;if(t<.004)discard
 export const GRAIN_VS = `${VS}
 const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec3 k;
-void main(){Bit p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.);
+void main(){Bit p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.,1.);
  float d=length(p.at-uEye),r=.0012+.0050*pow(p.b.y,9.),px=d*uPix*.62,w=max(r,px);
  vec2 e=vec2(dot(p.rel,uR),dot(p.rel,uTop))*.0011;float l=length(e);vec2 x=l>.0001?e/l:vec2(1.,0.);l=max(l,w);
  float side=uLayer>.5?p.front:1.-p.front;
