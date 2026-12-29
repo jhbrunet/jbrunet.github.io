@@ -203,18 +203,19 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
 export const CLOTH_VS = `${VS}${LEAN}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;
+in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;uniform float uTorn;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
  return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
-// a point of the cloth: each edge goes with its pole, and what is slack between them blows out
-vec3 hang(vec2 q){float y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w);vec3 up=vec3(0.,y,0.),go=lean(up,uBow)-up,held=lean(up,uTow)-up;
- // cloth does not stretch: where the pole goes further than it reaches, it slips along
- vec3 to=uX*uSize.x*(1.-2.*uSize.w)+go-held;float far=length(to)/uSize.x,slack=smoothstep(.06,.7,length(go)/uSize.x);to*=min(1.,1.04/far);
+// a point of the cloth: each edge goes with its pole, and what is slack between them blows out. uTorn: seconds since
+// it began to tear off the pole that stands, from the top down; then that edge is whipped to the snow beside the other
+vec3 hang(vec2 q){float w=uSize.x,y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w),free=smoothstep(0.,1.,(uTorn-(1.-q.y)*.03)/.12);
+ vec3 up=vec3(0.,y,0.),way=uX*(2.*uSize.w-1.),near=lean(up,uBow),far=way*w+lean(up,uTow);
+ vec3 lie=near+(way*.86-vec3(0.,0.,.42))*w*.54;lie.y=.05+.3*exp(-13.*max(uTorn-.06,0.));far=mix(far,lie,free);
+ float tight=length(near-far)/w,slack=smoothstep(.06,.7,length(near-up)/w),loose=slack*sin(own*3.14159),run=q.y*(1.-.55*own);
  // out of the cloth: level while it hangs, straight up once it lies on the snow
- vec3 n=normalize(cross(uX,up+.5*(go+held)));
- // hauled down by one corner it hangs in folds that run to that corner, and its loose middle sags
- float loose=slack*sin(own*3.14159),run=q.y*(1.-.55*own);
- vec3 p=uO+uX*uSize.x*uSize.w+up+held+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7)))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);
+ vec3 n=normalize(cross(uX,mix(mix(lean(up,uTow),near,free),near,own)));
+ // it hangs in folds that run to the corner that hauls at it, its middle sags, and torn off it lands crumpled
+ vec3 p=uO+uX*w*(1.-uSize.w)+mix(far,near,own)+n*(wave(q)+.42*w*max(1.-tight,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7))+free*(1.-own)*(.03+.05*exp(-9.*max(uTorn-.1,0.)))*sin(own*11.-uTime*9.+q.y*4.))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);
  p.y=max(p.y,uO.y+.03);return p;}
 void main(){v=vec2(a.x,1.-a.y);const float e=.02;vec3 p=hang(a);
  lit=max(dot(normalize(cross(hang(a+vec2(0.,e))-p,hang(a+vec2(e,0.))-p)),SUN),0.);
