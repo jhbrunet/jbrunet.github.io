@@ -90,9 +90,28 @@ function unpack(file: ArrayBuffer): Track {
 /** How many samples are on their way at any time. Few, since every open picture takes one of the decoder's own. */
 const IN_HAND = 9;
 
+/** Some browsers decode, but do not take a decoded picture as a texture. */
+function takesPictures() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const dot = document.createElement('canvas');
+  dot.width = dot.height = 2;
+  if (!gl || !dot.getContext('2d')) return false;
+  const picture = new VideoFrame(dot, { timestamp: 0 });
+  try {
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    return gl.getError() === gl.NO_ERROR;
+  } catch {
+    return false;
+  } finally {
+    picture.close();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
 /** Decodes the clip picture by picture, over and over. Null where the browser cannot. */
 async function decoded(src: string): Promise<Reel | null> {
-  if (!('VideoDecoder' in window)) return null;
+  if (!('VideoDecoder' in window) || !takesPictures()) return null;
   const { samples, width, height, ...track } = unpack(await (await fetch(src)).arrayBuffer());
   const config: VideoDecoderConfig = { ...track, codedWidth: width, codedHeight: height };
   if (!(await VideoDecoder.isConfigSupported(config)).supported) return null;

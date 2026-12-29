@@ -26,6 +26,8 @@ const OPEN_AT = { wide: 0.56, phone: 0.56 };
 const MEDIA = '/media/supporters/';
 /** Seconds of the run that one picture gathers light at full speed. Far less while it plays slowly, as from a fast camera. */
 const SHUTTER = 0.6 / 60;
+/** Seconds without a new picture before the still one takes over. */
+const PATIENCE = 4;
 
 /** Builds the run and draws its first frame. Null when the browser cannot. */
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
@@ -80,6 +82,7 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   let shown = opening;
   /** How far the clock is ahead of that picture, in pictures. */
   let due = 0;
+  let waited = 0;
   let told = '';
   let aspect = 1.6;
   let ratio = 1;
@@ -130,9 +133,13 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
     // screen's own beat, so that a refresh a little early or late never costs or doubles a picture.
     due = due * 0.95 + clamp(real, 0, 0.1) * FPS;
     const steps = Math.floor(due + 0.5);
+    waited += clamp(real, 0, 0.1);
     if (steps > 0) {
       due -= steps;
-      if (show(shown + steps)) draw();
+      if (show(shown + steps)) {
+        waited = 0;
+        draw();
+      } else if (waited > PATIENCE) return fail();
     }
 
     // Too heavy for this screen: fewer pixels first, then the still picture.
@@ -156,6 +163,7 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
       frames = 0;
       slow = 0;
       due = 0;
+      waited = 0;
       reel.play();
       raf = requestAnimationFrame(tick);
     } else if (!on && raf) {
