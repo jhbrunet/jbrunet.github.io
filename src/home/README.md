@@ -33,7 +33,7 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   `gateArt.ts` prints the cloths; `engine.ts` and `shaders.ts` draw; `stage.ts` plays the clip; `SupportersRun.tsx`
   loads all of it near the screen.
 - `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
-  the bottom half, 184 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
+  the bottom half, 144 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
   The skis are drawn, not filmed: `BOOTS` in `pose.ts` says where the boots are in each frame. A new clip needs a new table.
 - `alps*.webp` is the view down the valley. Its relief comes from swisstopo's elevation data: **the credit under the
   run has to stay**. `trees*.webp` (trees and rocks), `snow-*.webp` and `lift.bin` (pylon and chair) are our own

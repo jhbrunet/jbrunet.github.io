@@ -90,8 +90,9 @@ void main(){
  float close=smoothstep(.034,.004,px);
  // fresh corduroy, worn down to hard snow along the racing line and wherever people have been
  vec4 L=line(p.y);float off=p.x-L.x,worn=max(exp(-off*off/4.2),smoothstep(.44,.66,D.a)*.8);
- vec4 R=texture(uRelief,p/2.),Q=texture(uRelief,p.yx/vec2(4.,4.6)+.4),V=texture(uRelief,p/vec2(10.4,13.)+.2);
- vec2 d=mix(R.rg*.66,R.ba*.66+Q.ab*.50,worn)+V.ba*1.;
+ vec4 R=.25*(texture(uRelief,p/2.)+texture(uRelief,p/2.+vec2(.0,.0113))+texture(uRelief,p/2.-vec2(.0,.0171))+texture(uRelief,p/2.+vec2(0.,.0307))),Q=texture(uRelief,p.yx/vec2(4.,4.6)+.4),V=texture(uRelief,p/vec2(10.4,13.)+.2);
+ // (the ridges are a hand's width apart in life; past a few metres they are finer than a pixel)
+ vec2 d=mix(R.rg*.62*smoothstep(.017,.006,px),R.ba*.66+Q.ab*.50,worn)+V.ba*1.;
  // passes of the groomer: long shallow seams
  float seam=abs(fract(p.x/4.6+.2)-.5)*4.6;d.x+=smoothstep(.16,.0,seam)*.16*(1.-worn);
  d.y+=(texture(uTile,vec2(.31,p.y/52.)).a-.5)*.13;
@@ -175,12 +176,16 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
   float front=z-x*1.6,back=z+x*1.6;
   float dark=smoothstep(.36+w,.36-w,front)*smoothstep(-.38-w,-.38+w,back)+smoothstep(.93-w,.93+w,front)+smoothstep(-.76+w,-.76-w,back);
   c=mix(c,vec3(.014,.015,.018)*(1.+.6*step(.5,fract((x+z)*70.))),min(dark,1.));
+  // a dark spine down the red, the sheet turning away at its sides, and the snow that always sticks to it
+  c=mix(c,vec3(.02,.02,.024),smoothstep(.0085+w,.0085-w,abs(x-.004))*.9);c*=1.-120.*x*x;
   float l=min(min(abs(front-.375),abs(back+.395)),min(abs(front-.915),abs(back+.745)));
-  c=mix(c,vec3(.88),smoothstep(.007+w,.007-w,l));}
+  c=mix(c,vec3(.88),smoothstep(.0055+w,.0055-w,l));
+  float dust=sin(z*23.+sin(x*70.)*1.7)*sin(z*9.1+1.3)+.5*sin(z*61.+x*140.);c=mix(c,vec3(.72,.76,.84),smoothstep(.35,1.3,dust)*.16);}
  float s=max(dot(n,SUN),0.);vec3 h=normalize(SUN+v);
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
+ if(uSki>0.)l+=SKYLIGHT*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
  o=vec4(show(air(tone(l),dist)),1.);}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
@@ -223,7 +228,7 @@ void main(){
  // A thread thinner than a pixel gets fainter, not wider.
  vec2 hw=max(vec2(.036),w*.55);vec2 thin=(1.-smoothstep(max(hw-w*.5,0.),hw+w*.5,l))*min(vec2(1.),.045/hw);float far=smoothstep(.35,.9,max(w.x,w.y));
  float f=sin(v.x*2.9+seed*4.7+v.y*(.9+.7*sin(seed*3.1)))*.5+.5+.12*sin(v.x*9.+v.y*2.);float fold=pow(clamp(f,0.,1.),14.);
- float mesh=mix(1.-(1.-thin.x)*(1.-thin.y),.15,far);mesh=mesh+(1.-mesh)*fold*.22;
+ float mesh=mix(1.-(1.-thin.x)*(1.-thin.y),.15,far);mesh=mesh+(1.-mesh)*fold*.05;
  float px=fwidth(v.y)*.7;float rope=smoothstep(.016+px,.016-px*.3,abs(v.y-.03))+smoothstep(.018+px,.018-px*.3,abs(v.y-1.93));
  float x=1.-abs(fract(v.x*.5)-.5)*2.;x*=1.;float py=fwidth(v.x)*.7;float post=smoothstep(.017+py,.017-py*.3,x)*step(.0,v.y);
  float a=max(mesh*.92,min(rope,1.));vec3 c=mix(vec3(.80,.085,.045),vec3(.60,.045,.03),max(min(rope,1.),fold*.6));
@@ -242,7 +247,13 @@ in vec2 v;uniform sampler2D uVideo;uniform float uSide;uniform vec4 uFlat;
 void main(){vec2 p=vec2(uSide>0.?v.x:1.-v.x,clamp(v.y,.003,.997)*.5);
  float a=clamp(1.02-1.03*texture(uVideo,p+vec2(0.,.5)).r,0.,1.);
  if(uFlat.z>0.){o=vec4(smoothstep(.2,.8,a)*.95);return;}
- vec3 c=max(texture(uVideo,p).rgb-.012,0.);
+ vec2 t=.9/vec2(textureSize(uVideo,0));vec3 c=texture(uVideo,p).rgb;
+ // a little of the lens's softness taken back
+ c+=.45*(c-.25*(texture(uVideo,p+vec2(t.x,0.)).rgb+texture(uVideo,p-vec2(t.x,0.)).rgb+texture(uVideo,p+vec2(0.,t.y)).rgb+texture(uVideo,p-vec2(0.,t.y)).rgb));
+ c=max(c-.012,0.);
+ // the hill's own light: the sun over the left shoulder, blue shade on the right
+ float r=.012*uSide,e=texture(uVideo,p+vec2(-r,.5)).r-texture(uVideo,p+vec2(r,.5)).r;
+ c*=1.+max(e,0.)*vec3(.55,.46,.30);c+=a*max(-e,0.)*vec3(.016,.030,.060);
  o=vec4(min(c,vec3(a)),a);}`;
 
 /**
@@ -260,11 +271,11 @@ void main(){float now=uU*TURN/SPEED,age=fract(now/LIFE-i.x)*LIFE;float ub=uU-age
  vec3 F=vec3(sin(P.z),0.,cos(P.z)),O=vec3(-cos(P.z),0.,sin(P.z))*s;
  float b=fract(i.z*7.13),c=fract(i.w*5.77),g=fract(i.z*31.7+i.w*3.1);grain=step(.72,g);
  vec3 p=vec3(P.x,0.,P.y)+O*(uHalf+.06)+F*(-.80+1.15*b);p.y=ground(p.xz)+.02;
- vec3 vel=O*(1.1+6.2*i.z*i.z*bite)+F*(2.6+3.4*c)+vec3(0.,.6+3.6*i.w*i.w*bite,0.);
+ vec3 vel=O*(1.1+6.2*i.z*i.z*bite)+F*(2.6+3.4*c)+vec3(0.,.5+2.5*i.w*i.w*bite,0.);
  float k=mix(4.2,1.7,grain),q=(1.-exp(-k*age))/k;vec3 x=p+vel*q;x.y-=(age-q)/k*9.81*mix(.42,1.,grain);
  float low=ground(x.xz);float fell=smoothstep(low-.02,low+.05,x.y);x.y=max(x.y,low+.01);
- float d=length(x-uEye);float r=grain>.5?max(.003+.008*c*c,d*uPix*.55):.05+.62*q*(.6+.8*b);
- fade=on*fell*smoothstep(0.,.03,age)*pow(1.-age/LIFE,1.6)*(grain>.5?.95:.62);seed=i.x*37.;v=a*2.-1.;
+ float d=length(x-uEye);float r=grain>.5?max(.002+.004*c*c,d*uPix*.45):.05+.62*q*(.6+.8*b);
+ fade=on*fell*smoothstep(0.,.03,age)*pow(1.-age/LIFE,1.6)*(grain>.5?.7:.62);seed=i.x*37.;v=a*2.-1.;
  float t=i.x*40.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*v;
  gl_Position=fade>.003&&(uLayer<0.||uLayer==grain)?land(x+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
 

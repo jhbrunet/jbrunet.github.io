@@ -22,8 +22,8 @@ export const COURSE = {
   heading: 0.5585,
   /** Metres per second: 58 km/h, a club giant slalom. */
   speed: 16,
-  /** The hill drops this much, in radians: 17 degrees, a red run. */
-  slope: 0.297,
+  /** The hill drops this much, in radians: 16 degrees, a red run. */
+  slope: 0.28,
   /** From the skis to the turning pole, at the gate. The body leans in over that gap. */
   clearance: 1.72,
   /** The whole setting comes round again after this many turns. */
@@ -31,8 +31,8 @@ export const COURSE = {
   gravity: 9.81,
 };
 
-/** How much slower than life the run plays, so that a gate can be read: the clip's 184 frames, one to a screen refresh. */
-export const TURN_SECONDS = 184 / 60;
+/** How much slower than life the run plays, so that a gate can be read: the clip's 144 frames, one to a screen refresh. */
+export const TURN_SECONDS = 144 / 60;
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;

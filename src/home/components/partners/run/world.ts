@@ -73,7 +73,6 @@ export function forest(): number[] {
   strip(100, 70, 110, 12, 20, -2);
   const rock = (cell: number, x: number, z: number, wide: number, flip: number) =>
     out.push(x, ground(x, z) - 0.05 * wide, z, wide / 1.6, 8 + cell, flip, 0.92, 1.6);
-  rock(0, -20.5, LAP * 0.16, 9, 1);
   rock(2, -17.5, LAP * 0.43, 7, -1);
   rock(1, -21, LAP * 0.7, 10, 1);
   rock(2, 18.5, LAP * 0.31, 7, 1);
@@ -184,15 +183,15 @@ export async function unpackLift(url: string): Promise<[Shape, Shape] | null> {
   }
 }
 
-/** One giant-slalom ski, lying along z with its middle under the boot: 1.88 m, a 30 m sidecut and a turned-up tip. */
+/** One giant-slalom ski, lying along z with its middle under the boot: 1.93 m, a 30 m sidecut and a turned-up tip. */
 export function skiShape(): Shape {
   const solid = new Solid();
   const LONG = 44;
-  const [tail, tip] = [-0.84, 1.04];
+  const [tail, tip] = [-0.865, 1.065];
   const half = (z: number) => {
     const q = (z - 0.02) / 0.9;
     const cut = 0.0335 + 0.0175 * Math.min(1, q * q) * (z > 0 ? 1.12 : 0.82);
-    const round = z > 0.88 ? Math.sqrt(Math.max(0, 1 - ((z - 0.88) / 0.162) ** 2)) : z < -0.78 ? Math.sqrt(Math.max(0, 1 - ((-0.78 - z) / 0.075) ** 2)) : 1;
+    const round = z > 0.905 ? Math.sqrt(Math.max(0, 1 - ((z - 0.905) / 0.162) ** 2)) : z < -0.79 ? Math.sqrt(Math.max(0, 1 - ((-0.79 - z) / 0.076) ** 2)) : 1;
     return cut * round;
   };
   const rise = (z: number) => (z > 0.8 ? 0.62 * (z - 0.8) ** 2 + 0.5 * (z - 0.8) ** 3 : z < -0.76 ? 0.9 * (z + 0.76) ** 2 : 0);
