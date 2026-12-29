@@ -180,7 +180,10 @@ void main(){vec4 t=texture(uTrees,v,-.6);
 const LEAN = `
 vec3 lean(vec3 p,vec4 b){if(p.y<=0.)return p;float y=p.y,t=mix(b.z,b.w,min(y*.5,1.));p.xz+=b.xy*y*sin(t);p.y=y*cos(t);return p;}`;
 
-/** Painted solids: poles, pylons, chairs. uTo places them; uBow leans a pole that was hit. */
+/**
+ * Painted solids: poles, pylons, chairs. uTo places them; uBow leans a pole that was hit. A gate right up against the
+ * camera dissolves, as a thing too near to be in focus does, so it never wipes the racer out.
+ */
 export const SOLID_VS = `${VS}${LEAN}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;flat out int paint;flat out vec3 tint;out float dist;
 uniform mat4 uTo;uniform vec4 uBow;uniform float uLapZ;
@@ -197,18 +200,20 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
- o=vec4(show(air(tone(l),dist)),1.);}`;
+ o=vec4(show(air(tone(l),dist)),smoothstep(1.4,2.7,dist));}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
 export const CLOTH_VS = `${VS}${LEAN}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow;
+in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
  return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
 // a point of the cloth: one edge goes with the pole that leans, the other stays, and what is slack between them blows out
-vec3 hang(vec2 q){float y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w);vec3 n=vec3(-uX.z,0.,uX.x),go=lean(vec3(0.,y,0.),uBow)-vec3(0.,y,0.);
+vec3 hang(vec2 q){float y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w);vec3 n=vec3(-uX.z,0.,uX.x),up=vec3(0.,y,0.),go=lean(up,uBow)-up,held=lean(up,uTow)-up;
  // cloth does not stretch: where the pole goes further than it reaches, it slips along
- vec3 to=uX*uSize.x*(1.-2.*uSize.w)+go;float far=length(to)/uSize.x;to*=min(1.,1.04/far);
- return uO+uX*uSize.x*uSize.w+vec3(0.,y,0.)+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159));}
+ vec3 to=uX*uSize.x*(1.-2.*uSize.w)+go-held;float far=length(to)/uSize.x,slack=smoothstep(.06,.7,length(go)/uSize.x);to*=min(1.,1.04/far);
+ // hauled down by one corner it hangs in folds that run to that corner, and its loose middle sags
+ float loose=slack*sin(own*3.14159),run=q.y*(1.-.55*own);
+ return uO+uX*uSize.x*uSize.w+up+held+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7)))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);}
 void main(){v=vec2(a.x,1.-a.y);const float e=.02;vec3 p=hang(a);
  lit=max(dot(normalize(cross(hang(a+vec2(0.,e))-p,hang(a+vec2(e,0.))-p)),SUN),0.);
  dist=length(p-uEye);gl_Position=land(p);}`;
@@ -218,7 +223,7 @@ in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;
 void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
  float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
  vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
- o=vec4(show(air(tone(c),dist)),a);}`;
+ o=vec4(show(air(tone(c),dist)),a*smoothstep(1.4,2.7,dist));}`;
 
 /** Safety net, posts and lift cable: thin things, drawn as how much of each pixel they cover. */
 export const NET_VS = `${VS}
@@ -319,7 +324,7 @@ void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low
  else{p=fly(i,2.5,.80,vec3(.3,.3,2.),vec3(7.2,3.6,8.),0.,1.);r=.010+.036*p.b.x*p.b.y+.075*p.q;m=.0021/(r*r+.0016);}
  r=max(r,length(p.at-uEye)*uPix*1.3);
  float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.08+2.0*p.sheet);
- if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
+ if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-.5*smoothstep(.25,.33,w)-.5*smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
  float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
  k=vec4(m*fade,p.front,sunny(p.at),mist?1.:0.);seed=p.r.xy*17.;
  gl_Position=fade*m>.002?land(p.at+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
@@ -328,7 +333,7 @@ export const CLOUD_FS = `${FS}
 in vec2 v;flat in vec4 k;flat in vec2 seed;uniform sampler2D uTile;uniform vec4 uFlat;
 void main(){float r=dot(v,v);if(r>1.)discard;float a=(1.-r)*(1.-r);
  float n=texture(uTile,v*(k.w>.5?.10:.13)+seed).b;a*=smoothstep(k.w>.5?.12:.40,k.w>.5?.95:.92,n+(1.-r)*.38);a*=k.x*(k.w>.5?1.:1.5);
- if(uFlat.z>0.){o=vec4((1.-exp(-a*1.1))*.34);return;}
+ if(uFlat.z>0.){o=vec4((1.-exp(-a*1.1))*.22);return;}
  o=vec4(a*k.y,a*(1.-k.y),a*k.z,a);}`;
 
 /** Lays the cloud over the picture, at the racer's own distance, and lights it from the sun's side. */
@@ -347,7 +352,7 @@ void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;
  // the snow between here and the sun keeps some of the light, but most of what it takes comes back out white
  float n1=texture(uCloud,v+uSun*.035).a,n2=texture(uCloud,v+uSun*.08).a,n3=texture(uCloud,v+uSun*.16).a,n4=texture(uCloud,v+uSun*.30).a,s=n1*.5+n2*.6+n3*.6+n4*.6;
  float relief=(C.a-n1)/(C.a+n1+.15)+.8*(C.a-n2)/(C.a+n2+.15)+.5*(C.a-n3)/(C.a+n3+.2);
- float lit=L*clamp(.42+.56/(1.+s*.30)+.70*relief,.14,1.2);
+ float lit=L*clamp(.45+.56/(1.+s*.25)+.54*relief,.30,1.2);
  vec3 c=.93*(SUNLIGHT*.80*lit+SKYLIGHT*(.92+.12*relief));
  o=vec4(show(tone(c))*a,a);}`;
 

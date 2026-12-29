@@ -72,7 +72,7 @@ const WAIST = 0.0335;
  */
 const lidAt = (u: number) => {
   const w = u - Math.floor(u);
-  return mix(mix(0.05, 0.17, smooth(0.08, 0.2, w)), mix(0.1, 0.03, smooth(0.53, 0.6, w)), smooth(0.32, 0.42, w));
+  return mix(mix(0.05, 0.07, smooth(0.08, 0.2, w)), mix(0.04, 0.03, smooth(0.53, 0.6, w)), smooth(0.25, 0.34, w));
 };
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
@@ -81,7 +81,12 @@ const AHEAD = 6;
  * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, down after
  * `fall`, held there while the body goes by, then up again. `late` is how long its top hangs back.
  */
-const KNOCK = { early: 0.012, fall: 0.14, late: 0.028, hold: 0.29, lean: 1.2, out: 0.74, down: 0.673 };
+const KNOCK = { early: 0.03, fall: 0.14, late: 0.028, hold: 0.29, lean: 1.2, out: 0.74, down: 0.673 };
+/** The other pole is only pulled by the cloth: a little over, a little later, and it rings longer. */
+function towAt(since: number) {
+  if (since <= 0) return 0;
+  return 0.15 * (1 - Math.exp(-14 * since)) * Math.exp(-2.2 * since) * (0.75 + 0.25 * Math.cos(16 * since));
+}
 function knockAt(since: number) {
   if (since <= 0) return 0;
   const p = clamp(since / KNOCK.fall);
@@ -138,7 +143,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   };
   const sheet = grid(120, 150, across, (t) => -2 + 22 * t + 420 * t ** 3);
   const snow = mesh(gl, { data: sheet.data, sizes: [2], index: sheet.index });
-  const clothGrid = grid(18, 10);
+  const clothGrid = grid(40, 28);
   const cloth = mesh(gl, { data: clothGrid.data, sizes: [2], index: clothGrid.index });
   const flat = grid(1, 1);
   const card = mesh(gl, { data: flat.data, sizes: [2], index: flat.index });
@@ -412,6 +417,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         // The racer's arms meet the inside pole: it goes over the way they go, lets them by, then springs up and rings.
         const since = (at - turn - GATE_AT) * TURN_LIFE + KNOCK.early;
         const bow = [s * KNOCK.out, KNOCK.down, knockAt(since), knockAt(since - KNOCK.late)] as const;
+        const tow = [-s * 0.6, 0.8, towAt(since - 0.05), towAt(since - 0.03)] as const;
+        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
@@ -419,7 +426,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
           const z = post.z + dir[2] * k * GATE.wide;
-          gl.uniform4f(q.uBow, bow[0], bow[1], bow[2] * (1 - k), bow[3] * (1 - k));
+          gl.uniform4f(q.uBow, ...(k ? tow : bow));
           gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
           show(pole, 1);
         }
@@ -434,8 +441,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uTime, time + turn * 3.1);
         gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
         gl.uniform4f(q.uBow, ...bow);
-        // The hem is cut out of the print: let the edge fade over its last pixel.
-        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform4f(q.uTow, ...tow);
+        // (The hem is cut out of the print: this lets its edge fade over the last pixel.)
         show(cloth);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       };
