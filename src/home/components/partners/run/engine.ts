@@ -48,7 +48,7 @@ export interface RunPictures {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const paints = (...hex: string[]) => new Float32Array([...hex, ...Array<string>(7 - hex.length).fill('#000000')].flatMap(rgb));
 const PAINT = {
-  ski: paints('#000000', '#d0131b', '#17181b', '#d4d7dc', '#1a1b1e', '#b51b19', '#8d9196'),
+  ski: paints('#000000', '#d0131b', '#0e0f11', '#d4d7dc', '#1a1b1e', '#b51b19', '#8d9196'),
   red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
   blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
 };
@@ -60,31 +60,35 @@ const STILL = { x: -45, w: 90 };
 const GRAINS = 2200;
 /** The boots stand this high above the snow, on their plates. */
 const PLATE = 0.045;
-/** From the middle of the ski's base up to the boot's sole, and how far behind the ski's own origin that is. */
-const STAND = 0.057;
-const SETBACK = -0.012;
-/** Half the ski's width underfoot. */
+/** Half the ski's width underfoot, how deep its edge cuts at full lean, and how far the snow may move it along the line of sight. */
 const WAIST = 0.0335;
+const BITE = 0.015;
+const NEARBY = 0.35;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
 /**
- * Puts a ski under its boot. The boot is a picture, so what is known is the line of sight through its sole:
- * the ski slides along that line until its lower edge is in the snow. That way it can never leave the boot.
+ * Puts a ski under its boot. Boot and ski are both read off the film, so what is known is the line of sight to
+ * each of them; how far away the ski is follows from the snow, which its lower edge has to touch.
  */
-export function standOn(k: Ski, foot: V3, eye: V3, right: V3, up: V3) {
-  const gaze = Math.atan2(foot[0] - eye[0], foot[2] - eye[2]);
-  const [sh, ch] = [Math.sin(gaze + k.face), Math.cos(gaze + k.face)];
-  const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
-  const sole = [0, 1, 2].map((i) => foot[i] + right[i] * k.x + up[i] * (PLATE + k.y));
-  const normal = [ch * sr, cr, -sh * sr];
-  const c = [sole[0] - normal[0] * STAND + sh * SETBACK, sole[1] - normal[1] * STAND, sole[2] - normal[2] * STAND + ch * SETBACK];
-  const sight = [0, 1, 2].map((i) => sole[i] - eye[i]);
+export function standOn(k: Ski, foot: V3, { eye, right, up }: Pick<Shot, 'eye' | 'right' | 'up'>): V3 {
+  const c = [0, 1, 2].map((i) => foot[i] + right[i] * k.x + up[i] * (PLATE + k.y));
+  const sight = c.map((v, i) => v - eye[i]);
   const long = Math.hypot(sight[0], sight[1], sight[2]);
-  const rest = () => ground(c[0], c[2]) + WAIST * Math.abs(sr) - 0.01;
-  const slide = clamp(((rest() - c[1]) / sight[1]) * long, -0.4, 0.4) / long;
-  for (let i = 0; i < 3; i += 1) c[i] += sight[i] * slide;
-  return { x: c[0], y: rest(), z: c[2], sh, ch, sr, cr };
+  const off = ground(c[0], c[2]) + (WAIST - BITE) * Math.abs(Math.sin(k.roll)) - c[1];
+  // (looking along the snow, a hair's height is a long way: so never far)
+  const slide = (NEARBY * Math.tanh(((off / sight[1]) * long) / NEARBY)) / long;
+  return [c[0] + sight[0] * slide, c[1] + sight[1] * slide, c[2] + sight[2] * slide];
+}
+
+/** The ski's own axes, across, up and along, against the camera's: a turn, a climb, and a roll about itself. */
+function axes(k: Ski, { right, up, ahead }: Shot) {
+  const [s, c, sp, cp] = [Math.sin(k.face), Math.cos(k.face), Math.sin(k.pitch), Math.cos(k.pitch)];
+  const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
+  const across: V3 = [c * cr + s * sp * sr, -cp * sr, -s * cr + c * sp * sr];
+  const above: V3 = [c * sr - s * sp * cr, cp * cr, -s * sr - c * sp * cr];
+  const along: V3 = [s * cp, sp, c * cp];
+  return [across, above, along].map((v) => [0, 1, 2].map((i) => right[i] * v[0] + up[i] * v[1] + ahead[i] * v[2]));
 }
 
 export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPictures): Promise<RunEngine | null> {
@@ -215,8 +219,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
     const walk = Array.from({ length: 1400 }, (_, i) => {
       const u = -0.15 + (i / 1400) * 2.3;
       const { x, z } = lineAt(u);
-      const { eye: e, right, up } = shotAt(u, lens, ground, 1.6);
-      return [{ x, z }, ...skisAt(u).map((k) => standOn(k, [x, ground(x, z), z], e, right, up))].map((p) => ({ x: p.x, z: p.z, u }));
+      const from = shotAt(u, lens, ground, 1.6);
+      return [[x, 0, z], ...skisAt(u).map((k) => standOn(k, [x, ground(x, z), z], from))].map((p) => ({ x: p[0], z: p[2], u }));
     });
     const on = [0, 0, 0];
     const pass = (k: number, z: number) => {
@@ -405,25 +409,27 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform3fv(q.uPaint, PAINT.ski);
         gl.uniform1f(q.uGloss, 0.55);
         gl.uniform1f(q.uSki, 1);
-        gl.uniform1f(q.uNear, 0.3);
+        gl.uniform1f(q.uNear, 0.6);
+        // The film was shot from far away: near and far end of the ski look the same size, as on the racer's card.
+        gl.uniform3f(q.uFoot, ...foot);
+        gl.uniform4f(q.uLens, f[0], f[1], f[2], 1);
         gl.uniform1f(q.uLapZ, 0);
         bind(0, skiTexture);
         gl.uniform1i(q.uSheet, 0);
         skisAt(frame).forEach((k, i) => {
-          const { x, y, z, sh: s, ch: c, sr, cr } = standOn(k, foot, eye, r, up);
+          const at_ = standOn(k, foot, { eye, right: r, up });
+          const [across, above, along] = axes(k, shot);
+          const deep = dot([at_[0] - foot[0], at_[1] - foot[1], at_[2] - foot[2]], f);
+          const place = foot.map((v, j) => v + r[j] * k.x + up[j] * (PLATE + k.y) + f[j] * deep);
           gl.uniform1f(q.uHalf, i);
           // On its edge the ski bends into the arc it cuts.
-          gl.uniform1f(q.uBend, 0.5 * Math.abs(bendAt(at) * sr));
+          gl.uniform1f(q.uBend, 0.5 * Math.abs(bendAt(at) * Math.sin(k.roll)));
           gl.uniform3f(q.uBow, 0, 0, 0);
-          gl.uniformMatrix4fv(q.uTo, false, [
-            c * cr, -sr, -s * cr, 0,
-            c * sr, cr, -s * sr, 0,
-            s, 0, c, 0,
-            x, y, z, 1,
-          ]);
+          gl.uniformMatrix4fv(q.uTo, false, [...across, 0, ...above, 0, ...along, 0, ...place, 1]);
           show(part, 1);
         });
         gl.uniform1f(q.uBend, 0);
+        gl.uniform4f(q.uLens, 0, 0, 0, 0);
         gl.uniform1f(q.uNear, 0);
       };
 

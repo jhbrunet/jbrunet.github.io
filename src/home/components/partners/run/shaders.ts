@@ -31,7 +31,8 @@ vec3 show(vec3 c){return pow(clamp(c,0.,1.),vec3(1./2.2));}`;
 const GROUND = `
 float ground(vec2 p){float x=p.x,z=p.y*K,l=max(-12.6-x,0.),r=max(x-13.4,0.),q=max(r-24.,0.);
  float lumps=sin(x*.31+z*3.)*sin(z*7.+x*.17)+.5*sin(x*.71-z*9.+1.7)*sin(z*5.+x*.43);
- return .17*sin(z*2.)+.07*sin(z*5.+1.3)+.52*l*l/(l+7.)-.16*r*r/(r+9.)+.62*q*q/(q+16.)+lumps*(min(l*.09,1.5)+min(r*.05,.9));}`;
+ float roll=.011*sin(z*8.)+.002*cos(z*8.)+.011*sin(z*16.)+.013*cos(z*16.)+.015*sin(z*24.)-.016*cos(z*24.);
+ return .08*sin(z*2.)+roll+.52*l*l/(l+7.)-.16*r*r/(r+9.)+.62*q*q/(q+16.)+lumps*(min(l*.09,1.5)+min(r*.05,.9));}`;
 
 /**
  * Where things land on the screen. The hill rolls over ahead of the camera, so far things sink with it.
@@ -157,14 +158,19 @@ void main(){vec4 t=texture(uTrees,v,-.6);
  float a=t.a;a=clamp((a-.5)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;
  vec3 c=lin(t.rgb/max(t.a,.001))*shade*mix(vec3(.86,.96,1.16),vec3(1.),smoothstep(.6,1.,shade));o=vec4(show(air(c,dist)),a);}`;
 
-/** Painted solids: skis, poles, pylons, chairs. uTo places them; uBow curves a loaded ski along its own track. */
+/**
+ * Painted solids: skis, poles, pylons, chairs. uTo places them; uBow bends a pole. With uLens set they are drawn
+ * as a long lens would, flat onto the plane through uFoot, and only keep their own distance for what hides what.
+ */
 export const SOLID_VS = `${VS}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist;
-uniform mat4 uTo;uniform vec3 uBow;uniform float uLapZ,uNear,uBend;
+uniform mat4 uTo;uniform vec3 uBow,uFoot;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
 void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.yz*k*k;
  vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
  tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);gl_Position=land(p);
- if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*uNear);gl_Position.z=c.z/c.w*gl_Position.w;}}`;
+ if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*uNear);
+  if(uLens.w>0.)gl_Position=land(p-uLens.xyz*dot(p-uFoot,uLens.xyz));
+  gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const SOLID_FS = `${FS}
 in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf;uniform sampler2D uSheet;
@@ -178,8 +184,8 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  float s=max(dot(n,SUN),0.);vec3 h=normalize(SUN+v);
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
- vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
- if(uSki>0.)l+=SKYLIGHT*(paint==2?.4:1.)*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
+ vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(uSki>0.&&paint==2?.25:1.)*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
+ if(uSki>0.)l+=SKYLIGHT*(paint==2?.12:1.)*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
  o=vec4(show(air(tone(l),dist)),1.);}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */

@@ -16,6 +16,14 @@ export const UPRIGHT = { y: Math.cos(COURSE.slope), z: Math.sin(COURSE.slope) };
 const TURNS = (n: number) => (2 * Math.PI * n) / LAP;
 const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
 
+/**
+ * The rolls of the hill, once per gate and finer. In the film the skis tilt against the line of sight as the snow
+ * under them rises and falls, from one degree below it to four above. These few centimetres give the snow here the
+ * same movement, to within 0.6 of a degree. Sine and cosine, in metres, for one, two and three rolls per gate.
+ */
+const ROLLS = [[0.011, 0.002], [0.011, 0.013], [0.015, -0.016]].map(([s, c], i) => ({ s, c, k: TURNS(COURSE.lap * (i + 1)) }));
+const rolls = (z: number) => ROLLS.reduce((sum, r) => sum + r.s * Math.sin(r.k * z) + r.c * Math.cos(r.k * z), 0);
+
 /** Height of the snow. The same sum as GROUND in shaders.ts: change both or neither. */
 export function ground(x: number, z: number) {
   const l = Math.max(-12.6 - x, 0);
@@ -24,7 +32,7 @@ export function ground(x: number, z: number) {
   const lumps =
     Math.sin(x * 0.31 + z * K3) * Math.sin(z * K7 + x * 0.17) + 0.5 * Math.sin(x * 0.71 - z * K9 + 1.7) * Math.sin(z * K5 + x * 0.43);
   return (
-    0.17 * Math.sin(z * K2) + 0.07 * Math.sin(z * K5 + 1.3) +
+    0.08 * Math.sin(z * K2) + rolls(z) +
     (0.52 * l * l) / (l + 7) - (0.16 * r * r) / (r + 9) + (0.62 * far * far) / (far + 16) +
     lumps * (Math.min(l * 0.09, 1.5) + Math.min(r * 0.05, 0.9))
   );
@@ -203,6 +211,7 @@ export function skiShape(): Shape {
     ...ends(12).reverse().map((s) => tip - 0.046 * s),
   ];
   const LONG = at.length - 1;
+  const STEEL = 0.42;
   const rows = at.map((z) => ({ z, w: half(z), y: rise(z), t: thick(z) }));
   const { data, index } = solid;
   const strip = (pick: (r: (typeof rows)[0]) => [P3, P3], n: P3, paint: number) => {
@@ -213,11 +222,13 @@ export function skiShape(): Shape {
       index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
     }
   };
-  // Sheet, base, and two side walls under a bevel.
+  // Sheet, base, and two side walls: the steel edge is the dark line that keeps the ski in one piece on white snow.
   strip((r) => [[-r.w * 0.93, r.y + r.t, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0, 1, 0], 1);
   strip((r) => [[-r.w, r.y, r.z], [r.w, r.y, r.z]], [0, -1, 0], 2);
-  strip((r) => [[-r.w, r.y, r.z], [-r.w * 0.93, r.y + r.t, r.z]], [-0.94, 0.34, 0], 3);
-  strip((r) => [[r.w, r.y, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0.94, 0.34, 0], 3);
+  for (const x of [-1, 1]) {
+    strip((r) => [[x * r.w, r.y, r.z], [x * r.w * 0.97, r.y + r.t * STEEL, r.z]], [x * 0.94, 0.34, 0], 4);
+    strip((r) => [[x * r.w * 0.97, r.y + r.t * STEEL, r.z], [x * r.w * 0.93, r.y + r.t, r.z]], [x * 0.94, 0.34, 0], 3);
+  }
   // The square end of the tail.
   const [end] = rows;
   const k = data.length / 7;
@@ -228,18 +239,19 @@ export function skiShape(): Shape {
   solid.box([-0.033, 0.036, 0.085], [0.033, 0.05, 0.195], 4);
   solid.tube([0, 0.066, 0.1], [0, 0.058, 0.2], 0.03, 0.02, 5, 10, 1);
   solid.tube([0, 0.058, 0.2], [0, 0.057, 0.212], 0.017, 0.013, 4, 10, 1);
-  solid.box([-0.034, 0.036, -0.31], [0.034, 0.05, -0.15], 4);
+  solid.box([-0.034, 0.036, -0.27], [0.034, 0.05, -0.11], 4);
   return solid;
 }
 
 /** The turntable heel: it holds the boot from behind, so from behind it stands in front of the boot. */
 export function heelShape(): Shape {
   const solid = new Solid();
-  solid.tube([0, 0.05, -0.238], [0, 0.112, -0.243], 0.027, 0.023, 5, 12, 1);
-  solid.tube([0, 0.112, -0.243], [0, 0.128, -0.246], 0.023, 0.014, 4, 12, 1);
+  // Where the film has its red: 0.12 m over the base, 0.18 m behind the middle of the boot.
+  solid.tube([0, 0.05, -0.19], [0, 0.142, -0.193], 0.028, 0.024, 5, 12, 1);
+  solid.tube([0, 0.142, -0.193], [0, 0.158, -0.196], 0.024, 0.014, 4, 12, 1);
   // The jaw over the boot's heel, the two arms that turn with it, and the lever.
-  solid.tube([0, 0.09, -0.24], [0, 0.088, -0.196], 0.02, 0.026, 5, 10, 1);
-  for (const x of [-1, 1]) solid.tube([x * 0.035, 0.05, -0.165], [x * 0.025, 0.082, -0.232], 0.0055, 0.0055, 6, 6, 1);
-  solid.tube([0, 0.115, -0.25], [0, 0.146, -0.285], 0.012, 0.009, 4, 8, 1);
+  solid.tube([0, 0.118, -0.19], [0, 0.114, -0.15], 0.02, 0.026, 5, 10, 1);
+  for (const x of [-1, 1]) solid.tube([x * 0.035, 0.05, -0.12], [x * 0.025, 0.1, -0.184], 0.0055, 0.0055, 6, 6, 1);
+  solid.tube([0, 0.145, -0.2], [0, 0.174, -0.234], 0.012, 0.009, 4, 8, 1);
   return solid;
 }

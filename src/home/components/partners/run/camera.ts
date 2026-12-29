@@ -38,7 +38,7 @@ export function lensFor(aspect: number): Lens {
   return {
     focal: mix(1.68, 1.28, tall),
     behind: 7.5,
-    height: mix(0.72, 0.8, tall),
+    height: mix(0.42, 0.5, tall),
     feet: mix(0.385, 0.335, tall),
   };
 }

@@ -1,13 +1,13 @@
-import { mix, sideOf } from './course';
-
-/** One ski as the film has it, seen from the camera. */
+/** One ski as the film has it, seen from the camera. Radians, and metres in the picture. */
 export interface Ski {
-  /** Its boot's sole in the picture, from the point between the boots: metres to the right and up. */
+  /** The middle of its base under the boot, from the point between the boots: to the right and up. */
   x: number;
   y: number;
-  /** Where it points against the line of sight, radians, positive to the right. */
+  /** Where it points against the line of sight, positive to the right. */
   face: number;
-  /** How far it is tipped onto its edge, radians, positive to the right. */
+  /** How far its tip rises in the picture: the film's camera stood almost level with the snow, and the snow rolls. */
+  pitch: number;
+  /** How far it is tipped onto its edge, positive to the right. */
   roll: number;
 }
 
@@ -18,47 +18,62 @@ export const CLIP_LEAD = 60 / 368;
 export const CARD = { w: 1600 / 520, h: 1152 / 520, x: 740 / 520, y: (1152 - 1096) / 520 };
 
 /**
- * The boots and skis, measured in the film at even steps through the clip. For the left and then the right
- * boot: metres to the right, metres up the picture, and the edge angle that its shin gives. Then the one
- * direction both skis share, read off their tips and tails.
+ * One ski over two turns: the left ski of the clip, then the right one, mirrored. That is one unbroken curve,
+ * since the clip's second turn is its first one in the mirror. Each row is a knot of a cubic B-spline, eight
+ * film frames after the last: x, y, face, pitch, roll. The knots are fitted, for each ski by itself, to its tip,
+ * tail, upper edge and red heel piece in the 4K film; how closely, and what is hidden, is in the home README.
  */
-const BOOTS = [
-  -.221,.01,-.551,.221,-.01,-.838,-.573, -.21,.007,-.496,.21,-.007,-.783,-.593, -.195,.009,-.428,.195,-.009,-.679,-.616,
-  -.187,.012,-.36,.187,-.012,-.573,-.638, -.184,.015,-.27,.184,-.015,-.466,-.652, -.182,.015,-.165,.182,-.015,-.357,-.656,
-  -.179,.012,-.048,.179,-.012,-.246,-.65, -.176,.007,.093,.176,-.007,-.127,-.638, -.172,.005,.225,.172,-.005,-.005,-.618,
-  -.169,.003,.314,.169,-.003,.112,-.586, -.164,.004,.38,.164,-.004,.215,-.546, -.155,.006,.445,.155,-.006,.308,-.499,
-  -.142,.008,.51,.142,-.008,.399,-.445, -.132,.007,.586,.132,-.007,.476,-.39, -.126,.005,.679,.126,-.005,.564,-.345,
-  -.121,.005,.779,.121,-.005,.694,-.318, -.121,.008,.879,.121,-.008,.828,-.317, -.126,.012,.949,.126,-.012,.914,-.325,
-  -.128,.012,.969,.128,-.012,.967,-.327, -.122,.008,.942,.122,-.008,1.003,-.327, -.113,.005,.91,.113,-.005,1.022,-.321,
-  -.112,.003,.92,.112,-.003,1.025,-.305, -.117,.005,.935,.117,-.005,1.019,-.281, -.122,.008,.894,.122,-.008,1.013,-.257,
-  -.128,.011,.852,.128,-.011,1.015,-.234, -.148,.013,.89,.148,-.013,1.016,-.207, -.179,.009,.966,.179,-.009,.997,-.168,
-  -.199,.002,.999,.199,-.002,.958,-.112, -.201,-.004,.982,.201,.004,.922,-.047, -.2,-.007,.948,.2,.007,.904,.016,
-  -.202,-.009,.919,.202,.009,.901,.06, -.206,-.011,.915,.206,.011,.915,.089, -.207,-.011,.939,.207,.011,.941,.123,
-  -.202,-.006,.968,.202,.006,.965,.161, -.19,-.001,.946,.19,.001,.976,.199, -.172,0,.864,.172,0,.972,.24,
-  -.162,0,.823,.162,0,.95,.281, -.166,-.001,.842,.166,.001,.899,.319, -.181,-.003,.831,.181,.003,.778,.353,
-  -.201,-.007,.791,.201,.007,.645,.386, -.212,-.01,.765,.212,.01,.583,.418, -.215,-.012,.767,.215,.012,.58,.448,
-  -.214,-.015,.792,.214,.015,.596,.471, -.213,-.017,.813,.213,.017,.602,.495, -.215,-.018,.818,.215,.018,.587,.523,
-  -.221,-.015,.832,.221,.015,.573,.552,
+const SKI = [
+  -.208,-.001,-.56,.031,-.714, -.2,.004,-.581,.03,-.672, -.186,.008,-.596,.028,-.6, -.179,.008,-.607,.025,-.502,
+  -.182,0,-.612,.021,-.385, -.191,-.013,-.609,.017,-.258, -.2,-.025,-.599,.015,-.128, -.203,-.033,-.582,.018,-.006,
+  -.197,-.036,-.561,.024,.104, -.184,-.038,-.534,.031,.198, -.171,-.04,-.501,.037,.281, -.165,-.045,-.459,.041,.359,
+  -.164,-.05,-.413,.042,.439, -.166,-.055,-.364,.038,.524, -.168,-.057,-.318,.029,.611, -.172,-.057,-.282,.014,.692,
+  -.177,-.053,-.264,-.003,.758, -.181,-.051,-.26,-.018,.811, -.181,-.053,-.266,-.026,.857, -.178,-.055,-.277,-.024,.898,
+  -.178,-.052,-.289,-.011,.932, -.191,-.042,-.296,.01,.952, -.22,-.028,-.292,.033,.956, -.259,-.015,-.272,.051,.948,
+  -.295,-.01,-.235,.059,.933, -.315,-.016,-.182,.054,.92, -.314,-.032,-.115,.039,.91, -.298,-.05,-.046,.019,.903,
+  -.282,-.061,.014,.003,.897, -.274,-.065,.055,-.006,.891, -.276,-.061,.077,-.01,.888, -.283,-.053,.087,-.008,.891,
+  -.293,-.046,.1,-.004,.898, -.305,-.043,.127,.005,.904, -.319,-.046,.172,.016,.908, -.332,-.053,.228,.027,.912,
+  -.331,-.058,.276,.035,.923, -.317,-.057,.307,.039,.942, -.305,-.052,.327,.039,.964, -.302,-.045,.343,.037,.981,
+  -.304,-.035,.359,.035,.99, -.299,-.027,.374,.032,.993, -.289,-.024,.389,.03,.99, -.283,-.028,.407,.029,.978,
+  -.282,-.037,.432,.029,.957, -.282,-.044,.465,.026,.926, -.281,-.047,.507,.022,.884, -.271,-.043,.554,.018,.831,
+  -.25,-.036,.597,.015,.763, -.222,-.029,.633,.014,.679, -.195,-.026,.659,.014,.583, -.174,-.026,.675,.016,.479,
+  -.161,-.028,.682,.018,.372, -.155,-.032,.679,.022,.266, -.154,-.036,.67,.028,.161, -.154,-.042,.649,.034,.056,
+  -.153,-.045,.61,.038,-.053, -.146,-.045,.551,.04,-.169, -.134,-.043,.481,.038,-.293, -.119,-.041,.411,.032,-.421,
+  -.107,-.041,.355,.023,-.552, -.096,-.043,.319,.012,-.676, -.087,-.049,.305,0,-.787, -.077,-.054,.308,-.011,-.879,
+  -.067,-.057,.314,-.017,-.948, -.055,-.057,.311,-.016,-.996, -.039,-.053,.291,-.008,-1.025, -.02,-.048,.255,.007,-1.038,
+  -.008,-.042,.207,.025,-1.039, -.009,-.036,.156,.044,-1.028, -.028,-.029,.106,.06,-1.008, -.059,-.022,.064,.07,-.977,
+  -.094,-.015,.03,.073,-.938, -.118,-.009,.002,.066,-.899, -.127,-.007,-.022,.054,-.867, -.121,-.007,-.042,.038,-.85,
+  -.111,-.006,-.059,.023,-.852, -.106,-.004,-.077,.012,-.869, -.108,-.002,-.099,.008,-.895, -.108,-.002,-.13,.008,-.917,
+  -.098,-.011,-.169,.011,-.924, -.089,-.026,-.209,.014,-.912, -.1,-.036,-.251,.017,-.879, -.129,-.038,-.291,.019,-.828,
+  -.159,-.035,-.325,.02,-.768, -.175,-.028,-.352,.019,-.713, -.18,-.022,-.374,.017,-.676, -.179,-.018,-.396,.015,-.665,
+  -.178,-.016,-.421,.015,-.675, -.181,-.013,-.454,.019,-.696, -.19,-.009,-.492,.024,-.718, -.202,-.005,-.529,.029,-.727,
 ];
-const PARTS = 7;
-const COUNT = BOOTS.length / PARTS;
+const PARTS = 5;
+const COUNT = SKI.length / PARTS;
 
-const at = (row: number, part: number) => BOOTS[row * PARTS + part];
+/** One value of the ski that is `t` knots into its two turns. */
+function follow(t: number, part: number) {
+  const i = Math.floor(t);
+  const f = t - i;
+  const knot = (k: number) => SKI[((((i + k) % COUNT) + COUNT) % COUNT) * PARTS + part];
+  return (
+    ((1 - f) ** 3 * knot(-1) + (3 * f ** 3 - 6 * f ** 2 + 4) * knot(0) +
+      (-3 * f ** 3 + 3 * f ** 2 + 3 * f + 1) * knot(1) + f ** 3 * knot(2)) / 6
+  );
+}
 
-/** Both skis. The film shows a turn to the right; the next one is its mirror image. */
+/** Both skis, left and right. They are never quite parallel: each one follows its own curve. */
 export function skisAt(u: number): [Ski, Ski] {
-  // The clip runs across the edge change, so its first part belongs to the turn before.
-  const clip = Math.floor(u + CLIP_LEAD);
-  const side = sideOf(clip);
-  const f = (u + CLIP_LEAD - clip) * COUNT;
-  const row = Math.min(COUNT - 1, Math.floor(f));
-  // After the last row comes the first one again, mirrored: left is right, and right is left.
-  const value = (part: number, twin: number, sign: number) =>
-    mix(at(row, part), row + 1 < COUNT ? at(row + 1, part) : sign * at(0, twin), f - row);
-  const face = side * value(6, 6, -1);
-  const read = (boot: number): Ski => {
-    const [mine, other] = [boot * 3, (1 - boot) * 3];
-    return { x: side * value(mine, other, -1), y: value(mine + 1, other + 1, 1), face, roll: side * value(mine + 2, other + 2, -1) };
+  const read = (turn: number, side: number): Ski => {
+    const t = ((((turn + CLIP_LEAD) % 2) + 2) % 2) * (COUNT / 2);
+    return {
+      x: side * follow(t, 0),
+      y: follow(t, 1),
+      face: side * follow(t, 2),
+      pitch: follow(t, 3),
+      roll: side * follow(t, 4),
+    };
   };
-  return side > 0 ? [read(0), read(1)] : [read(1), read(0)];
+  // The right ski does what the left one did a turn ago, in the mirror.
+  return [read(u, 1), read(u + 1, -1)];
 }
