@@ -51,8 +51,8 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   spray covers it, low, so that the boots stay in sight as in the film. It leaves the edges of the outside ski first, in
   `shaders.ts` (`thrown` is how much over one turn), and is built from three passes: a soft cloud at half size, the
   veil that lights it, and the grains.
-- The racer knocks the inside pole flat, the cloth tears off it and swings round the other pole, and a gate the camera is
-  about to run into fades out (`KNOCK`, `TEAR` and `CLOSE` in `engine.ts`). Together they keep the racer in full view.
+- The racer knocks the inside pole flat and the cloth hauls the other one after it (`KNOCK` and `FALL` in `engine.ts`).
+  The camera runs over the gate, so a pole left standing would cross the racer on its way out of the picture.
 - Two things in the clip are filled in, as the film does not show them. The front ski stays whole, as last seen, for the
   few frames until the spray covers it. And the clip joins two passages of the film early in each slow part: they show the
   outside pole on opposite sides of the arm, so there it turns slowly from the one to the other.

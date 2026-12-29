@@ -74,37 +74,22 @@ const lidAt = (u: number) => {
   const w = u - Math.floor(u);
   return mix(mix(0.05, 0.07, smooth(0.08, 0.2, w)), mix(0.04, 0.03, smooth(0.53, 0.6, w)), smooth(0.25, 0.34, w));
 };
-/** A passed gate fades between these distances from the camera, in metres, so that it never wipes the racer out. */
-const CLOSE = [3.2, 4.6];
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
 /**
- * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, flat on the snow
- * after `fall`, where it bounces, held there while the racer goes by, then up again. `late` is how long its top hangs back.
+ * How a gate goes down. In life's seconds: the inside pole is touched this long before the middle of the gate and lies
+ * on the snow after `fall`, where it bounces a little. The cloth hauls the other pole after it, `drag` later. `late` is
+ * how long a pole's top hangs back. The camera is past the gate a third of a second after the racer, before the joints
+ * would have stood it up again, so it runs over it: a pole left standing there would have to cross the racer.
  */
-const KNOCK = { early: 0.03, fall: 0.14, late: 0.028, hold: 0.4, lean: 1.47, out: 0.74, down: 0.673, bounce: 0.2 };
-/** The other pole is only pulled by the cloth: a little over, a little later, and it rings longer. */
-function towAt(since: number) {
-  if (since <= 0) return 0;
-  return 0.15 * (1 - Math.exp(-14 * since)) * Math.exp(-2.2 * since) * (0.75 + 0.25 * Math.cos(16 * since));
-}
+const KNOCK = { early: 0.03, fall: 0.14, drag: 0.035, late: 0.028, lean: 1.53, bounce: 0.16 };
+/** Which way the poles fall, across the hill and down it: the inside one goes with the racer's arms. */
+const FALL = { inside: [0.74, 0.673], outside: [0.66, 0.751] } as const;
 function knockAt(since: number) {
-  if (since <= 0) return 0;
   const p = clamp(since / KNOCK.fall);
   const landed = Math.max(0, since - KNOCK.fall);
-  const back = Math.max(0, since - KNOCK.hold);
-  const bounce = KNOCK.bounce * Math.exp(-11 * landed) * Math.abs(Math.sin(24 * landed));
-  return (KNOCK.lean * (p * p * (3 - 2 * p)) - bounce) * Math.exp(-6 * back) * (Math.cos(12 * back) + 0.5 * Math.sin(12 * back));
-}
-/**
- * A race panel tears off the pole that is hit, so that it cannot catch the racer. How free the cloth is (0 to 1), and
- * how far it has swung round the pole that still holds it, in radians.
- */
-const TEAR = { at: 0.07, over: 0.08, swing: 2.5 };
-function tornAt(since: number) {
-  const t = Math.max(0, since - TEAR.at);
-  return [smooth(0, TEAR.over, t), TEAR.swing * (1 - Math.exp(-14 * t)) * (0.86 + 0.14 * Math.cos(15 * t))] as const;
+  return KNOCK.lean * (p * p * (3 - 2 * p)) - KNOCK.bounce * Math.exp(-11 * landed) * Math.abs(Math.sin(24 * landed));
 }
 
 /**
@@ -422,24 +407,22 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const gate = (turn: number, near = false) => {
         const post = poleAt(turn);
         const cloth_ = cloths.get(clothFor(turn + lapTurns));
-        if (!cloth_ || post.z < eye[2] + 0.3) return;
+        // Lying down it reaches two metres further, and by then all of it is below the picture.
+        if (!cloth_ || post.z + 2 < eye[2]) return;
         const s = sideOf(turn);
         // The panel faces the racer coming at it.
         const turned = s * 0.2;
         const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
-        // The racer's arms meet the inside pole: it goes over the way they go, lets them by, then springs up and rings.
         const since = (at - turn - GATE_AT) * TURN_LIFE + KNOCK.early;
-        const bow = [s * KNOCK.out, KNOCK.down, knockAt(since), knockAt(since - KNOCK.late)] as const;
-        const tow = [-s * 0.6, 0.8, towAt(since - 0.05), towAt(since - 0.03)] as const;
+        const fall = (way: readonly [number, number], t: number) => [s * way[0], way[1], knockAt(t), knockAt(t - KNOCK.late)] as const;
+        const bow = fall(FALL.inside, since);
+        const tow = fall(FALL.outside, since - KNOCK.drag);
         const end = { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
-        const seen = smooth(CLOSE[0], CLOSE[1], Math.hypot(end.x - eye[0], end.z - eye[2]));
-        if (!seen) return;
-        // A gate the camera is about to pass fades over the racer behind it; one ahead only needs its edges smoothed.
+        // A gate behind the racer is laid over them, so its edges need real blending.
         gl[near ? 'disable' : 'enable'](gl.SAMPLE_ALPHA_TO_COVERAGE);
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
-        gl.uniform1f(q.uSeen, seen);
         gl.uniform1f(q.uLapZ, 0);
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
@@ -460,8 +443,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uGust, 0.8 + 2.6 * smooth(0, 0.07, since) * Math.exp(-Math.max(0, since) * 2.6));
         gl.uniform4f(q.uBow, ...bow);
         gl.uniform4f(q.uTow, ...tow);
-        gl.uniform2f(q.uTorn, ...tornAt(since));
-        gl.uniform1f(q.uSeen, seen);
         // (The hem is cut out of the print: this lets its edge fade over the last pixel.)
         show(cloth);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -614,7 +595,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
       q = use(solidP);
       gl.uniform1f(q.uGloss, 0.12);
-      gl.uniform1f(q.uSeen, 1);
       gl.uniform4f(q.uBow, 0, 0, 0, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
