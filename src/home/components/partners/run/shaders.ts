@@ -291,17 +291,17 @@ const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec4 k;flat out vec2 seed;
 void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;
  if(mist){p=fly(i,4.6,.20,vec3(.2,.2,2.),vec3(4.6,4.6,8.),0.);r=.05+(.50+.80*p.b.y)*p.q;m=.0200/(r*r+.014);}
- else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.6,5.6,8.),0.);r=.010+.034*p.b.x*p.b.y+.062*p.q;m=.0030/(r*r+.0011);}
+ else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.6,5.6,8.),0.);r=.012+.046*p.b.x*p.b.y+.085*p.q;m=.0030/(r*r+.0016);}
  r=max(r,length(p.at-uEye)*uPix*1.3);
  float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.12+1.75*p.sheet);
- float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*v;
+ float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
  k=vec4(m*fade,p.front,sunny(p.at),mist?1.:0.);seed=p.r.xy*17.;
  gl_Position=fade*m>.002?land(p.at+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
 
 export const CLOUD_FS = `${FS}
 in vec2 v;flat in vec4 k;flat in vec2 seed;uniform sampler2D uTile;uniform vec4 uFlat;
 void main(){float r=dot(v,v);if(r>1.)discard;float a=(1.-r)*(1.-r);
- float n=texture(uTile,v*(k.w>.5?.10:.045)+seed).b;a*=smoothstep(k.w>.5?.12:.30,k.w>.5?.95:.85,n+(1.-r)*.38);a*=k.x;
+ float n=texture(uTile,v*(k.w>.5?.10:.13)+seed).b;a*=smoothstep(k.w>.5?.12:.40,k.w>.5?.95:.92,n+(1.-r)*.38);a*=k.x*(k.w>.5?1.:1.5);
  if(uFlat.z>0.){o=vec4((1.-exp(-a*1.3))*.5);return;}
  o=vec4(a*k.y,a*(1.-k.y),a*k.z,a);}`;
 
