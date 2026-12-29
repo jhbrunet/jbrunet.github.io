@@ -30,12 +30,15 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - `components/partners/run` draws the run. `course.ts` picks one thing, where the racer goes, and works out the rest
   from it: the line, the bend, the gates, the tracks and the spray. Change the turn there and nowhere else. Its numbers
   are measured in the footage (64 km/h, gates 24 m apart, 40 degrees across the hill as the edges change, 12 m radius
-  at the gate); only the slope, 16 degrees, is an estimate. `camera.ts` is a second skier behind the racer, on a line
-  that rounds every pole on the outside; where it stands also decides where the skis point on the hill, so do not move
-  it by eye. `world.ts` lays out the hill, the forest, the nets and the lift; `gateArt.ts` prints the cloths;
+  at the apex, the gate 2.7 m below it where the arms close); only the slope, 16 degrees, is an estimate. `camera.ts` is
+  a second skier behind the racer; where it stands also decides where the skis point on the hill, so do not move it by
+  eye. `world.ts` lays out the hill, the forest, the nets and the lift; `gateArt.ts` prints the cloths;
   `engine.ts` and `shaders.ts` draw; `stage.ts` plays the clip; `SupportersRun.tsx` loads all of it near the screen.
 - `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
-  the bottom half, 144 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
+  the bottom half, 150 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
+  The speed ramp is baked in: `PACE` in `course.ts` slows life to 0.35 at the gates, `turnedAt` says which moment of the
+  turn each clip frame shows, and the hill, the gates and the snow read the same table. Change `PACE` and the clip has to
+  be encoded again.
   Skis, boots and bindings are the filmed ones, cut out with the body. `BOOTS` in `pose.ts` says where the boots
   stand in each frame and where the skis point: the tracks and the spray start there. A new clip needs a new table.
 - Through the tightest part the footage has the skis under snow, or end-on behind a gate. No ski is made up there: the

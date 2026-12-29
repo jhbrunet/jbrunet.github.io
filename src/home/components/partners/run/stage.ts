@@ -1,9 +1,8 @@
 import { SUPPORTERS } from '@/home/data/supporters';
 import { lensFor, shotAt } from './camera';
-import { clamp, sideOf, TURN_SECONDS } from './course';
+import { clamp, CLIP_LEAD, GATE_AT, secondsAt, sideOf, TURN_LIFE, TURN_SECONDS, turnedAt } from './course';
 import { createRunEngine } from './engine';
 import { loadImage, printSupporter } from './gateArt';
-import { CLIP_LEAD } from './pose';
 import { ground, unpackLift } from './world';
 
 export interface RunStage {
@@ -21,8 +20,8 @@ interface RunOptions {
   onFail(): void;
 }
 
-/** Where in the first clip the run opens, in seconds: beside the gate. `run-still*.webp` show the same moment. */
-const OPEN_AT = { wide: 1.7, phone: 1.5 };
+/** Where in the first turn the run opens: just above the gate. `run-still*.webp` show the same moment. */
+const OPEN_AT = { wide: 0.56, phone: 0.56 };
 const MEDIA = '/media/supporters/';
 
 function loadClip(src: string): Promise<HTMLVideoElement> {
@@ -54,7 +53,7 @@ function cue(v: HTMLVideoElement, seconds: number): Promise<void> {
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
   const size_ = small ? '-s' : '';
-  const opening = small ? OPEN_AT.phone : OPEN_AT.wide;
+  const opening = secondsAt((small ? OPEN_AT.phone : OPEN_AT.wide) + CLIP_LEAD);
   const src = `${MEDIA}turn${size_}.mp4`;
   const family = getComputedStyle(view).getPropertyValue('--font-poster').trim() || 'sans-serif';
   const type = document.fonts?.load(`800 100px ${family}`).catch(() => []);
@@ -102,7 +101,6 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   let turn = 0;
   /** Seconds into this turn's clip. */
   let into = opening;
-  let clock = 0;
   let live = 0;
   /** The moment of the clip that is on screen, in seconds. */
   let shownAt = -1;
@@ -127,10 +125,11 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   };
 
   const draw = () => {
-    const u = turn - CLIP_LEAD + into / TURN_SECONDS;
-    engine.render({ u, time: clock, shot: shotAt(u, lensFor(aspect), ground, aspect), clothFor });
+    // One clock for everything: the film, the hill, the snow in the air and the cloth all slow down together.
+    const u = turn - CLIP_LEAD + turnedAt(into);
+    engine.render({ u, time: u * TURN_LIFE, shot: shotAt(u, lensFor(aspect), ground, aspect), clothFor });
     // The gate that counts is the one still ahead of the camera.
-    const next = Math.floor(u + 0.25);
+    const next = Math.floor(u + 0.74 - GATE_AT);
     const { id } = SUPPORTERS[((next % N) + N) % N];
     if (id !== told) onGate((told = id));
   };
@@ -165,7 +164,6 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
     const real = (now - last) / 1000;
     last = now;
     const dt = clamp(real, 0, 0.25);
-    clock += dt;
 
     // The clip leads and the hill follows it, smoothly enough that a late frame never shows.
     const clip = clips[live];

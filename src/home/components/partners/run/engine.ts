@@ -1,5 +1,5 @@
 import { lensFor, shotAt } from './camera';
-import { bendAt, clamp, COURSE, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
+import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, TURN_LIFE, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
@@ -66,6 +66,18 @@ const SETBACK = -0.012;
 const WAIST = 0.0335;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
+
+/**
+ * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, down after
+ * `fall`, held there while the body goes by, then up again. `late` is how long its top hangs back.
+ */
+const KNOCK = { early: 0.012, fall: 0.14, late: 0.028, hold: 0.29, lean: 1.2, out: 0.74, down: 0.673 };
+function knockAt(since: number) {
+  if (since <= 0) return 0;
+  const p = clamp(since / KNOCK.fall);
+  const back = Math.max(0, since - KNOCK.hold);
+  return KNOCK.lean * (p * p * (3 - 2 * p)) * Math.exp(-6 * back) * (Math.cos(12 * back) + 0.5 * Math.sin(12 * back));
+}
 
 /**
  * Where a filmed ski stands on the hill. What is known is the line of sight through its boot's sole: along that
@@ -376,7 +388,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const foot: V3 = [feet.x, ground(feet.x, feet.z), feet.z];
       const now = Math.floor(at);
       // From here back, a gate stands between the camera and the racer.
-      const passed = Math.floor(at - 0.5);
+      const passed = Math.floor(at - GATE_AT);
 
       // ---- Things that are drawn twice: as themselves, and as shade ----
       const gate = (turn: number) => {
@@ -387,10 +399,9 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         // The panel faces the racer coming at it.
         const turned = s * 0.2;
         const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
-        // The racer's shoulder brushes the inside pole: it leans away, then rings.
-        const since = ((at - turn - 0.5) * TURN_LENGTH) / COURSE.speed + 0.03;
-        const knock = since > 0 ? 0.34 * Math.exp(-since * 3.4) * Math.cos(since * 13) : 0;
-        const bow: V3 = [s * knock * 0.35, knock, 0];
+        // The racer's arms meet the inside pole: it goes over the way they go, lets them by, then springs up and rings.
+        const since = (at - turn - GATE_AT) * TURN_LIFE + KNOCK.early;
+        const bow = [s * KNOCK.out, KNOCK.down, knockAt(since), knockAt(since - KNOCK.late)] as const;
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
@@ -398,7 +409,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
           const z = post.z + dir[2] * k * GATE.wide;
-          gl.uniform3f(q.uBow, 0, bow[0] * (1 - k), bow[1] * (1 - k));
+          gl.uniform4f(q.uBow, bow[0], bow[1], bow[2] * (1 - k), bow[3] * (1 - k));
           gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
           show(pole, 1);
         }
@@ -407,12 +418,12 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1i(q.uCloth, 0);
         // Always laid out left to right, so that the print reads.
         const left = s > 0 ? post : { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
-        gl.uniform3f(q.uO, left.x, ground(left.x, left.z) + GATE.low, left.z);
+        gl.uniform3f(q.uO, left.x, ground(left.x, left.z), left.z);
         gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
-        gl.uniform2f(q.uSize, GATE.wide, GATE.tall);
+        gl.uniform4f(q.uSize, GATE.wide, GATE.tall, GATE.low, s > 0 ? 1 : 0);
         gl.uniform1f(q.uTime, time + turn * 3.1);
         gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
-        gl.uniform3f(q.uBow, s > 0 ? 0 : 1, bow[0], bow[1]);
+        gl.uniform4f(q.uBow, ...bow);
         // The hem is cut out of the print: let the edge fade over its last pixel.
         gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         show(cloth);
@@ -470,6 +481,15 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         // One metre towards the sun, as the picture shows it at that distance.
         const metre = shot.focal / deep / Math.hypot(...SUN);
         gl.uniform2f(veilP.u.uSun, (dot(SUN, r) * metre) / aspect, dot(SUN, up) * metre);
+        // Where the picture's corners lie in the racer's own window, which stands at the same distance.
+        bind(1, video);
+        gl.uniform1i(veilP.u.uVideo, 1);
+        gl.uniform1f(veilP.u.uSide, side || 1);
+        gl.uniform1f(veilP.u.uFeet, CARD.y / CARD.h);
+        const from: V3 = [foot[0] - eye[0], foot[1] + PLATE - eye[1], foot[2] - eye[2]];
+        const [sx, sy] = [(2 * deep) / (kx * CARD.w), (2 * deep) / (ky * CARD.h)];
+        const middle = side < 0 ? CARD.w - CARD.x : CARD.x;
+        gl.uniform4f(veilP.u.uCard, sx, sy, (middle - dot(from, r)) / CARD.w - sx / 2, (CARD.y - dot(from, up)) / CARD.h - sy / 2);
         show(screen);
         gl.uniform1f(snowfall(grainP, moving.t).uLayer, layer);
         show(grains, GRAINS);
@@ -548,7 +568,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
       q = use(solidP);
       gl.uniform1f(q.uGloss, 0.12);
-      gl.uniform3f(q.uBow, 0, 0, 0);
+      gl.uniform4f(q.uBow, 0, 0, 0, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
           way, 0, 0, 0,
