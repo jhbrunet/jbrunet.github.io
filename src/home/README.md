@@ -24,14 +24,21 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - `clothPrint.ts` holds the outline of the cloth in `run-gate.webp`. If that picture changes, measure it again.
 - `data/supporters.ts` is the list of official supporters. **One entry is one gate in the run**: copy an entry, change
   the name and two colours, and the loop, the names under it and the pole colours follow. A one-colour SVG logo in
-  `public/media/supporters` is optional: the cloth tints it, the list under the scene shows its own `fill`. The blank gate with the visitor's typed name always comes last.
+  `public/media/supporters` is optional: the cloth tints it, the list under the scene shows its own `fill`. The scene
+  never changes, only the gates do.
 - They are supporters (gear, help through the club), not sponsors. Keep that word off the page.
-- `components/partners/run` draws the run. `course.ts` is the line, the timing and the camera; `gateArt.ts` prints the
-  cloths; `engine.ts` and `shaders.ts` draw; `stage.ts` plays the clip; `SupportersRun.tsx` loads all of it near the
-  screen. One clip is one turn: odd turns show it mirrored, and the gate's cloth passes in front of the racer at the
-  exact moment one turn becomes the next. Change `gateAt`, `swing`, `clearance`, `behind` or `height` and that join shows.
-- `turn.mp4` and `turn-s.mp4` come from the home page's own footage: colour in the top half, matte in the bottom half,
-  slow motion at the gate already in it. `run-still*.webp` stand in without WebGL, without JavaScript or on data
-  saver, and show the first supporters; make new ones when the list changes a lot.
+- `components/partners/run` draws the run. `course.ts` picks one thing, where the skis point, and works out the rest
+  from it: the line, the bend, the lean, the gates, the tracks and the spray. Change the turn there and nowhere else.
+  `camera.ts` is a second skier behind the racer; `world.ts` lays out the hill, the forest, the nets and the lift;
+  `gateArt.ts` prints the cloths; `engine.ts` and `shaders.ts` draw; `stage.ts` plays the clip; `SupportersRun.tsx`
+  loads all of it near the screen.
+- `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
+  the bottom half, 184 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
+  The skis are drawn, not filmed: `BOOTS` in `pose.ts` says where the boots are in each frame. A new clip needs a new table.
+- `alps*.webp` is the view down the valley. Its relief comes from swisstopo's elevation data: **the credit under the
+  run has to stay**. `trees*.webp` (trees and rocks), `snow-*.webp` and `lift.bin` (pylon and chair) are our own
+  renders, partly from CC0 models by Poly Haven. All share one sun, set at the top of `shaders.ts`.
+- `run-still*.webp` stand in without WebGL, without JavaScript or on data saver, and show the first supporters; make
+  new ones when the list changes a lot.
 - The printed page is the press kit alone. The biography and the facts live in `partnersData.ts`; check them after
   each season against `careerData.ts`.

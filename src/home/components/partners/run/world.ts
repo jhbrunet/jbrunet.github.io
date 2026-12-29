@@ -47,8 +47,8 @@ export function forest(): number[] {
   const roll = dice(20261229);
   const out: number[] = [];
   const put = (x: number, z: number, tall: number) => {
-    // A tree close to the wanted size, so that needles and snow keep theirs. Mostly spruce up here.
-    const near = TREES.map((h, i) => ({ i, off: Math.abs(Math.log(h / tall)) + roll() * 0.5 + (i % 4 > 1 ? 0.25 : 0) }));
+    // A tree close to the wanted size, so that needles and snow keep theirs. Mostly spruce up here, and never the third: its top is flat.
+    const near = TREES.map((h, i) => ({ i, off: Math.abs(Math.log(h / tall)) + roll() * 0.5 + (i % 4 > 1 ? 0.25 : 0) + (i === 2 ? 9 : 0) }));
     const { i } = near.reduce((a, b) => (b.off < a.off ? b : a));
     // The left bank faces away from the sun.
     const light = (x < 0 ? 0.62 : 0.86) + roll() * 0.24;

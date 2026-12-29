@@ -198,9 +198,10 @@ void main(){v=vec2(a.x,1.-a.y);float w=wave(a),e=.02;
 
 export const CLOTH_FS = `${FS}
 in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;
-void main(){vec4 t=texture(uCloth,v,-.8);if(t.a<.5)discard;if(uFlat.z>0.){o=vec4(.95);return;}
- vec3 c=lin(t.rgb/t.a)*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
- o=vec4(show(air(tone(c),dist)),1.);}`;
+void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
+ float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
+ vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
+ o=vec4(show(air(tone(c),dist)),a);}`;
 
 /** Safety net, posts and lift cable: thin things, drawn as how much of each pixel they cover. */
 export const NET_VS = `${VS}

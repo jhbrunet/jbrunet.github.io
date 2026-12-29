@@ -353,7 +353,10 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uTime, time + turn * 3.1);
         gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
         gl.uniform3f(q.uBow, s > 0 ? 0 : 1, bow[0], bow[1]);
+        // The hem is cut out of the print: let the edge fade over its last pixel.
+        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         show(cloth);
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       };
 
       const h = headingAt(frame - lapTurns);
