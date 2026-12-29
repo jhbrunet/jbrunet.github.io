@@ -92,7 +92,7 @@ void main(){
  vec4 L=line(p.y);float off=p.x-L.x,worn=max(exp(-off*off/4.2),smoothstep(.44,.66,D.a)*.8);
  vec4 R=.25*(texture(uRelief,p/2.)+texture(uRelief,p/2.+vec2(.0,.0113))+texture(uRelief,p/2.-vec2(.0,.0171))+texture(uRelief,p/2.+vec2(0.,.0307))),Q=texture(uRelief,p.yx/vec2(4.,4.6)+.4),V=texture(uRelief,p/vec2(10.4,13.)+.2);
  // (the ridges are a hand's width apart in life; past a few metres they are finer than a pixel)
- vec2 d=mix(R.rg*.62*smoothstep(.017,.006,px),R.ba*.66+Q.ab*.50,worn)+V.ba*1.;
+ vec2 d=mix(R.rg*.48*smoothstep(.0095,.0035,px),R.ba*.66+Q.ab*.50,worn)+V.ba*1.;
  // passes of the groomer: long shallow seams
  float seam=abs(fract(p.x/4.6+.2)-.5)*4.6;d.x+=smoothstep(.16,.0,seam)*.16*(1.-worn);
  d.y+=(texture(uTile,vec2(.31,p.y/52.)).a-.5)*.13;
@@ -102,7 +102,7 @@ void main(){
  float rut=0.,scrape=0.;
  for(int i=0;i<6;i++){float k=float(i);float c=L.x+(k-2.6)*.30+sin(p.y*K*${f(5)}+k*2.3)*.26+sin(p.y*K*${f(13)}+k*4.1)*.12;
   float r=p.x-c,v=max(.045+.018*k,px*1.15),a_=exp(-r*r/(v*v));
-  float on=(.35+.65*L.y)*smoothstep(.15,.5,texture(uTile,vec2(k*.13+.05,p.y/104.)).a+.12);
+  float on=(.35+.65*L.y)*smoothstep(.15,.5,texture(uTile,vec2(k*.13+.05,p.y/104.)).a+.12)*smoothstep(.36,.60,texture(uTile,vec2(k*.29+.17,p.y/17.3333)).a);
   rut=max(rut,a_*on);d.x+=sign(r)*a_*smoothstep(0.,v,abs(r))*.55*on*min(1.,.045/px);}
  float wear=exp(-pow((off+.12)/.95,2.))*(.25+.75*L.y);
  vec4 S=texture(uTile,vec2(off/1.9+.4,p.y/13.));
@@ -131,6 +131,8 @@ void main(){
  vec3 light=SUNLIGHT*SUN.y*sun+SKYLIGHT*(1.-.10*min(slant,1.));
  vec3 c=snow*light;
  c*=mix(vec3(1.),vec3(.60,.72,.90),cut*.85);
+ // close under the skis even the sky is hidden
+ vec2 under=vec2(off/.42,(p.y-uSkiZ)/.75);c*=1.-vec3(.30,.26,.18)*exp(-dot(under,under));
  // single crystals catch the sun
  vec2 sp=p*52.,id=floor(sp);float rn=hs(id);
  c+=step(.9965,rn)*smoothstep(.5,.0,length(fract(sp)-.5))*.38*smoothstep(.012,.003,px)*(1.-dark)*(.5+.5*sin(uTime*2.+rn*900.));
@@ -220,12 +222,12 @@ void main(){
  float seed=floor(v.x/2.);vec2 h=v;h.x+=.10*sin(v.y*2.1+seed*2.4)*sin(v.x*1.5708)+.03*sin(v.x*7.3+v.y*3.1);h.y+=.05*sin(v.x*2.6+seed);
  vec2 q=h*18.;vec2 w=fwidth(q);vec2 l=.5-abs(fract(q)-.5);
  // A thread thinner than a pixel gets fainter, not wider.
- vec2 hw=max(vec2(.036),w*.55);vec2 thin=(1.-smoothstep(max(hw-w*.5,0.),hw+w*.5,l))*min(vec2(1.),.045/hw);float far=smoothstep(.35,.9,max(w.x,w.y));
+ vec2 hw=max(vec2(.036),w*.55);vec2 thin=(1.-smoothstep(max(hw-w*.5,0.),hw+w*.5,l))*min(vec2(1.),.036/hw);float far=smoothstep(.35,.9,max(w.x,w.y));
  float f=sin(v.x*2.9+seed*4.7+v.y*(.9+.7*sin(seed*3.1)))*.5+.5+.12*sin(v.x*9.+v.y*2.);float fold=pow(clamp(f,0.,1.),14.);
- float mesh=mix(1.-(1.-thin.x)*(1.-thin.y),.15,far);mesh=mesh+(1.-mesh)*fold*.05;
+ float mesh=mix(1.-(1.-thin.x)*(1.-thin.y),.085,far);mesh=mesh+(1.-mesh)*fold*.04;
  float px=fwidth(v.y)*.7;float rope=smoothstep(.016+px,.016-px*.3,abs(v.y-.03))+smoothstep(.018+px,.018-px*.3,abs(v.y-1.93));
  float x=1.-abs(fract(v.x*.5)-.5)*2.;x*=1.;float py=fwidth(v.x)*.7;float post=smoothstep(.017+py,.017-py*.3,x)*step(.0,v.y);
- float a=max(mesh*.92,min(rope,1.));vec3 c=mix(vec3(.80,.085,.045),vec3(.60,.045,.03),max(min(rope,1.),fold*.6));
+ float a=max(mesh*.92,min(rope,1.));vec3 c=mix(vec3(.84,.075,.025),vec3(.60,.045,.03),max(min(rope,1.),fold*.6));
  c=mix(c,vec3(.72,.07,.04),post);a=max(a,post);
  if(uFlat.z>0.){o=vec4(a*.75);return;}
  o=vec4(show(air(c*shade,dist))*a,a);}`;
@@ -243,7 +245,7 @@ void main(){vec2 p=vec2(uSide>0.?v.x:1.-v.x,clamp(v.y,.003,.997)*.5);
  if(uFlat.z>0.){o=vec4(smoothstep(.2,.8,a)*.95);return;}
  vec2 t=.9/vec2(textureSize(uVideo,0));vec3 c=texture(uVideo,p).rgb;
  // a little of the lens's softness taken back
- c+=.45*(c-.25*(texture(uVideo,p+vec2(t.x,0.)).rgb+texture(uVideo,p-vec2(t.x,0.)).rgb+texture(uVideo,p+vec2(0.,t.y)).rgb+texture(uVideo,p-vec2(0.,t.y)).rgb));
+ c+=mix(.45,.85,smoothstep(.62,.80,p.y*2.))*(c-.25*(texture(uVideo,p+vec2(t.x,0.)).rgb+texture(uVideo,p-vec2(t.x,0.)).rgb+texture(uVideo,p+vec2(0.,t.y)).rgb+texture(uVideo,p-vec2(0.,t.y)).rgb));
  c=max(c-.012,0.);
  // the hill's own light: the sun over the left shoulder, blue shade on the right
  float r=.012*uSide,e=texture(uVideo,p+vec2(-r,.5)).r-texture(uVideo,p+vec2(r,.5)).r;
