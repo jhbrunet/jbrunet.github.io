@@ -19,7 +19,8 @@ interface PartnersCopy {
   };
   photoCaption: string;
   /** Who they are lives in data/supporters.ts, one entry per gate. */
-  supporters: { title: string; alt: string; behind: string; pause: string; play: string };
+  /** The mountains are drawn from swisstopo's elevation data, whose terms ask for the credit. Keep it on the page. */
+  supporters: { title: string; alt: string; credit: string; behind: string; pause: string; play: string };
   offers: {
     title: string;
     lead: string;
@@ -70,6 +71,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     supporters: {
       title: 'Already *with me.*',
       alt: 'Julian Brunet in a giant slalom turn beside a gate. Every gate down the hill carries a supporter’s name.',
+      credit: 'Mountain relief: © swisstopo',
       behind: 'And the companies behind it',
       pause: 'Pause',
       play: 'Play',
@@ -146,6 +148,7 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
     supporters: {
       title: 'Déjà *avec moi.*',
       alt: 'Julian Brunet en virage de slalom géant à côté d’une porte. Chaque porte de la piste affiche un nom qui m’appuie.',
+      credit: 'Relief des montagnes : © swisstopo',
       behind: 'Et les entreprises qui l’appuient',
       pause: 'Pause',
       play: 'Lecture',

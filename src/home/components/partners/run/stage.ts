@@ -4,7 +4,7 @@ import { clamp, sideOf, TURN_SECONDS } from './course';
 import { createRunEngine } from './engine';
 import { loadImage, printSupporter } from './gateArt';
 import { CLIP_LEAD } from './pose';
-import { ground } from './world';
+import { ground, unpackLift } from './world';
 
 export interface RunStage {
   play(): void;
@@ -60,9 +60,10 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   const first = loadClip(src);
   first.catch(() => undefined);
   const names = [`alps${size_}`, `trees${size_}`, 'snow-groomed', 'snow-raced'];
+  const lifting = unpackLift(`${MEDIA}lift.bin`);
   const [far, trees, groom, race] = await Promise.all(names.map((name) => loadImage(`${MEDIA}${name}.webp`)));
   if (!far || !trees || !groom || !race) return null;
-  const engine = await createRunEngine(canvas, { far, trees, groom, race });
+  const engine = await createRunEngine(canvas, { far, trees, groom, race, lift: await lifting });
   if (!engine) return null;
 
   const art = { width: small ? 640 : 1000, family };

@@ -85,6 +85,7 @@ export function PartnersPage({ locale }: { locale: Locale }) {
                 </picture>
                 <SupportersRun pause={supporters.pause} play={supporters.play} />
               </div>
+              <p className="run-credit">{supporters.credit}</p>
               <ul className="run-names">
                 {SUPPORTERS.map((who) => (
                   <li key={who.id} data-gate={who.id}>

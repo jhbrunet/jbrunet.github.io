@@ -7,9 +7,11 @@ import { COURSE } from './course';
 export const LAP = COURSE.lap * COURSE.spacing;
 
 /** Metres from the middle of the piste to the safety nets, and to where the groomed snow ends. */
-export const NET = { left: -11.6, right: 12.4, height: 2, post: 4 };
+export const NET = { left: -11.6, right: 12.4, height: 2 };
 /** The chairlift climbs beside the piste. */
-export const LIFT = { x: 25, gauge: 2.3, height: 10.5, span: LAP / 4, chairs: 12, speed: 2.4 };
+export const LIFT = { x: 25, gauge: 3.11, height: 11.84, span: LAP / 4, chairs: 12, speed: 2.4 };
+/** What stands upright here leans back from the hill by this much. */
+export const UPRIGHT = { y: Math.cos(COURSE.slope), z: Math.sin(COURSE.slope) };
 
 const TURNS = (n: number) => (2 * Math.PI * n) / LAP;
 const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
@@ -37,15 +39,20 @@ function dice(seed: number) {
   };
 }
 
-/** The tree picture is four across and two down: spruce, spruce, stone pine, larch, twice. Mostly spruce up here. */
-const KINDS = [0, 1, 4, 5, 0, 1, 4, 5, 2, 6, 3, 7];
+/** How tall each tree of the picture is, in metres. Three rocks follow in its last row, from cell 8. */
+const TREES = [17, 12.5, 12, 15, 20, 8, 9, 11];
 
 /** Everything that stands beside the run: x, y, z, height, then cell, flip, shade, width over height. */
 export function forest(): number[] {
   const roll = dice(20261229);
   const out: number[] = [];
   const put = (x: number, z: number, tall: number) => {
-    out.push(x, ground(x, z) - 0.25, z, tall, KINDS[Math.floor(roll() * KINDS.length)], roll() < 0.5 ? -1 : 1, 0.82 + roll() * 0.3, 0.5);
+    // A tree close to the wanted size, so that needles and snow keep theirs. Mostly spruce up here.
+    const near = TREES.map((h, i) => ({ i, off: Math.abs(Math.log(h / tall)) + roll() * 0.5 + (i % 4 > 1 ? 0.25 : 0) }));
+    const { i } = near.reduce((a, b) => (b.off < a.off ? b : a));
+    // The left bank faces away from the sun.
+    const light = (x < 0 ? 0.62 : 0.86) + roll() * 0.24;
+    out.push(x, ground(x, z) - 0.25, z, tall * 1.035, i, roll() < 0.5 ? -1 : 1, light, 0.5);
   };
   const strip = (count: number, from: number, to: number, low: number, high: number, clear = 0) => {
     for (let i = 0; i < count; i += 1) {
@@ -56,14 +63,21 @@ export function forest(): number[] {
       put(from + (to - from) * deep, z, (low + (high - low) * roll()) * (0.8 + 0.35 * deep));
     }
   };
-  strip(46, -15.5, -22, 3.5, 9, -0.35);
-  strip(70, -21, -36, 8, 15, -0.9);
-  strip(80, -34, -62, 11, 18, -1.6);
-  strip(60, -60, -100, 12, 19, -2);
-  strip(20, 15.6, 20, 2.5, 6, 0.2);
-  strip(70, 32, 46, 8, 14, -0.7);
-  strip(80, 44, 72, 10, 17, -1.6);
-  strip(50, 70, 105, 12, 18, -2);
+  strip(40, -16.5, -22, 4, 10, -0.2);
+  strip(90, -21, -36, 9, 17, -0.9);
+  strip(110, -34, -62, 12, 20, -1.6);
+  strip(90, -60, -100, 13, 21, -2);
+  strip(16, 16, 20, 3, 6, 0.3);
+  strip(80, 33, 46, 8, 14, -0.7);
+  strip(110, 44, 72, 10, 18, -1.6);
+  strip(100, 70, 110, 12, 20, -2);
+  const rock = (cell: number, x: number, z: number, wide: number, flip: number) =>
+    out.push(x, ground(x, z) - 0.05 * wide, z, wide / 1.6, 8 + cell, flip, 0.92, 1.6);
+  rock(0, -20.5, LAP * 0.16, 9, 1);
+  rock(2, -17.5, LAP * 0.43, 7, -1);
+  rock(1, -21, LAP * 0.7, 10, 1);
+  rock(2, 18.5, LAP * 0.31, 7, 1);
+  rock(1, 40, LAP * 0.83, 11, -1);
   return out;
 }
 
@@ -133,6 +147,40 @@ export class Solid implements Shape {
       }
     }
     return this;
+  }
+}
+
+/** The lift's pylon and chair, packed small: corners in half millimetres, directions, colours, triangles. */
+export async function unpackLift(url: string): Promise<[Shape, Shape] | null> {
+  try {
+    const answer = await fetch(url);
+    if (!answer.ok || !answer.body) return null;
+    const bytes = await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const see = new DataView(bytes);
+    let at = 0;
+    const next = (): Shape => {
+      const [points, corners] = [see.getUint16(at, true), see.getUint16(at + 2, true)];
+      const places = at + 4;
+      const order = places + points * 6;
+      const sides = order + corners * 2;
+      const colours = sides + points * 3;
+      at = colours + points * 3;
+      const data: number[] = [];
+      for (let i = 0; i < points; i += 1) {
+        for (const k of [0, 1, 2]) data.push(see.getInt16(places + (i + k * points) * 2, true) / 2000);
+        for (const k of [0, 1, 2]) data.push(see.getInt8(sides + i + k * points) / 127);
+        const [r, g, b] = [0, 1, 2].map((k) => see.getUint8(colours + i + k * points));
+        // Paints from 8 up are a colour of their own.
+        data.push(8 + r + g * 256 + b * 65536);
+      }
+      const index: number[] = [];
+      let sum = 0;
+      for (let i = 0; i < corners; i += 1) index.push((sum += see.getInt16(order + i * 2, true)));
+      return { data, index };
+    };
+    return [next(), next()];
+  } catch {
+    return null;
   }
 }
 

@@ -29,10 +29,10 @@ export function lensFor(aspect: number): Lens {
   // 0 on a wide screen, 1 on an upright phone.
   const tall = 1 - smooth(0.6, 1.4, aspect);
   return {
-    focal: mix(1.46, 1.08, tall),
+    focal: mix(1.46, 1.2, tall),
     behind: mix(7.2, 7.6, tall),
-    height: mix(1.45, 1.6, tall),
-    feet: mix(0.345, 0.3, tall),
+    height: mix(1.5, 1.6, tall),
+    feet: mix(0.372, 0.335, tall),
   };
 }
 

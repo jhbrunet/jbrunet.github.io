@@ -191,7 +191,7 @@
   padding-inline: var(--edge);
 }
 
-/* From edge to edge, melting into the page's own snow above and below. */
+/* From edge to edge. The sky keeps its own edge; the snow at the bottom runs into the page's. */
 .run-view {
   position: relative;
   height: clamp(420px, 56.25vw, calc(100svh - var(--header-height)));
@@ -199,21 +199,14 @@
   overflow: clip;
 }
 
-.run-view::before,
 .run-view::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  height: 14%;
-  background-image: linear-gradient(180deg, var(--color-snow), transparent);
-  pointer-events: none;
-}
-
-.run-view::after {
   inset: auto 0 0;
-  height: 12%;
+  z-index: 1;
+  height: 6%;
   background-image: linear-gradient(0deg, var(--color-snow), transparent);
+  pointer-events: none;
 }
 
 .run-view img,
@@ -260,6 +253,13 @@
   width: 14px;
   height: 14px;
   fill: currentColor;
+}
+
+.run-credit {
+  padding: var(--space-2) var(--edge) 0;
+  font-size: 14px;
+  text-align: right;
+  color: var(--color-ink-muted);
 }
 
 /* The same names in their own marks, to follow. The one coming up is underlined in dye. */

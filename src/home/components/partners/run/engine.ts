@@ -7,7 +7,7 @@ import {
   CLOTH_FS, CLOTH_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS, SNOW_FS, SNOW_VS,
   SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
 } from './shaders';
-import { forest, grid, ground, LAP, LIFT, NET, skiShape, Solid } from './world';
+import { forest, grid, ground, LAP, LIFT, NET, skiShape, Solid, UPRIGHT, type Shape } from './world';
 
 export interface RunEngine {
   resize(width: number, height: number, ratio: number): void;
@@ -38,6 +38,8 @@ export interface RunPictures {
   /** Heights of fresh corduroy, and of snow that has been raced on. */
   groom: TexImageSource;
   race: TexImageSource;
+  /** Pylon and chair. The run does without a lift when they did not arrive. */
+  lift: [Shape, Shape] | null;
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -46,14 +48,15 @@ const PAINT = {
   ski: paints('#000000', '#d8141c', '#d8141c', '#0d0e10', '#1b1c20', '#26282d'),
   red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
   blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
-  lift: paints('#8d969f', '#5d666f', '#1f2328', '#a9b1b8', '#c23a2b'),
 };
 const NO_FLAT = [0, 0, 0, 0] as const;
 /** The strip of snow that takes moving shade: metres wide, metres long. */
 const SHADE = { x: -13, w: 28, z: -1, l: 52 };
 /** The strip that takes still shade, once round the lap. */
 const STILL = { x: -45, w: 90 };
-const GRAINS = 1500;
+const GRAINS = 2200;
+/** The boots stand this high above the snow, on their plates. */
+const PLATE = 0.045;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
@@ -115,43 +118,27 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   }
   const net = mesh(gl, {
     data: strand, sizes: [3], index: strandIndex,
-    copies: { data: [NET.left, NET.height, 0, 0, NET.right, NET.height, 0, 0], sizes: [4] },
+    copies: { data: [NET.left, NET.height, 0.62, 0, NET.right, NET.height, 0.95, 0], sizes: [4] },
   });
 
   // The chairlift: pylons that follow the hill, cables that sag between them, chairs on both sides.
   const spots: number[] = [];
   for (let z = 0; z < LAP; z += LIFT.span) spots.push(LIFT.x, ground(LIFT.x, z), z, 0);
-  const top = LIFT.height;
   const g = LIFT.gauge;
-  const pylon = solid(
-    new Solid()
-      .tube([0, -1, 0], [0, top + 0.7, 0], 0.36, 0.22, 0, 14)
-      .box([-g - 0.5, top + 0.35, -0.16], [g + 0.5, top + 0.62, 0.16], 0)
-      .box([-g - 0.12, top + 0.02, -1.5], [-g + 0.12, top + 0.28, 1.5], 1)
-      .box([g - 0.12, top + 0.02, -1.5], [g + 0.12, top + 0.28, 1.5], 1)
-      .box([-g - 0.75, top + 0.62, -0.5], [-g - 0.35, top + 0.68, 0.5], 1)
-      .box([g + 0.35, top + 0.62, -0.5], [g + 0.75, top + 0.68, 0.5], 1),
-    spots
-  );
-  const seat = new Solid()
-    .tube([0, 0, 0], [0, -0.7, 0], 0.045, 0.045, 0, 6)
-    .tube([0, -0.7, 0], [0, -1.9, -0.32], 0.045, 0.045, 0, 6)
-    .tube([-1.1, -1.9, -0.32], [1.1, -1.9, -0.32], 0.04, 0.04, 0, 6);
-  for (const x of [-1.1, 1.1]) {
-    seat.tube([x, -1.9, -0.32], [x, -2.75, -0.3], 0.03, 0.03, 0, 6).tube([x, -2.75, -0.3], [x, -2.8, 0.3], 0.03, 0.03, 0, 6);
-  }
-  seat.box([-1.1, -2.8, -0.28], [1.1, -2.7, 0.28], 2).box([-1.1, -2.7, -0.36], [1.1, -2.05, -0.28], 2);
-  const chair = solid(seat, [0, 0, 0, 0]);
+  const pylon = pictures.lift && solid(pictures.lift[0], spots);
+  const chair = pictures.lift && solid(pictures.lift[1], [0, 0, 0, 0]);
   const wire: number[] = [];
   const wireIndex: number[] = [];
+  const SAG = 1.1;
+  // The rope runs over the pylons' heads, and those lean back up the hill.
+  const BACK = (LIFT.height * UPRIGHT.z) / LIFT.span;
   const cableY = (z: number) => {
-    const s = z / LIFT.span;
+    const s = z / LIFT.span + BACK;
     const i = Math.floor(s);
     const a = ground(LIFT.x, (((i % 4) + 4) % 4) * LIFT.span);
     const b = ground(LIFT.x, ((((i + 1) % 4) + 4) % 4) * LIFT.span);
-    return a + (b - a) * (s - i) + top + 0.3;
+    return a + (b - a) * (s - i) + LIFT.height * UPRIGHT.y;
   };
-  const SAG = 1.1;
   for (let k = 0; k <= 104; k += 1) {
     const z = (k / 104) * LAP;
     wire.push(z, 0, cableY(z), z, 1, cableY(z));
@@ -200,9 +187,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
     for (let i = 0; i < STEPS; i += 1) {
       const z = ((i + 0.5) / STEPS) * 2 * COURSE.spacing;
       while (lineAt(u + 1e-4).z < z) u += 1e-4;
-      const h = headingAt(u);
       const [a, b] = skisAt(u);
-      line.set([lineAt(u).x, Math.abs(bendAt(u)) / bendAt(0.5), a.x / Math.cos(h), b.x / Math.cos(h)], i * 4);
+      line.set([lineAt(u).x, Math.abs(bendAt(u)) / bendAt(0.5), a.x, b.x], i * 4);
       const v = ((i + 0.5) / STEPS) * 2;
       const p = lineAt(v);
       line.set([p.x, p.z, headingAt(v), bendAt(v) / bendAt(0.5)], (STEPS + i) * 4);
@@ -381,10 +367,12 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uLapZ, 0);
         for (const k of skisAt(frame)) {
           const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
-          const x = foot[0] + ch * k.x + sh * k.z;
-          const z = foot[2] - sh * k.x + ch * k.z;
+          // The boot stands a little behind the middle that the camera sees.
+          const on = 0.08 + 0.08 * Math.abs(sr);
+          const x = foot[0] + k.x + sh * on;
+          const z = foot[2] + k.z + ch * on;
           // The lower edge cuts in; the rest of the ski is held up by it.
-          const y = ground(x, z) + k.y + 0.034 * Math.abs(sr) - 0.012;
+          const y = ground(x, z) + 0.034 * Math.abs(sr) - 0.012;
           gl.uniform3f(q.uBow, bendAt(at) * 0.5 * cr, 0, 0);
           gl.uniformMatrix4fv(q.uTo, false, [
             ch * cr, -sr, -sh * cr, 0,
@@ -413,7 +401,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         for (const deep of shade ? [-0.16, -0.08, 0, 0.08, 0.16] : [0]) {
           gl.uniform3f(q.uO,
             foot[0] - wide[0] * x - tall[0] * CARD.y,
-            foot[1] - wide[1] * x - tall[1] * CARD.y,
+            foot[1] + PLATE - wide[1] * x - tall[1] * CARD.y,
             foot[2] - wide[2] * x - tall[2] * CARD.y + deep);
           show(card);
         }
@@ -428,7 +416,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uU, at);
         gl.uniform1f(q.uLayer, layer);
         gl.uniform3f(q.uTop, ...tall);
-        gl.uniform2f(q.uSkis, 0.3, 0);
+        gl.uniform1f(q.uHalf, 0.2);
         show(spray, GRAINS);
       };
 
@@ -492,26 +480,35 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
       q = use(solidP);
-      gl.uniform3fv(q.uPaint, PAINT.lift);
       gl.uniform1f(q.uGloss, 0.12);
       gl.uniform1f(q.uSki, 0);
+      gl.uniform1f(q.uNear, 0);
       gl.uniform3f(q.uBow, 0, 0, 0);
-      gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      for (const lap of laps) {
-        gl.uniform1f(q.uLapZ, lap * LAP);
-        show(pylon, spots.length / 4);
-      }
-      gl.uniform1f(q.uLapZ, 0);
-      const gap = LAP / LIFT.chairs;
-      for (const way of [-1, 1]) {
-        const run = ((time * LIFT.speed * 0.6 * way) % gap) + lapNow * LAP;
-        for (let k = -1; k < 14; k += 1) {
-          const z = run + (k + (way > 0 ? 0.4 : 0)) * gap;
-          if (z < eye[2] + 1) continue;
-          const s = z / LIFT.span - Math.floor(z / LIFT.span);
-          const y = cableY(z) - 4 * s * (1 - s) * SAG;
-          gl.uniformMatrix4fv(q.uTo, false, [way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, LIFT.x + way * g, y, z, 1]);
-          show(chair, 1);
+      const stand = (way: number, x: number, y: number, z: number) =>
+        gl.uniformMatrix4fv(q.uTo, false, [
+          way, 0, 0, 0,
+          0, UPRIGHT.y, -UPRIGHT.z, 0,
+          0, way * UPRIGHT.z, way * UPRIGHT.y, 0,
+          x, y, z, 1,
+        ]);
+      if (pylon && chair) {
+        stand(1, 0, 0, 0);
+        for (const lap of laps) {
+          gl.uniform1f(q.uLapZ, lap * LAP);
+          show(pylon, spots.length / 4);
+        }
+        gl.uniform1f(q.uLapZ, 0);
+        const gap = LAP / LIFT.chairs;
+        for (const way of [-1, 1]) {
+          const run = ((time * LIFT.speed * 0.6 * way) % gap) + lapNow * LAP;
+          for (let k = -1; k < 14; k += 1) {
+            const z = run + (k + (way > 0 ? 0.4 : 0)) * gap;
+            if (z < eye[2] - 4) continue;
+            const s = z / LIFT.span + BACK;
+            const t = s - Math.floor(s);
+            stand(-way, LIFT.x + way * g, cableY(z) - 4 * t * (1 - t) * SAG, z);
+            show(chair, 1);
+          }
         }
       }
 
