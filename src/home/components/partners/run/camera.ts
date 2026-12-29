@@ -1,4 +1,4 @@
-import { bendAt, clamp, mix, lineAt, smooth, type V3 } from './course';
+import { bendAt, clamp, headingAt, lineAt, mix, smooth, type V3 } from './course';
 
 /**
  * The camera is a second skier: a few metres behind, close to the snow, on a line of their own that cuts inside
@@ -15,6 +15,8 @@ export interface Lens {
   height: number;
   /** Where the racer's feet stand in the picture: heights below its middle. */
   feet: number;
+  /** How far the camera leans towards the coming turn while the racer changes edge, in radians. */
+  tip: number;
 }
 
 export interface Shot {
@@ -31,6 +33,10 @@ const SWING = { change: 1.58, gate: -4.95, third: 0.12 };
 const BREATH = { sin: 0.92, cos: -0.46 };
 /** The camera leans this long after the racer, in turns. */
 const LATE = 0.05;
+/** How far it leans at the apex, in radians. */
+const BANK = 0.02;
+/** The racer's heading as they change edge, their steepest. */
+const STEEPEST = headingAt(1);
 
 export function lensFor(aspect: number): Lens {
   // 0 on a wide screen, 1 on an upright phone.
@@ -38,8 +44,9 @@ export function lensFor(aspect: number): Lens {
   return {
     focal: mix(1.9, 1.45, tall),
     behind: 8.5,
-    height: mix(0.32, 0.4, tall),
+    height: mix(0.32, 0.34, tall),
     feet: mix(0.385, 0.335, tall),
+    tip: mix(0.063, 0.08, tall),
   };
 }
 
@@ -58,8 +65,9 @@ export function shotAt(u: number, lens: Lens, ground: (x: number, z: number) => 
   const yaw = Math.atan2(at.x - x, behind) * mix(0.95, 1, wide) + into;
   const drop = (lens.height + ground(x, z) - ground(at.x, at.z)) / Math.hypot(behind, at.x - x);
   const pitch = Math.atan(drop) - Math.atan(lens.feet / lens.focal);
-  // They bank with their own turn, a little.
-  const roll = 0.035 * (bendAt(u - LATE) / bendAt(0.5));
+  // They bank a little with their own turn, and more into the next one while the racer crosses the hill. With that
+  // the tracks run out of the tails the way the filmed skis point, within three degrees.
+  const roll = BANK * (bendAt(u - LATE) / bendAt(0.5)) - lens.tip * (headingAt(u) / STEEPEST);
 
   const [cy, sy, cp, sp, cr, sr] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
   const r: V3 = [cy, 0, -sy];

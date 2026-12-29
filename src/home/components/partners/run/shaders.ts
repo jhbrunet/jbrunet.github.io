@@ -181,8 +181,8 @@ const LEAN = `
 vec3 lean(vec3 p,vec4 b){if(p.y<=0.)return p;float y=p.y,t=mix(b.z,b.w,min(y*.5,1.));p.xz+=b.xy*y*sin(t);p.y=y*cos(t);return p;}`;
 
 /**
- * Painted solids: poles, pylons, chairs. uTo places them; uBow leans a pole that was hit. A gate right up against the
- * camera dissolves, as a thing too near to be in focus does, so it never wipes the racer out.
+ * Painted solids: poles, pylons, chairs. uTo places them; uBow leans a pole that was hit. uSeen fades a gate
+ * the camera is about to run into, before it gets in front of the racer.
  */
 export const SOLID_VS = `${VS}${LEAN}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;flat out int paint;flat out vec3 tint;out float dist;
@@ -192,38 +192,43 @@ void main(){vec3 q=lean(a,uBow);
  tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;dist=length(p-uEye);gl_Position=land(p);}`;
 
 export const SOLID_FS = `${FS}
-in vec3 N,W;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss;
-void main(){if(uFlat.z>0.){o=vec4(.95);return;}
+in vec3 N,W;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSeen;
+void main(){if(uFlat.z>0.){o=vec4(.95*uSeen);return;}
  vec3 n=normalize(N),v=normalize(uEye-W);if(dot(n,v)<0.)n=-n;
  vec3 c=paint>7?tint:lin(uPaint[paint]);
  float s=max(dot(n,SUN),0.);vec3 h=normalize(SUN+v);
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
- o=vec4(show(air(tone(l),dist)),smoothstep(1.4,2.7,dist));}`;
+ o=vec4(show(air(tone(l),dist)),uSeen);}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
 export const CLOTH_VS = `${VS}${LEAN}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;
+in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;uniform vec2 uTorn;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
  return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
-// a point of the cloth: one edge goes with the pole that leans, the other stays, and what is slack between them blows out
+// a point of the cloth: one edge goes with the pole that leans, the other stays, and what is slack between them blows out.
+// Torn off, it is a flag on the pole that still stands: it swings downhill, its loose side drops, and a whip runs out along it
 vec3 hang(vec2 q){float y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w);vec3 n=vec3(-uX.z,0.,uX.x),up=vec3(0.,y,0.),go=lean(up,uBow)-up,held=lean(up,uTow)-up;
  // cloth does not stretch: where the pole goes further than it reaches, it slips along
  vec3 to=uX*uSize.x*(1.-2.*uSize.w)+go-held;float far=length(to)/uSize.x,slack=smoothstep(.06,.7,length(go)/uSize.x);to*=min(1.,1.04/far);
  // hauled down by one corner it hangs in folds that run to that corner, and its loose middle sags
  float loose=slack*sin(own*3.14159),run=q.y*(1.-.55*own);
- return uO+uX*uSize.x*uSize.w+up+held+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7)))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);}
+ vec3 pin=uO+uX*uSize.x*uSize.w+up+held,tied=pin+to*own+n*(wave(q)+.42*uSize.x*max(1.-far,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7)))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);
+ if(uTorn.x<=0.)return tied;
+ float turn=uTorn.y*(1.-.25*q.y*own);vec3 along=normalize(uX*(1.-2.*uSize.w))*cos(turn)+vec3(0.,0.,1.)*sin(turn),off=vec3(-along.z,0.,along.x);
+ float whip=own*(.075*sin(own*6.5-uTime*13.+q.y*1.6)+.03*sin(own*13.-uTime*21.-q.y*4.));
+ return mix(tied,pin+along*uSize.x*own*(.92-.2*uTorn.x*own)+off*whip-vec3(0.,uSize.y*own*own*(.12+.12*q.y),0.),uTorn.x);}
 void main(){v=vec2(a.x,1.-a.y);const float e=.02;vec3 p=hang(a);
  lit=max(dot(normalize(cross(hang(a+vec2(0.,e))-p,hang(a+vec2(e,0.))-p)),SUN),0.);
  dist=length(p-uEye);gl_Position=land(p);}`;
 
 export const CLOTH_FS = `${FS}
-in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;
-void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
+in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;uniform float uSeen;
+void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95*uSeen);return;}
  float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
  vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
- o=vec4(show(air(tone(c),dist)),a*smoothstep(1.4,2.7,dist));}`;
+ o=vec4(show(air(tone(c),dist)),a*uSeen);}`;
 
 /** Safety net, posts and lift cable: thin things, drawn as how much of each pixel they cover. */
 export const NET_VS = `${VS}

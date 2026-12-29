@@ -31,8 +31,8 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   from it: the line, the bend, the gates, the tracks and the spray. Change the turn there and nowhere else. Its numbers
   are measured in the footage (64 km/h, gates 24 m apart, 40 degrees across the hill as the edges change, 12 m radius
   at the apex, the gate 2.7 m below it where the arms close); only the slope, 16 degrees, is an estimate. `camera.ts` is
-  a second skier behind the racer; where it stands also decides where the skis point on the hill, so do not move it by
-  eye. `world.ts` lays out the hill, the forest, the nets and the lift; its `ROLLS` follow the terrain in the film,
+  a second skier behind the racer; where it stands, and how it leans as the edges change, also decide where the skis point
+  on the hill, so do not move it by eye. `world.ts` lays out the hill, the forest, the nets and the lift; its `ROLLS` follow the terrain in the film,
   so that the snow runs away along the filmed skis (the same sum stands in `shaders.ts`); `gateArt.ts` prints the cloths;
   `engine.ts` and `shaders.ts` draw; `SupportersRun.tsx` loads all of it near the screen.
 - **The film's picture is the only clock.** `reel.ts` decodes the clip picture by picture (WebCodecs) and `stage.ts` draws
@@ -51,6 +51,8 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   spray covers it, low, so that the boots stay in sight as in the film. It leaves the edges of the outside ski first, in
   `shaders.ts` (`thrown` is how much over one turn), and is built from three passes: a soft cloud at half size, the
   veil that lights it, and the grains.
+- The racer knocks the inside pole flat, the cloth tears off it and swings round the other pole, and a gate the camera is
+  about to run into fades out (`KNOCK`, `TEAR` and `CLOSE` in `engine.ts`). Together they keep the racer in full view.
 - Two things in the clip are filled in, as the film does not show them. The front ski stays whole, as last seen, for the
   few frames until the spray covers it. And the clip joins two passages of the film early in each slow part: they show the
   outside pole on opposite sides of the arm, so there it turns slowly from the one to the other.

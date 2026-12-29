@@ -74,14 +74,16 @@ const lidAt = (u: number) => {
   const w = u - Math.floor(u);
   return mix(mix(0.05, 0.07, smooth(0.08, 0.2, w)), mix(0.04, 0.03, smooth(0.53, 0.6, w)), smooth(0.25, 0.34, w));
 };
+/** A passed gate fades between these distances from the camera, in metres, so that it never wipes the racer out. */
+const CLOSE = [3.2, 4.6];
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
 /**
- * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, down after
- * `fall`, held there while the body goes by, then up again. `late` is how long its top hangs back.
+ * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, flat on the snow
+ * after `fall`, where it bounces, held there while the racer goes by, then up again. `late` is how long its top hangs back.
  */
-const KNOCK = { early: 0.03, fall: 0.14, late: 0.028, hold: 0.29, lean: 1.2, out: 0.74, down: 0.673 };
+const KNOCK = { early: 0.03, fall: 0.14, late: 0.028, hold: 0.4, lean: 1.47, out: 0.74, down: 0.673, bounce: 0.2 };
 /** The other pole is only pulled by the cloth: a little over, a little later, and it rings longer. */
 function towAt(since: number) {
   if (since <= 0) return 0;
@@ -90,8 +92,19 @@ function towAt(since: number) {
 function knockAt(since: number) {
   if (since <= 0) return 0;
   const p = clamp(since / KNOCK.fall);
+  const landed = Math.max(0, since - KNOCK.fall);
   const back = Math.max(0, since - KNOCK.hold);
-  return KNOCK.lean * (p * p * (3 - 2 * p)) * Math.exp(-6 * back) * (Math.cos(12 * back) + 0.5 * Math.sin(12 * back));
+  const bounce = KNOCK.bounce * Math.exp(-11 * landed) * Math.abs(Math.sin(24 * landed));
+  return (KNOCK.lean * (p * p * (3 - 2 * p)) - bounce) * Math.exp(-6 * back) * (Math.cos(12 * back) + 0.5 * Math.sin(12 * back));
+}
+/**
+ * A race panel tears off the pole that is hit, so that it cannot catch the racer. How free the cloth is (0 to 1), and
+ * how far it has swung round the pole that still holds it, in radians.
+ */
+const TEAR = { at: 0.07, over: 0.08, swing: 2.5 };
+function tornAt(since: number) {
+  const t = Math.max(0, since - TEAR.at);
+  return [smooth(0, TEAR.over, t), TEAR.swing * (1 - Math.exp(-14 * t)) * (0.86 + 0.14 * Math.cos(15 * t))] as const;
 }
 
 /**
@@ -406,7 +419,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const passed = Math.floor(at - GATE_AT);
 
       // ---- Things that are drawn twice: as themselves, and as shade ----
-      const gate = (turn: number) => {
+      const gate = (turn: number, near = false) => {
         const post = poleAt(turn);
         const cloth_ = cloths.get(clothFor(turn + lapTurns));
         if (!cloth_ || post.z < eye[2] + 0.3) return;
@@ -418,10 +431,15 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         const since = (at - turn - GATE_AT) * TURN_LIFE + KNOCK.early;
         const bow = [s * KNOCK.out, KNOCK.down, knockAt(since), knockAt(since - KNOCK.late)] as const;
         const tow = [-s * 0.6, 0.8, towAt(since - 0.05), towAt(since - 0.03)] as const;
-        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        const end = { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
+        const seen = smooth(CLOSE[0], CLOSE[1], Math.hypot(end.x - eye[0], end.z - eye[2]));
+        if (!seen) return;
+        // A gate the camera is about to pass fades over the racer behind it; one ahead only needs its edges smoothed.
+        gl[near ? 'disable' : 'enable'](gl.SAMPLE_ALPHA_TO_COVERAGE);
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
+        gl.uniform1f(q.uSeen, seen);
         gl.uniform1f(q.uLapZ, 0);
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
@@ -434,14 +452,16 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         bind(0, cloth_);
         gl.uniform1i(q.uCloth, 0);
         // Always laid out left to right, so that the print reads.
-        const left = s > 0 ? post : { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
+        const left = s > 0 ? post : end;
         gl.uniform3f(q.uO, left.x, ground(left.x, left.z), left.z);
         gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
         gl.uniform4f(q.uSize, GATE.wide, GATE.tall, GATE.low, s > 0 ? 1 : 0);
         gl.uniform1f(q.uTime, time + turn * 3.1);
-        gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
+        gl.uniform1f(q.uGust, 0.8 + 2.6 * smooth(0, 0.07, since) * Math.exp(-Math.max(0, since) * 2.6));
         gl.uniform4f(q.uBow, ...bow);
         gl.uniform4f(q.uTow, ...tow);
+        gl.uniform2f(q.uTorn, ...tornAt(since));
+        gl.uniform1f(q.uSeen, seen);
         // (The hem is cut out of the print: this lets its edge fade over the last pixel.)
         show(cloth);
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -594,6 +614,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
       q = use(solidP);
       gl.uniform1f(q.uGloss, 0.12);
+      gl.uniform1f(q.uSeen, 1);
       gl.uniform4f(q.uBow, 0, 0, 0, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
@@ -640,8 +661,9 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       racer(false);
       plume(1);
       gl.depthMask(true);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (let k = passed; k >= now - 1; k -= 1) gate(k, true);
       gl.disable(gl.BLEND);
-      for (let k = passed; k >= now - 1; k -= 1) gate(k);
     },
     destroy() {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
