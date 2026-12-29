@@ -58,6 +58,11 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - `lying` in `engine.ts` lays each ski flat on this page's snow and keeps a third of the film's own tipping. Against
   the way the racer moves over the snow the skis are 1 degree off round the gate, and about 9 degrees while they pivot
   early in the turn, as in the film.
+- **The snow has a shutter.** `stage.ts` also hands over the picture before (`RunState.before`); `SNOW_FS` works out how
+  far each spot of snow moved since then and blurs it along that way (`SHUTTER`). The groomed ridges fade as that step
+  nears half their spacing: at full speed they move 6 to 9 spacings a picture and would seem to stand still.
+- The racer's shade reaches the boots: the moving shade map holds the cast shadow (red) and, seen from straight above,
+  the body close over the snow (green). The spray thins out where it would hide either from the camera.
 - The hill's small rolls (`ROLLS` in `world.ts`, and the same sum in `shaders.ts`) repeat how the skis tip against the
   film's camera through the turn: 10 cm, once per gate. The hill's side slope could not be told apart from the camera's
   own tilt, so it stays flat.
