@@ -32,13 +32,15 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   are measured in the footage (64 km/h, gates 24 m apart, 40 degrees across the hill as the edges change, 12 m radius
   at the gate); only the slope, 16 degrees, is an estimate. `camera.ts` is a second skier behind the racer, on a line
   that rounds every pole on the outside; where it stands also decides where the skis point on the hill, so do not move
-  it by eye. `world.ts` lays out the hill, the forest, the nets, the lift and the skis; `gateArt.ts` prints the cloths;
+  it by eye. `world.ts` lays out the hill, the forest, the nets and the lift; `gateArt.ts` prints the cloths;
   `engine.ts` and `shaders.ts` draw; `stage.ts` plays the clip; `SupportersRun.tsx` loads all of it near the screen.
 - `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
   the bottom half, 144 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
-  The skis are drawn, not filmed: `BOOTS` in `pose.ts` says where the boots stand in each frame and where the skis
-  point. A new clip needs a new table.
-- `skis.webp` holds both topsheets, left and right, tip up, made from Rossignol's product photo of the 193 cm GS ski.
+  Skis, boots and bindings are the filmed ones, cut out with the body. `BOOTS` in `pose.ts` says where the boots
+  stand in each frame and where the skis point: the tracks and the spray start there. A new clip needs a new table.
+- Through the tightest part the footage has the skis under snow, or end-on behind a gate. No ski is made up there: the
+  spray covers it. It leaves the edges of the outside ski first, in `shaders.ts` (`thrown` is how much over one turn),
+  and is built from three passes: a soft cloud at half size, the veil that lights it, and the grains.
 - `alps*.webp` is the view down the valley. Its relief comes from swisstopo's elevation data: **the credit under the
   run has to stay**. `trees*.webp` (trees and rocks), `snow-*.webp` and `lift.bin` (pylon and chair) are our own
   renders, partly from CC0 models by Poly Haven. All share one sun, set at the top of `shaders.ts`.

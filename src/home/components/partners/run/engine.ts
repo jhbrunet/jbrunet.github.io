@@ -5,10 +5,10 @@ import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
 import { CARD, skisAt, type Ski } from './pose';
 import {
-  CLOTH_FS, CLOTH_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS, SNOW_FS, SNOW_VS,
-  SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
+  CLOTH_FS, CLOTH_VS, CLOUD_FS, CLOUD_VS, GRAIN_FS, GRAIN_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS,
+  SNOW_FS, SNOW_VS, SOLID_FS, SOLID_VS, SUN, TILE_FS, TREE_FS, TREE_VS, VEIL_FS, VEIL_VS,
 } from './shaders';
-import { forest, grid, ground, heelShape, LAP, LIFT, NET, skiShape, Solid, UPRIGHT, type Shape } from './world';
+import { forest, grid, ground, LAP, LIFT, NET, Solid, UPRIGHT, type Shape } from './world';
 
 export interface RunEngine {
   resize(width: number, height: number, ratio: number): void;
@@ -24,8 +24,6 @@ export interface RunEngine {
 export interface RunState {
   /** Where the racer is, in turns. */
   u: number;
-  /** Where the clip says they are: the skis belong to the frame on screen, not to the clock. */
-  frame: number;
   /** Seconds, for everything that moves by itself. */
   time: number;
   shot: Shot;
@@ -39,8 +37,6 @@ export interface RunPictures {
   /** Heights of fresh corduroy, and of snow that has been raced on. */
   groom: TexImageSource;
   race: TexImageSource;
-  /** Both topsheets, left and right, tip up. */
-  skis: TexImageSource;
   /** Pylon and chair. The run does without a lift when they did not arrive. */
   lift: [Shape, Shape] | null;
 }
@@ -48,7 +44,6 @@ export interface RunPictures {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const paints = (...hex: string[]) => new Float32Array([...hex, ...Array<string>(7 - hex.length).fill('#000000')].flatMap(rgb));
 const PAINT = {
-  ski: paints('#000000', '#d0131b', '#17181b', '#d4d7dc', '#1a1b1e', '#b51b19', '#8d9196'),
   red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
   blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
 };
@@ -57,7 +52,11 @@ const NO_FLAT = [0, 0, 0, 0] as const;
 const SHADE = { x: -13, w: 28, z: -1, l: 52 };
 /** The strip that takes still shade, once round the lap. */
 const STILL = { x: -45, w: 90 };
-const GRAINS = 2200;
+/** Pieces of flying snow: in the cloud, and one by one. */
+const CLOUD = 5200;
+const GRAINS = 2600;
+/** The share of the cloud that is mist; the rest is clumps. */
+const MIST = 0.26;
 /** The boots stand this high above the snow, on their plates. */
 const PLATE = 0.045;
 /** From the middle of the ski's base up to the boot's sole, and how far behind the ski's own origin that is. */
@@ -69,8 +68,8 @@ const WAIST = 0.0335;
 const AHEAD = 6;
 
 /**
- * Puts a ski under its boot. The boot is a picture, so what is known is the line of sight through its sole:
- * the ski slides along that line until its lower edge is in the snow. That way it can never leave the boot.
+ * Where a filmed ski stands on the hill. What is known is the line of sight through its boot's sole: along that
+ * line, the ski is where its lower edge meets the snow. The tracks and the flying snow start from here.
  */
 export function standOn(k: Ski, foot: V3, eye: V3, right: V3, up: V3) {
   const gaze = Math.atan2(foot[0] - eye[0], foot[2] - eye[2]);
@@ -102,10 +101,11 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
   const programs = await compile(gl, [
     [QUAD_VS, TILE_FS], [QUAD_VS, SKY_FS], [SNOW_VS, SNOW_FS], [TREE_VS, TREE_FS], [SOLID_VS, SOLID_FS],
-    [CLOTH_VS, CLOTH_FS], [NET_VS, NET_FS], [RACER_VS, RACER_FS], [SPRAY_VS, SPRAY_FS], [QUAD_VS, RELIEF_FS],
+    [CLOTH_VS, CLOTH_FS], [NET_VS, NET_FS], [RACER_VS, RACER_FS], [QUAD_VS, RELIEF_FS],
+    [CLOUD_VS, CLOUD_FS], [VEIL_VS, VEIL_FS], [GRAIN_VS, GRAIN_FS],
   ]);
   if (!programs) return null;
-  const [tileP, skyP, snowP, treeP, solidP, clothP, netP, racerP, sprayP, reliefP] = programs;
+  const [tileP, skyP, snowP, treeP, solidP, clothP, netP, racerP, reliefP, cloudP, veilP, grainP] = programs;
 
   // ---- Shapes ----
   const screen = mesh(gl, { data: [-1, -1, 3, -1, -1, 3], sizes: [2], index: [0, 1, 2] });
@@ -122,14 +122,16 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   const card = mesh(gl, { data: flat.data, sizes: [2], index: flat.index });
   const trees = forest();
   const wood = mesh(gl, { data: flat.data, sizes: [2], index: flat.index, copies: { data: trees, sizes: [4, 4] } });
-  const grains: number[] = [];
-  for (let i = 0; i < GRAINS; i += 1) grains.push(i / GRAINS, (i * 0.618034) % 1, (i * 0.754878) % 1, (i * 0.569841) % 1);
-  const spray = mesh(gl, { data: flat.data, sizes: [2], index: flat.index, copies: { data: grains, sizes: [4] } });
+  const flying = (count: number) => {
+    const rolls: number[] = [];
+    for (let i = 0; i < count; i += 1) rolls.push(i / count, (i * 0.618034) % 1, (i * 0.754878) % 1, (i * 0.569841) % 1);
+    return mesh(gl, { data: flat.data, sizes: [2], index: flat.index, copies: { data: rolls, sizes: [4] } });
+  };
+  const cloud = flying(CLOUD);
+  const grains = flying(GRAINS);
 
   const solid = (s: { data: number[]; index: number[] }, copies: number[]) =>
     mesh(gl, { data: s.data, sizes: [3, 3, 1], index: s.index, copies: { data: copies, sizes: [4] } });
-  const ski = solid(skiShape(), [0, 0, 0, 0]);
-  const heel = solid(heelShape(), [0, 0, 0, 0]);
   const pole = solid(
     new Solid()
       .tube([0, 0.2, 0], [0, GATE.pole, 0], 0.0165, 0.0155, 0, 10, 8)
@@ -205,9 +207,10 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   await settled(gl);
   await breathe();
 
-  // The racer's line over one right and one left turn. First row by place on the hill, second by turn.
+  // The racer's line over one right and one left turn. First row by place on the hill, second by turn,
+  // third by turn too: where each ski stands from the middle of the line.
   const STEPS = 1024;
-  const line = new Float32Array(STEPS * 8);
+  const line = new Float32Array(STEPS * 12);
   const lineTexture = texture(gl, gl.NEAREST);
   {
     // Each ski leaves its own track: where it stood when it passed that place on the hill.
@@ -218,6 +221,10 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const { eye: e, right, up } = shotAt(u, lens, ground, 1.6);
       return [{ x, z }, ...skisAt(u).map((k) => standOn(k, [x, ground(x, z), z], e, right, up))].map((p) => ({ x: p.x, z: p.z, u }));
     });
+    const stood = (v: number) => {
+      const [own, a, b] = walk[Math.round(((v + 0.15) / 2.3) * walk.length)];
+      return [a.x - own.x, a.z - own.z, b.x - own.x, b.z - own.z];
+    };
     const on = [0, 0, 0];
     const pass = (k: number, z: number) => {
       while (walk[on[k] + 1][k].z < z) on[k] += 1;
@@ -232,15 +239,15 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const v = ((i + 0.5) / STEPS) * 2;
       const p = lineAt(v);
       line.set([p.x, p.z, headingAt(v), bendAt(v) / bendAt(0.5)], (STEPS + i) * 4);
+      line.set(stood(v), (STEPS * 2 + i) * 4);
     }
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 2, 0, gl.RGBA, gl.FLOAT, line);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 3, 0, gl.RGBA, gl.FLOAT, line);
   }
 
   const treeTexture = print(gl, pictures.trees, { premultiply: true, sharp: 2 });
   await breathe();
   const farTexture = print(gl, pictures.far, { sharp: 1 });
   await breathe();
-  const skiTexture = print(gl, pictures.skis, { sharp: 4 });
   const video = texture(gl, gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   const cloths = new Map<string, WebGLTexture>();
@@ -248,6 +255,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   let side = 0;
   let W = 1;
   let H = 1;
+  /** The cloud of flying snow, at half the picture's size. */
+  let veil: ReturnType<typeof target> | null = null;
   const bind = (unit: number, t: WebGLTexture) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -320,6 +329,15 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         canvas.width = W;
         canvas.height = H;
       }
+      const [w, h] = [Math.ceil(W / 2), Math.ceil(H / 2)];
+      if (veil?.w === w && veil.h === h) return;
+      if (veil) {
+        gl.deleteFramebuffer(veil.fbo);
+        gl.deleteTexture(veil.t);
+      }
+      veil = target(gl, w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT);
+      gl.bindTexture(gl.TEXTURE_2D, veil.t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     },
     setCloth(key, source) {
       const old = cloths.get(key);
@@ -332,7 +350,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       side = facing;
     },
     render(state) {
-      const { u, frame, time, clothFor } = state;
+      const { u, time, clothFor } = state;
       // Everything is measured from the start of the current lap, so numbers stay small for ever.
       const lapTurns = Math.floor(u / COURSE.lap) * COURSE.lap;
       const lapZ = (lapTurns / COURSE.lap) * LAP;
@@ -357,6 +375,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const feet = lineAt(at);
       const foot: V3 = [feet.x, ground(feet.x, feet.z), feet.z];
       const now = Math.floor(at);
+      // From here back, a gate stands between the camera and the racer.
+      const passed = Math.floor(at - 0.5);
 
       // ---- Things that are drawn twice: as themselves, and as shade ----
       const gate = (turn: number) => {
@@ -374,7 +394,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
-        gl.uniform1f(q.uSki, 0);
         gl.uniform1f(q.uLapZ, 0);
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
@@ -400,33 +419,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       };
 
-      const skis = (part: Mesh) => {
-        const q = use(solidP);
-        gl.uniform3fv(q.uPaint, PAINT.ski);
-        gl.uniform1f(q.uGloss, 0.55);
-        gl.uniform1f(q.uSki, 1);
-        gl.uniform1f(q.uNear, 0.3);
-        gl.uniform1f(q.uLapZ, 0);
-        bind(0, skiTexture);
-        gl.uniform1i(q.uSheet, 0);
-        skisAt(frame).forEach((k, i) => {
-          const { x, y, z, sh: s, ch: c, sr, cr } = standOn(k, foot, eye, r, up);
-          gl.uniform1f(q.uHalf, i);
-          // On its edge the ski bends into the arc it cuts.
-          gl.uniform1f(q.uBend, 0.5 * Math.abs(bendAt(at) * sr));
-          gl.uniform3f(q.uBow, 0, 0, 0);
-          gl.uniformMatrix4fv(q.uTo, false, [
-            c * cr, -sr, -s * cr, 0,
-            c * sr, cr, -s * sr, 0,
-            s, 0, c, 0,
-            x, y, z, 1,
-          ]);
-          show(part, 1);
-        });
-        gl.uniform1f(q.uBend, 0);
-        gl.uniform1f(q.uNear, 0);
-      };
-
       const racer = (shade: boolean) => {
         if (!side) return;
         const q = use(racerP);
@@ -449,17 +441,38 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         }
       };
 
-      const plume = (tall: V3, layer: number) => {
-        const q = use(sprayP);
+      /** Sets up flying snow. `shade` is what already lies in the sun's way. */
+      const snowfall = (program: Program, shade: WebGLTexture) => {
+        const q = use(program);
         bind(0, tile.t);
         bind(1, lineTexture);
+        bind(2, shade);
         gl.uniform1i(q.uTile, 0);
         gl.uniform1i(q.uLine, 1);
+        gl.uniform1i(q.uShade, 2);
         gl.uniform1f(q.uU, at);
-        gl.uniform1f(q.uLayer, layer);
-        gl.uniform3f(q.uTop, ...tall);
-        gl.uniform1f(q.uHalf, 0.2);
-        show(spray, GRAINS);
+        gl.uniform1f(q.uShort, MIST);
+        gl.uniform3f(q.uTop, ...up);
+        gl.uniform3f(q.uAhead, ...f);
+        gl.uniform3f(q.uFoot, ...foot);
+        gl.uniform4f(q.uShadeBox, SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l);
+        return q;
+      };
+      /** The cloud and the grains on one side of the racer: 0 behind them, 1 towards the camera. */
+      const plume = (layer: number) => {
+        if (!veil) return;
+        gl.useProgram(veilP.p);
+        bind(0, veil.t);
+        gl.uniform1i(veilP.u.uCloud, 0);
+        gl.uniform1f(veilP.u.uLayer, layer);
+        const deep = dot([foot[0] - eye[0], foot[1] - eye[1], foot[2] - eye[2]], f);
+        gl.uniform1f(veilP.u.uDeep, za + zb / (layer ? 1.5 : deep + 0.3));
+        // One metre towards the sun, as the picture shows it at that distance.
+        const metre = shot.focal / deep / Math.hypot(...SUN);
+        gl.uniform2f(veilP.u.uSun, (dot(SUN, r) * metre) / aspect, dot(SUN, up) * metre);
+        show(screen);
+        gl.uniform1f(snowfall(grainP, moving.t).uLayer, layer);
+        show(grains, GRAINS);
       };
 
       // ---- Shade ----
@@ -474,18 +487,30 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       window4 = [SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l];
       const box = window4;
       for (let k = now - 1; k <= now + 2; k += 1) gate(k);
-      skis(ski);
       racer(true);
-      plume(up, 0);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      snowfall(cloudP, still.t);
+      show(cloud, CLOUD);
       window4 = NO_FLAT;
       bind(0, moving.t);
       gl.generateMipmap(gl.TEXTURE_2D);
 
+      // ---- The flying snow, added up ----
+      if (veil) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, veil.fbo);
+        gl.viewport(0, 0, veil.w, veil.h);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        snowfall(cloudP, moving.t);
+        show(cloud, CLOUD);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
       // ---- The picture ----
       gl.viewport(0, 0, W, H);
       gl.disable(gl.BLEND);
-      gl.blendEquation(gl.FUNC_ADD);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       let q = use(skyP);
       bind(0, farTexture);
@@ -523,8 +548,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
       q = use(solidP);
       gl.uniform1f(q.uGloss, 0.12);
-      gl.uniform1f(q.uSki, 0);
-      gl.uniform1f(q.uNear, 0);
       gl.uniform3f(q.uBow, 0, 0, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
@@ -554,7 +577,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         }
       }
 
-      for (let k = now + AHEAD; k >= now - 1; k -= 1) gate(k);
+      for (let k = now + AHEAD; k > passed; k -= 1) gate(k);
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -566,23 +589,13 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uLapZ, lap * LAP);
         show(cable, 2);
       }
-      // The skis and the racer stay sharp: the cloud hangs behind them, and only loose grains fly in front.
-      plume(up, 0);
-      gl.disable(gl.BLEND);
-      gl.depthMask(true);
-      skis(ski);
-      gl.enable(gl.BLEND);
-      gl.depthMask(false);
+      // Snow flies on both sides of the racer, and what is nearer hides their boots just as it did in the film.
+      plume(0);
       racer(false);
-      // The heel pieces hold the boots from behind: they come after them.
-      gl.disable(gl.BLEND);
-      gl.depthMask(true);
-      skis(heel);
-      gl.enable(gl.BLEND);
-      gl.depthMask(false);
-      plume(up, 1);
+      plume(1);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+      for (let k = passed; k >= now - 1; k -= 1) gate(k);
     },
     destroy() {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
