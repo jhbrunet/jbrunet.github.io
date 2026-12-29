@@ -1,9 +1,10 @@
 import { SUPPORTERS } from '@/home/data/supporters';
 import { lensFor, shotAt } from './camera';
-import { clamp, sideOf, TURN_SECONDS } from './course';
+import { clamp, CLIP_FRAMES, GATE_AT, placeAt, secondsAt, sideOf, TURN_SECONDS } from './course';
 import { createRunEngine } from './engine';
 import { loadImage, printSupporter } from './gateArt';
 import { CLIP_LEAD } from './pose';
+import { openReel, type Reel } from './reel';
 import { ground, unpackLift } from './world';
 
 export interface RunStage {
@@ -24,42 +25,24 @@ interface RunOptions {
 /** Where in the first clip the run opens, in seconds: beside the gate. `run-still*.webp` show the same moment. */
 const OPEN_AT = { wide: 1.7, phone: 1.5 };
 const MEDIA = '/media/supporters/';
-
-function loadClip(src: string): Promise<HTMLVideoElement> {
-  return new Promise((ok, no) => {
-    const v = document.createElement('video');
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = 'auto';
-    v.disablePictureInPicture = true;
-    v.onloadeddata = () => ok(v);
-    v.onerror = () => no(new Error('clip'));
-    v.src = src;
-    v.load();
-  });
-}
-
-/** Resolves once the clip shows its frame at this time. */
-function cue(v: HTMLVideoElement, seconds: number): Promise<void> {
-  return new Promise((ok) => {
-    v.onseeked = () => {
-      v.onseeked = null;
-      ok();
-    };
-    v.currentTime = seconds;
-  });
-}
+/** When a clip starts, on the run's own clock: a little before its turn does. */
+const START = secondsAt(-CLIP_LEAD);
+/** Seconds in the run's own time that cloth and lift live by, per turn. */
+const LIVING = 2.4;
+const FPS = CLIP_FRAMES / TURN_SECONDS;
+/** Seconds without a new picture before we call the run stuck. */
+const STUCK = 4;
 
 /** Builds the run and draws its first frame. Null when the browser cannot. */
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
   const size_ = small ? '-s' : '';
-  const opening = small ? OPEN_AT.phone : OPEN_AT.wide;
+  const opening = Math.round((small ? OPEN_AT.phone : OPEN_AT.wide) * FPS);
   const src = `${MEDIA}turn${size_}.mp4`;
   const family = getComputedStyle(view).getPropertyValue('--font-poster').trim() || 'sans-serif';
   const type = document.fonts?.load(`800 100px ${family}`).catch(() => []);
-  const first = loadClip(src);
-  first.catch(() => undefined);
+  const loading = openReel(src, () => fail());
+  loading.catch(() => undefined);
   const names = [`alps${size_}`, `trees${size_}`, 'snow-groomed', 'snow-raced', 'skis'];
   const lifting = unpackLift(`${MEDIA}lift.bin`);
   const [far, trees, groom, race, skis] = await Promise.all(names.map((name) => loadImage(`${MEDIA}${name}.webp`)));
@@ -68,11 +51,10 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   if (!engine) return null;
 
   const art = { width: small ? 640 : 1000, family };
-  let clips: [HTMLVideoElement, HTMLVideoElement];
+  let reel: Reel;
   const keys: string[][] = [];
   try {
-    // The second clip comes out of the cache.
-    clips = [await first, await loadClip(src)];
+    reel = await loading;
     await type;
     for (const who of SUPPORTERS) {
       const { cloths } = await printSupporter(who, art);
@@ -99,14 +81,12 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   let seen = false;
   let raf = 0;
   let last = 0;
-  let turn = 0;
-  /** Seconds into this turn's clip. */
-  let into = opening;
-  let clock = 0;
-  let live = 0;
-  /** The moment of the clip that is on screen, in seconds: the skis belong to it. */
-  let shownAt = -1;
-  let fresh = -1;
+  /** The clip's picture on screen, counted from the start of the run. Everything is drawn for this one. */
+  let shown = opening;
+  /** How far the clock is ahead of that picture, in pictures. */
+  let due = 0;
+  /** Seconds since a new picture came. */
+  let still = 0;
   let told = '';
   let aspect = 1.6;
   let ratio = 1;
@@ -127,63 +107,45 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   };
 
   const draw = () => {
-    const at = (seconds: number) => turn - CLIP_LEAD + seconds / TURN_SECONDS;
-    const u = at(into);
-    engine.render({ u, frame: at(Math.max(0, shownAt)), time: clock, shot: shotAt(u, lensFor(aspect), ground, aspect), clothFor });
+    // The picture is the clock: racer, skis, hill, gates and camera all belong to this one moment.
+    const turn = Math.floor(shown / CLIP_FRAMES);
+    const u = turn + placeAt(START + (shown - turn * CLIP_FRAMES) / FPS);
+    engine.render({ u, time: u * LIVING, shot: shotAt(u, lensFor(aspect), ground, aspect), clothFor });
     // The gate that counts is the one still ahead of the camera.
-    const next = Math.floor(u + 0.25);
+    const next = Math.floor(u + 0.75 - GATE_AT);
     const { id } = SUPPORTERS[((next % N) + N) % N];
     if (id !== told) onGate((told = id));
   };
 
-  // Where the browser says exactly which frame it is showing, believe it; elsewhere the clip's clock is close.
-  clips.forEach((clip) => {
-    const told_ = (_: number, { mediaTime }: { mediaTime: number }) => {
-      if (gone) return;
-      if (clip === clips[live]) fresh = mediaTime;
-      clip.requestVideoFrameCallback(told_);
-    };
-    if ('requestVideoFrameCallback' in clip) clip.requestVideoFrameCallback(told_);
-  });
-
-  const show = () => {
-    const clip = clips[live];
-    const time = fresh >= 0 ? fresh : clip.currentTime;
-    if (clip.readyState < 2 || time === shownAt) return;
-    shownAt = time;
-    engine.setFrame(clip, sideOf(turn));
-  };
-
-  const roll = () => {
-    clips[live].play().catch((error: DOMException) => {
-      // Interrupted by our own pause is fine. Anything else (battery saver) means no moving picture.
-      if (wanted && seen && error.name === 'NotAllowedError') fail();
-    });
+  /** Puts the wanted picture up, if it is there. The hill waits for it: both move, or neither does. */
+  const show = (want: number) => {
+    const got = reel.take(want);
+    if (!got) return false;
+    shown = got.n;
+    engine.setFrame(got.picture, sideOf(Math.floor(shown / CLIP_FRAMES)));
+    return true;
   };
 
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick);
     const real = (now - last) / 1000;
     last = now;
-    const dt = clamp(real, 0, 0.25);
-    clock += dt;
 
-    // The clip leads and the hill follows it, smoothly enough that a late frame never shows.
-    const clip = clips[live];
-    const off = clip.currentTime - into;
-    into += Math.abs(off) > 0.2 && clip.currentTime > 0.1 ? Math.max(0, off) : clamp(dt + off * 0.12, dt * 0.25, dt * 1.6);
-    if (into >= TURN_SECONDS) {
-      into -= TURN_SECONDS;
-      turn += 1;
-      live = 1 - live;
-      shownAt = -1;
-      fresh = -1;
-      roll();
-      clip.pause();
-      clip.currentTime = 0;
+    // One picture to a refresh at 60 a second, every other refresh at 120. The clock is pulled gently towards the
+    // screen's own beat, so that a refresh a little early or late never costs or doubles a picture.
+    due = due * 0.95 + clamp(real, 0, 0.1) * FPS;
+    still += clamp(real, 0, 0.1);
+    const steps = Math.floor(due + 0.5);
+    if (steps > 0) {
+      due -= steps;
+      if (show(shown + steps)) {
+        still = 0;
+        draw();
+      } else if (still > STUCK) {
+        fail();
+        return;
+      }
     }
-    show();
-    draw();
 
     // Too heavy for this screen: fewer pixels first, then the still picture.
     frames += 1;
@@ -205,12 +167,14 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
       last = performance.now();
       frames = 0;
       slow = 0;
-      roll();
+      due = 0;
+      still = 0;
+      reel.play();
       raf = requestAnimationFrame(tick);
     } else if (!on && raf) {
       cancelAnimationFrame(raf);
       raf = 0;
-      clips.forEach((clip) => clip.pause());
+      reel.pause();
     }
   };
 
@@ -245,19 +209,20 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
       fit.disconnect();
       document.removeEventListener('visibilitychange', sync);
       canvas.removeEventListener('webglcontextlost', lost);
-      for (const clip of clips) {
-        clip.pause();
-        clip.removeAttribute('src');
-        clip.load();
-      }
+      reel.destroy();
       engine.destroy();
     },
   };
 
   ratio = Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);
   size();
-  await cue(clips[0], opening);
-  show();
+  try {
+    await reel.cue(opening);
+    show(opening);
+  } catch {
+    api.destroy();
+    return null;
+  }
   draw();
   watch.observe(view);
   fit.observe(view);

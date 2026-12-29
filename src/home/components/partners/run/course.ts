@@ -8,12 +8,13 @@
  *
  *   heading   h(s)  = -HEADING cos(pi s / S)    s = metres skied since the edge change, S = one turn
  *   line      dx/ds = sin h,  dz/ds = cos h
- *   curvature k     = dh/ds                     tightest at the gate, zero at the edge change
+ *   curvature k     = dh/ds                     tightest half way, zero at the edge change
  *
- * At the gate the feet run on a radius of 12 m with 25 m/s2 across. The body swings less wide than the
+ * There the feet run on a radius of 12 m with 25 m/s2 across. The body swings less wide than the
  * feet, which leaves about 17 m/s2 for it to lean against: 59 degrees, and the film shows 55 to 60.
  *
- * "u" counts turns: the edges change at every whole u, and the gate stands half way, at u = n + 0.5.
+ * "u" counts turns: the edges change at every whole u, the bend is tightest half way, and the gate stands
+ * a little below that, at u = n + GATE_AT.
  * Units are metres and seconds. x is to the right, y away from the snow, z down the hill.
  */
 
@@ -28,15 +29,19 @@ export const COURSE = {
   speed: 17.7,
   /** The hill drops this much, in radians: 16 degrees, where gravity just feeds air, snow and skis at that speed. */
   slope: 0.28,
-  /** From the skis to the turning pole, at the gate. The body leans in over that gap. */
-  clearance: 1.72,
+  /** From the skis to the turning pole, at the gate. The body leans in over that gap, and brushes the pole. */
+  clearance: 0.95,
   /** The whole setting comes round again after this many turns. */
   lap: 8,
   gravity: 9.81,
 };
 
-/** How much slower than life the run plays, so that a gate can be read: the clip's 144 frames, one to a screen refresh. */
-export const TURN_SECONDS = 144 / 60;
+/**
+ * Where the gate stands in its turn. In the film the arms close from clip frame 252 on and are together at 284
+ * to 290, as the pole bends round the shoulder and its foot passes the boots: frame 286. The bend is tightest at
+ * 0.5, so the apex lies 2.7 m above the gate.
+ */
+export const GATE_AT = 0.614;
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -66,6 +71,50 @@ const LINE = (() => {
 /** Metres skied in one turn. A little more than the spacing, since the line is not straight. */
 export const TURN_LENGTH = LINE.length;
 
+/**
+ * How fast time runs, 1 being life: real speed between the gates, slow from well above a gate until it is
+ * passed. One clock for everything: the clip has this ramp baked in, and the hill reads the same table.
+ */
+const PACE = { slow: 0.35, brake: [0.26, 0.43], go: [0.66, 0.8] };
+const ease = ([a, b]: number[], x: number) => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+const paceAt = (share: number) => mix(1, PACE.slow, ease(PACE.brake, share) - ease(PACE.go, share));
+
+/** One turn on screen, in frames of the clip and in seconds. The pace is tuned a hair (1.5 %) to fit. */
+export const CLIP_FRAMES = 150;
+export const TURN_SECONDS = CLIP_FRAMES / 60;
+
+/** Seconds on screen since the edge change, at even steps of the turn. */
+const CLOCK = (() => {
+  const at = new Float64Array(STEPS + 1);
+  for (let i = 0; i < STEPS; i += 1) {
+    const [a, b, c] = [i, i + 0.5, i + 1].map((k) => 1 / paceAt(k / STEPS));
+    at[i + 1] = at[i] + ((a + 4 * b + c) / 6 / STEPS) * (TURN_LENGTH / COURSE.speed);
+  }
+  return at.map((v) => (v / at[STEPS]) * TURN_SECONDS);
+})();
+
+/** Seconds on screen since the first edge change, for a place in the run. */
+export function secondsAt(u: number) {
+  const turn = Math.floor(u);
+  return turn * TURN_SECONDS + along(CLOCK, u - turn);
+}
+
+/** And back: where the run is after so many seconds on screen. */
+export function placeAt(seconds: number) {
+  const turn = Math.floor(seconds / TURN_SECONDS);
+  const rest = seconds - turn * TURN_SECONDS;
+  let [lo, hi] = [0, STEPS];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (CLOCK[mid] <= rest) lo = mid;
+    else hi = mid;
+  }
+  return turn + (lo + (rest - CLOCK[lo]) / (CLOCK[hi] - CLOCK[lo])) / STEPS;
+}
+
 const along = (table: Float64Array, share: number) => {
   const f = clamp(share) * STEPS;
   const i = Math.min(STEPS - 1, Math.floor(f));
@@ -90,7 +139,7 @@ export const bendAt = (u: number) => {
   return (sideOf(turn) * COURSE.heading * Math.PI * Math.sin(Math.PI * (u - turn))) / TURN_LENGTH;
 };
 
-/** How hard the edges bite, 0 at the edge change to 1 at the gate. */
+/** How hard the edges bite, 0 at the edge change to 1 half way. */
 export const biteAt = (u: number) => Math.abs(bendAt(u)) / bendAt(0.5);
 
 /** The turn's length down the hill -> how far along the turn that is. For anything laid out on the snow by z. */
@@ -108,6 +157,6 @@ export function shareAt(z: number) {
 
 /** The inside pole of a turn's gate: the one the racer goes round. */
 export function poleAt(turn: number) {
-  const at = lineAt(turn + 0.5);
+  const at = lineAt(turn + GATE_AT);
   return { x: at.x + sideOf(turn) * COURSE.clearance, z: at.z };
 }

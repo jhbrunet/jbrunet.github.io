@@ -18,10 +18,10 @@ const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
 
 /**
  * The rolls of the hill, once per gate and finer. In the film the skis tilt against the line of sight as the snow
- * under them rises and falls, from one degree below it to four above. These few centimetres give the snow here the
- * same movement, to within 0.6 of a degree. Sine and cosine, in metres, for one, two and three rolls per gate.
+ * under them rises and falls, from two degrees above it to three below. These few centimetres give the snow here
+ * the same movement, to within 0.3 of a degree. Sine and cosine, in metres, for one, two and three rolls per gate.
  */
-const ROLLS = [[0.011, 0.002], [0.011, 0.013], [0.015, -0.016]].map(([s, c], i) => ({ s, c, k: TURNS(COURSE.lap * (i + 1)) }));
+const ROLLS = [[0.096, 0.017], [0.014, -0.014], [0, -0.014]].map(([s, c], i) => ({ s, c, k: TURNS(COURSE.lap * (i + 1)) }));
 const rolls = (z: number) => ROLLS.reduce((sum, r) => sum + r.s * Math.sin(r.k * z) + r.c * Math.cos(r.k * z), 0);
 
 /** Height of the snow. The same sum as GROUND in shaders.ts: change both or neither. */

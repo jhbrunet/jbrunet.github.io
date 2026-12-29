@@ -1,5 +1,5 @@
 import { lensFor, shotAt } from './camera';
-import { bendAt, clamp, COURSE, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
+import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
@@ -15,7 +15,7 @@ export interface RunEngine {
   /** Hands over a printed cloth; draw it later by its key. */
   setCloth(key: string, source: HTMLCanvasElement): void;
   /** Uploads the clip's current frame. `side` is 1 as filmed, -1 mirrored. */
-  setFrame(video: TexImageSource, side: number): void;
+  setFrame(picture: TexImageSource, side: number): void;
   render(s: RunState): void;
   settled(): Promise<void>;
   destroy(): void;
@@ -24,8 +24,6 @@ export interface RunEngine {
 export interface RunState {
   /** Where the racer is, in turns. */
   u: number;
-  /** Where the clip says they are: the skis belong to the frame on screen, not to the clock. */
-  frame: number;
   /** Seconds, for everything that moves by itself. */
   time: number;
   shot: Shot;
@@ -64,6 +62,10 @@ const PLATE = 0.045;
 const WAIST = 0.0335;
 const BITE = 0.015;
 const NEARBY = 0.35;
+/** How steeply the film's camera looked down on its snow, on average. */
+const FILMED = 0.013;
+/** Half the curve of the ski's own side, per metre: 30 m. */
+const SIDECUT = 0.5 / 30;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
@@ -79,6 +81,22 @@ export function standOn(k: Ski, foot: V3, { eye, right, up }: Pick<Shot, 'eye' |
   // (looking along the snow, a hair's height is a long way: so never far)
   const slide = (NEARBY * Math.tanh(((off / sight[1]) * long) / NEARBY)) / long;
   return [c[0] + sight[0] * slide, c[1] + sight[1] * slide, c[2] + sight[2] * slide];
+}
+
+/**
+ * The film's camera looked along its snow at a degree and rolled with it; this one looks down at three. So that a
+ * ski lies on this snow and runs the way it passes underneath, its tip rises in the picture as the snow does
+ * in that direction. Of the film's own rolls, over bumps that are not here, a third is left.
+ */
+export function lying(k: Ski, foot: V3, { eye, right, up, ahead }: Shot): Ski {
+  const dot = (a: readonly number[], b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const off = [foot[0] - eye[0], foot[1] - eye[1], foot[2] - eye[2]];
+  const way = Math.atan2(off[0], off[2]) + k.face;
+  const [s, c] = [Math.sin(way), Math.cos(way)];
+  const climb = (ground(foot[0] + s * 0.7, foot[2] + c * 0.7) - ground(foot[0] - s * 0.7, foot[2] - c * 0.7)) / 1.4;
+  const along = [s, climb, c];
+  const rise = dot(along, up) - (dot(off, up) / dot(off, ahead)) * dot(along, ahead);
+  return { ...k, pitch: Math.asin(clamp(rise, -0.3, 0.3)) + (k.pitch - FILMED * Math.cos(k.face)) / 3 };
 }
 
 /** The ski's own axes, across, up and along, against the camera's: a turn, a climb, and a roll about itself. */
@@ -336,7 +354,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       side = facing;
     },
     render(state) {
-      const { u, frame, time, clothFor } = state;
+      const { u, time, clothFor } = state;
       // Everything is measured from the start of the current lap, so numbers stay small for ever.
       const lapTurns = Math.floor(u / COURSE.lap) * COURSE.lap;
       const lapZ = (lapTurns / COURSE.lap) * LAP;
@@ -372,7 +390,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         const turned = s * 0.2;
         const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
         // The racer's shoulder brushes the inside pole: it leans away, then rings.
-        const since = ((at - turn - 0.5) * TURN_LENGTH) / COURSE.speed + 0.03;
+        const since = ((at - turn - GATE_AT) * TURN_LENGTH) / COURSE.speed + 0.03;
         const knock = since > 0 ? 0.34 * Math.exp(-since * 3.4) * Math.cos(since * 13) : 0;
         const bow: V3 = [s * knock * 0.35, knock, 0];
         let q = use(solidP);
@@ -416,14 +434,14 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform1f(q.uLapZ, 0);
         bind(0, skiTexture);
         gl.uniform1i(q.uSheet, 0);
-        skisAt(frame).forEach((k, i) => {
+        skisAt(u).forEach((k, i) => {
           const at_ = standOn(k, foot, { eye, right: r, up });
-          const [across, above, along] = axes(k, shot);
+          const [across, above, along] = axes(lying(k, foot, { ...shot, eye }), shot);
           const deep = dot([at_[0] - foot[0], at_[1] - foot[1], at_[2] - foot[2]], f);
           const place = foot.map((v, j) => v + r[j] * k.x + up[j] * (PLATE + k.y) + f[j] * deep);
           gl.uniform1f(q.uHalf, i);
-          // On its edge the ski bends into the arc it cuts.
-          gl.uniform1f(q.uBend, 0.5 * Math.abs(bendAt(at) * Math.sin(k.roll)));
+          // On its edge the ski bends into the arc it cuts, until the whole of that edge lies on the snow.
+          gl.uniform1f(q.uBend, Math.min(0.5 * Math.abs(bendAt(at) * Math.sin(k.roll)), SIDECUT * Math.abs(Math.tan(k.roll))));
           gl.uniform3f(q.uBow, 0, 0, 0);
           gl.uniformMatrix4fv(q.uTo, false, [...across, 0, ...above, 0, ...along, 0, ...place, 1]);
           show(part, 1);
