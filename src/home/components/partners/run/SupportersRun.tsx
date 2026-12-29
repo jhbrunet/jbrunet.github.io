@@ -1,7 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useRef, useState } from 'react';
-import { GateNameContext } from '../GateName';
+import { useEffect, useRef, useState } from 'react';
 import type { RunStage } from './stage';
 
 /** Within this distance of the screen the run starts to load. */
@@ -11,12 +10,9 @@ const NEAR = '700px 0px';
  * The moving picture of the supporters' run, over its still. Loads its code and its clip only when the
  * reader gets close, and lights the name of the gate that is coming up in the list beside it.
  */
-export function SupportersRun({ free, pause, play }: { free: string; pause: string; play: string }) {
+export function SupportersRun({ pause, play }: { pause: string; play: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<RunStage | null>(null);
-  const { name } = useContext(GateNameContext);
-  const text = name.trim() || free;
-  const typed = useRef(text);
   /** null until there is something to pause. */
   const [moving, setMoving] = useState<boolean | null>(null);
 
@@ -43,7 +39,7 @@ export function SupportersRun({ free, pause, play }: { free: string; pause: stri
       if (!entry.isIntersecting) return;
       near.disconnect();
       void import('./stage')
-        .then(({ openRun }) => openRun({ canvas: el, view, free: typed.current, onGate: light, onFail: toStill }))
+        .then(({ openRun }) => openRun({ canvas: el, view, onGate: light, onFail: toStill }))
         .then((run) => {
           if (!run) return;
           if (gone) {
@@ -51,7 +47,6 @@ export function SupportersRun({ free, pause, play }: { free: string; pause: stri
             return;
           }
           stage.current = run;
-          run.setFree(typed.current);
           view.dataset.live = '';
           // Less motion was asked for: the run waits on its first frame until someone starts it.
           const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,11 +63,6 @@ export function SupportersRun({ free, pause, play }: { free: string; pause: stri
       stage.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    typed.current = text;
-    stage.current?.setFree(text);
-  }, [text]);
 
   return (
     <>

@@ -1,72 +1,67 @@
-import { QUAD_VS, TILE_FS } from '../../snowHero/shaders';
-import { COURSE, bodyX, dipAt, edge, gatePlace, sideOf, skiX, throwOf, type Shot } from './course';
-import { drawPoles, GATE } from './gateArt';
-import { CARD_VS, GATE_FS, HILL_FS, RACER_FS, SPRAY_FS } from './shaders';
-
-type V3 = readonly [number, number, number];
-type Uniforms = Record<string, WebGLUniformLocation | null>;
-interface Program {
-  p: WebGLProgram;
-  u: Uniforms;
-}
+import { bendAt, COURSE, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
+import type { Shot } from './camera';
+import { GATE } from './gateArt';
+import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
+import { CARD, skisAt } from './pose';
+import {
+  CLOTH_FS, CLOTH_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS, SNOW_FS, SNOW_VS,
+  SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
+} from './shaders';
+import { forest, grid, ground, LAP, LIFT, NET, skiShape, Solid } from './world';
 
 export interface RunEngine {
   resize(width: number, height: number, ratio: number): void;
   /** Hands over a printed cloth; draw it later by its key. */
   setCloth(key: string, source: HTMLCanvasElement): void;
-  setRange(img: HTMLImageElement): Promise<void>;
   /** Uploads the clip's current frame. `side` is 1 as filmed, -1 mirrored. */
-  setFrame(video: HTMLVideoElement, side: number): void;
+  setFrame(video: TexImageSource, side: number): void;
   render(s: RunState): void;
-  /** Waits for the GPU without blocking the page. */
   settled(): Promise<void>;
   destroy(): void;
 }
 
 export interface RunState {
+  /** Where the racer is, in turns. */
   u: number;
+  /** Where the clip says they are: the skis belong to the frame on screen, not to the clock. */
+  frame: number;
+  /** Seconds, for everything that moves by itself. */
   time: number;
   shot: Shot;
-  /** Metres travelled during one open shutter. */
-  shutter: number;
-  /** 0 to 1: how much of the skyline is in. */
-  range: number;
   /** Which cloth hangs on a given turn's gate. */
   clothFor(turn: number): string;
 }
 
-/** The clip's window around the racer, in the pixels it was cut out at: the body's axis, the ground, their size. */
-const CUT = { w: 864, h: 752, axis: 444, ground: 700, racer: 610 };
-/** One unit of the spray shader, in metres. */
-const GRAIN = COURSE.racer / 508;
-const SPRAY = { x: -590, y: -350, w: 760, h: 420 };
-/** Down the shadow of something one metre tall. */
-const SHADE: V3 = [0.86, 0, -0.4];
-/** Gates drawn ahead of the racer. */
-const AHEAD = 4;
-
-const breathe = (ms = 0) => new Promise<void>((ok) => setTimeout(ok, ms));
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** The same haze the hill fades into. */
-const haze = (metres: number) => 0.86 * (1 - Math.exp(-Math.pow(Math.max(metres - 14, 0) / 92, 1.15)));
-
-function axes(s: Shot) {
-  const [cy, sy, cp, sp, cr, sr] = [
-    Math.cos(s.yaw), Math.sin(s.yaw), Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.roll), Math.sin(s.roll),
-  ];
-  const f: V3 = [sy * cp, -sp, cy * cp];
-  const r0: V3 = [cy, 0, -sy];
-  const u0: V3 = [sy * sp, cp, cy * sp];
-  return { f, r: add(mul(r0, cr), u0, sr), up: add(mul(u0, cr), r0, -sr) };
+export interface RunPictures {
+  far: TexImageSource;
+  trees: TexImageSource;
+  /** Heights of fresh corduroy, and of snow that has been raced on. */
+  groom: TexImageSource;
+  race: TexImageSource;
 }
 
-export async function createRunEngine(canvas: HTMLCanvasElement): Promise<RunEngine | null> {
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const paints = (...hex: string[]) => new Float32Array([...hex, ...Array<string>(7 - hex.length).fill('#000000')].flatMap(rgb));
+const PAINT = {
+  ski: paints('#000000', '#d8141c', '#d8141c', '#0d0e10', '#1b1c20', '#26282d'),
+  red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
+  blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
+  lift: paints('#8d969f', '#5d666f', '#1f2328', '#a9b1b8', '#c23a2b'),
+};
+const NO_FLAT = [0, 0, 0, 0] as const;
+/** The strip of snow that takes moving shade: metres wide, metres long. */
+const SHADE = { x: -13, w: 28, z: -1, l: 52 };
+/** The strip that takes still shade, once round the lap. */
+const STILL = { x: -45, w: 90 };
+const GRAINS = 1500;
+/** Gates drawn ahead of the racer. */
+const AHEAD = 6;
+
+export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPictures): Promise<RunEngine | null> {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
-    antialias: false,
-    depth: false,
+    antialias: true,
+    depth: true,
     stencil: false,
     powerPreference: 'high-performance',
     // No GPU means no live run: the still underneath is the better experience.
@@ -74,146 +69,223 @@ export async function createRunEngine(canvas: HTMLCanvasElement): Promise<RunEng
   });
   if (!gl) return null;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
-  const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  const parallel = gl.getExtension('KHR_parallel_shader_compile');
 
-  const settled = async () => {
-    const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    const until = performance.now() + 3000;
-    do await breathe(8);
-    while (mark && performance.now() < until && gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.UNSIGNALED);
-    gl.deleteSync(mark);
+  const programs = await compile(gl, [
+    [QUAD_VS, TILE_FS], [QUAD_VS, SKY_FS], [SNOW_VS, SNOW_FS], [TREE_VS, TREE_FS], [SOLID_VS, SOLID_FS],
+    [CLOTH_VS, CLOTH_FS], [NET_VS, NET_FS], [RACER_VS, RACER_FS], [SPRAY_VS, SPRAY_FS], [QUAD_VS, RELIEF_FS],
+  ]);
+  if (!programs) return null;
+  const [tileP, skyP, snowP, treeP, solidP, clothP, netP, racerP, sprayP, reliefP] = programs;
+
+  // ---- Shapes ----
+  const screen = mesh(gl, { data: [-1, -1, 3, -1, -1, 3], sizes: [2], index: [0, 1, 2] });
+  // Fine underfoot, coarse on the far hillsides.
+  const across = (t: number) => {
+    const q = t * 2 - 1;
+    return 1 + q * 20 + Math.sign(q) * Math.abs(q) ** 3 * 100;
   };
+  const sheet = grid(120, 150, across, (t) => -2 + 22 * t + 420 * t ** 3);
+  const snow = mesh(gl, { data: sheet.data, sizes: [2], index: sheet.index });
+  const clothGrid = grid(18, 10);
+  const cloth = mesh(gl, { data: clothGrid.data, sizes: [2], index: clothGrid.index });
+  const flat = grid(1, 1);
+  const card = mesh(gl, { data: flat.data, sizes: [2], index: flat.index });
+  const trees = forest();
+  const wood = mesh(gl, { data: flat.data, sizes: [2], index: flat.index, copies: { data: trees, sizes: [4, 4] } });
+  const grains: number[] = [];
+  for (let i = 0; i < GRAINS; i += 1) grains.push(i / GRAINS, (i * 0.618034) % 1, (i * 0.754878) % 1, (i * 0.569841) % 1);
+  const spray = mesh(gl, { data: flat.data, sizes: [2], index: flat.index, copies: { data: grains, sizes: [4] } });
 
-  const pending = (
-    [[QUAD_VS, TILE_FS], [QUAD_VS, HILL_FS], [CARD_VS, GATE_FS], [CARD_VS, RACER_FS], [CARD_VS, SPRAY_FS]] as const
-  ).map(([vs, fs]) => {
-    const p = gl.createProgram()!;
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
-      const sh = gl.createShader(type)!;
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      gl.attachShader(p, sh);
-    }
-    gl.bindAttribLocation(p, 0, 'a');
-    gl.linkProgram(p);
-    return p;
+  const solid = (s: { data: number[]; index: number[] }, copies: number[]) =>
+    mesh(gl, { data: s.data, sizes: [3, 3, 1], index: s.index, copies: { data: copies, sizes: [4] } });
+  const ski = solid(skiShape(), [0, 0, 0, 0]);
+  const pole = solid(
+    new Solid()
+      .tube([0, 0.2, 0], [0, GATE.pole, 0], 0.0165, 0.0155, 0, 10, 8)
+      .tube([0, -0.05, 0], [0, 0.2, 0], 0.021, 0.021, 1, 10, 1),
+    [0, 0, 0, 0]
+  );
+
+  // The safety net: one long strip on each side, with a corner every two metres.
+  const strand: number[] = [];
+  const strandIndex: number[] = [];
+  for (let k = 0; k <= LAP / 2; k += 1) {
+    strand.push(k * 2, 0, 0, k * 2, 1, 0);
+    if (k < LAP / 2) strandIndex.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
+  }
+  const net = mesh(gl, {
+    data: strand, sizes: [3], index: strandIndex,
+    copies: { data: [NET.left, NET.height, 0, 0, NET.right, NET.height, 0, 0], sizes: [4] },
   });
-  if (parallel) {
-    const until = performance.now() + 5000;
-    while (
-      performance.now() < until &&
-      !pending.every((p) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))
-    ) {
-      await breathe(12);
-    }
+
+  // The chairlift: pylons that follow the hill, cables that sag between them, chairs on both sides.
+  const spots: number[] = [];
+  for (let z = 0; z < LAP; z += LIFT.span) spots.push(LIFT.x, ground(LIFT.x, z), z, 0);
+  const top = LIFT.height;
+  const g = LIFT.gauge;
+  const pylon = solid(
+    new Solid()
+      .tube([0, -1, 0], [0, top + 0.7, 0], 0.36, 0.22, 0, 14)
+      .box([-g - 0.5, top + 0.35, -0.16], [g + 0.5, top + 0.62, 0.16], 0)
+      .box([-g - 0.12, top + 0.02, -1.5], [-g + 0.12, top + 0.28, 1.5], 1)
+      .box([g - 0.12, top + 0.02, -1.5], [g + 0.12, top + 0.28, 1.5], 1)
+      .box([-g - 0.75, top + 0.62, -0.5], [-g - 0.35, top + 0.68, 0.5], 1)
+      .box([g + 0.35, top + 0.62, -0.5], [g + 0.75, top + 0.68, 0.5], 1),
+    spots
+  );
+  const seat = new Solid()
+    .tube([0, 0, 0], [0, -0.7, 0], 0.045, 0.045, 0, 6)
+    .tube([0, -0.7, 0], [0, -1.9, -0.32], 0.045, 0.045, 0, 6)
+    .tube([-1.1, -1.9, -0.32], [1.1, -1.9, -0.32], 0.04, 0.04, 0, 6);
+  for (const x of [-1.1, 1.1]) {
+    seat.tube([x, -1.9, -0.32], [x, -2.75, -0.3], 0.03, 0.03, 0, 6).tube([x, -2.75, -0.3], [x, -2.8, 0.3], 0.03, 0.03, 0, 6);
   }
-  const programs: Program[] = [];
-  for (const p of pending) {
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
-    const u: Uniforms = {};
-    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number;
-    for (let i = 0; i < n; i += 1) {
-      const { name } = gl.getActiveUniform(p, i)!;
-      u[name] = gl.getUniformLocation(p, name);
-    }
-    programs.push({ p, u });
-    await breathe();
+  seat.box([-1.1, -2.8, -0.28], [1.1, -2.7, 0.28], 2).box([-1.1, -2.7, -0.36], [1.1, -2.05, -0.28], 2);
+  const chair = solid(seat, [0, 0, 0, 0]);
+  const wire: number[] = [];
+  const wireIndex: number[] = [];
+  const cableY = (z: number) => {
+    const s = z / LIFT.span;
+    const i = Math.floor(s);
+    const a = ground(LIFT.x, (((i % 4) + 4) % 4) * LIFT.span);
+    const b = ground(LIFT.x, ((((i + 1) % 4) + 4) % 4) * LIFT.span);
+    return a + (b - a) * (s - i) + top + 0.3;
+  };
+  const SAG = 1.1;
+  for (let k = 0; k <= 104; k += 1) {
+    const z = (k / 104) * LAP;
+    wire.push(z, 0, cableY(z), z, 1, cableY(z));
+    if (k < 104) wireIndex.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
   }
-  const [tileP, hillP, gateP, racerP, sprayP] = programs;
+  const cable = mesh(gl, {
+    data: wire, sizes: [3], index: wireIndex,
+    copies: { data: [LIFT.x - g, 0, SAG, 0.05, LIFT.x + g, 0, SAG, 0.05], sizes: [4] },
+  });
 
-  const buffer = (points: number[]) => {
-    const b = gl.createBuffer();
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    return vao;
-  };
-  const screen = buffer([-1, -1, 3, -1, -1, 3]);
-  const card = buffer([0, 0, 1, 0, 0, 1, 1, 1]);
-
-  const texture = (min: number, wrap: number = gl.CLAMP_TO_EDGE) => {
-    const t = gl.createTexture()!;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    return t;
-  };
-  const sharpen = () => aniso && gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-  const print = (src: TexImageSource, premultiply: boolean) => {
-    const t = texture(gl.LINEAR_MIPMAP_LINEAR);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    sharpen();
-    return t;
-  };
-
-  // The home page's snow, baked once.
+  // ---- Pictures ----
   const TILE = 1024;
-  const tile = texture(gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, TILE, TILE, 0, gl.RGBA, gl.HALF_FLOAT, null);
-  const fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tile, 0);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.viewport(0, 0, TILE, TILE);
-  gl.useProgram(tileP.p);
-  gl.bindVertexArray(screen);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(fbo);
-  gl.bindTexture(gl.TEXTURE_2D, tile);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  sharpen();
-  await settled();
-
-  // The racer's line over one left and one right turn, for the tracks.
-  const STEPS = 1024;
-  const line = new Float32Array(STEPS * 2);
-  for (let i = 0; i < STEPS; i += 1) {
-    const u = ((i + 0.5) / STEPS) * 2;
-    line[i * 2] = skiX(u);
-    line[i * 2 + 1] = edge(u);
-  }
-  const path = texture(gl.LINEAR, gl.REPEAT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, STEPS, 1, 0, gl.RG, gl.FLOAT, line);
-
-  const blankPixel = (rgba: number[]) => {
-    const t = texture(gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(rgba));
-    return t;
+  const bake = ({ p, u }: Program, size: number, sources: TexImageSource[] = []) => {
+    const heights = sources.map((src) => print(gl, src, { wrap: gl.REPEAT }));
+    const made = target(gl, size, size, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.REPEAT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, made.fbo);
+    gl.viewport(0, 0, size, size);
+    gl.useProgram(p);
+    heights.forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+    });
+    gl.uniform1i(u.uRace ?? null, 1);
+    gl.bindVertexArray(screen.vao);
+    gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    heights.forEach((t) => gl.deleteTexture(t));
+    gl.bindTexture(gl.TEXTURE_2D, made.t);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    sharpen(gl);
+    return made;
   };
-  let far = blankPixel([0, 0, 0, 0]);
-  const video = blankPixel([0, 0, 0, 255]);
+  const tile = bake(tileP, TILE);
+  const relief = bake(reliefP, 512, [pictures.groom, pictures.race]);
+  await settled(gl);
+  await breathe();
+
+  // The racer's line over one right and one left turn. First row by place on the hill, second by turn.
+  const STEPS = 1024;
+  const line = new Float32Array(STEPS * 8);
+  const lineTexture = texture(gl, gl.NEAREST);
+  {
+    // Walk the turn finely, so that a place on the hill finds its share of the turn.
+    let u = 0;
+    for (let i = 0; i < STEPS; i += 1) {
+      const z = ((i + 0.5) / STEPS) * 2 * COURSE.spacing;
+      while (lineAt(u + 1e-4).z < z) u += 1e-4;
+      const h = headingAt(u);
+      const [a, b] = skisAt(u);
+      line.set([lineAt(u).x, Math.abs(bendAt(u)) / bendAt(0.5), a.x / Math.cos(h), b.x / Math.cos(h)], i * 4);
+      const v = ((i + 0.5) / STEPS) * 2;
+      const p = lineAt(v);
+      line.set([p.x, p.z, headingAt(v), bendAt(v) / bendAt(0.5)], (STEPS + i) * 4);
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 2, 0, gl.RGBA, gl.FLOAT, line);
+  }
+
+  const treeTexture = print(gl, pictures.trees, { premultiply: true, sharp: 2 });
+  await breathe();
+  const farTexture = print(gl, pictures.far, { sharp: 1 });
+  await breathe();
+  const video = texture(gl, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   const cloths = new Map<string, WebGLTexture>();
-  const poles = { red: print(drawPoles('red', 1024), true), blue: print(drawPoles('blue', 1024), true) };
 
   let side = 0;
   let W = 1;
   let H = 1;
-
   const bind = (unit: number, t: WebGLTexture) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
   };
-  const lay = (u: Uniforms, o: V3, x: V3, y: V3) => {
-    gl.uniform3f(u.uO, ...o);
-    gl.uniform3f(u.uX, ...x);
-    gl.uniform3f(u.uY, ...y);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  const show = (m: Mesh, copies = 0) => {
+    gl.bindVertexArray(m.vao);
+    if (copies) gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, copies);
+    else gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
   };
 
+  // What every program needs to know about this frame. Set once per program, per pass.
+  let eye: V3 = [0, 0, 0];
+  let shot: Shot;
+  let M = new Float32Array(16);
+  let window4: readonly number[] = NO_FLAT;
+  const use = ({ p, u }: Program) => {
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uM, false, M);
+    gl.uniform3f(u.uEye, ...eye);
+    gl.uniform4f(u.uFlat, window4[0], window4[1], window4[2], window4[3]);
+    gl.uniform1f(u.uPix, 1 / (shot.focal * H));
+    gl.uniform3f(u.uR, ...shot.right);
+    return u;
+  };
+
+  const drawTrees = (laps: number[]) => {
+    const u = use(treeP);
+    bind(0, treeTexture);
+    gl.uniform1i(u.uTrees, 0);
+    for (const lap of laps) {
+      gl.uniform1f(u.uLapZ, lap * LAP);
+      show(wood, trees.length / 8);
+    }
+  };
+  const drawNets = (laps: number[]) => {
+    const u = use(netP);
+    gl.uniform1f(u.uKind, 0);
+    for (const lap of laps) {
+      gl.uniform1f(u.uLapZ, lap * LAP);
+      show(net, 2);
+    }
+  };
+
+  // The shade of everything that never moves, baked once for the whole lap.
+  const still = target(gl, 1024, 2048, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.REPEAT);
+  shot = { eye, right: [1, 0, 0], up: [0, 1, 0], ahead: [0, 0, 1], focal: 1 };
+  gl.bindFramebuffer(gl.FRAMEBUFFER, still.fbo);
+  gl.viewport(0, 0, still.w, still.h);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.MAX);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  window4 = [STILL.x, 0, 1 / STILL.w, 1 / LAP];
+  drawTrees([-1, 0, 1]);
+  drawNets([-1, 0, 1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, still.t);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  sharpen(gl, 4);
+  const moving = target(gl, 1024, 2048, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+  await settled(gl);
+
   return {
-    settled,
+    settled: () => settled(gl),
     resize(width, height, ratio) {
       W = Math.max(1, Math.round(width * ratio));
       H = Math.max(1, Math.round(height * ratio));
@@ -224,138 +296,248 @@ export async function createRunEngine(canvas: HTMLCanvasElement): Promise<RunEng
     },
     setCloth(key, source) {
       const old = cloths.get(key);
-      cloths.set(key, print(source, true));
+      cloths.set(key, print(gl, source, { premultiply: true }));
       if (old) gl.deleteTexture(old);
-    },
-    async setRange(img) {
-      let bits: TexImageSource = img;
-      try {
-        bits = await createImageBitmap(img, { premultiplyAlpha: 'none' });
-      } catch {
-        // Older browsers upload the image element itself.
-      }
-      far = print(bits, false);
     },
     setFrame(v, facing) {
       bind(0, video);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v);
       side = facing;
     },
-    render({ u, time, shot, shutter, range, clothFor }) {
-      const { f, r, up } = axes(shot);
+    render(state) {
+      const { u, frame, time, clothFor } = state;
+      // Everything is measured from the start of the current lap, so numbers stay small for ever.
+      const lapTurns = Math.floor(u / COURSE.lap) * COURSE.lap;
+      const lapZ = (lapTurns / COURSE.lap) * LAP;
+      const at = u - lapTurns;
+      const real = state.shot;
+      eye = [real.eye[0], real.eye[1], real.eye[2] - lapZ];
+      shot = real;
+      const { right: r, up, ahead: f } = shot;
       const aspect = W / H;
       const [kx, ky] = [(2 * shot.focal) / aspect, 2 * shot.focal];
-      const eye = shot.eye;
-      const [er, eu, ef] = [dot(eye, r), dot(eye, up), dot(eye, f)];
-      const M = new Float32Array([
-        r[0] * kx, up[0] * ky, 0, f[0],
-        r[1] * kx, up[1] * ky, 0, f[1],
-        r[2] * kx, up[2] * ky, 0, f[2],
-        -er * kx, -eu * ky, 0, -ef,
+      const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const [NEAR, FAR] = [0.25, 700];
+      const [za, zb] = [(FAR + NEAR) / (FAR - NEAR), (-2 * FAR * NEAR) / (FAR - NEAR)];
+      const back = -dot(eye, f);
+      M = new Float32Array([
+        r[0] * kx, up[0] * ky, f[0] * za, f[0],
+        r[1] * kx, up[1] * ky, f[1] * za, f[1],
+        r[2] * kx, up[2] * ky, f[2] * za, f[2],
+        -dot(eye, r) * kx, -dot(eye, up) * ky, back * za + zb, back,
       ]);
-      const feet: V3 = [skiX(u), 0, u * COURSE.spacing];
 
+      const feet = lineAt(at);
+      const foot: V3 = [feet.x, ground(feet.x, feet.z), feet.z];
+      const now = Math.floor(at);
+
+      // ---- Things that are drawn twice: as themselves, and as shade ----
+      const gate = (turn: number) => {
+        const post = poleAt(turn);
+        const cloth_ = cloths.get(clothFor(turn + lapTurns));
+        if (!cloth_ || post.z < eye[2] + 0.3) return;
+        const s = sideOf(turn);
+        // The panel faces the racer coming at it.
+        const turned = s * 0.2;
+        const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
+        // The racer's shoulder brushes the inside pole: it leans away, then rings.
+        const since = ((at - turn - 0.5) * TURN_LENGTH) / COURSE.speed + 0.03;
+        const knock = since > 0 ? 0.34 * Math.exp(-since * 3.4) * Math.cos(since * 13) : 0;
+        const bow: V3 = [s * knock * 0.35, knock, 0];
+        let q = use(solidP);
+        gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
+        gl.uniform1f(q.uGloss, 0.5);
+        gl.uniform1f(q.uSki, 0);
+        gl.uniform1f(q.uLapZ, 0);
+        for (const k of [0, 1]) {
+          const x = post.x + dir[0] * k * GATE.wide;
+          const z = post.z + dir[2] * k * GATE.wide;
+          gl.uniform3f(q.uBow, 0, bow[0] * (1 - k), bow[1] * (1 - k));
+          gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
+          show(pole, 1);
+        }
+        q = use(clothP);
+        bind(0, cloth_);
+        gl.uniform1i(q.uCloth, 0);
+        // Always laid out left to right, so that the print reads.
+        const left = s > 0 ? post : { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
+        gl.uniform3f(q.uO, left.x, ground(left.x, left.z) + GATE.low, left.z);
+        gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
+        gl.uniform2f(q.uSize, GATE.wide, GATE.tall);
+        gl.uniform1f(q.uTime, time + turn * 3.1);
+        gl.uniform1f(q.uGust, 0.8 + (since > 0 ? 2.6 * Math.exp(-since * 2.6) : 0));
+        gl.uniform3f(q.uBow, s > 0 ? 0 : 1, bow[0], bow[1]);
+        show(cloth);
+      };
+
+      const h = headingAt(frame - lapTurns);
+      const [sh, ch] = [Math.sin(h), Math.cos(h)];
+      const skis = () => {
+        const q = use(solidP);
+        gl.uniform3fv(q.uPaint, PAINT.ski);
+        gl.uniform1f(q.uGloss, 0.55);
+        gl.uniform1f(q.uSki, 1);
+        gl.uniform1f(q.uNear, 0.3);
+        gl.uniform1f(q.uLapZ, 0);
+        for (const k of skisAt(frame)) {
+          const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
+          const x = foot[0] + ch * k.x + sh * k.z;
+          const z = foot[2] - sh * k.x + ch * k.z;
+          // The lower edge cuts in; the rest of the ski is held up by it.
+          const y = ground(x, z) + k.y + 0.034 * Math.abs(sr) - 0.012;
+          gl.uniform3f(q.uBow, bendAt(at) * 0.5 * cr, 0, 0);
+          gl.uniformMatrix4fv(q.uTo, false, [
+            ch * cr, -sr, -sh * cr, 0,
+            ch * sr, cr, -sh * sr, 0,
+            sh, 0, ch, 0,
+            x, y, z, 1,
+          ]);
+          show(ski, 1);
+        }
+        gl.uniform1f(q.uNear, 0);
+      };
+
+      const racer = (shade: boolean) => {
+        if (!side) return;
+        const q = use(racerP);
+        bind(0, video);
+        gl.uniform1i(q.uVideo, 0);
+        gl.uniform1f(q.uSide, side);
+        gl.uniform1f(q.uNear, 1.1);
+        const x = side > 0 ? CARD.x : CARD.w - CARD.x;
+        const wide: V3 = shade ? [1, 0, 0] : r;
+        const tall: V3 = shade ? [0, 1, 0] : up;
+        gl.uniform3f(q.uX, wide[0] * CARD.w, wide[1] * CARD.w, wide[2] * CARD.w);
+        gl.uniform3f(q.uY, tall[0] * CARD.h, tall[1] * CARD.h, tall[2] * CARD.h);
+        // As shade the picture gets a body's depth, or the sun from the side would pass it by.
+        for (const deep of shade ? [-0.16, -0.08, 0, 0.08, 0.16] : [0]) {
+          gl.uniform3f(q.uO,
+            foot[0] - wide[0] * x - tall[0] * CARD.y,
+            foot[1] - wide[1] * x - tall[1] * CARD.y,
+            foot[2] - wide[2] * x - tall[2] * CARD.y + deep);
+          show(card);
+        }
+      };
+
+      const plume = (tall: V3, layer: number) => {
+        const q = use(sprayP);
+        bind(0, tile.t);
+        bind(1, lineTexture);
+        gl.uniform1i(q.uTile, 0);
+        gl.uniform1i(q.uLine, 1);
+        gl.uniform1f(q.uU, at);
+        gl.uniform1f(q.uLayer, layer);
+        gl.uniform3f(q.uTop, ...tall);
+        gl.uniform2f(q.uSkis, 0.3, 0);
+        show(spray, GRAINS);
+      };
+
+      // ---- Shade ----
+      gl.bindFramebuffer(gl.FRAMEBUFFER, moving.fbo);
+      gl.viewport(0, 0, moving.w, moving.h);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      window4 = [SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l];
+      const box = window4;
+      for (let k = now - 1; k <= now + 2; k += 1) gate(k);
+      skis();
+      racer(true);
+      plume(up, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      window4 = NO_FLAT;
+      bind(0, moving.t);
+      gl.generateMipmap(gl.TEXTURE_2D);
+
+      // ---- The picture ----
       gl.viewport(0, 0, W, H);
       gl.disable(gl.BLEND);
-      gl.useProgram(hillP.p);
-      gl.bindVertexArray(screen);
-      bind(0, tile);
-      bind(1, far);
-      bind(2, path);
-      let q = hillP.u;
-      gl.uniform1i(q.uTile, 0);
-      gl.uniform1i(q.uFar, 1);
-      gl.uniform1i(q.uPath, 2);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      let q = use(skyP);
+      bind(0, farTexture);
+      gl.uniform1i(q.uFar, 0);
       gl.uniform2f(q.uRes, W, H);
-      gl.uniform3f(q.uEye, ...eye);
-      gl.uniform3f(q.uR, ...r);
       gl.uniform3f(q.uU, ...up);
       gl.uniform3f(q.uF, ...f);
       gl.uniform1f(q.uFocal, shot.focal);
-      gl.uniform1f(q.uL, COURSE.spacing);
-      gl.uniform1f(q.uAt, feet[2]);
-      gl.uniform1f(q.uSmear, shutter);
-      gl.uniform1f(q.uTime, time);
-      gl.uniform1f(q.uFarOn, range);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      show(screen);
 
-      gl.bindVertexArray(card);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      q = use(snowP);
+      bind(0, tile.t);
+      bind(1, lineTexture);
+      bind(2, still.t);
+      bind(3, moving.t);
+      bind(4, relief.t);
+      gl.uniform1i(q.uRelief, 4);
+      gl.uniform1i(q.uTile, 0);
+      gl.uniform1i(q.uLine, 1);
+      gl.uniform1i(q.uStill, 2);
+      gl.uniform1i(q.uShade, 3);
+      gl.uniform4f(q.uStillBox, STILL.x, 0, 1 / STILL.w, 1 / LAP);
+      gl.uniform4f(q.uShadeBox, box[0], box[1], box[2], box[3]);
+      gl.uniform1f(q.uSkiZ, foot[2]);
+      gl.uniform1f(q.uTime, time);
+      show(snow);
+
+      const lapNow = Math.floor(eye[2] / LAP);
+      const laps = [lapNow + 1, lapNow];
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      drawTrees([lapNow + 2, ...laps]);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+
+      q = use(solidP);
+      gl.uniform3fv(q.uPaint, PAINT.lift);
+      gl.uniform1f(q.uGloss, 0.12);
+      gl.uniform1f(q.uSki, 0);
+      gl.uniform3f(q.uBow, 0, 0, 0);
+      gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+      for (const lap of laps) {
+        gl.uniform1f(q.uLapZ, lap * LAP);
+        show(pylon, spots.length / 4);
+      }
+      gl.uniform1f(q.uLapZ, 0);
+      const gap = LAP / LIFT.chairs;
+      for (const way of [-1, 1]) {
+        const run = ((time * LIFT.speed * 0.6 * way) % gap) + lapNow * LAP;
+        for (let k = -1; k < 14; k += 1) {
+          const z = run + (k + (way > 0 ? 0.4 : 0)) * gap;
+          if (z < eye[2] + 1) continue;
+          const s = z / LIFT.span - Math.floor(z / LIFT.span);
+          const y = cableY(z) - 4 * s * (1 - s) * SAG;
+          gl.uniformMatrix4fv(q.uTo, false, [way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, LIFT.x + way * g, y, z, 1]);
+          show(chair, 1);
+        }
+      }
+
+      for (let k = now + AHEAD; k >= now - 1; k -= 1) gate(k);
+
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-      const gate = (turn: number, shade: boolean) => {
-        const at = gatePlace(turn);
-        const away = at.z - eye[2];
-        const cloth = cloths.get(clothFor(turn));
-        if (!cloth || away < 0.22) return;
-        gl.useProgram(gateP.p);
-        q = gateP.u;
-        bind(0, cloth);
-        bind(1, sideOf(turn) > 0 ? poles.red : poles.blue);
-        gl.uniform1i(q.uCloth, 0);
-        gl.uniform1i(q.uPoles, 1);
-        gl.uniformMatrix4fv(q.uM, false, M);
-        const c = GATE.cloth;
-        gl.uniform4f(q.uBox, c.x / GATE.width, c.y, c.w / GATE.width, c.h);
-        gl.uniform1f(q.uTime, time + turn * 3.1);
-        // The racer brushes past: the cloth gets a slap of air just after the gate.
-        const since = (feet[2] - at.z) / COURSE.spacing;
-        gl.uniform1f(q.uGust, 0.7 + (since > 0 ? 2.2 * Math.exp(-since * 9) : 0));
-        gl.uniform1f(q.uFog, haze(away));
-        gl.uniform1f(q.uShade, shade ? 0.62 * (1 - haze(away)) : 0);
-        gl.uniform1f(q.uSoft, shade ? 3 : 0);
-        gl.uniform1f(q.uPull, shade ? 0 : Math.min(0.22, shutter / away));
-        const [w, h] = [GATE.width * COURSE.gateHeight, COURSE.gateHeight];
-        // Turned a little towards the racer coming at it.
-        const turnIn = sideOf(turn) * 0.1;
-        const across: V3 = [w * Math.cos(turnIn), 0, w * Math.sin(turnIn)];
-        const foot = add([at.x, 0, at.z], across, -0.5);
-        lay(q, foot, across, shade ? mul(SHADE, h) : [0, h, 0]);
-      };
-
-      const now = Math.floor(u);
-      for (let k = now + AHEAD; k >= now - 1; k -= 1) gate(k, true);
-
-      // The racer: a card that always faces the lens, stood on the ground line under the body.
-      const metre = COURSE.racer / CUT.racer;
-      const [w, h] = [CUT.w * metre, CUT.h * metre];
-      const sunk = (CUT.h - CUT.ground) * metre + dipAt(u);
-      const body: V3 = [bodyX(u), 0, feet[2]];
-      const racer = (shade: boolean) => {
-        if (!side) return;
-        const axis = (side > 0 ? CUT.axis : CUT.w - CUT.axis) * metre;
-        gl.useProgram(racerP.p);
-        q = racerP.u;
-        bind(0, video);
-        gl.uniform1i(q.uVideo, 0);
-        gl.uniformMatrix4fv(q.uM, false, M);
-        gl.uniform1f(q.uSide, side);
-        gl.uniform1f(q.uShade, shade ? 0.6 : 0);
-        const tall = shade ? SHADE : up;
-        lay(q, add(add(body, r, -axis), tall, -sunk), mul(r, w), mul(tall, h));
-      };
-      racer(true);
-
-      const passed = (k: number) => gatePlace(k).z < feet[2];
-      for (let k = now + AHEAD; k >= now - 1; k -= 1) if (!passed(k)) gate(k, false);
-      racer(false);
-
-      const bite = edge(u);
-      if (side && bite > 0.02) {
-        gl.useProgram(sprayP.p);
-        q = sprayP.u;
-        bind(0, tile);
-        gl.uniform1i(q.uTile, 0);
-        gl.uniformMatrix4fv(q.uM, false, M);
-        gl.uniform4f(q.uRect, SPRAY.x, SPRAY.y, SPRAY.w, SPRAY.h);
-        gl.uniform1f(q.uTime, time);
-        gl.uniform1f(q.uPow, bite);
-        gl.uniform1f(q.uSeed, 0.37);
-        const out = mul(r, throwOf(u) * GRAIN);
-        const low = add(add(feet, out, SPRAY.x), up, -(SPRAY.y + SPRAY.h) * GRAIN);
-        lay(q, low, mul(out, SPRAY.w), mul(up, SPRAY.h * GRAIN));
+      gl.depthMask(false);
+      drawNets(laps);
+      q = netP.u;
+      gl.uniform1f(q.uKind, 1);
+      for (const lap of laps) {
+        gl.uniform1f(q.uLapZ, lap * LAP);
+        show(cable, 2);
       }
-      for (let k = now; k >= now - 1; k -= 1) if (passed(k)) gate(k, false);
+      // The skis and the racer stay sharp: the cloud hangs behind them, and only loose grains fly in front.
+      plume(up, 0);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      skis();
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      racer(false);
+      plume(up, 1);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     },
     destroy() {
       gl.getExtension('WEBGL_lose_context')?.loseContext();

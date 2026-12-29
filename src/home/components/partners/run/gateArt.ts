@@ -6,18 +6,18 @@ import type { Backer, GateDesign, Supporter } from '@/home/data/supporters';
  * The same drawing is used by the moving run and by the still gates.
  */
 
-/** Everything the run draws for one gate, in shares of the gate's height. The feet stand at y = 1. */
+/** A gate, in metres. A race panel is 75 cm wide; ours are cut larger, so that a logo can be read at speed. */
 export const GATE = {
-  /** Width of the whole gate, poles included, for a height of 1. */
-  width: 0.66,
-  /** The cloth's box inside it. */
-  cloth: { x: 0.02, y: 0.36, w: 0.62, h: 0.44 },
+  /** The cloth, from pole to pole, and how tall it is. */
+  wide: 1.5,
+  tall: 1.02,
+  /** From the snow to the cloth's lower edge: high enough to see the skis go by under it. */
+  low: 0.82,
+  /** Top of the poles. */
+  pole: 2.1,
 };
 
-/** Where the poles end above the cloth, on the same scale. */
-const POLE_TOP = 0.2;
-
-const SHEET = { w: 1200, h: 852 };
+const SHEET = { w: 1200, h: 816 };
 /** How far the hung edges dip, as shares of the cloth's box. */
 const SAG = { top: 0.07, bottom: 0.035 };
 
@@ -202,7 +202,7 @@ function hang(sheet: HTMLCanvasElement, folds: HTMLImageElement | null, width: n
     flat.fillStyle = g;
     flat.fillRect(x, 0, 52, SHEET.h);
   }
-  const height = Math.round((width * GATE.cloth.h) / GATE.cloth.w);
+  const height = Math.round((width * GATE.tall) / GATE.wide);
   const { canvas, ctx } = surface(width, height);
   ctx.imageSmoothingQuality = 'high';
   for (let x = 0; x < width; x += 1) {
@@ -237,43 +237,4 @@ export async function printSupporter(who: Supporter, { width, family }: ArtOptio
     cloths.push(hang(canvas, folds, width));
   }
   return { cloths };
-}
-
-/** The free gate: a bare grey-white cloth with whatever the visitor typed, or the invitation. */
-export async function printBlank(text: string, { width, family }: ArtOptions): Promise<HTMLCanvasElement> {
-  const folds = await loadImage('/media/supporters/cloth-folds.webp');
-  const { canvas, ctx } = surface(SHEET.w, SHEET.h);
-  ctx.fillStyle = '#dfe4ea';
-  ctx.fillRect(0, 0, SHEET.w, SHEET.h);
-  letter(ctx, text, '#0b3fc4', family, { x: SHEET.w * 0.1, y: SHEET.h * 0.2, w: SHEET.w * 0.8, h: SHEET.h * 0.6 });
-  return hang(canvas, folds, width);
-}
-
-/** Two poles. A course alternates red and blue. */
-export function drawPoles(tone: 'red' | 'blue', height: number): HTMLCanvasElement {
-  const { canvas, ctx } = surface(height * GATE.width, height);
-  const { cloth } = GATE;
-  const ink = tone === 'red' ? ['#7d0f14', '#e0343a', '#ff8a86', '#b81d24'] : ['#0a2a78', '#1f6fe0', '#7fc0ff', '#1550b4'];
-  const w = height * 0.019;
-  for (const side of [0, 1]) {
-    // Behind the cloth's sleeves the pole is straight; above them it leans in a little.
-    const inX = (cloth.x + (side ? cloth.w - 0.009 : 0.009)) * height;
-    const lean = (side ? -1 : 1) * height * 0.018;
-    ctx.save();
-    ctx.translate(inX, height);
-    ctx.transform(1, 0, -lean / height, 1, 0, 0);
-    const g = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-    [0, 0.3, 0.52, 1].forEach((at, i) => g.addColorStop(at, ink[i]));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.roundRect(-w / 2, -height * (1 - POLE_TOP), w, height * (0.93 - POLE_TOP), w / 2);
-    ctx.fill();
-    // The hinge near the snow.
-    ctx.fillStyle = '#16181c';
-    ctx.fillRect(-w * 0.62, -height * 0.075, w * 1.24, height * 0.05);
-    ctx.fillStyle = '#f2612c';
-    ctx.fillRect(-w * 0.45, -height * 0.03, w * 0.9, height * 0.03);
-    ctx.restore();
-  }
-  return canvas;
 }

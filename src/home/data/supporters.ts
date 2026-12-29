@@ -23,7 +23,7 @@ import type { Locale } from './runStore';
  * Optional, beside `gate`: `backers`, the companies that help through this supporter. The first one is
  * printed large every time. The others follow it four at a time, a new four on every lap.
  *
- * The blank "Your name here" gate always comes last. It is not in this list.
+ * Two entries make a loop of two gates. The blank "Your name here" gate lives in the hero, not in the run.
  */
 export interface Backer {
   name: string;

@@ -19,7 +19,7 @@ interface PartnersCopy {
   };
   photoCaption: string;
   /** Who they are lives in data/supporters.ts, one entry per gate. */
-  supporters: { title: string; alt: string; behind: string; free: string; pause: string; play: string };
+  supporters: { title: string; alt: string; behind: string; pause: string; play: string };
   offers: {
     title: string;
     lead: string;
@@ -71,7 +71,6 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       title: 'Already *with me.*',
       alt: 'Julian Brunet in a giant slalom turn beside a gate. Every gate down the hill carries a supporter’s name.',
       behind: 'And the companies behind it',
-      free: 'Your name here',
       pause: 'Pause',
       play: 'Play',
     },
@@ -148,7 +147,6 @@ export const PARTNERS_COPY: Record<Locale, PartnersCopy> = {
       title: 'Déjà *avec moi.*',
       alt: 'Julian Brunet en virage de slalom géant à côté d’une porte. Chaque porte de la piste affiche un nom qui m’appuie.',
       behind: 'Et les entreprises qui l’appuient',
-      free: 'Votre nom ici',
       pause: 'Pause',
       play: 'Lecture',
     },

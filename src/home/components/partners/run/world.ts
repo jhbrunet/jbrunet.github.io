@@ -1,0 +1,177 @@
+import { COURSE } from './course';
+
+/**
+ * The setting: a generic red run in the Alps. It never changes; only the gates do.
+ * It is laid out once for LAP metres and then repeats, so every number along z divides LAP.
+ */
+export const LAP = COURSE.lap * COURSE.spacing;
+
+/** Metres from the middle of the piste to the safety nets, and to where the groomed snow ends. */
+export const NET = { left: -11.6, right: 12.4, height: 2, post: 4 };
+/** The chairlift climbs beside the piste. */
+export const LIFT = { x: 25, gauge: 2.3, height: 10.5, span: LAP / 4, chairs: 12, speed: 2.4 };
+
+const TURNS = (n: number) => (2 * Math.PI * n) / LAP;
+const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
+
+/** Height of the snow. The same sum as GROUND in shaders.ts: change both or neither. */
+export function ground(x: number, z: number) {
+  const l = Math.max(-12.6 - x, 0);
+  const r = Math.max(x - 13.4, 0);
+  const far = Math.max(r - 24, 0);
+  const lumps =
+    Math.sin(x * 0.31 + z * K3) * Math.sin(z * K7 + x * 0.17) + 0.5 * Math.sin(x * 0.71 - z * K9 + 1.7) * Math.sin(z * K5 + x * 0.43);
+  return (
+    0.17 * Math.sin(z * K2) + 0.07 * Math.sin(z * K5 + 1.3) +
+    (0.52 * l * l) / (l + 7) - (0.16 * r * r) / (r + 9) + (0.62 * far * far) / (far + 16) +
+    lumps * (Math.min(l * 0.09, 1.5) + Math.min(r * 0.05, 0.9))
+  );
+}
+
+/** The same scatter on every visit. */
+function dice(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+/** The tree picture is four across and two down: spruce, spruce, stone pine, larch, twice. Mostly spruce up here. */
+const KINDS = [0, 1, 4, 5, 0, 1, 4, 5, 2, 6, 3, 7];
+
+/** Everything that stands beside the run: x, y, z, height, then cell, flip, shade, width over height. */
+export function forest(): number[] {
+  const roll = dice(20261229);
+  const out: number[] = [];
+  const put = (x: number, z: number, tall: number) => {
+    out.push(x, ground(x, z) - 0.25, z, tall, KINDS[Math.floor(roll() * KINDS.length)], roll() < 0.5 ? -1 : 1, 0.82 + roll() * 0.3, 0.5);
+  };
+  const strip = (count: number, from: number, to: number, low: number, high: number, clear = 0) => {
+    for (let i = 0; i < count; i += 1) {
+      const z = ((i + roll() * 0.9) / count) * LAP;
+      // Glades: the wood opens and closes along the run.
+      if (Math.sin(z * K3 + from) + 0.6 * Math.sin(z * K7) < clear) continue;
+      const deep = roll();
+      put(from + (to - from) * deep, z, (low + (high - low) * roll()) * (0.8 + 0.35 * deep));
+    }
+  };
+  strip(46, -15.5, -22, 3.5, 9, -0.35);
+  strip(70, -21, -36, 8, 15, -0.9);
+  strip(80, -34, -62, 11, 18, -1.6);
+  strip(60, -60, -100, 12, 19, -2);
+  strip(20, 15.6, 20, 2.5, 6, 0.2);
+  strip(70, 32, 46, 8, 14, -0.7);
+  strip(80, 44, 72, 10, 17, -1.6);
+  strip(50, 70, 105, 12, 18, -2);
+  return out;
+}
+
+export interface Shape {
+  data: number[];
+  index: number[];
+}
+
+/** A flat grid from 0 to 1 both ways. */
+export function grid(nx: number, ny: number, atX = (t: number) => t, atY = (t: number) => t): Shape {
+  const data: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= ny; j += 1) for (let i = 0; i <= nx; i += 1) data.push(atX(i / nx), atY(j / ny));
+  for (let j = 0; j < ny; j += 1) {
+    for (let i = 0; i < nx; i += 1) {
+      const k = j * (nx + 1) + i;
+      index.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1);
+    }
+  }
+  return { data, index };
+}
+
+type P3 = readonly [number, number, number];
+
+/** Builds solid things out of boxes and tubes: place, normal, colour index. */
+export class Solid implements Shape {
+  data: number[] = [];
+  index: number[] = [];
+
+  private quad(corners: P3[], normals: P3[], paint: number) {
+    const k = this.data.length / 7;
+    corners.forEach((c, i) => this.data.push(...c, ...normals[i], paint));
+    this.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+
+  box([x0, y0, z0]: P3, [x1, y1, z1]: P3, paint: number) {
+    const face = (n: P3, ...c: P3[]) => this.quad(c, [n, n, n, n], paint);
+    face([1, 0, 0], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]);
+    face([-1, 0, 0], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]);
+    face([0, 1, 0], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]);
+    face([0, -1, 0], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
+    face([0, 0, 1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]);
+    face([0, 0, -1], [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]);
+    return this;
+  }
+
+  tube(a: P3, b: P3, ra: number, rb: number, paint: number, sides = 8, steps = 1) {
+    const d: P3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const len = Math.hypot(...d);
+    const f: P3 = [d[0] / len, d[1] / len, d[2] / len];
+    const o: P3 = Math.abs(f[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cross = (p: P3, q: P3): P3 => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    const s0 = cross(f, o);
+    const sl = Math.hypot(...s0);
+    const s: P3 = [s0[0] / sl, s0[1] / sl, s0[2] / sl];
+    const t = cross(f, s);
+    const ring = (i: number, k: number): [P3, P3] => {
+      const w = (i / sides) * 2 * Math.PI;
+      const n: P3 = [0, 1, 2].map((c) => s[c] * Math.cos(w) + t[c] * Math.sin(w)) as unknown as P3;
+      const r = ra + (rb - ra) * k;
+      return [[a[0] + d[0] * k + n[0] * r, a[1] + d[1] * k + n[1] * r, a[2] + d[2] * k + n[2] * r], n];
+    };
+    for (let j = 0; j < steps; j += 1) {
+      for (let i = 0; i < sides; i += 1) {
+        const four = [ring(i, j / steps), ring(i + 1, j / steps), ring(i + 1, (j + 1) / steps), ring(i, (j + 1) / steps)];
+        this.quad(four.map((v) => v[0]), four.map((v) => v[1]), paint);
+      }
+    }
+    return this;
+  }
+}
+
+/** One giant-slalom ski, lying along z with its middle under the boot: 1.88 m, a 30 m sidecut and a turned-up tip. */
+export function skiShape(): Shape {
+  const solid = new Solid();
+  const LONG = 44;
+  const [tail, tip] = [-0.84, 1.04];
+  const half = (z: number) => {
+    const q = (z - 0.02) / 0.9;
+    const cut = 0.0335 + 0.0175 * Math.min(1, q * q) * (z > 0 ? 1.12 : 0.82);
+    const round = z > 0.88 ? Math.sqrt(Math.max(0, 1 - ((z - 0.88) / 0.162) ** 2)) : z < -0.78 ? Math.sqrt(Math.max(0, 1 - ((-0.78 - z) / 0.075) ** 2)) : 1;
+    return cut * round;
+  };
+  const rise = (z: number) => (z > 0.8 ? 0.62 * (z - 0.8) ** 2 + 0.5 * (z - 0.8) ** 3 : z < -0.76 ? 0.9 * (z + 0.76) ** 2 : 0);
+  const thick = (z: number) => 0.007 + 0.012 * Math.max(0, 1 - (Math.abs(z) / 0.95) ** 2);
+  const at = Array.from({ length: LONG + 1 }, (_, i) => {
+    const s = i / LONG;
+    // Closer together at both ends, where the outline turns.
+    return tail + (tip - tail) * (s - (0.085 * Math.sin(2 * Math.PI * s)));
+  });
+  const rows = at.map((z) => ({ z, w: half(z), y: rise(z), t: thick(z) }));
+  const { data, index } = solid;
+  const strip = (pick: (r: (typeof rows)[0]) => [P3, P3], n: P3, paint: number) => {
+    const k = data.length / 7;
+    rows.forEach((r) => pick(r).forEach((c) => data.push(...c, ...n, paint)));
+    for (let i = 0; i < LONG; i += 1) {
+      const q = k + i * 2;
+      index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    }
+  };
+  // Sheet, base, and two side walls under a bevel.
+  strip((r) => [[-r.w * 0.93, r.y + r.t, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0, 1, 0], 1);
+  strip((r) => [[-r.w, r.y, r.z], [r.w, r.y, r.z]], [0, -1, 0], 2);
+  strip((r) => [[-r.w, r.y, r.z], [-r.w * 0.93, r.y + r.t, r.z]], [-0.94, 0.34, 0], 3);
+  strip((r) => [[r.w, r.y, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0.94, 0.34, 0], 3);
+  // Plate and binding, most of it under the boot.
+  solid.box([-0.031, 0.017, -0.33], [0.031, 0.034, 0.3], 4);
+  solid.box([-0.034, 0.034, -0.31], [0.034, 0.066, -0.175], 5);
+  solid.box([-0.03, 0.034, 0.165], [0.03, 0.062, 0.255], 5);
+  return solid;
+}

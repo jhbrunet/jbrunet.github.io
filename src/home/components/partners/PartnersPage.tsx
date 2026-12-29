@@ -83,7 +83,7 @@ export function PartnersPage({ locale }: { locale: Locale }) {
                   <source media="(max-width: 599px)" srcSet="/media/supporters/run-still-s.webp" />
                   <img src="/media/supporters/run-still.webp" alt={supporters.alt} loading="lazy" decoding="async" />
                 </picture>
-                <SupportersRun free={supporters.free} pause={supporters.pause} play={supporters.play} />
+                <SupportersRun pause={supporters.pause} play={supporters.play} />
               </div>
               <ul className="run-names">
                 {SUPPORTERS.map((who) => (
