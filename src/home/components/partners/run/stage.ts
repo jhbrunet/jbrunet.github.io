@@ -59,11 +59,11 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   const type = document.fonts?.load(`800 100px ${family}`).catch(() => []);
   const first = loadClip(src);
   first.catch(() => undefined);
-  const names = [`alps${size_}`, `trees${size_}`, 'snow-groomed', 'snow-raced'];
+  const names = [`alps${size_}`, `trees${size_}`, 'snow-groomed', 'snow-raced', 'skis'];
   const lifting = unpackLift(`${MEDIA}lift.bin`);
-  const [far, trees, groom, race] = await Promise.all(names.map((name) => loadImage(`${MEDIA}${name}.webp`)));
-  if (!far || !trees || !groom || !race) return null;
-  const engine = await createRunEngine(canvas, { far, trees, groom, race, lift: await lifting });
+  const [far, trees, groom, race, skis] = await Promise.all(names.map((name) => loadImage(`${MEDIA}${name}.webp`)));
+  if (!far || !trees || !groom || !race || !skis) return null;
+  const engine = await createRunEngine(canvas, { far, trees, groom, race, skis, lift: await lifting });
   if (!engine) return null;
 
   const art = { width: small ? 640 : 1000, family };

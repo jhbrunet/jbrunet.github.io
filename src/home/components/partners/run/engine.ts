@@ -1,13 +1,14 @@
-import { bendAt, COURSE, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
+import { lensFor, shotAt } from './camera';
+import { bendAt, clamp, COURSE, headingAt, lineAt, poleAt, sideOf, TURN_LENGTH, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
-import { CARD, skisAt } from './pose';
+import { CARD, skisAt, type Ski } from './pose';
 import {
   CLOTH_FS, CLOTH_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS, SNOW_FS, SNOW_VS,
   SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
 } from './shaders';
-import { forest, grid, ground, LAP, LIFT, NET, skiShape, Solid, UPRIGHT, type Shape } from './world';
+import { forest, grid, ground, heelShape, LAP, LIFT, NET, skiShape, Solid, UPRIGHT, type Shape } from './world';
 
 export interface RunEngine {
   resize(width: number, height: number, ratio: number): void;
@@ -38,6 +39,8 @@ export interface RunPictures {
   /** Heights of fresh corduroy, and of snow that has been raced on. */
   groom: TexImageSource;
   race: TexImageSource;
+  /** Both topsheets, left and right, tip up. */
+  skis: TexImageSource;
   /** Pylon and chair. The run does without a lift when they did not arrive. */
   lift: [Shape, Shape] | null;
 }
@@ -45,7 +48,7 @@ export interface RunPictures {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const paints = (...hex: string[]) => new Float32Array([...hex, ...Array<string>(7 - hex.length).fill('#000000')].flatMap(rgb));
 const PAINT = {
-  ski: paints('#000000', '#d0131b', '#d0131b', '#3a3d42', '#1b1c20', '#26282d'),
+  ski: paints('#000000', '#d0131b', '#17181b', '#d4d7dc', '#1a1b1e', '#b51b19', '#8d9196'),
   red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
   blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
 };
@@ -57,8 +60,32 @@ const STILL = { x: -45, w: 90 };
 const GRAINS = 2200;
 /** The boots stand this high above the snow, on their plates. */
 const PLATE = 0.045;
+/** From the middle of the ski's base up to the boot's sole, and how far behind the ski's own origin that is. */
+const STAND = 0.057;
+const SETBACK = -0.012;
+/** Half the ski's width underfoot. */
+const WAIST = 0.0335;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
+
+/**
+ * Puts a ski under its boot. The boot is a picture, so what is known is the line of sight through its sole:
+ * the ski slides along that line until its lower edge is in the snow. That way it can never leave the boot.
+ */
+export function standOn(k: Ski, foot: V3, eye: V3, right: V3, up: V3) {
+  const gaze = Math.atan2(foot[0] - eye[0], foot[2] - eye[2]);
+  const [sh, ch] = [Math.sin(gaze + k.face), Math.cos(gaze + k.face)];
+  const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
+  const sole = [0, 1, 2].map((i) => foot[i] + right[i] * k.x + up[i] * (PLATE + k.y));
+  const normal = [ch * sr, cr, -sh * sr];
+  const c = [sole[0] - normal[0] * STAND + sh * SETBACK, sole[1] - normal[1] * STAND, sole[2] - normal[2] * STAND + ch * SETBACK];
+  const sight = [0, 1, 2].map((i) => sole[i] - eye[i]);
+  const long = Math.hypot(sight[0], sight[1], sight[2]);
+  const rest = () => ground(c[0], c[2]) + WAIST * Math.abs(sr) - 0.01;
+  const slide = clamp(((rest() - c[1]) / sight[1]) * long, -0.4, 0.4) / long;
+  for (let i = 0; i < 3; i += 1) c[i] += sight[i] * slide;
+  return { x: c[0], y: rest(), z: c[2], sh, ch, sr, cr };
+}
 
 export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPictures): Promise<RunEngine | null> {
   const gl = canvas.getContext('webgl2', {
@@ -102,6 +129,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   const solid = (s: { data: number[]; index: number[] }, copies: number[]) =>
     mesh(gl, { data: s.data, sizes: [3, 3, 1], index: s.index, copies: { data: copies, sizes: [4] } });
   const ski = solid(skiShape(), [0, 0, 0, 0]);
+  const heel = solid(heelShape(), [0, 0, 0, 0]);
   const pole = solid(
     new Solid()
       .tube([0, 0.2, 0], [0, GATE.pole, 0], 0.0165, 0.0155, 0, 10, 8)
@@ -182,13 +210,25 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   const line = new Float32Array(STEPS * 8);
   const lineTexture = texture(gl, gl.NEAREST);
   {
-    // Walk the turn finely, so that a place on the hill finds its share of the turn.
-    let u = 0;
+    // Each ski leaves its own track: where it stood when it passed that place on the hill.
+    const lens = lensFor(1.6);
+    const walk = Array.from({ length: 1400 }, (_, i) => {
+      const u = -0.15 + (i / 1400) * 2.3;
+      const { x, z } = lineAt(u);
+      const { eye: e, right, up } = shotAt(u, lens, ground, 1.6);
+      return [{ x, z }, ...skisAt(u).map((k) => standOn(k, [x, ground(x, z), z], e, right, up))].map((p) => ({ x: p.x, z: p.z, u }));
+    });
+    const on = [0, 0, 0];
+    const pass = (k: number, z: number) => {
+      while (walk[on[k] + 1][k].z < z) on[k] += 1;
+      const [a, b] = [walk[on[k]][k], walk[on[k] + 1][k]];
+      const t = clamp((z - a.z) / (b.z - a.z));
+      return { x: a.x + (b.x - a.x) * t, u: a.u + (b.u - a.u) * t };
+    };
     for (let i = 0; i < STEPS; i += 1) {
       const z = ((i + 0.5) / STEPS) * 2 * COURSE.spacing;
-      while (lineAt(u + 1e-4).z < z) u += 1e-4;
-      const [a, b] = skisAt(u);
-      line.set([lineAt(u).x, Math.abs(bendAt(u)) / bendAt(0.5), a.x, b.x], i * 4);
+      const [own, a, b] = [pass(0, z), pass(1, z), pass(2, z)];
+      line.set([own.x, Math.abs(bendAt(own.u)) / bendAt(0.5), a.x - own.x, b.x - own.x], i * 4);
       const v = ((i + 0.5) / STEPS) * 2;
       const p = lineAt(v);
       line.set([p.x, p.z, headingAt(v), bendAt(v) / bendAt(0.5)], (STEPS + i) * 4);
@@ -200,6 +240,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   await breathe();
   const farTexture = print(gl, pictures.far, { sharp: 1 });
   await breathe();
+  const skiTexture = print(gl, pictures.skis, { sharp: 4 });
   const video = texture(gl, gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   const cloths = new Map<string, WebGLTexture>();
@@ -359,32 +400,30 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       };
 
-      const h = headingAt(frame - lapTurns);
-      const [sh, ch] = [Math.sin(h), Math.cos(h)];
-      const skis = () => {
+      const skis = (part: Mesh) => {
         const q = use(solidP);
         gl.uniform3fv(q.uPaint, PAINT.ski);
         gl.uniform1f(q.uGloss, 0.55);
         gl.uniform1f(q.uSki, 1);
         gl.uniform1f(q.uNear, 0.3);
         gl.uniform1f(q.uLapZ, 0);
-        for (const k of skisAt(frame)) {
-          const [sr, cr] = [Math.sin(k.roll), Math.cos(k.roll)];
-          // The boot stands a little behind the middle that the camera sees.
-          const on = 0.08 + 0.08 * Math.abs(sr);
-          const x = foot[0] + k.x + sh * on;
-          const z = foot[2] + k.z + ch * on;
-          // The lower edge cuts in; the rest of the ski is held up by it.
-          const y = ground(x, z) + 0.034 * Math.abs(sr) - 0.012;
-          gl.uniform3f(q.uBow, bendAt(at) * 0.5 * cr, 0, 0);
+        bind(0, skiTexture);
+        gl.uniform1i(q.uSheet, 0);
+        skisAt(frame).forEach((k, i) => {
+          const { x, y, z, sh: s, ch: c, sr, cr } = standOn(k, foot, eye, r, up);
+          gl.uniform1f(q.uHalf, i);
+          // On its edge the ski bends into the arc it cuts.
+          gl.uniform1f(q.uBend, 0.5 * Math.abs(bendAt(at) * sr));
+          gl.uniform3f(q.uBow, 0, 0, 0);
           gl.uniformMatrix4fv(q.uTo, false, [
-            ch * cr, -sr, -sh * cr, 0,
-            ch * sr, cr, -sh * sr, 0,
-            sh, 0, ch, 0,
+            c * cr, -sr, -s * cr, 0,
+            c * sr, cr, -s * sr, 0,
+            s, 0, c, 0,
             x, y, z, 1,
           ]);
-          show(ski, 1);
-        }
+          show(part, 1);
+        });
+        gl.uniform1f(q.uBend, 0);
         gl.uniform1f(q.uNear, 0);
       };
 
@@ -435,7 +474,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       window4 = [SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l];
       const box = window4;
       for (let k = now - 1; k <= now + 2; k += 1) gate(k);
-      skis();
+      skis(ski);
       racer(true);
       plume(up, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -531,10 +570,16 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       plume(up, 0);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
-      skis();
+      skis(ski);
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       racer(false);
+      // The heel pieces hold the boots from behind: they come after them.
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      skis(heel);
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
       plume(up, 1);
       gl.depthMask(true);
       gl.disable(gl.BLEND);

@@ -1,10 +1,12 @@
-import { clamp, mix, sideOf } from './course';
+import { mix, sideOf } from './course';
 
-/** One ski, measured from the point on the snow between the two boots. */
+/** One ski as the film has it, seen from the camera. */
 export interface Ski {
-  /** Metres to the right and down the hill. */
+  /** Its boot's sole in the picture, from the point between the boots: metres to the right and up. */
   x: number;
-  z: number;
+  y: number;
+  /** Where it points against the line of sight, radians, positive to the right. */
+  face: number;
   /** How far it is tipped onto its edge, radians, positive to the right. */
   roll: number;
 }
@@ -16,50 +18,47 @@ export const CLIP_LEAD = 60 / 368;
 export const CARD = { w: 1600 / 520, h: 1152 / 520, x: 740 / 520, y: (1152 - 1096) / 520 };
 
 /**
- * The boots, measured in the film at even steps through the clip: for the left and then the right one, metres
- * to the right, metres up the picture, and the lean of the shin. The skis are drawn under these.
+ * The boots and skis, measured in the film at even steps through the clip. For the left and then the right
+ * boot: metres to the right, metres up the picture, and the edge angle that its shin gives. Then the one
+ * direction both skis share, read off their tips and tails.
  */
 const BOOTS = [
-  -.221,.01,-.593,.221,-.01,-.848, -.21,.007,-.546,.21,-.007,-.796, -.195,.009,-.488,.195,-.009,-.701,
-  -.187,.012,-.432,.187,-.012,-.607, -.184,.015,-.361,.184,-.015,-.517, -.182,.015,-.279,.182,-.015,-.429,
-  -.179,.012,-.187,.179,-.012,-.342, -.176,.007,-.074,.176,-.007,-.247, -.172,.005,.038,.172,-.005,-.147,
-  -.169,.003,.125,.169,-.003,-.045, -.164,.004,.199,.164,-.004,.054, -.155,.006,.279,.155,-.006,.153,
-  -.142,.008,.365,.142,-.008,.258, -.132,.007,.463,.132,-.007,.355, -.126,.005,.578,.126,-.005,.46,
-  -.121,.005,.691,.121,-.005,.603, -.121,.008,.797,.121,-.008,.744, -.126,.012,.87,.126,-.012,.833,
-  -.128,.012,.891,.128,-.012,.888, -.122,.008,.862,.122,-.008,.929, -.113,.005,.83,.113,-.005,.951,
-  -.112,.003,.846,.112,-.003,.959, -.117,.005,.869,.117,-.005,.96, -.122,.008,.834,.122,-.008,.96,
-  -.127,.012,.796,.127,-.012,.971, -.144,.015,.836,.144,-.015,.995, -.176,.017,.925,.176,-.017,1.017,
-  -.216,.014,1.003,.216,-.014,1.018, -.221,.004,1.002,.221,-.004,.958, -.202,-.006,.954,.202,.006,.91,
-  -.202,-.009,.927,.202,.009,.909, -.206,-.011,.926,.206,.011,.926, -.207,-.011,.954,.207,.011,.955,
-  -.202,-.006,.984,.202,.006,.981, -.19,-.001,.965,.19,.001,.994, -.172,0,.887,.172,-0,.991,
-  -.162,0,.85,.162,-0,.971, -.166,-.001,.869,.166,.001,.922, -.181,-.003,.858,.181,.003,.808,
-  -.201,-.007,.819,.201,.007,.684, -.212,-.01,.794,.212,.01,.627, -.215,-.012,.795,.215,.012,.624,
-  -.214,-.015,.817,.214,.015,.638, -.213,-.017,.834,.213,.017,.642, -.215,-.018,.836,.215,.018,.628,
-  -.221,-.015,.846,.221,.015,.614,
+  -.221,.01,-.551,.221,-.01,-.838,-.573, -.21,.007,-.496,.21,-.007,-.783,-.593, -.195,.009,-.428,.195,-.009,-.679,-.616,
+  -.187,.012,-.36,.187,-.012,-.573,-.638, -.184,.015,-.27,.184,-.015,-.466,-.652, -.182,.015,-.165,.182,-.015,-.357,-.656,
+  -.179,.012,-.048,.179,-.012,-.246,-.65, -.176,.007,.093,.176,-.007,-.127,-.638, -.172,.005,.225,.172,-.005,-.005,-.618,
+  -.169,.003,.314,.169,-.003,.112,-.586, -.164,.004,.38,.164,-.004,.215,-.546, -.155,.006,.445,.155,-.006,.308,-.499,
+  -.142,.008,.51,.142,-.008,.399,-.445, -.132,.007,.586,.132,-.007,.476,-.39, -.126,.005,.679,.126,-.005,.564,-.345,
+  -.121,.005,.779,.121,-.005,.694,-.318, -.121,.008,.879,.121,-.008,.828,-.317, -.126,.012,.949,.126,-.012,.914,-.325,
+  -.128,.012,.969,.128,-.012,.967,-.327, -.122,.008,.942,.122,-.008,1.003,-.327, -.113,.005,.91,.113,-.005,1.022,-.321,
+  -.112,.003,.92,.112,-.003,1.025,-.305, -.117,.005,.935,.117,-.005,1.019,-.281, -.122,.008,.894,.122,-.008,1.013,-.257,
+  -.128,.011,.852,.128,-.011,1.015,-.234, -.148,.013,.89,.148,-.013,1.016,-.207, -.179,.009,.966,.179,-.009,.997,-.168,
+  -.199,.002,.999,.199,-.002,.958,-.112, -.201,-.004,.982,.201,.004,.922,-.047, -.2,-.007,.948,.2,.007,.904,.016,
+  -.202,-.009,.919,.202,.009,.901,.06, -.206,-.011,.915,.206,.011,.915,.089, -.207,-.011,.939,.207,.011,.941,.123,
+  -.202,-.006,.968,.202,.006,.965,.161, -.19,-.001,.946,.19,.001,.976,.199, -.172,0,.864,.172,0,.972,.24,
+  -.162,0,.823,.162,0,.95,.281, -.166,-.001,.842,.166,.001,.899,.319, -.181,-.003,.831,.181,.003,.778,.353,
+  -.201,-.007,.791,.201,.007,.645,.386, -.212,-.01,.765,.212,.01,.583,.418, -.215,-.012,.767,.215,.012,.58,.448,
+  -.214,-.015,.792,.214,.015,.596,.471, -.213,-.017,.813,.213,.017,.602,.495, -.215,-.018,.818,.215,.018,.587,.523,
+  -.221,-.015,.832,.221,.015,.573,.552,
 ];
-const PARTS = 6;
+const PARTS = 7;
 const COUNT = BOOTS.length / PARTS;
 
-const bootAt = (row: number, part: number) => BOOTS[row * PARTS + part];
+const at = (row: number, part: number) => BOOTS[row * PARTS + part];
 
 /** Both skis. The film shows a turn to the right; the next one is its mirror image. */
 export function skisAt(u: number): [Ski, Ski] {
   // The clip runs across the edge change, so its first part belongs to the turn before.
   const clip = Math.floor(u + CLIP_LEAD);
   const side = sideOf(clip);
-  const at = (u + CLIP_LEAD - clip) * COUNT;
-  const row = Math.min(COUNT - 1, Math.floor(at));
-  const t = at - row;
+  const f = (u + CLIP_LEAD - clip) * COUNT;
+  const row = Math.min(COUNT - 1, Math.floor(f));
+  // After the last row comes the first one again, mirrored: left is right, and right is left.
+  const value = (part: number, twin: number, sign: number) =>
+    mix(at(row, part), row + 1 < COUNT ? at(row + 1, part) : sign * at(0, twin), f - row);
+  const face = side * value(6, 6, -1);
   const read = (boot: number): Ski => {
-    // After the last row comes the first one again, mirrored.
-    const value = (part: number, sign: number) =>
-      mix(bootAt(row, boot * 3 + part), row + 1 < COUNT ? bootAt(row + 1, boot * 3 + part) : sign * bootAt(0, (1 - boot) * 3 + part), t);
-    return {
-      x: side * value(0, -1),
-      // Higher in the picture is farther down the hill, seen from a low camera.
-      z: clamp(value(1, 1) * 4.5, -0.3, 0.3),
-      roll: side * clamp(value(2, -1), -1.08, 1.08),
-    };
+    const [mine, other] = [boot * 3, (1 - boot) * 3];
+    return { x: side * value(mine, other, -1), y: value(mine + 1, other + 1, 1), face, roll: side * value(mine + 2, other + 2, -1) };
   };
   return side > 0 ? [read(0), read(1)] : [read(1), read(0)];
 }

@@ -160,32 +160,26 @@ void main(){vec4 t=texture(uTrees,v,-.6);
 /** Painted solids: skis, poles, pylons, chairs. uTo places them; uBow curves a loaded ski along its own track. */
 export const SOLID_VS = `${VS}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist;
-uniform mat4 uTo;uniform vec3 uBow;uniform float uLapZ,uNear;
-void main(){vec3 q=a;q.x+=uBow.x*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.yz*k*k;
+uniform mat4 uTo;uniform vec3 uBow;uniform float uLapZ,uNear,uBend;
+void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.yz*k*k;
  vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
- tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=a.xz;dist=length(p-uEye);gl_Position=land(p);
+ tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);gl_Position=land(p);
  if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*uNear);gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const SOLID_FS = `${FS}
-in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki;
+in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf;uniform sampler2D uSheet;
 void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  vec3 n=normalize(N),v=normalize(uEye-W);if(dot(n,v)<0.)n=-n;
  vec3 c=paint>7?tint:lin(uPaint[paint]);
- if(uSki>0.&&(paint==1||paint==2)){float z=along.y,x=along.x,w=fwidth(z)+.0008;
-  // carbon under the boot and at the very ends, red shovel and tail, white lines where they meet
-  float front=z-x*1.6,back=z+x*1.6;
-  float dark=smoothstep(.36+w,.36-w,front)*smoothstep(-.38-w,-.38+w,back)+smoothstep(.93-w,.93+w,front)+smoothstep(-.76+w,-.76-w,back);
-  c=mix(c,vec3(.014,.015,.018)*(1.+.6*step(.5,fract((x+z)*70.))),min(dark,1.));
-  // a dark spine down the red, the sheet turning away at its sides, and the snow that always sticks to it
-  c=mix(c,vec3(.02,.02,.024),smoothstep(.0085+w,.0085-w,abs(x-.004))*.9);c*=1.-120.*x*x;
-  float l=min(min(abs(front-.375),abs(back+.395)),min(abs(front-.915),abs(back+.745)));
-  c=mix(c,vec3(.88),smoothstep(.0055+w,.0055-w,l));
-  float dust=sin(z*23.+sin(x*70.)*1.7)*sin(z*9.1+1.3)+.5*sin(z*61.+x*140.);c=mix(c,vec3(.72,.76,.84),smoothstep(.35,1.3,dust)*.16);}
+ // the real topsheets, with the snow that always sticks to them
+ if(uSki>0.&&paint==2&&along.y>.937+.04*abs(along.x))c=vec3(.6,.01,.05);
+ if(uSki>0.&&paint==1){float z=along.y,x=along.x;c=texture(uSheet,vec2((x*.465+.5+uHalf)*.5,(1.065-z)/1.93)).rgb;c*=c*.8;
+  float dust=sin(z*23.+sin(x*2.5)*1.7)*sin(z*9.1+1.3)+.5*sin(z*61.+x*5.);c=mix(c,vec3(.72,.76,.84),smoothstep(.55,1.35,dust)*.14);}
  float s=max(dot(n,SUN),0.);vec3 h=normalize(SUN+v);
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
- if(uSki>0.)l+=SKYLIGHT*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
+ if(uSki>0.)l+=SKYLIGHT*(paint==2?.4:1.)*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
  o=vec4(show(air(tone(l),dist)),1.);}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */

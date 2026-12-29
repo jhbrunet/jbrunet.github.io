@@ -1,13 +1,17 @@
 /**
  * The course: one physical turn that everything else reads.
  *
- * The racer carves, so they always travel exactly where their skis point. That is why the line is not
- * drawn: only the heading is chosen, and the line is what a pair of skis on that heading leaves behind.
+ * The numbers are measured in the racer's own film, not chosen: the pan gives the speed across the hill,
+ * the skis (1.93 m long) give their direction against the camera, and the two agree within five degrees
+ * from before the gate to the end of the turn. So the racer carves, and the line is what a pair of skis on
+ * that heading leaves behind.
  *
  *   heading   h(s)  = -HEADING cos(pi s / S)    s = metres skied since the edge change, S = one turn
  *   line      dx/ds = sin h,  dz/ds = cos h
  *   curvature k     = dh/ds                     tightest at the gate, zero at the edge change
- *   lean      tan a = v^2 k / g                 what it takes to stand up against that curve at that speed
+ *
+ * At the gate the feet run on a radius of 12 m with 25 m/s2 across. The body swings less wide than the
+ * feet, which leaves about 17 m/s2 for it to lean against: 59 degrees, and the film shows 55 to 60.
  *
  * "u" counts turns: the edges change at every whole u, and the gate stands half way, at u = n + 0.5.
  * Units are metres and seconds. x is to the right, y away from the snow, z down the hill.
@@ -16,13 +20,13 @@
 export type V3 = readonly [number, number, number];
 
 export const COURSE = {
-  /** From one gate to the next, down the hill. */
-  spacing: 26,
-  /** How far across the hill the skis point as the edges change, in radians: 32 degrees. */
-  heading: 0.5585,
-  /** Metres per second: 58 km/h, a club giant slalom. */
-  speed: 16,
-  /** The hill drops this much, in radians: 16 degrees, a red run. */
+  /** From one gate to the next, down the hill: what the speed and the film's 368 frames at 240 a second add up to. */
+  spacing: 24,
+  /** How far across the hill the racer travels as the edges change, in radians: 40 degrees. */
+  heading: 0.698,
+  /** Metres per second: 64 km/h. */
+  speed: 17.7,
+  /** The hill drops this much, in radians: 16 degrees, where gravity just feeds air, snow and skis at that speed. */
   slope: 0.28,
   /** From the skis to the turning pole, at the gate. The body leans in over that gap. */
   clearance: 1.72,
@@ -74,7 +78,7 @@ export function lineAt(u: number) {
   return { x: sideOf(turn) * along(LINE.x, u - turn), z: turn * COURSE.spacing + along(LINE.z, u - turn) };
 }
 
-/** Where the skis point, in radians: 0 is straight down the hill, positive to the right. It is also where they go. */
+/** Where the racer goes, in radians: 0 is straight down the hill, positive to the right. */
 export const headingAt = (u: number) => {
   const turn = Math.floor(u);
   return -sideOf(turn) * COURSE.heading * Math.cos(Math.PI * (u - turn));
@@ -85,9 +89,6 @@ export const bendAt = (u: number) => {
   const turn = Math.floor(u);
   return (sideOf(turn) * COURSE.heading * Math.PI * Math.sin(Math.PI * (u - turn))) / TURN_LENGTH;
 };
-
-/** How far over the racer has to lean to hold that bend at that speed. Radians, positive to the right. */
-export const leanAt = (u: number) => Math.atan((COURSE.speed ** 2 * bendAt(u)) / COURSE.gravity);
 
 /** How hard the edges bite, 0 at the edge change to 1 at the gate. */
 export const biteAt = (u: number) => Math.abs(bendAt(u)) / bendAt(0.5);

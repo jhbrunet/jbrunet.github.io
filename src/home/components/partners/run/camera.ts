@@ -1,8 +1,11 @@
-import { bendAt, clamp, lineAt, mix, smooth, TURN_LENGTH, type V3 } from './course';
+import { bendAt, clamp, mix, lineAt, smooth, type V3 } from './course';
 
 /**
- * The camera is a second skier: a few metres behind, on nearly the same line, a beat late. It looks down the
- * fall line and only partly after the racer, so the racer visibly crosses the hill in front of it.
+ * The camera is a second skier: a few metres behind, on a slightly wider line of their own. That line does
+ * three things at once. The film gives the skis' direction against the line of sight, so where the camera
+ * stands decides where they point on the hill: from here that is where the racer is going, within three
+ * degrees on average. It rounds each pole on the outside with room to spare, so a gate never hides the racer.
+ * And it is as smooth as a skier's.
  */
 export interface Lens {
   /** Focal length, in heights of the picture. */
@@ -22,34 +25,39 @@ export interface Shot {
   focal: number;
 }
 
-/** Metres late the camera skier follows. */
-const LATE = 1.4;
+/** The camera's own line: metres to the right at the edge change and at the gate of a right turn. */
+const SWING = { change: 1.01, gate: -5.35 };
+/** It closes up as it rounds the pole. */
+const BREATH = 0.97;
+/** The camera leans this long after the racer, in turns. */
+const LATE = 0.05;
 
 export function lensFor(aspect: number): Lens {
   // 0 on a wide screen, 1 on an upright phone.
   const tall = 1 - smooth(0.6, 1.4, aspect);
   return {
-    focal: mix(1.46, 1.2, tall),
-    behind: mix(7.2, 7.6, tall),
-    height: mix(1.75, 1.9, tall),
+    focal: mix(1.68, 1.28, tall),
+    behind: 7.5,
+    height: mix(0.72, 0.8, tall),
     feet: mix(0.385, 0.335, tall),
   };
 }
 
 export function shotAt(u: number, lens: Lens, ground: (x: number, z: number) => number, aspect: number): Shot {
   const at = lineAt(u);
-  const own = lineAt(u - LATE / TURN_LENGTH);
-  const z = at.z - lens.behind;
-  const x = own.x * 1.02;
+  const swing = Math.PI * u;
+  const behind = lens.behind + BREATH * Math.sin(2 * swing);
+  const z = at.z - behind;
+  const x = SWING.change * Math.cos(swing) + SWING.gate * Math.sin(swing);
   const eye: V3 = [x, ground(x, z) + lens.height, z];
 
   // Half way between the fall line and the racer; closer to the racer where the picture is narrow.
   const track = mix(0.86, 0.5, clamp((aspect - 0.6) / 0.9));
-  const yaw = Math.atan2(at.x - x, lens.behind) * track;
-  const drop = (lens.height + ground(x, z) - ground(at.x, at.z)) / Math.hypot(lens.behind, at.x - x);
+  const yaw = Math.atan2(at.x - x, behind) * track;
+  const drop = (lens.height + ground(x, z) - ground(at.x, at.z)) / Math.hypot(behind, at.x - x);
   const pitch = Math.atan(drop) - Math.atan(lens.feet / lens.focal);
   // They bank with their own turn, a little.
-  const roll = 0.035 * (bendAt(u - LATE / TURN_LENGTH) / bendAt(0.5));
+  const roll = 0.035 * (bendAt(u - LATE) / bendAt(0.5));
 
   const [cy, sy, cp, sp, cr, sr] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
   const r: V3 = [cy, 0, -sy];
