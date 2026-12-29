@@ -199,8 +199,8 @@ export function skiShape(): Shape {
   const half = (z: number) => {
     const cut = 0.0335 + (z > 0.02 ? 0.0165 * Math.min(1, (z - 0.02) / 0.935) ** 3.3 : 0.0075 * ((0.02 - z) / 0.885) ** 2.6);
     const nose = Math.max(0, 1 - (tip - z) / 0.046);
-    const heel = Math.max(0, 1 - (z - tail) / 0.012);
-    return cut * Math.sqrt(1 - nose * nose) * (1 - 0.3 * heel * heel);
+    const heel = Math.max(0, 1 - (z - tail) / 0.02);
+    return cut * Math.sqrt(1 - nose * nose) * (1 - 0.42 * heel * heel);
   };
   const rise = (z: number) => (z > 0.8 ? 0.62 * (z - 0.8) ** 2 + 0.5 * (z - 0.8) ** 3 : z < -0.76 ? 0.9 * (z + 0.76) ** 2 : 0);
   const thick = (z: number) => 0.007 + 0.012 * Math.max(0, 1 - (Math.abs(z) / 0.95) ** 2);
@@ -246,12 +246,12 @@ export function skiShape(): Shape {
 /** The turntable heel: it holds the boot from behind, so from behind it stands in front of the boot. */
 export function heelShape(): Shape {
   const solid = new Solid();
-  // Where the film has its red: 0.12 m over the base, 0.18 m behind the middle of the boot.
-  solid.tube([0, 0.05, -0.19], [0, 0.142, -0.193], 0.028, 0.024, 5, 12, 1);
-  solid.tube([0, 0.142, -0.193], [0, 0.158, -0.196], 0.024, 0.014, 4, 12, 1);
-  // The jaw over the boot's heel, the two arms that turn with it, and the lever.
-  solid.tube([0, 0.118, -0.19], [0, 0.114, -0.15], 0.02, 0.026, 5, 10, 1);
-  for (const x of [-1, 1]) solid.tube([x * 0.035, 0.05, -0.12], [x * 0.025, 0.1, -0.184], 0.0055, 0.0055, 6, 6, 1);
-  solid.tube([0, 0.145, -0.2], [0, 0.174, -0.234], 0.012, 0.009, 4, 8, 1);
+  // Red only where the film has it: 7 by 5 cm, 0.12 m over the base, 0.18 m behind the middle of the boot.
+  solid.tube([0, 0.05, -0.19], [0, 0.092, -0.19], 0.024, 0.021, 4, 12, 1);
+  solid.tube([0, 0.092, -0.19], [0, 0.146, -0.187], 0.024, 0.02, 5, 12, 1);
+  solid.tube([0, 0.146, -0.187], [0, 0.156, -0.187], 0.017, 0.01, 4, 12, 1);
+  // The two arms that turn with it, and the lever.
+  for (const x of [-1, 1]) solid.tube([x * 0.033, 0.05, -0.13], [x * 0.022, 0.09, -0.182], 0.004, 0.004, 4, 6, 1);
+  solid.tube([0, 0.148, -0.192], [0, 0.164, -0.212], 0.009, 0.007, 4, 8, 1);
   return solid;
 }

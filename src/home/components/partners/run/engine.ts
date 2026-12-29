@@ -48,7 +48,7 @@ export interface RunPictures {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const paints = (...hex: string[]) => new Float32Array([...hex, ...Array<string>(7 - hex.length).fill('#000000')].flatMap(rgb));
 const PAINT = {
-  ski: paints('#000000', '#d0131b', '#0e0f11', '#d4d7dc', '#1a1b1e', '#b51b19', '#8d9196'),
+  ski: paints('#000000', '#d0131b', '#0e0f11', '#d4d7dc', '#1a1b1e', '#a31a1b', '#8d9196'),
   red: paints('#d3222a', '#1a1c20', '#f0f2f4'),
   blue: paints('#1c5fd0', '#1a1c20', '#f0f2f4'),
 };

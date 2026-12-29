@@ -163,17 +163,19 @@ void main(){vec4 t=texture(uTrees,v,-.6);
  * as a long lens would, flat onto the plane through uFoot, and only keep their own distance for what hides what.
  */
 export const SOLID_VS = `${VS}
-in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist;
+in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist,deep;flat out float low;
 uniform mat4 uTo;uniform vec3 uBow,uFoot;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
 void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.yz*k*k;
  vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
- tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);gl_Position=land(p);
+ tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);
+ // how much of a ski on its edge is in the snow: nothing at the edge change, a seventh of its width at full lean
+ deep=uLens.w>0.&&a.y<.02&&a.z<.95?.3*smoothstep(.2,.8,abs(uTo[0].y))*smoothstep(.85,.6,a.z):0.;low=-sign(uTo[0].y);gl_Position=land(p);
  if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*uNear);
   if(uLens.w>0.)gl_Position=land(p-uLens.xyz*dot(p-uFoot,uLens.xyz));
   gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const SOLID_FS = `${FS}
-in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf;uniform sampler2D uSheet;
+in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist,deep;flat in float low;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf;uniform sampler2D uSheet;
 void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  vec3 n=normalize(N),v=normalize(uEye-W);if(dot(n,v)<0.)n=-n;
  vec3 c=paint>7?tint:lin(uPaint[paint]);
@@ -181,11 +183,17 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  if(uSki>0.&&paint==2&&along.y>.937+.04*abs(along.x))c=vec3(.6,.01,.05);
  if(uSki>0.&&paint==1){float z=along.y,x=along.x;c=texture(uSheet,vec2((x*.465+.5+uHalf)*.5,(1.065-z)/1.93)).rgb;c*=c*.8;
   float dust=sin(z*23.+sin(x*2.5)*1.7)*sin(z*9.1+1.3)+.5*sin(z*61.+x*5.);c=mix(c,vec3(.72,.76,.84),smoothstep(.55,1.35,dust)*.14);}
+ // the base: graphite with the grind along it, steel at both edges, and streaks of snow
+ if(uSki>0.&&paint==2&&along.y<.93){float x=along.x,z=along.y,streak=sin(z*5.+x*2.1)*sin(z*13.+x*4.7)+.6*sin(x*21.+sin(z*3.)*2.);
+  c=mix(c*1.6,vec3(.62,.67,.76),smoothstep(.7,1.6,streak)*.30+.10*smoothstep(.5,-.8,z));c=mix(c,vec3(.36,.38,.41),smoothstep(.90,.94,abs(x)));}
  float s=max(dot(n,SUN),0.);vec3 h=normalize(SUN+v);
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(uSki>0.&&paint==2?.25:1.)*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
  if(uSki>0.)l+=SKYLIGHT*(paint==2?.12:1.)*(.012+.20*pow(1.-max(dot(n,v),0.),3.));
+ // the edge is in the snow, not on it
+ if(deep>0.){float z=along.y,bank=1.+.30*sin(z*19.)+.22*sin(z*47.+1.)+.15*sin(z*113.+sin(z*31.)*2.);
+  l=mix(l,vec3(.93,.96,1.02),smoothstep(-.05,.05,along.x*low-1.+deep*bank));}
  o=vec4(show(air(tone(l),dist)),1.);}`;
 
 /** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
