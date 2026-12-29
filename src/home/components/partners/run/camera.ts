@@ -52,8 +52,10 @@ export function shotAt(u: number, lens: Lens, ground: (x: number, z: number) => 
   const eye: V3 = [x, ground(x, z) + lens.height, z];
 
   // Half way between the fall line and the racer; closer to the racer where the picture is narrow.
-  const track = mix(0.86, 0.5, clamp((aspect - 0.6) / 0.9));
-  const yaw = Math.atan2(at.x - x, behind) * track;
+  const wide = clamp((aspect - 0.6) / 0.9);
+  // A narrow picture has no room beside the racer, so there the camera looks into the turn, where the gate is.
+  const into = mix(0.125, 0, wide) * (bendAt(u) / bendAt(0.5));
+  const yaw = Math.atan2(at.x - x, behind) * mix(0.86, 0.5, wide) + into;
   const drop = (lens.height + ground(x, z) - ground(at.x, at.z)) / Math.hypot(behind, at.x - x);
   const pitch = Math.atan(drop) - Math.atan(lens.feet / lens.focal);
   // They bank with their own turn, a little.

@@ -21,8 +21,8 @@ interface RunOptions {
   onFail(): void;
 }
 
-/** Where in the first clip the run opens, in seconds: over the new edges, the gate ahead. */
-const OPEN_AT = 0.95;
+/** Where in the first clip the run opens, in seconds: beside the gate. `run-still*.webp` show the same moment. */
+const OPEN_AT = { wide: 1.7, phone: 1.5 };
 const MEDIA = '/media/supporters/';
 
 function loadClip(src: string): Promise<HTMLVideoElement> {
@@ -54,6 +54,7 @@ function cue(v: HTMLVideoElement, seconds: number): Promise<void> {
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
   const size_ = small ? '-s' : '';
+  const opening = small ? OPEN_AT.phone : OPEN_AT.wide;
   const src = `${MEDIA}turn${size_}.mp4`;
   const family = getComputedStyle(view).getPropertyValue('--font-poster').trim() || 'sans-serif';
   const type = document.fonts?.load(`800 100px ${family}`).catch(() => []);
@@ -100,7 +101,7 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   let last = 0;
   let turn = 0;
   /** Seconds into this turn's clip. */
-  let into = OPEN_AT;
+  let into = opening;
   let clock = 0;
   let live = 0;
   /** The moment of the clip that is on screen, in seconds: the skis belong to it. */
@@ -255,7 +256,7 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
 
   ratio = Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);
   size();
-  await cue(clips[0], OPEN_AT);
+  await cue(clips[0], opening);
   show();
   draw();
   watch.observe(view);
