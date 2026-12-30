@@ -1,4 +1,4 @@
-import { mix, sideOf } from './course';
+import { CLIP_LEAD, mix, sideOf } from './course';
 
 /** One ski as the film has it, seen from the camera. */
 export interface Ski {
@@ -10,9 +10,6 @@ export interface Ski {
   /** How far it is tipped onto its edge, radians, positive to the right. */
   roll: number;
 }
-
-/** The clip starts this much of a turn before the edges change. */
-export const CLIP_LEAD = 60 / 368;
 
 /** The filmed racer's window: metres wide and high, and where the point between the boots lies in it. */
 export const CARD = { w: 1600 / 520, h: 1152 / 520, x: 740 / 520, y: (1152 - 1096) / 520 };

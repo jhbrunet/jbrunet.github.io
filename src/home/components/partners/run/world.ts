@@ -16,6 +16,14 @@ export const UPRIGHT = { y: Math.cos(COURSE.slope), z: Math.sin(COURSE.slope) };
 const TURNS = (n: number) => (2 * Math.PI * n) / LAP;
 const [K2, K5, K3, K7, K9] = [2, 5, 3, 7, 9].map(TURNS);
 
+/**
+ * The rolls of the hill, once per gate and finer. In the film the skis tilt against the line of sight as the snow
+ * under them rises and falls. These few centimetres give the snow here the same movement, so that in the picture it
+ * runs away along the skis, to within seven degrees. Sine and cosine, in metres, for one, two and three rolls per gate.
+ */
+const ROLLS = [[0.089, -0.029], [0.025, -0.017], [-0.009, -0.022]].map(([s, c], i) => ({ s, c, k: TURNS(COURSE.lap * (i + 1)) }));
+const rolls = (z: number) => ROLLS.reduce((sum, r) => sum + r.s * Math.sin(r.k * z) + r.c * Math.cos(r.k * z), 0);
+
 /** Height of the snow. The same sum as GROUND in shaders.ts: change both or neither. */
 export function ground(x: number, z: number) {
   const l = Math.max(-12.6 - x, 0);
@@ -24,7 +32,7 @@ export function ground(x: number, z: number) {
   const lumps =
     Math.sin(x * 0.31 + z * K3) * Math.sin(z * K7 + x * 0.17) + 0.5 * Math.sin(x * 0.71 - z * K9 + 1.7) * Math.sin(z * K5 + x * 0.43);
   return (
-    0.17 * Math.sin(z * K2) + 0.07 * Math.sin(z * K5 + 1.3) +
+    0.08 * Math.sin(z * K2) + rolls(z) +
     (0.52 * l * l) / (l + 7) - (0.16 * r * r) / (r + 9) + (0.62 * far * far) / (far + 16) +
     lumps * (Math.min(l * 0.09, 1.5) + Math.min(r * 0.05, 0.9))
   );
@@ -181,65 +189,4 @@ export async function unpackLift(url: string): Promise<[Shape, Shape] | null> {
   } catch {
     return null;
   }
-}
-
-/** One giant-slalom ski, lying along z with its middle under the boot: 1.93 m, a 30 m sidecut and a turned-up tip. */
-export function skiShape(): Shape {
-  const solid = new Solid();
-  const [tail, tip] = [-0.865, 1.065];
-  // The outline is read off the maker's photo: 100, 65 and 82 mm wide, a half circle for a tip, a square tail.
-  const half = (z: number) => {
-    const cut = 0.0335 + (z > 0.02 ? 0.0165 * Math.min(1, (z - 0.02) / 0.935) ** 3.3 : 0.0075 * ((0.02 - z) / 0.885) ** 2.6);
-    const nose = Math.max(0, 1 - (tip - z) / 0.046);
-    const heel = Math.max(0, 1 - (z - tail) / 0.012);
-    return cut * Math.sqrt(1 - nose * nose) * (1 - 0.3 * heel * heel);
-  };
-  const rise = (z: number) => (z > 0.8 ? 0.62 * (z - 0.8) ** 2 + 0.5 * (z - 0.8) ** 3 : z < -0.76 ? 0.9 * (z + 0.76) ** 2 : 0);
-  const thick = (z: number) => 0.007 + 0.012 * Math.max(0, 1 - (Math.abs(z) / 0.95) ** 2);
-  const ends = (n: number) => Array.from({ length: n }, (_, i) => 1 - Math.cos((i / n) * (Math.PI / 2)));
-  const at = [
-    ...ends(4).map((s) => tail + 0.012 * s),
-    ...Array.from({ length: 33 }, (_, i) => tail + 0.012 + ((tip - 0.046 - tail - 0.012) * i) / 32),
-    ...ends(12).reverse().map((s) => tip - 0.046 * s),
-  ];
-  const LONG = at.length - 1;
-  const rows = at.map((z) => ({ z, w: half(z), y: rise(z), t: thick(z) }));
-  const { data, index } = solid;
-  const strip = (pick: (r: (typeof rows)[0]) => [P3, P3], n: P3, paint: number) => {
-    const k = data.length / 7;
-    rows.forEach((r) => pick(r).forEach((c) => data.push(...c, ...n, paint)));
-    for (let i = 0; i < LONG; i += 1) {
-      const q = k + i * 2;
-      index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
-    }
-  };
-  // Sheet, base, and two side walls under a bevel.
-  strip((r) => [[-r.w * 0.93, r.y + r.t, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0, 1, 0], 1);
-  strip((r) => [[-r.w, r.y, r.z], [r.w, r.y, r.z]], [0, -1, 0], 2);
-  strip((r) => [[-r.w, r.y, r.z], [-r.w * 0.93, r.y + r.t, r.z]], [-0.94, 0.34, 0], 3);
-  strip((r) => [[r.w, r.y, r.z], [r.w * 0.93, r.y + r.t, r.z]], [0.94, 0.34, 0], 3);
-  // The square end of the tail.
-  const [end] = rows;
-  const k = data.length / 7;
-  for (const [x, y] of [[-1, 0], [1, 0], [-0.93, end.t], [0.93, end.t]]) data.push(x * end.w, end.y + y, end.z, 0, 0, -1, 3);
-  index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-  // The plate, the red toe piece on it, and the black foot of the heel piece.
-  solid.box([-0.031, 0.017, -0.33], [0.031, 0.036, 0.195], 1);
-  solid.box([-0.033, 0.036, 0.085], [0.033, 0.05, 0.195], 4);
-  solid.tube([0, 0.066, 0.1], [0, 0.058, 0.2], 0.03, 0.02, 5, 10, 1);
-  solid.tube([0, 0.058, 0.2], [0, 0.057, 0.212], 0.017, 0.013, 4, 10, 1);
-  solid.box([-0.034, 0.036, -0.31], [0.034, 0.05, -0.15], 4);
-  return solid;
-}
-
-/** The turntable heel: it holds the boot from behind, so from behind it stands in front of the boot. */
-export function heelShape(): Shape {
-  const solid = new Solid();
-  solid.tube([0, 0.05, -0.238], [0, 0.112, -0.243], 0.027, 0.023, 5, 12, 1);
-  solid.tube([0, 0.112, -0.243], [0, 0.128, -0.246], 0.023, 0.014, 4, 12, 1);
-  // The jaw over the boot's heel, the two arms that turn with it, and the lever.
-  solid.tube([0, 0.09, -0.24], [0, 0.088, -0.196], 0.02, 0.026, 5, 10, 1);
-  for (const x of [-1, 1]) solid.tube([x * 0.035, 0.05, -0.165], [x * 0.025, 0.082, -0.232], 0.0055, 0.0055, 6, 6, 1);
-  solid.tube([0, 0.115, -0.25], [0, 0.146, -0.285], 0.012, 0.009, 4, 8, 1);
-  return solid;
 }
