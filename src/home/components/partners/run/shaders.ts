@@ -1,4 +1,5 @@
 import { COURSE, TURN_LENGTH } from './course';
+import { FALL } from './fall';
 import { CARD } from './pose';
 import { LAP, LIFT, UPRIGHT } from './world';
 
@@ -13,6 +14,8 @@ const f = (n: number) => (Number.isInteger(n) ? `${n}.` : `${n}`);
 export const SUN = [-0.70, 0.55, -0.46] as const;
 /** How many times each piece of flying snow is used on the way round the lap: a whole number, so that it closes. */
 const SPRAY_LIVES = 12;
+/** Seconds that the snow a pole slaps up stays in the air. */
+export const PUFF = 0.2;
 const SUN_LENGTH = Math.hypot(...SUN);
 const [SX, SY, SZ] = SUN.map((v) => v / SUN_LENGTH);
 
@@ -174,24 +177,18 @@ void main(){vec4 t=texture(uTrees,v,-.6);
  vec3 c=lin(t.rgb/max(t.a,.001))*shade*mix(vec3(.86,.96,1.16),vec3(1.),smoothstep(.6,1.,shade));o=vec4(show(air(c,dist)),a);}`;
 
 /**
- * A gate pole gives way on a joint at the snow. b: which way it leans (x, z), then how far, low
- * down and at its top: whoever hits it hits it low, and the top comes after.
+ * Painted solids: poles, pylons, chairs. uTo places them; uTip is how far the tip of a pole that was hit has swung.
  */
-const LEAN = `
-vec3 lean(vec3 p,vec4 b){if(p.y<=0.)return p;float y=p.y,t=mix(b.z,b.w,min(y*.5,1.));p.xz+=b.xy*y*sin(t);p.y=y*cos(t);return p;}`;
-
-/**
- * Painted solids: poles, pylons, chairs. uTo places them; uBow leans a pole that was hit.
- */
-export const SOLID_VS = `${VS}${LEAN}
+export const SOLID_VS = `${VS}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;flat out int paint;flat out vec3 tint;out float dist;
-uniform mat4 uTo;uniform vec4 uBow;uniform float uLapZ;
-void main(){vec3 q=lean(a,uBow);
- vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
- tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;dist=length(p-uEye);gl_Position=land(p);}`;
+uniform mat4 uTo;uniform vec3 uTip;uniform float uLapZ,uNear;
+void main(){vec3 p=(uTo*vec4(a,1.)).xyz+i.xyz+uTip*a.y*a.y;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
+ tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;dist=length(p-uEye);gl_Position=land(p);
+ // (a pole's foot stays where it is, in the snow, and nothing is brought past the lens)
+ if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*min(uNear,.4*dist)*clamp(a.y*3.,0.,1.));gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const SOLID_FS = `${FS}
-in vec3 N,W;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss;
+in vec3 N,W;flat in int paint;flat in vec3 tint;in float dist;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uThin;
 void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  vec3 n=normalize(N),v=normalize(uEye-W);if(dot(n,v)<0.)n=-n;
  vec3 c=paint>7?tint:lin(uPaint[paint]);
@@ -199,34 +196,33 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  // light comes back up off the snow, on whatever faces it
  vec3 amb=SKYLIGHT*(.55+.45*n.y)+vec3(.95,.92,.88)*(.5-.5*n.y)*.62;
  vec3 l=c*(SUNLIGHT*s+amb)+uGloss*(pow(max(dot(n,h),0.),70.)*1.1+.10*pow(1.-max(dot(n,v),0.),4.));
- o=vec4(show(air(tone(l),dist)),1.);}`;
+ o=vec4(show(air(tone(l),dist)),1.)*(1.-uThin);}`;
 
-/** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
-export const CLOTH_VS = `${VS}${LEAN}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec4 uSize;uniform float uTime,uGust;uniform vec4 uBow,uTow;uniform float uTorn;
+/**
+ * A gate's cloth: printed, hung between its poles, moved by the air until the racer takes it down. The places of its
+ * points come from fall.ts, one row for every moment; uO is the foot of the inside pole, uX points to the outside one.
+ */
+export const CLOTH_VS = `${VS}
+in vec2 a;out vec2 v;out vec3 N,W;out float dist;uniform highp sampler2D uFall;uniform vec3 uO,uX;uniform float uSince,uSide,uTime,uNear;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
- return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
-// a point of the cloth: each edge goes with its pole, and what is slack between them blows out. uTorn: seconds since
-// it began to tear off the pole that stands, from the top down; then that edge is whipped to the snow beside the other
-vec3 hang(vec2 q){float w=uSize.x,y=uSize.z+q.y*uSize.y,own=mix(q.x,1.-q.x,uSize.w),free=smoothstep(0.,1.,(uTorn-(1.-q.y)*.03)/.12);
- vec3 up=vec3(0.,y,0.),way=uX*(2.*uSize.w-1.),near=lean(up,uBow),far=way*w+lean(up,uTow);
- vec3 lie=near+(way*.86-vec3(0.,0.,.42))*w*.54;lie.y=.05+.3*exp(-13.*max(uTorn-.06,0.));far=mix(far,lie,free);
- float tight=length(near-far)/w,slack=smoothstep(.06,.7,length(near-up)/w),loose=slack*sin(own*3.14159),run=q.y*(1.-.55*own);
- // out of the cloth: level while it hangs, straight up once it lies on the snow
- vec3 n=normalize(cross(uX,mix(mix(lean(up,uTow),near,free),near,own)));
- // it hangs in folds that run to the corner that hauls at it, its middle sags, and torn off it lands crumpled
- vec3 p=uO+uX*w*(1.-uSize.w)+mix(far,near,own)+n*(wave(q)+.42*w*max(1.-tight,0.)*sin(q.x*3.14159)+loose*(.055*sin(run*17.+own*3.+uTime*2.)+.022*sin(run*31.-own*6.+1.7))+free*(1.-own)*(.03+.05*exp(-9.*max(uTorn-.1,0.)))*sin(own*11.-uTime*9.+q.y*4.))-vec3(0.,loose*(.05+.05*sin(own*7.+run*5.)),0.);
- p.y=max(p.y,uO.y+.03);return p;}
-void main(){v=vec2(a.x,1.-a.y);const float e=.02;vec3 p=hang(a);
- lit=max(dot(normalize(cross(hang(a+vec2(0.,e))-p,hang(a+vec2(e,0.))-p)),SUN),0.);
- dist=length(p-uEye);gl_Position=land(p);}`;
+ return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.0136;}
+vec3 at(ivec2 k){k=clamp(k,ivec2(0),ivec2(${FALL.across - 1},${FALL.up - 1}));float t=clamp(uSince*${f(FALL.rate)},0.,${f(FALL.rows - 1.001)}),r=floor(t);
+ int c=k.y*${FALL.across}+k.x;vec2 q=vec2(k)/vec2(${f(FALL.across - 1)},${f(FALL.up - 1)});if(uSide<0.)q.x=1.-q.x;
+ return mix(texelFetch(uFall,ivec2(c,int(r)),0).xyz,texelFetch(uFall,ivec2(c,int(r)+1),0).xyz,t-r)+vec3(0.,0.,wave(q)*smoothstep(.05,0.,uSince));}
+vec3 put(vec3 q){return uX*q.x+vec3(0.,q.y,0.)+vec3(-uX.z,0.,uX.x)*uSide*q.z;}
+void main(){v=vec2(a.x,1.-a.y);ivec2 k=ivec2(vec2(uSide>0.?a.x:1.-a.x,a.y)*vec2(${f(FALL.across - 1)},${f(FALL.up - 1)})+.5);
+ vec3 p=uO+put(at(k));p.y+=(ground(p.xz)-uO.y)*smoothstep(0.,.08,uSince);
+ N=cross(put(at(k+ivec2(1,0))-at(k-ivec2(1,0))),put(at(k+ivec2(0,1))-at(k-ivec2(0,1))));W=p;dist=length(p-uEye);gl_Position=land(p);
+ if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*min(uNear,.4*dist));gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const CLOTH_FS = `${FS}
-in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;
+in vec2 v;in vec3 N,W;in float dist;uniform sampler2D uCloth;uniform vec4 uFlat;uniform vec3 uEye;uniform float uThin;
 void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
  float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
+ // the side that is seen; some sun comes through from the other
+ vec3 n=normalize(N+vec3(0.,1e-6,0.));if(dot(n,uEye-W)<0.)n=-n;float s=dot(n,SUN),lit=max(s,-.35*s);
  vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
- o=vec4(show(air(tone(c),dist)),a);}`;
+ o=vec4(show(air(tone(c),dist)),a);if(uThin>0.)o=vec4(o.rgb,1.)*a*(1.-uThin);}`;
 
 /** Safety net, posts and lift cable: thin things, drawn as how much of each pixel they cover. */
 export const NET_VS = `${VS}
@@ -282,6 +278,7 @@ void main(){vec2 p=vec2(uSide>0.?v.x:1.-v.x,clamp(v.y,.003,.997)*.5);
  * up in a buffer of their own, as how much snow the eye looks through; loose grains are drawn one by one.
  */
 const SPRAY = `
+const float PUFF=${f(PUFF)};
 uniform sampler2D uLine,uShade;uniform float uU,uPix,uLayer,uShort;uniform vec3 uR,uTop,uAhead,uFoot;uniform vec4 uShadeBox;
 const float SPEED=${f(COURSE.speed)},TURN=${f(TURN_LENGTH)},DOWN=${f(COURSE.spacing)},LIVES=${f(SPRAY_LIVES)},LIFE=${f((COURSE.lap * TURN_LENGTH) / COURSE.speed / SPRAY_LIVES)};
 vec4 row(float u,int k){float t=fract(u*.5)*1024.-.5,n=floor(t);vec4 A=texelFetch(uLine,ivec2(int(mod(n,1024.)),k),0),B=texelFetch(uLine,ivec2(int(mod(n+1.,1024.)),k),0);
@@ -313,6 +310,13 @@ Bit fly(vec4 i,float drag,float fall,vec3 lo,vec3 hi,float low,float quick){
  // it leaves in gusts and strands, not evenly
  o.sheet=(.45+.75*gust)*smoothstep(.36,.64,.6*textureLod(uTile,vec2(fract(ub*.125)*64.,hard*.55+(outer?0.:.5)),3.).b+.4*textureLod(uTile,vec2(fract(ub*.125)*176.,r.w*.4),2.).b);
  o.at=x;o.q=q;o.s=s;o.r=r;o.b=b;o.on*=smoothstep(1.0,2.6,length(x-uEye));o.front=smoothstep(.10,-.14,dot(x-uFoot,uAhead));return o;}
+// the slap of a pole: snow from under its upper half, up and to both sides. uSlap: the pole's foot, and seconds since
+uniform vec4 uSlap;uniform vec3 uAlong;
+Bit slap(vec4 i,float drag,float fall){Bit o;vec4 r=fract(i.yzwy*vec4(1.,1.,1.,17.31)),b=fract(r.yzwx*vec4(7.13,5.77,31.7,11.9)+r.wxyz*3.7);o.age=uSlap.w;
+ vec3 p=uSlap.xyz+uAlong*(.45+.55*r.x),vel=vec3(b.y-.5,0.,b.z-.5)*3.6+uAlong*.5*r.x+vec3(0.,.8+4.2*r.z*r.z,0.);p.y=ground(p.xz)+.02;
+ float q=(1.-exp(-drag*o.age))/drag;vec3 x=p+vel*q;x.y-=(o.age-q)/drag*9.81*fall;float h=ground(x.xz);
+ o.on=smoothstep(h-.02,h+.05,x.y)*smoothstep(0.,.012,o.age)*pow(max(0.,1.-o.age/PUFF),1.2);x.y=max(x.y,h+.01);
+ o.at=x;o.q=q;o.s=1.;o.r=r;o.b=b;o.front=1.;o.sheet=1.;o.rel=vel*exp(-drag*o.age)-vec3(0.,9.81*fall*q,0.);return o;}
 // sun that reaches it: what lies along its ray is already on the shade map
 float sunny(vec3 p){if(uFlat.z>0.)return 1.;vec2 g=p.xz+CAST*max(p.y-ground(p.xz),0.),m=(g-uShadeBox.xy)*uShadeBox.zw;
  return 1.-textureLod(uShade,m,2.6).r*smoothstep(-.1,.35,dot(p.xz-uFoot.xz,normalize(CAST)));}`;
@@ -328,6 +332,7 @@ void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low
  r=max(r,length(p.at-uEye)*uPix*1.3);
  float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.08+2.0*p.sheet);
  if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-.5*smoothstep(.25,.33,w)-.5*smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
+ if(uSlap.w>=0.){p=slap(i,mist?6.:4.,.6);r=mist?.05+1.1*(.6+.8*p.b.y)*p.q:.012+.04*p.b.x*p.b.y+.10*p.q;m=mist?.0105/(r*r+.014):.0021/(r*r+.0016);fade=p.on;}
  float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
  k=vec4(m*fade,p.front,sunny(p.at),mist?1.:0.);seed=p.r.xy*17.;
  gl_Position=fade*m>.002?land(p.at+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
@@ -363,11 +368,11 @@ void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;
 export const GRAIN_VS = `${VS}
 const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec3 k;
-void main(){Bit p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.,1.);
+void main(){Bit p;if(uSlap.w<0.)p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.,1.);else p=slap(i,2.,1.);
  float d=length(p.at-uEye),r=.0012+.0050*pow(p.b.y,9.),px=d*uPix*.62,w=max(r,px);
  vec2 e=vec2(dot(p.rel,uR),dot(p.rel,uTop))*.0011;float l=length(e);vec2 x=l>.0001?e/l:vec2(1.,0.);l=max(l,w);
  float side=uLayer>.5?p.front:1.-p.front;
- v=a*2.-1.;k=vec3(p.on*side*pow(1.-p.age/LIFE,.7)*min(1.,r*r/(px*px)*(w/l)*1.9+.10),sunny(p.at),0.);
+ v=a*2.-1.;k=vec3(p.on*side*pow(max(0.,1.-p.age/LIFE),.7)*min(1.,r*r/(px*px)*(w/l)*1.9+.10),sunny(p.at),0.);
  vec2 z=x*v.x*l+vec2(-x.y,x.x)*v.y*w;
  gl_Position=k.x>.01?land(p.at+uR*z.x+uTop*z.y):vec4(2.,2.,2.,1.);}`;
 

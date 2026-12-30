@@ -1,6 +1,6 @@
 import { SUPPORTERS } from '@/home/data/supporters';
 import { lensFor, shotAt } from './camera';
-import { clamp, CLIP_FRAMES, CLIP_LEAD, GATE_AT, paceAt, secondsAt, sideOf, TURN_LIFE, TURN_SECONDS, turnedAt } from './course';
+import { clamp, CLIP_FRAMES, CLIP_LEAD, GATE_AT, placeAt, secondsAt, sideOf, TURN_LIFE, TURN_SECONDS } from './course';
 import { createRunEngine } from './engine';
 import { loadImage, printSupporter } from './gateArt';
 import { openReel, type Reel } from './reel';
@@ -24,17 +24,27 @@ interface RunOptions {
 /** Where in the first turn the run opens: just above the gate. `run-still*.webp` show the same moment. */
 const OPEN_AT = { wide: 0.56, phone: 0.56 };
 const MEDIA = '/media/supporters/';
-/** Seconds of the run that one picture gathers light at full speed. Far less while it plays slowly, as from a fast camera. */
-const SHUTTER = 0.6 / 60;
+/** The part of the time between two pictures that the shutter is open, at full speed. Far less while the run plays slowly. */
+const SHUTTER = 0.6;
+/** When a clip starts, on the run's own clock: a little before its turn does. */
+const START = secondsAt(-CLIP_LEAD);
+const FPS = CLIP_FRAMES / TURN_SECONDS;
+/** Seconds that cloth and lift live by, per turn. */
+const LIVING = 2.4;
 /** Seconds without a new picture before the still one takes over. */
 const PATIENCE = 4;
+
+/** Where the racer is in a given picture of the clip, counted from the start of the run. */
+const placeOf = (picture: number) => {
+  const turn = Math.floor(picture / CLIP_FRAMES);
+  return turn + placeAt(START + (picture - turn * CLIP_FRAMES) / FPS);
+};
 
 /** Builds the run and draws its first frame. Null when the browser cannot. */
 export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Promise<RunStage | null> {
   const small = Math.min(window.innerWidth, window.innerHeight) < 600;
   const size_ = small ? '-s' : '';
-  const FPS = CLIP_FRAMES / TURN_SECONDS;
-  const opening = Math.floor(secondsAt((small ? OPEN_AT.phone : OPEN_AT.wide) + CLIP_LEAD) * FPS);
+  const opening = Math.round((secondsAt(small ? OPEN_AT.phone : OPEN_AT.wide) - START) * FPS);
   const src = `${MEDIA}turn${size_}.mp4`;
   const family = getComputedStyle(view).getPropertyValue('--font-poster').trim() || 'sans-serif';
   const type = document.fonts?.load(`800 100px ${family}`).catch(() => []);
@@ -104,11 +114,12 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
 
   const draw = () => {
     // One clock for everything, and the film's picture is that clock: the hill, the snow in the air and the cloth.
-    const turn = Math.floor(shown / CLIP_FRAMES);
-    const u = turn - CLIP_LEAD + turnedAt((shown - turn * CLIP_FRAMES + 0.5) / FPS);
-    const lens = lensFor(aspect);
-    const was = u - (SHUTTER * paceAt(u) ** 2) / TURN_LIFE;
-    engine.render({ u, time: u * TURN_LIFE, shot: shotAt(u, lens, ground, aspect), was: shotAt(was, lens, ground, aspect), clothFor });
+    const u = placeOf(shown);
+    const gone = u - placeOf(shown - 1);
+    const from = (at: number) => shotAt(at, lensFor(aspect), ground, aspect);
+    // (the second time is how fast the run plays, 1 being life)
+    const was = u - SHUTTER * gone * (gone * TURN_LIFE * FPS);
+    engine.render({ u, time: u * LIVING, shot: from(u), was: from(was), clothFor });
     // The gate that counts is the one still ahead of the camera.
     const next = Math.floor(u + 0.74 - GATE_AT);
     const { id } = SUPPORTERS[((next % N) + N) % N];

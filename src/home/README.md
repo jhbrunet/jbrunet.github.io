@@ -41,19 +41,31 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   slide. Where WebCodecs is missing, two video elements take turns and the hill follows the frame they show.
 - The snow carries the blur of one exposure along its own way across the picture (`smear` in `shaders.ts`).
 - `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
-  the bottom half, 150 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
-  The speed ramp is baked in: `PACE` in `course.ts` slows life to 0.35 at the gates, `turnedAt` says which moment of the
-  turn each clip frame shows, and the hill, the gates and the snow read the same table. Change `PACE` and the clip has to
-  be encoded again.
+  the bottom half, 135 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
   Skis, boots and bindings are the filmed ones, cut out with the body. `BOOTS` in `pose.ts` says where the boots
   stand in each frame and where the skis point: the tracks and the spray start there. A new clip needs a new table.
 - Through the tightest part the footage has the skis under snow, or end-on behind a gate. No ski is made up there: the
   spray covers it, low, so that the boots stay in sight as in the film. It leaves the edges of the outside ski first, in
   `shaders.ts` (`thrown` is how much over one turn), and is built from three passes: a soft cloud at half size, the
   veil that lights it, and the grains.
-- The racer knocks the inside pole flat. The cloth tears off the outside pole and goes down with it (`KNOCK` and `TEAR`
-  in `engine.ts`, `hang` in `shaders.ts`), so that only a bare pole crosses the racer, for three pictures, as the camera
-  goes by.
+- `fall.ts` is the gate going down and coming up again: pole, cloth, pole, worked out as one system when the run loads
+  (about 0.2 seconds, in small pieces) and kept as a table, so it can be shown at any moment. It needs nothing but
+  `course.ts`, `gateArt.ts` and `world.ts`. The arm reaches the inside pole just after the boots are level with it
+  (`TOUCH` in `engine.ts`); the pole turns on its spring, slaps the snow after 0.09 seconds and is upright after 0.25,
+  4 degrees past it, then rests. **The cloth stays fastened to both poles**: the owner of the site wants that.
+  - From the film (240 pictures a second): when and how fast the pole goes down, that its tip whips nine times a second,
+    that the cloth folds along the diagonal, and that the outside pole is tugged about 5 degrees and swings back.
+  - From the FIS rules for flex poles and gate panels: 1.8 m of pole, 250 g a metre, one hinge at the snow, the
+    strength of its spring, a panel of 75 by 50 cm.
+  - Estimated, for the film does not show it: the slap, how hard the pole bounces (`BOUNCE`), the way up, and the
+    sleeves that slide along the poles (`SLIDE`). They take up the longer way between the poles while one is down, and
+    fly up as the pole springs back. That is also what keeps the racer's head free: look at it before changing them.
+- Once the gate is passed (`LETGO` in `engine.ts`) poles and cloth are drawn over the racer, at several moments between
+  two pictures, so that they are smeared as the camera's shutter would.
+- `PACE` in `course.ts` is the speed ramp: 0.41 of real speed at the gate, real speed in between, one turn in 2.25
+  seconds. It has no flat slow part and no corners: 1.15 seconds down, 1.05 seconds up, even in the logarithm of the
+  speed and over the time the visitor sees. **The same ramp is baked into the clip**, so the browser plays it at a
+  steady 60 frames a second. Change `PACE` and both clips have to be made again, or the skis leave the boots.
 - Two things in the clip are filled in, as the film does not show them. The front ski stays whole, as last seen, for the
   few frames until the spray covers it. And the clip joins two passages of the film early in each slow part: they show the
   outside pole on opposite sides of the arm, so there it turns slowly from the one to the other.

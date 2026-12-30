@@ -1,11 +1,12 @@
 import { lensFor, shotAt } from './camera';
 import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, mix, poleAt, sideOf, smooth, TURN_LIFE, type V3 } from './course';
+import { dropGate, FALL, poseAt } from './fall';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
 import { breathe, compile, mesh, print, settled, sharpen, target, texture, type Mesh, type Program } from './gl';
 import { CARD, skisAt, type Ski } from './pose';
 import {
-  CLOTH_FS, CLOTH_VS, CLOUD_FS, CLOUD_VS, GRAIN_FS, GRAIN_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS,
+  CLOTH_FS, CLOTH_VS, CLOUD_FS, CLOUD_VS, GRAIN_FS, GRAIN_VS, NET_FS, NET_VS, PUFF, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS,
   SNOW_FS, SNOW_VS, SOLID_FS, SOLID_VS, SUN, TILE_FS, TREE_FS, TREE_VS, VEIL_FS, VEIL_VS,
 } from './shaders';
 import { forest, grid, ground, LAP, LIFT, NET, Solid, UPRIGHT, type Shape } from './world';
@@ -77,26 +78,23 @@ const lidAt = (u: number) => {
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
-/**
- * How the inside pole goes over. In life's seconds: touched this long before the middle of the gate, flat on the snow
- * after `fall`, where it bounces a little. `late` is how long its top hangs back. The camera is past it a third of a
- * second after the racer, before its joint would have stood it up again.
- */
-const KNOCK = { early: 0.03, fall: 0.14, late: 0.02, lean: 1.53, across: 0.74, down: 0.673, bounce: 0.16 };
-function knockAt(since: number) {
-  const p = clamp(since / KNOCK.fall);
-  const landed = Math.max(0, since - KNOCK.fall);
-  return KNOCK.lean * (p * p * (3 - 2 * p)) - KNOCK.bounce * Math.exp(-11 * landed) * Math.abs(Math.sin(24 * landed));
-}
-/**
- * The outside pole is never touched, so it stays up. The cloth pulls at it until it tears off, as a race panel is made
- * to, this long after the knock; then the pole rings, and the cloth goes down with the other one.
- */
-const TEAR = 0.1;
-function tugAt(since: number) {
-  const free = Math.max(0, since - TEAR);
-  return 0.13 * smooth(0.03, TEAR, since) * Math.exp(-7 * free) * Math.cos(34 * free);
-}
+/** From here on a gate that goes down counts as this much nearer than it stands, so that it is not lost behind the racer. */
+const PASSED = 1.3;
+/** The arm touches the pole so many seconds after the boots are level with it. */
+const TOUCH = 0.014;
+/** From so many seconds after the touch the gate is drawn as the lens sees it sweep past, a pole in so many moments. */
+const LETGO = 0.12;
+const MOMENTS = 20;
+/** The cloth in as many as it takes to have one every so many pixels, and what may show through all of them. */
+const LAYERS = { most: 18, every: 2, clear: 0.03 };
+/** Pieces of snow that jump where the pole slaps it: in the cloud, and one by one. */
+const SLAP = { cloud: 420, grains: 260 };
+
+/** How a gate stands: along its cloth, and from the gate's own measures (fall.ts) to the hill's. The panel faces the racer. */
+const standing = (s: number) => {
+  const dir: V3 = [s * Math.cos(0.2), 0, Math.sin(0.2)];
+  return { dir, world: ([a, b, c]: number[]): V3 => [dir[0] * a - dir[2] * s * c, b, dir[2] * a + dir[0] * s * c] };
+};
 
 /**
  * Where a filmed ski stands on the hill. What is known is the line of sight through its boot's sole: along that
@@ -147,7 +145,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   };
   const sheet = grid(120, 150, across, (t) => -2 + 22 * t + 420 * t ** 3);
   const snow = mesh(gl, { data: sheet.data, sizes: [2], index: sheet.index });
-  const clothGrid = grid(40, 28);
+  const clothGrid = grid(FALL.across - 1, FALL.up - 1);
   const cloth = mesh(gl, { data: clothGrid.data, sizes: [2], index: clothGrid.index });
   const flat = grid(1, 1);
   const card = mesh(gl, { data: flat.data, sizes: [2], index: flat.index });
@@ -274,6 +272,12 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
     }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 3, 0, gl.RGBA, gl.FLOAT, line);
   }
+
+  // How a gate goes down and comes up: a row of places for every moment.
+  const fall = await dropGate(breathe);
+  const fallTexture = texture(gl, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, FALL.across * FALL.up, FALL.rows, 0, gl.RGBA, gl.FLOAT, fall.cloth);
+  await breathe();
 
   const treeTexture = print(gl, pictures.trees, { premultiply: true, sharp: 2 });
   await breathe();
@@ -406,52 +410,108 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const feet = lineAt(at);
       const foot: V3 = [feet.x, ground(feet.x, feet.z), feet.z];
       const now = Math.floor(at);
-      // From here back, a gate stands between the camera and the racer.
-      const passed = Math.floor(at - GATE_AT);
 
       // ---- Things that are drawn twice: as themselves, and as shade ----
-      const gate = (turn: number, near = false) => {
+      // The racer's arm reaches the inside pole just after the boots come level with it. Seconds, as the racer lives them.
+      const sinceTouch = (turn: number) => (at - turn - GATE_AT) * TURN_LIFE - TOUCH;
+      const { was } = state;
+      const gate = (turn: number, passing = false) => {
         const post = poleAt(turn);
         const cloth_ = cloths.get(clothFor(turn + lapTurns));
-        // Lying down it reaches two metres further, and by then all of it is below the picture.
-        if (!cloth_ || post.z + 2 < eye[2]) return;
+        if (!cloth_ || post.z + GATE.pole < eye[2]) return;
         const s = sideOf(turn);
-        // The panel faces the racer coming at it.
-        const turned = s * 0.2;
-        const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
-        const since = (at - turn - GATE_AT) * TURN_LIFE + KNOCK.early;
-        const bow = [s * KNOCK.across, KNOCK.down, knockAt(since), knockAt(since - KNOCK.late)] as const;
-        const tow = [-s * 0.6, 0.8, tugAt(since), tugAt(since - 0.01)] as const;
-        const end = { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
-        // A gate behind the racer is laid over them, so its edges need real blending.
-        gl[near ? 'disable' : 'enable'](gl.SAMPLE_ALPHA_TO_COVERAGE);
-        let q = use(solidP);
+        const { dir, world } = standing(s);
+        const since = sinceTouch(turn);
+        // Going down, the gate comes out from under the racer: from then on it is between them and the camera,
+        // whatever the picture's own depth says.
+        const near = PASSED * smooth(0, 0.1, since);
+        // Once passed it is drawn last, over the racer: it sweeps past close to the lens, as fast as the snow at its foot,
+        // and is smeared by the same shutter. It is drawn at several moments while the shutter is open, each a part of the
+        // whole. This is how far a place on it comes in that time.
+        if ((since > LETGO && window4 === NO_FLAT) !== passing) return;
+        const sweep = (place: V3) => {
+          const c = [was.right, was.up, was.ahead].map((v) =>
+            v[0] * (place[0] - was.eye[0]) + v[1] * (place[1] - was.eye[1]) + v[2] * (place[2] - was.eye[2] + lapZ));
+          const by = (i: number) => eye[i] + r[i] * c[0] + up[i] * c[1] + f[i] * c[2] - place[i];
+          return [by(0), by(1), by(2)] as V3;
+        };
+        const level = s > 0 ? ground(post.x, post.z) : ground(post.x + dir[0] * GATE.wide, post.z + dir[2] * GATE.wide);
+        const drape = () => {
+          const q = use(clothP);
+          bind(0, cloth_);
+          bind(1, fallTexture);
+          gl.uniform1i(q.uCloth, 0);
+          gl.uniform1i(q.uFall, 1);
+          gl.uniform1f(q.uSide, s);
+          gl.uniform1f(q.uSince, since);
+          gl.uniform1f(q.uTime, time + turn * 3.1);
+          gl.uniform1f(q.uNear, near);
+          const ends = [0, GATE.wide].map((x) => sweep([post.x + dir[0] * x, level + GATE.low, post.z + dir[2] * x]));
+          const far = Math.max((post.z - eye[2]) * f[2], 0.6);
+          const pixels = passing ? (Math.abs(dot(ends[1], r)) / far) * kx * 0.5 * canvas.width : 0;
+          const layers = clamp(Math.ceil(pixels / LAYERS.every), 1, LAYERS.most);
+          gl.uniform1f(q.uThin, passing ? (layers > 1 ? LAYERS.clear ** (1 / layers) : 0.001) : 0);
+          // The hem is cut out of the print: let the edge fade over its last pixel.
+          if (!passing) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+          gl.depthMask(true);
+          for (let k = layers - 1; k >= 0; k -= 1) {
+            const t = k / layers;
+            gl.uniform3f(q.uO, post.x + ends[0][0] * t, level + ends[0][1] * t, post.z + ends[0][2] * t);
+            const [x, y, z] = [0, 1, 2].map((i) => dir[i] + ((ends[1][i] - ends[0][i]) * t) / GATE.wide);
+            gl.uniform3f(q.uX, x, y, z);
+            show(cloth);
+          }
+          gl.depthMask(!passing);
+          gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        };
+        if (passing) drape();
+        const q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
         gl.uniform1f(q.uLapZ, 0);
+        gl.uniform1f(q.uNear, near);
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
           const z = post.z + dir[2] * k * GATE.wide;
-          gl.uniform4f(q.uBow, ...(k ? tow : bow));
-          gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
-          show(pole, 1);
+          // It may not go through the lens.
+          if (k && z < eye[2] + 0.3) continue;
+          const { way, tip } = poseAt(fall, k, since);
+          const lies = world(way);
+          const [sin, cos] = [Math.hypot(lies[0], lies[2]), lies[1]];
+          const [wx, wz] = sin > 1e-5 ? [lies[0] / sin, lies[2] / sin] : [1, 0];
+          gl.uniform3f(q.uTip, ...world(tip.map((v) => v / GATE.pole ** 2)));
+          const y = ground(x, z);
+          // Lying down it follows the snow.
+          const rise = (ground(x + wx * GATE.pole, z + wz * GATE.pole) - y) / GATE.pole;
+          const place: V3 = [x, y + 0.02 * sin, z];
+          const post_ = (from: V3) => {
+            gl.uniformMatrix4fv(q.uTo, false, [
+              wz, 0, -wx, 0,
+              wx * sin, cos + rise * sin, wz * sin, 0,
+              wx * cos, -sin, wz * cos, 0,
+              ...from, 1,
+            ]);
+            show(pole, 1);
+          };
+          if (!passing) {
+            post_(place);
+            continue;
+          }
+          const [mx, my, mz] = sweep(place);
+          const smear = Math.abs(dot([mx, my, mz], r)) / 0.031;
+          const over = Math.min(MOMENTS, MOMENTS / Math.max(smear, 0.001));
+          gl.uniform1f(q.uThin, (1 - (1 + smear ** 3) ** (-1 / 3)) ** (1 / over));
+          gl.enable(gl.CULL_FACE);
+          for (let i = 0; i < MOMENTS; i += 1) {
+            const t = i / (MOMENTS - 1);
+            post_([place[0] + mx * t, place[1] + my * t, place[2] + mz * t]);
+          }
+          gl.disable(gl.CULL_FACE);
+          gl.uniform1f(q.uThin, 0);
         }
-        q = use(clothP);
-        bind(0, cloth_);
-        gl.uniform1i(q.uCloth, 0);
-        // Always laid out left to right, so that the print reads.
-        const left = s > 0 ? post : end;
-        gl.uniform3f(q.uO, left.x, ground(left.x, left.z), left.z);
-        gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
-        gl.uniform4f(q.uSize, GATE.wide, GATE.tall, GATE.low, s > 0 ? 1 : 0);
-        gl.uniform1f(q.uTime, time + turn * 3.1);
-        gl.uniform1f(q.uGust, 0.8 + 2.6 * smooth(0, 0.07, since) * Math.exp(-Math.max(0, since) * 2.6));
-        gl.uniform4f(q.uBow, ...bow);
-        gl.uniform4f(q.uTow, ...tow);
-        gl.uniform1f(q.uTorn, since - TEAR);
-        // (The hem is cut out of the print: this lets its edge fade over the last pixel.)
-        show(cloth);
-        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform3f(q.uTip, 0, 0, 0);
+        gl.uniform1f(q.uNear, 0);
+        if (!passing) drape();
       };
 
       const racer = (shade: boolean) => {
@@ -491,7 +551,20 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.uniform3f(q.uAhead, ...f);
         gl.uniform3f(q.uFoot, ...foot);
         gl.uniform4f(q.uShadeBox, SHADE.x, eye[2] + SHADE.z, 1 / SHADE.w, 1 / SHADE.l);
+        gl.uniform4f(q.uSlap, 0, 0, 0, -1);
         return q;
+      };
+      /** Where a pole slaps the snow, a little of it jumps. For a program that is set up for flying snow. */
+      const slaps = ({ u: q }: Program, m: Mesh, pieces: number) => {
+        for (const turn of [now, now - 1]) {
+          const age = sinceTouch(turn) - fall.slap.since;
+          if (age < 0 || age > PUFF) continue;
+          const post = poleAt(turn);
+          const [x, , z] = standing(sideOf(turn)).world(fall.slap.way);
+          gl.uniform4f(q.uSlap, post.x, 0, post.z, age);
+          gl.uniform3f(q.uAlong, x * GATE.pole, 0, z * GATE.pole);
+          show(m, pieces);
+        }
       };
       /** The cloud and the grains on one side of the racer: 0 behind them, 1 towards the camera. */
       const plume = (layer: number) => {
@@ -518,6 +591,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         show(screen);
         gl.uniform1f(snowfall(grainP, moving.t).uLayer, layer);
         show(grains, GRAINS);
+        if (layer) slaps(grainP, grains, SLAP.grains);
       };
 
       // ---- Shade ----
@@ -550,6 +624,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         gl.blendFunc(gl.ONE, gl.ONE);
         snowfall(cloudP, moving.t);
         show(cloud, CLOUD);
+        slaps(cloudP, cloud, SLAP.cloud);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
@@ -582,7 +657,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.uniform4f(q.uStillBox, STILL.x, 0, 1 / STILL.w, 1 / LAP);
       gl.uniform4f(q.uShadeBox, box[0], box[1], box[2], box[3]);
       gl.uniform1f(q.uSkiZ, foot[2]);
-      const { was } = state;
       gl.uniform3f(q.uWasEye, was.eye[0], was.eye[1], was.eye[2] - lapZ);
       gl.uniform3f(q.uWasR, ...was.right);
       gl.uniform3f(q.uWasU, ...was.up);
@@ -601,7 +675,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
 
       q = use(solidP);
       gl.uniform1f(q.uGloss, 0.12);
-      gl.uniform4f(q.uBow, 0, 0, 0, 0);
+      gl.uniform1f(q.uNear, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
           way, 0, 0, 0,
@@ -630,7 +704,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         }
       }
 
-      for (let k = now + AHEAD; k > passed; k -= 1) gate(k);
+      for (let k = now + AHEAD; k >= now - 1; k -= 1) gate(k);
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -646,9 +720,9 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       plume(0);
       racer(false);
       plume(1);
+      gate(now, true);
+      gate(now - 1, true);
       gl.depthMask(true);
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      for (let k = passed; k >= now - 1; k -= 1) gate(k, true);
       gl.disable(gl.BLEND);
     },
     destroy() {

@@ -10,11 +10,11 @@
  *   line      dx/ds = sin h,  dz/ds = cos h
  *   curvature k     = dh/ds                     tightest half way, zero at the edge change
  *
- * At the apex the feet run on a radius of 12 m with 25 m/s2 across. The body swings less wide than the
+ * There the feet run on a radius of 12 m with 25 m/s2 across. The body swings less wide than the
  * feet, which leaves about 17 m/s2 for it to lean against: 59 degrees, and the film shows 55 to 60.
  *
- * "u" counts turns: the edges change at every whole u, the bend is tightest at u = n + 0.5, and the gate
- * stands a little under that, at u = n + GATE_AT, where the film has the arms closed against the pole.
+ * "u" counts turns: the edges change at every whole u, the bend is tightest half way, and the gate stands
+ * a little below that, at u = n + GATE_AT.
  * Units are metres and seconds. x is to the right, y away from the snow, z down the hill.
  */
 
@@ -48,54 +48,6 @@ export const smooth = (a: number, b: number, x: number) => {
 /** Turns alternate: 1 bends to the right, with its gate on the right; -1 is the mirror image. */
 export const sideOf = (turn: number) => (((turn % 2) + 2) % 2 === 0 ? 1 : -1);
 
-/**
- * How fast the run plays, against life: slow while a gate comes up and goes by, so that it can be read, and as fast
- * as it was skied in between. In turns, from one gate's slow part to the next.
- */
-export const PACE = { slow: 0.35, full: 1, speedUp: [0.66, 0.8], slowDown: [1.26, 1.43] } as const;
-export function paceAt(u: number) {
-  // From the middle of one slow part to the middle of the next.
-  const v = u - Math.floor(u - 0.54);
-  const ease = (a: number, b: number) => {
-    const t = clamp((v - a) / (b - a));
-    return t * t * t * (t * (t * 6 - 15) + 10);
-  };
-  return PACE.slow + (PACE.full - PACE.slow) * (ease(...PACE.speedUp) - ease(...PACE.slowDown));
-}
-
-/** The clip starts this much of a turn before the edges change. */
-export const CLIP_LEAD = 60 / 368;
-/** The clip: one turn, one frame to a screen refresh. */
-export const CLIP_FRAMES = 150;
-export const TURN_SECONDS = CLIP_FRAMES / 60;
-
-/** Seconds into the clip at even steps of the turn. The slow part is tuned a hair, so that a turn is a whole number of frames. */
-const BEATS = 736;
-const CLOCK = (() => {
-  const at = new Float64Array(BEATS + 1);
-  for (let i = 0; i < BEATS; i += 1) at[i + 1] = at[i] + 1 / paceAt((i + 0.5) / BEATS - CLIP_LEAD);
-  return at.map((v) => (v / at[BEATS]) * TURN_SECONDS);
-})();
-
-/** Seconds into the clip -> how much of its turn has gone by. */
-export function turnedAt(seconds: number) {
-  const t = clamp(seconds, 0, TURN_SECONDS);
-  let [lo, hi] = [0, BEATS];
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (CLOCK[mid] <= t) lo = mid;
-    else hi = mid;
-  }
-  return (lo + (t - CLOCK[lo]) / (CLOCK[hi] - CLOCK[lo])) / BEATS;
-}
-
-/** The other way round: when the clip shows this much of its turn. */
-export function secondsAt(share: number) {
-  const f = clamp(share) * BEATS;
-  const i = Math.min(BEATS - 1, Math.floor(f));
-  return mix(CLOCK[i], CLOCK[i + 1], f - i);
-}
-
 /** One turn to the right, integrated once: x and z at even steps of the way along it. */
 const STEPS = 512;
 const LINE = (() => {
@@ -116,6 +68,68 @@ const LINE = (() => {
 export const TURN_LENGTH = LINE.length;
 /** Seconds that took in life. */
 export const TURN_LIFE = TURN_LENGTH / COURSE.speed;
+/** The clip starts this much of a turn before the edges change. */
+export const CLIP_LEAD = 60 / 368;
+
+/**
+ * How fast time runs, 1 being life: real speed between the gates, slow from well above a gate until its pole is down.
+ * One clock for everything: the clip has this ramp baked in, and the hill reads the same table.
+ *
+ * It is shaped over the seconds the viewer sits through, and as a ratio (from 0.4 to 0.8 feels as much as from 0.5
+ * to 1), so that it is felt as one long swell: `brake` seconds down, `hold` at the bottom, `go` seconds up again, and
+ * real speed for what is left. Speed, its change and the change of that are all continuous. `at` is the middle of the
+ * slowest part, in turns.
+ */
+export const PACE = { slow: .409, brake: 1.15, hold: 0, go: 1.05, at: .57 };
+/** One turn on screen, in frames of the clip and in seconds. The pace is tuned a hair to fit. */
+export const CLIP_FRAMES = 135;
+export const TURN_SECONDS = CLIP_FRAMES / 60;
+
+const ease = (x: number) => {
+  const t = clamp(x);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+/** The pace so many seconds after the middle of the slowest part, up to the next one. */
+const paceAfter = (t: number) =>
+  PACE.slow ** (1 - ease((t - PACE.hold / 2) / PACE.go) + ease((t - TURN_SECONDS + PACE.brake + PACE.hold / 2) / PACE.brake));
+
+/** How much of a turn has gone by, at even steps of the seconds from one slowest moment to the next. */
+const CLOCK = (() => {
+  const gone = new Float64Array(STEPS + 1);
+  const step = TURN_SECONDS / STEPS;
+  for (let i = 0; i < STEPS; i += 1) {
+    const [a, b, c] = [i, i + 0.5, i + 1].map((k) => paceAfter(k * step));
+    gone[i + 1] = gone[i] + (a + 4 * b + c) / 6;
+  }
+  return gone.map((v) => v / gone[STEPS]);
+})();
+
+/** The step, with its fraction, at which a rising table reaches a value. */
+function reach(table: Float64Array, value: number) {
+  let [lo, hi] = [0, STEPS];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (table[mid] <= value) lo = mid;
+    else hi = mid;
+  }
+  return lo + (value - table[lo]) / (table[hi] - table[lo]);
+}
+
+/** Seconds on screen from the edge change to the slowest moment. */
+const TO_SLOW = (1 - reach(CLOCK, 1 - PACE.at) / STEPS) * TURN_SECONDS;
+
+/** Seconds on screen since the first edge change, for a place in the run. */
+export function secondsAt(u: number) {
+  const turn = Math.floor(u - PACE.at);
+  return TO_SLOW + (turn + reach(CLOCK, u - PACE.at - turn) / STEPS) * TURN_SECONDS;
+}
+
+/** And back: where the run is after so many seconds on screen. */
+export function placeAt(seconds: number) {
+  const beat = (seconds - TO_SLOW) / TURN_SECONDS;
+  const turn = Math.floor(beat);
+  return PACE.at + turn + along(CLOCK, beat - turn);
+}
 
 const along = (table: Float64Array, share: number) => {
   const f = clamp(share) * STEPS;
@@ -141,20 +155,13 @@ export const bendAt = (u: number) => {
   return (sideOf(turn) * COURSE.heading * Math.PI * Math.sin(Math.PI * (u - turn))) / TURN_LENGTH;
 };
 
-/** How hard the edges bite, 0 at the edge change to 1 at the apex. */
+/** How hard the edges bite, 0 at the edge change to 1 half way. */
 export const biteAt = (u: number) => Math.abs(bendAt(u)) / bendAt(0.5);
 
 /** The turn's length down the hill -> how far along the turn that is. For anything laid out on the snow by z. */
 export function shareAt(z: number) {
   const turn = Math.floor(z / COURSE.spacing);
-  const rest = z - turn * COURSE.spacing;
-  let [lo, hi] = [0, STEPS];
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (LINE.z[mid] <= rest) lo = mid;
-    else hi = mid;
-  }
-  return turn + (lo + (rest - LINE.z[lo]) / (LINE.z[hi] - LINE.z[lo])) / STEPS;
+  return turn + reach(LINE.z, z - turn * COURSE.spacing) / STEPS;
 }
 
 /** The inside pole of a turn's gate: the one the racer goes round. */
