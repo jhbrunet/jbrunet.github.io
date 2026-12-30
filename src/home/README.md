@@ -44,10 +44,12 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   the bottom half, 135 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
   Skis, boots and bindings are the filmed ones, cut out with the body. `BOOTS` in `pose.ts` says where the boots
   stand in each frame and where the skis point: the tracks and the spray start there. A new clip needs a new table.
+  Both are H.264 High with at most 3 reference pictures and 2 B-frames, to ask little of a phone's decoder.
 - Through the tightest part the footage has the skis under snow, or end-on behind a gate. No ski is made up there: the
-  spray covers it, low, so that the boots stay in sight as in the film. It leaves the edges of the outside ski first, in
-  `shaders.ts` (`thrown` is how much over one turn), and is built from three passes: a soft cloud at half size, the
-  veil that lights it, and the grains.
+  spray covers skis and soles, up to the ankle, and drops as the filmed skis come out again just before the gate
+  (`lidAt` in `engine.ts`). Never show boots on bare snow without skis. It leaves the edges of the outside ski first, in
+  `shaders.ts` (`thrown` is how much over one turn), and is built from three passes: a cloud at half size, most of it
+  clumps with a lit and a shaded side and only a little mist, the veil that lights it, and the grains.
 - `fall.ts` is the gate going down and coming up again: pole, cloth, pole, worked out as one system when the run loads
   (about 0.2 seconds, in small pieces) and kept as a table, so it can be shown at any moment. It needs nothing but
   `course.ts`, `gateArt.ts` and `world.ts`. The arm reaches the inside pole just after the boots are level with it
@@ -72,9 +74,11 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   seconds. It has no flat slow part and no corners: 1.15 seconds down, 1.05 seconds up, even in the logarithm of the
   speed and over the time the visitor sees. **The same ramp is baked into the clip**, so the browser plays it at a
   steady 60 frames a second. Change `PACE` and both clips have to be made again, or the skis leave the boots.
-- Two things in the clip are filled in, as the film does not show them. The front ski stays whole, as last seen, for the
-  few frames until the spray covers it. And the clip joins two passages of the film early in each slow part: they show the
-  outside pole on opposite sides of the arm, so there it turns slowly from the one to the other.
+- Three things in the clip are filled in, as the film does not show them. The front ski stays whole, as last seen, for the
+  few frames until the spray covers it. And the clip joins two passages of the film early in each slow part, one of them
+  mirrored. They show the outside pole on opposite sides of the arm, so there it turns slowly from the one to the other;
+  and the suit is not the same left and right, so its pattern moves across the back over about 30 pictures instead of
+  changing sides in 3. Only the colours of the suit are touched for that, never the body or how it moves.
 - `alps*.webp` is the view down the valley. Its relief comes from swisstopo's elevation data: **the credit under the
   run has to stay**. `trees*.webp` (trees and rocks), `snow-*.webp` and `lift.bin` (pylon and chair) are our own
   renders, partly from CC0 models by Poly Haven. All share one sun, set at the top of `shaders.ts`.

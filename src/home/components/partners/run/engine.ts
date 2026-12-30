@@ -57,9 +57,9 @@ const SHADE = { x: -13, w: 28, z: -1, l: 52 };
 const STILL = { x: -45, w: 90 };
 /** Pieces of flying snow: in the cloud, and one by one. */
 const CLOUD = 5200;
-const GRAINS = 2600;
+const GRAINS = 6000;
 /** The share of the cloud that is mist; the rest is clumps. */
-const MIST = 0.26;
+const MIST = 0.18;
 /** The boots stand this high above the snow, on their plates. */
 const PLATE = 0.045;
 /** From the middle of the ski's base up to the boot's sole, and how far behind the ski's own origin that is. */
@@ -68,12 +68,12 @@ const SETBACK = -0.012;
 /** Half the ski's width underfoot. */
 const WAIST = 0.0335;
 /**
- * How far above the soles the snow in front of the racer reaches, in metres. In the film the skis run under the snow
- * from when they bite until just before the gate, and the boots stand clear of it all the way.
+ * How far above the soles the snow in front of the racer reaches, in metres. In the film the skis bite and are gone in what
+ * they throw, boots and all up to the ankle, until just before the gate: as long as no ski shows, the snow stays that high.
  */
 const lidAt = (u: number) => {
   const w = u - Math.floor(u);
-  return mix(mix(0.05, 0.07, smooth(0.08, 0.2, w)), mix(0.04, 0.03, smooth(0.53, 0.6, w)), smooth(0.25, 0.34, w));
+  return mix(mix(0.05, 0.07, smooth(0.08, 0.18, w)), mix(0.17, 0.03, smooth(0.51, 0.59, w)), smooth(0.2, 0.26, w));
 };
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;

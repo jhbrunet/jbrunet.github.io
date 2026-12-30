@@ -297,7 +297,7 @@ Bit fly(vec4 i,float drag,float fall,vec3 lo,vec3 hi,float low,float quick){
  float much=thrown(ub);o.on=smoothstep(r.x*.92,r.x*.92+.08,much);
  // three in four come off the outside ski, most of them from under the boot back to the tail
  bool outer=(b.w<(quick>1.?.5:.70));vec2 ski=(s>0.)==outer?S.xy:S.zw;
- vec3 p=vec3(P.x+ski.x,0.,P.y+ski.y)+F*(quick>1.?mix(-.62,1.02,b.x):mix(-.84,.92,pow(b.x,1.6)))+O*(quick>1.?.03+.05*b.y:-.05+.30*b.y*b.y);p.y=ground(p.xz)+.01;
+ vec3 p=vec3(P.x+ski.x,0.,P.y+ski.y)+F*(quick>1.?mix(-.35,1.30,b.x):mix(-.84,.92,pow(b.x,1.6)))+O*(quick>1.?.16*b.y-.09:-.05+.30*b.y*b.y);p.y=ground(p.xz)+(quick>1.?.01+.17*b.z*b.y:.01);
  // a sheet: what goes out fast also goes up high
  float hard=mix(r.y*r.y,1.,low)*(.35+.65*bite);
  float gust=smoothstep(.34,.66,textureLod(uTile,vec2(fract(ub*.125)*88.,.37),3.).b);
@@ -323,26 +323,32 @@ float sunny(vec3 p){if(uFlat.z>0.)return 1.;vec2 g=p.xz+CAST*max(p.y-ground(p.xz
 
 export const CLOUD_VS = `${VS}
 const float PI2=${f(Math.PI / 4)};${SPRAY}
-in vec2 a;in vec4 i;out vec2 v;flat out vec4 k;flat out vec2 seed;
-void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low=fract(i.x*613.7)<.15;
+in vec2 a;in vec4 i;out vec2 v;flat out vec4 k;flat out vec2 seed,sun;
+void main(){v=a*2.-1.;bool mist=fract(i.x*977.3)<uShort;Bit p;float r,m;bool low=fract(i.x*613.7)<.24;
  // some of it never gets away: it boils up round the boots and the front of the skis while the edges hold
- if(low){p=fly(i,3.,.6,vec3(.1,.10,6.),vec3(1.7,1.0,13.),0.,6.);r=.022+.055*p.b.y*p.b.z+.20*p.q;m=.0011/(r*r+.0012);}
- else if(mist){p=fly(i,4.6,.20,vec3(.2,.1,2.),vec3(4.4,2.4,8.),0.,1.);r=.04+(.40+.65*p.b.y)*p.q;m=.0105/(r*r+.014);}
- else{p=fly(i,2.5,.80,vec3(.3,.3,2.),vec3(7.2,3.6,8.),0.,1.);r=.010+.036*p.b.x*p.b.y+.075*p.q;m=.0021/(r*r+.0016);}
+ if(low){p=fly(i,3.,.8,vec3(-.9,.60,9.),vec3(2.2,3.6,17.),0.,6.);r=.012+.040*p.b.y*p.b.z+.13*p.q;m=.0013/(r*r+.0008);}
+ else if(mist){p=fly(i,4.6,.20,vec3(.2,.1,2.),vec3(4.4,2.4,8.),0.,1.);r=.04+(.32+.50*p.b.y)*p.q;m=.0060/(r*r+.014);}
+ else{p=fly(i,2.5,.80,vec3(.3,.4,2.),vec3(7.2,4.3,8.),0.,1.);r=.008+.034*p.b.x*p.b.y+.050*p.q;m=.0019/(r*r+.0010);}
  r=max(r,length(p.at-uEye)*uPix*1.3);
  float fade=p.on*smoothstep(0.,.012,p.age)*(1.-p.age/LIFE)*exp(-p.age*(mist?3.2:4.2))*(.08+2.0*p.sheet);
- if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*smoothstep(.07,.16,w)*(1.-.5*smoothstep(.25,.33,w)-.5*smoothstep(.53,.66,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
+ if(low){float w=fract(uU);fade=p.on*smoothstep(0.,.006,p.age)*(1.-p.age*6./LIFE)*(.35+1.1*p.sheet)*smoothstep(.07,.16,w)*(.6+.3*smoothstep(.18,.25,w)+.5*smoothstep(.38,.46,w))*(1.-smoothstep(.54,.64,w));mist=false;p.front=smoothstep(.42,.12,dot(p.at-uFoot,uAhead));}
+ // a lone clump right before the lens would hang in the view as a pale disc
+ fade*=smoothstep(.35,.65,length(p.at-uEye)/length(uFoot-uEye));
  if(uSlap.w>=0.){p=slap(i,mist?6.:4.,.6);r=mist?.05+1.1*(.6+.8*p.b.y)*p.q:.012+.04*p.b.x*p.b.y+.10*p.q;m=mist?.0105/(r*r+.014):.0021/(r*r+.0016);fade=p.on;}
- float t=i.x*400.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
+ float t=i.x*400.;mat2 turn=mat2(cos(t),-sin(t),sin(t),cos(t));vec2 z=turn*(v*vec2(1.25,mist?1.:.55+.5*p.b.z));
+ sun=normalize(vec2(dot(SUN,uR),dot(SUN,uTop)))*turn;
  k=vec4(m*fade,p.front,sunny(p.at),mist?1.:0.);seed=p.r.xy*17.;
  gl_Position=fade*m>.002?land(p.at+(uR*z.x+uTop*z.y)*r):vec4(2.,2.,2.,1.);}`;
 
 export const CLOUD_FS = `${FS}
-in vec2 v;flat in vec4 k;flat in vec2 seed;uniform sampler2D uTile;uniform vec4 uFlat;
-void main(){float r=dot(v,v);if(r>1.)discard;float a=(1.-r)*(1.-r);
- float n=texture(uTile,v*(k.w>.5?.10:.13)+seed).b;a*=smoothstep(k.w>.5?.12:.40,k.w>.5?.95:.92,n+(1.-r)*.38);a*=k.x*(k.w>.5?1.:1.5);
+in vec2 v;flat in vec4 k;flat in vec2 seed,sun;uniform sampler2D uTile;uniform vec4 uFlat;
+void main(){float r=dot(v,v);if(r>1.)discard;float a=(1.-r)*(1.-r),lit=1.;
+ // mist is soft; a clump is a crumb with an edge, bright on the side of the sun and in its own shade on the other
+ if(k.w>.5){a*=smoothstep(.12,.95,texture(uTile,v*.10+seed).b+(1.-r)*.38)*k.x;}
+ else{float n=texture(uTile,v*.13+seed).b;a=smoothstep(.18,.52,(1.-r)*.80+(n-.5)*1.2)*(.45+.55*(1.-r))*k.x;
+  lit=clamp(.70+.55*dot(v,sun)+1.5*(n-texture(uTile,(v+sun*.45)*.13+seed).b),.05,1.5);}
  if(uFlat.z>0.){o=vec4((1.-exp(-a*1.1))*.22);return;}
- o=vec4(a*k.y,a*(1.-k.y),a*k.z,a);}`;
+ o=vec4(a*k.y,a*(1.-k.y),a*k.z*lit,a);}`;
 
 /** Lays the cloud over the picture, at the racer's own distance, and lights it from the sun's side. */
 export const VEIL_VS = `#version 300 es
@@ -351,10 +357,12 @@ in vec2 a;out vec2 v;uniform float uDeep;void main(){v=a*.5+.5;gl_Position=vec4(
 export const VEIL_FS = `${FS}
 in vec2 v;uniform sampler2D uCloud,uVideo;uniform float uLayer,uSide,uFeet,uLid;uniform vec2 uSun;uniform vec4 uCard;
 void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;
- // Snow in front hides what runs in the snow: skis and soles, a little higher where it is thick. Above that the film shows
- // the boots clear, so there it flies past the racer, never between them and the camera.
+ // Snow in front hides what runs in the snow, higher where it is thick. Above that the film shows the boots clear, so there
+ // it flies past the racer, never between them and the camera.
  if(uLayer>.5){vec2 q=v*uCard.xy+uCard.zw;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)
-  t*=1.-clamp(1.02-1.03*texture(uVideo,vec2(uSide>0.?q.x:1.-q.x,1.-q.y*.5)).r,0.,1.)*smoothstep(uLid*.35,uLid,(q.y-uFeet)*${f(CARD.h)}-.05*min(t,1.));}
+  t*=1.-clamp(1.02-1.03*texture(uVideo,vec2(uSide>0.?q.x:1.-q.x,1.-q.y*.5)).r,0.,1.)*smoothstep(uLid*.35,uLid,(q.y-uFeet)*${f(CARD.h)}-.07*min(t,1.5));}
+ // a thin haze is not snow: what is thrown shows, what is left of it does not
+ t*=t/(t+.10);
  if(t<.004)discard;
  float a=1.-exp(-t),L=C.b/max(C.a,.0001);
  // the snow between here and the sun keeps some of the light, but most of what it takes comes back out white
@@ -368,11 +376,11 @@ void main(){vec4 C=texture(uCloud,v);float t=uLayer>.5?C.r:C.g;
 export const GRAIN_VS = `${VS}
 const float PI2=${f(Math.PI / 4)};${SPRAY}
 in vec2 a;in vec4 i;out vec2 v;flat out vec3 k;
-void main(){Bit p;if(uSlap.w<0.)p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.,1.);else p=slap(i,2.,1.);
- float d=length(p.at-uEye),r=.0012+.0050*pow(p.b.y,9.),px=d*uPix*.62,w=max(r,px);
+void main(){Bit p;if(uSlap.w<0.){if(fract(i.x*613.7)<.35)p=fly(i,1.5,1.,vec3(.1,.5,6.),vec3(3.6,4.4,15.),0.,5.);else p=fly(i,1.5,1.,vec3(.6,.5,2.),vec3(9.6,6.2,9.),0.,1.);}else p=slap(i,2.,1.);
+ float d=length(p.at-uEye),r=.0014+.0075*pow(p.b.y,8.),px=d*uPix*.62,w=max(r,px);
  vec2 e=vec2(dot(p.rel,uR),dot(p.rel,uTop))*.0011;float l=length(e);vec2 x=l>.0001?e/l:vec2(1.,0.);l=max(l,w);
  float side=uLayer>.5?p.front:1.-p.front;
- v=a*2.-1.;k=vec3(p.on*side*pow(max(0.,1.-p.age/LIFE),.7)*min(1.,r*r/(px*px)*(w/l)*1.9+.10),sunny(p.at),0.);
+ v=a*2.-1.;k=vec3(p.on*side*pow(max(0.,1.-p.age/LIFE),.7)*min(1.,r*r/(px*px)*(w/l)*1.9+.10),sunny(p.at)*(.55+.45*p.b.z),0.);
  vec2 z=x*v.x*l+vec2(-x.y,x.x)*v.y*w;
  gl_Position=k.x>.01?land(p.at+uR*z.x+uTop*z.y):vec4(2.,2.,2.,1.);}`;
 
