@@ -72,47 +72,63 @@ const LINE = (() => {
 export const TURN_LENGTH = LINE.length;
 
 /**
- * How fast time runs, 1 being life: real speed between the gates, slow from well above a gate until it is
- * passed. One clock for everything: the clip has this ramp baked in, and the hill reads the same table.
+ * How fast time runs, 1 being life: real speed between the gates, slow from well above a gate until its pole is down.
+ * One clock for everything: the clip has this ramp baked in, and the hill reads the same table.
+ *
+ * It is shaped over the seconds the viewer sits through, and as a ratio (from 0.4 to 0.8 feels as much as from 0.5
+ * to 1), so that it is felt as one long swell: `brake` seconds down, `hold` at the bottom, `go` seconds up again, and
+ * real speed for what is left. Speed, its change and the change of that are all continuous. `at` is the middle of the
+ * slowest part, in turns.
  */
-const PACE = { slow: 0.35, brake: [0.26, 0.43], go: [0.66, 0.8] };
-const ease = ([a, b]: number[], x: number) => {
-  const t = clamp((x - a) / (b - a));
-  return t * t * t * (t * (t * 6 - 15) + 10);
-};
-const paceAt = (share: number) => mix(1, PACE.slow, ease(PACE.brake, share) - ease(PACE.go, share));
-
-/** One turn on screen, in frames of the clip and in seconds. The pace is tuned a hair (1.5 %) to fit. */
-export const CLIP_FRAMES = 150;
+const PACE = { slow: .409, brake: 1.15, hold: 0, go: 1.05, at: .57 };
+/** One turn on screen, in frames of the clip and in seconds. The pace is tuned a hair to fit. */
+export const CLIP_FRAMES = 135;
 export const TURN_SECONDS = CLIP_FRAMES / 60;
 
-/** Seconds on screen since the edge change, at even steps of the turn. */
+const ease = (x: number) => {
+  const t = clamp(x);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+/** The pace so many seconds after the middle of the slowest part, up to the next one. */
+const paceAfter = (t: number) =>
+  PACE.slow ** (1 - ease((t - PACE.hold / 2) / PACE.go) + ease((t - TURN_SECONDS + PACE.brake + PACE.hold / 2) / PACE.brake));
+
+/** How much of a turn has gone by, at even steps of the seconds from one slowest moment to the next. */
 const CLOCK = (() => {
-  const at = new Float64Array(STEPS + 1);
+  const gone = new Float64Array(STEPS + 1);
+  const step = TURN_SECONDS / STEPS;
   for (let i = 0; i < STEPS; i += 1) {
-    const [a, b, c] = [i, i + 0.5, i + 1].map((k) => 1 / paceAt(k / STEPS));
-    at[i + 1] = at[i] + ((a + 4 * b + c) / 6 / STEPS) * (TURN_LENGTH / COURSE.speed);
+    const [a, b, c] = [i, i + 0.5, i + 1].map((k) => paceAfter(k * step));
+    gone[i + 1] = gone[i] + (a + 4 * b + c) / 6;
   }
-  return at.map((v) => (v / at[STEPS]) * TURN_SECONDS);
+  return gone.map((v) => v / gone[STEPS]);
 })();
+
+/** The step, with its fraction, at which a rising table reaches a value. */
+function reach(table: Float64Array, value: number) {
+  let [lo, hi] = [0, STEPS];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (table[mid] <= value) lo = mid;
+    else hi = mid;
+  }
+  return lo + (value - table[lo]) / (table[hi] - table[lo]);
+}
+
+/** Seconds on screen from the edge change to the slowest moment. */
+const TO_SLOW = (1 - reach(CLOCK, 1 - PACE.at) / STEPS) * TURN_SECONDS;
 
 /** Seconds on screen since the first edge change, for a place in the run. */
 export function secondsAt(u: number) {
-  const turn = Math.floor(u);
-  return turn * TURN_SECONDS + along(CLOCK, u - turn);
+  const turn = Math.floor(u - PACE.at);
+  return TO_SLOW + (turn + reach(CLOCK, u - PACE.at - turn) / STEPS) * TURN_SECONDS;
 }
 
 /** And back: where the run is after so many seconds on screen. */
 export function placeAt(seconds: number) {
-  const turn = Math.floor(seconds / TURN_SECONDS);
-  const rest = seconds - turn * TURN_SECONDS;
-  let [lo, hi] = [0, STEPS];
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (CLOCK[mid] <= rest) lo = mid;
-    else hi = mid;
-  }
-  return turn + (lo + (rest - CLOCK[lo]) / (CLOCK[hi] - CLOCK[lo])) / STEPS;
+  const beat = (seconds - TO_SLOW) / TURN_SECONDS;
+  const turn = Math.floor(beat);
+  return PACE.at + turn + along(CLOCK, beat - turn);
 }
 
 const along = (table: Float64Array, share: number) => {
@@ -145,14 +161,7 @@ export const biteAt = (u: number) => Math.abs(bendAt(u)) / bendAt(0.5);
 /** The turn's length down the hill -> how far along the turn that is. For anything laid out on the snow by z. */
 export function shareAt(z: number) {
   const turn = Math.floor(z / COURSE.spacing);
-  const rest = z - turn * COURSE.spacing;
-  let [lo, hi] = [0, STEPS];
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (LINE.z[mid] <= rest) lo = mid;
-    else hi = mid;
-  }
-  return turn + (lo + (rest - LINE.z[lo]) / (LINE.z[hi] - LINE.z[lo])) / STEPS;
+  return turn + reach(LINE.z, z - turn * COURSE.spacing) / STEPS;
 }
 
 /** The inside pole of a turn's gate: the one the racer goes round. */

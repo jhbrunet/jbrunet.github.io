@@ -23,7 +23,7 @@ interface RunOptions {
 }
 
 /** Where in the first clip the run opens, in seconds: beside the gate. `run-still*.webp` show the same moment. */
-const OPEN_AT = { wide: 1.7, phone: 1.5 };
+const OPEN_AT = { wide: 1.517, phone: 1.35 };
 const MEDIA = '/media/supporters/';
 /** When a clip starts, on the run's own clock: a little before its turn does. */
 const START = secondsAt(-CLIP_LEAD);

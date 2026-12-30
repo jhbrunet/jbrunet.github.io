@@ -1,5 +1,5 @@
 import { COURSE, TURN_LENGTH } from './course';
-import { GATE } from './gateArt';
+import { FALL } from './fall';
 import { LAP, LIFT, UPRIGHT } from './world';
 
 /**
@@ -53,7 +53,7 @@ const FS = `#version 300 es
 precision highp float;out vec4 o;${COMMON}`;
 
 /** How much of the time between two pictures the snow's shutter stays open. */
-const SHUTTER = 0.6;
+export const SHUTTER = 0.6;
 
 /** The valley and its peaks, a long way off. */
 export const SKY_FS = `${FS}
@@ -180,13 +180,13 @@ void main(){vec4 t=texture(uTrees,v,-.6);
  vec3 c=lin(t.rgb/max(t.a,.001))*shade*mix(vec3(.86,.96,1.16),vec3(1.),smoothstep(.6,1.,shade));o=vec4(show(air(c,dist)),a);}`;
 
 /**
- * Painted solids: skis, poles, pylons, chairs. uTo places them; uBow bends a pole. With uLens set they are drawn
+ * Painted solids: skis, poles, pylons, chairs. uTo places them. With uLens set they are drawn
  * as a long lens would, flat onto the plane through uFoot, and only keep their own distance for what hides what.
  */
 export const SOLID_VS = `${VS}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist,deep;flat out float low;
-uniform mat4 uTo;uniform vec3 uBow,uFoot;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
-void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.yz*k*k;
+uniform mat4 uTo;uniform vec3 uFoot;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
+void main(){vec3 q=a;q.y+=uBend*q.z*q.z;
  vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
  tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);
  // how much of a ski on its edge is in the snow: nothing at the edge change, a seventh of its width at full lean
@@ -197,7 +197,7 @@ void main(){vec3 q=a;q.y+=uBend*q.z*q.z;float k=clamp(q.y/2.,0.,1.);q.xz+=uBow.y
   gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const SOLID_FS = `${FS}
-in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist,deep;flat in float low;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf;uniform sampler2D uSheet;
+in vec3 N,W;in vec2 along;flat in int paint;flat in vec3 tint;in float dist,deep;flat in float low;uniform vec3 uPaint[7];uniform vec3 uEye;uniform vec4 uFlat;uniform float uGloss,uSki,uHalf,uThin;uniform sampler2D uSheet;
 void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  vec3 n=normalize(N),v=normalize(uEye-W);if(dot(n,v)<0.)n=-n;
  vec3 c=paint>7?tint:lin(uPaint[paint]);
@@ -216,26 +216,31 @@ void main(){if(uFlat.z>0.){o=vec4(.95);return;}
  // the edge is in the snow, not on it
  if(deep>0.){float z=along.y,bank=1.+.30*sin(z*19.)+.22*sin(z*47.+1.)+.15*sin(z*113.+sin(z*31.)*2.);
   float e=along.x*low-1.+deep*bank,g=max(.05,fwidth(e));l=mix(l,vec3(.50,.58,.74),smoothstep(-g,g,e));}
- o=vec4(show(air(tone(l),dist)),1.);}`;
+ o=vec4(show(air(tone(l),dist)),1.)*(1.-uThin);}`;
 
-/** A gate's cloth: printed, hung between its poles, moved by the air and by whoever goes past. */
+/**
+ * A gate's cloth: printed, hung between its poles, moved by the air until the racer takes it down. The places of its
+ * points come from fall.ts, one row for every moment; uO is the foot of the inside pole, uX points to the outside one.
+ */
 export const CLOTH_VS = `${VS}
-in vec2 a;out vec2 v;out float lit,dist;uniform vec3 uO,uX;uniform vec2 uSize;uniform float uTime,uGust,uNear;uniform vec3 uBow;
+in vec2 a;out vec2 v;out vec3 N,W;out float dist;uniform highp sampler2D uFall;uniform vec3 uO,uX;uniform float uSince,uSide,uTime,uNear;
 float wave(vec2 q){float hold=sin(q.x*3.14159)*(.30+.70*smoothstep(1.,.3,q.y));
- return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.017*uGust+hold*.035;}
-void main(){v=vec2(a.x,1.-a.y);float w=wave(a),e=.02;
- vec3 n=vec3(-uX.z,0.,uX.x);
- float sx=(wave(a+vec2(e,0.))-w)/(e*uSize.x),sy=(wave(a+vec2(0.,e))-w)/(e*uSize.y);
- vec3 N=normalize(-n+uX*sx+vec3(0.,1.,0.)*sy);lit=max(dot(N,SUN),0.);
- vec3 p=uO+uX*a.x*uSize.x+vec3(0.,a.y*uSize.y,0.)+n*w;
- float k=clamp((p.y-uO.y+${f(GATE.low)})/2.,0.,1.);p.xz+=uBow.yz*k*k*mix(1.-uBow.x,uBow.x,a.x); // with the pole it hangs on
- dist=length(p-uEye);gl_Position=land(p);
+ return hold*(sin(uTime*5.1+q.x*6.-q.y*3.)+.55*sin(uTime*8.3+q.x*11.+q.y*5.)+.3*sin(uTime*13.+q.x*17.-q.y*9.))*.0136;}
+vec3 at(ivec2 k){k=clamp(k,ivec2(0),ivec2(${FALL.across - 1},${FALL.up - 1}));float t=clamp(uSince*${f(FALL.rate)},0.,${f(FALL.rows - 1.001)}),r=floor(t);
+ int c=k.y*${FALL.across}+k.x;vec2 q=vec2(k)/vec2(${f(FALL.across - 1)},${f(FALL.up - 1)});if(uSide<0.)q.x=1.-q.x;
+ return mix(texelFetch(uFall,ivec2(c,int(r)),0).xyz,texelFetch(uFall,ivec2(c,int(r)+1),0).xyz,t-r)+vec3(0.,0.,wave(q)*smoothstep(.05,0.,uSince));}
+vec3 put(vec3 q){return uX*q.x+vec3(0.,q.y,0.)+vec3(-uX.z,0.,uX.x)*uSide*q.z;}
+void main(){v=vec2(a.x,1.-a.y);ivec2 k=ivec2(vec2(uSide>0.?a.x:1.-a.x,a.y)*vec2(${f(FALL.across - 1)},${f(FALL.up - 1)})+.5);
+ vec3 p=uO+put(at(k));p.y+=(ground(p.xz)-uO.y)*smoothstep(0.,.08,uSince);
+ N=cross(put(at(k+ivec2(1,0))-at(k-ivec2(1,0))),put(at(k+ivec2(0,1))-at(k-ivec2(0,1))));W=p;dist=length(p-uEye);gl_Position=land(p);
  if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*min(uNear,.4*dist));gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const CLOTH_FS = `${FS}
-in vec2 v;in float lit,dist;uniform sampler2D uCloth;uniform vec4 uFlat;
+in vec2 v;in vec3 N,W;in float dist;uniform sampler2D uCloth;uniform vec4 uFlat;uniform vec3 uEye;
 void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
  float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
+ // the side that is seen; some sun comes through from the other
+ vec3 n=normalize(N+vec3(0.,1e-6,0.));if(dot(n,uEye-W)<0.)n=-n;float s=dot(n,SUN),lit=max(s,-.35*s);
  vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
  o=vec4(show(air(tone(c),dist)),a);}`;
 

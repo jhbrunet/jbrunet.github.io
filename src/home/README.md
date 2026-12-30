@@ -32,11 +32,15 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
   are measured in the footage (64 km/h, gates 24 m apart, 40 degrees across the hill as the edges change, 12 m radius
   at the tightest point); only the slope, 16 degrees, is an estimate. The gate stands at `GATE_AT`, where the racer's
   arms close in the film (film frame 286), 2.7 m below the tightest point.
-- The racer's arm takes the inside pole along (`PUSH` in `engine.ts`, film frames 286 to 302), then it swings back and
-  rings, and the cloth moves with it. A gate that has been passed is drawn in front of the racer's picture (`PASSED`).
-- `PACE` in `course.ts` is the speed ramp: 0.35 of real speed from the approach to just past the gate, real speed in
-  between, one turn in 2.5 seconds. **The same ramp is baked into the clip**, so the browser plays it at a steady 60
-  frames a second. Change `PACE` and both clips have to be made again, or the skis leave the boots.
+- `fall.ts` is the gate giving way. The arm reaches the inside pole just after the boots are level with it (`TOUCH` in
+  `engine.ts`) and leans it over at the racer's own speed (`leanAt`); let go, it drops on its hinge and bounces. The
+  cloth is worked out once, as the run loads (`dropCloth`): it is pulled along by the pole, tears off the outside pole
+  when it is taut, folds and settles on the snow. The outside pole gives a little and stays up. What the camera passes
+  close by is smeared over the time one picture lasts, so it never hides the racer.
+- `PACE` in `course.ts` is the speed ramp: 0.41 of real speed at the gate, real speed in between, one turn in 2.25
+  seconds. It has no flat slow part and no corners: 1.15 seconds down, 1.05 seconds up, even in the logarithm of the
+  speed and over the time the visitor sees. **The same ramp is baked into the clip**, so the browser plays it at a
+  steady 60 frames a second. Change `PACE` and both clips have to be made again, or the skis leave the boots.
 - `camera.ts` is a second skier behind the racer who keeps them in the middle, as low as the lens of the film was. Its
   line gives back the film's own angle between the line of sight and the racer's movement (within 1 degree on average).
   So it also decides where the skis point on the hill, and which way the snow passes under them: do not move it by eye.
@@ -47,7 +51,7 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - `world.ts` lays out the hill, the forest, the nets, the lift and the skis; `gateArt.ts` prints the cloths;
   `engine.ts` and `shaders.ts` draw; `SupportersRun.tsx` loads all of it near the screen.
 - `turn.mp4` and `turn-s.mp4` are the racer alone, from the home page's own footage: colour in the top half, matte in
-  the bottom half, 150 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
+  the bottom half, 135 frames for one turn, starting `CLIP_LEAD` before the edges change. Odd turns show it mirrored.
   The poles are redrawn, and between film frames 184 and 244 their swing is made up: no film shows it.
 - The skis are drawn, not filmed. `SKI` in `pose.ts` has a place, a direction, a climb and an edge angle for **each ski
   on its own**, every eight frames, fitted to the 4K film; the two are never quite parallel. A new clip needs a new

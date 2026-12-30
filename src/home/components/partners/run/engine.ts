@@ -1,4 +1,5 @@
 import { lensFor, shotAt } from './camera';
+import { FALL, dropCloth, HAUL, haulAt, LEAN, leanAt } from './fall';
 import { bendAt, clamp, COURSE, GATE_AT, headingAt, lineAt, poleAt, sideOf, smooth, TURN_LENGTH, type V3 } from './course';
 import type { Shot } from './camera';
 import { GATE } from './gateArt';
@@ -6,7 +7,7 @@ import { breathe, compile, mesh, print, settled, sharpen, target, texture, type 
 import { CARD, skisAt, type Ski } from './pose';
 import {
   CLOTH_FS, CLOTH_VS, NET_FS, NET_VS, QUAD_VS, RACER_FS, RACER_VS, RELIEF_FS, SKY_FS, SNOW_FS, SNOW_VS,
-  SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
+  SHUTTER, SOLID_FS, SOLID_VS, SPRAY_FS, SPRAY_VS, TILE_FS, TREE_FS, TREE_VS,
 } from './shaders';
 import { forest, grid, ground, heelShape, LAP, LIFT, NET, skiShape, Solid, UPRIGHT, type Shape } from './world';
 
@@ -68,11 +69,14 @@ const NEARBY = 0.35;
 const FILMED = 0.013;
 /** Half the curve of the ski's own side, per metre: 30 m. */
 const SIDECUT = 0.5 / 30;
-/** How long the racer's arm pushes a pole along, in seconds: film frames 286 to 302. */
-const PUSH = 0.067;
 /** The racer's picture counts as this much nearer than it stands, so that the boots cover the skis; a passed gate as this much. */
 const BEFORE = 1.1;
 const PASSED = 1.3;
+/** The arm touches the pole so many seconds after the boots are level with it. */
+const TOUCH = 0.014;
+/** From so many seconds after the touch the outside pole is drawn as the lens sees it sweep past, in so many moments. */
+const LETGO = 0.12;
+const MOMENTS = 20;
 /** Gates drawn ahead of the racer. */
 const AHEAD = 6;
 
@@ -145,7 +149,7 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
   };
   const sheet = grid(120, 150, across, (t) => -2 + 22 * t + 420 * t ** 3);
   const snow = mesh(gl, { data: sheet.data, sizes: [2], index: sheet.index });
-  const clothGrid = grid(18, 10);
+  const clothGrid = grid(FALL.across - 1, FALL.up - 1);
   const cloth = mesh(gl, { data: clothGrid.data, sizes: [2], index: clothGrid.index });
   const flat = grid(1, 1);
   const card = mesh(gl, { data: flat.data, sizes: [2], index: flat.index });
@@ -264,6 +268,11 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
     }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, STEPS, 2, 0, gl.RGBA, gl.FLOAT, line);
   }
+
+  // How a gate goes down: a row of places for every moment.
+  const fallTexture = texture(gl, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, FALL.across * FALL.up, FALL.rows, 0, gl.RGBA, gl.FLOAT, await dropCloth(breathe));
+  await breathe();
 
   const treeTexture = print(gl, pictures.trees, { premultiply: true, sharp: 2 });
   await breathe();
@@ -394,23 +403,19 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       const now = Math.floor(at);
 
       // ---- Things that are drawn twice: as themselves, and as shade ----
-      const gate = (turn: number) => {
+      const gate = (turn: number, passing = false) => {
         const post = poleAt(turn);
         const cloth_ = cloths.get(clothFor(turn + lapTurns));
-        if (!cloth_ || post.z < eye[2] + 0.3) return;
+        if (!cloth_ || post.z + GATE.pole < eye[2]) return;
         const s = sideOf(turn);
         // The panel faces the racer coming at it.
         const turned = s * 0.2;
         const dir: V3 = [s * Math.cos(turned), 0, Math.sin(turned) * s];
-        // The racer's arm reaches the inside pole as the boots come level with it, and takes it along for a moment,
-        // as in the film. Then the pole swings back and rings. Seconds, as the racer lives them.
-        const since = ((at - turn - GATE_AT) * TURN_LENGTH) / COURSE.speed;
-        const push = smooth(0, PUSH, since);
-        const free = Math.max(0, since - PUSH);
-        const knock = 0.34 * push * Math.exp(-free * 3.4) * Math.cos(free * 13);
-        const bow: V3 = [s * knock * 0.35, knock, 0];
-        // Once passed, the gate stands between the racer and the camera, whatever the picture's own depth says.
-        const near = since > 0 ? PASSED : 0;
+        // The racer's arm reaches the inside pole just after the boots come level with it. Seconds, as the racer lives them.
+        const since = ((at - turn - GATE_AT) * TURN_LENGTH) / COURSE.speed - TOUCH;
+        // Going down, the gate comes out from under the racer: from then on it is between them and the camera,
+        // whatever the picture's own depth says.
+        const near = PASSED * smooth(0, 0.1, since);
         let q = use(solidP);
         gl.uniform3fv(q.uPaint, s > 0 ? PAINT.red : PAINT.blue);
         gl.uniform1f(q.uGloss, 0.5);
@@ -420,22 +425,58 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
         for (const k of [0, 1]) {
           const x = post.x + dir[0] * k * GATE.wide;
           const z = post.z + dir[2] * k * GATE.wide;
-          gl.uniform3f(q.uBow, 0, bow[0] * (1 - k), bow[1] * (1 - k));
-          gl.uniformMatrix4fv(q.uTo, false, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, ground(x, z), z, 1]);
-          show(pole, 1);
+          // The one that stands may not go through the lens. Once passed it is drawn last, over the racer.
+          const last = k > 0 && since > LETGO && window4 === NO_FLAT;
+          if ((k && z < eye[2] + 0.3) || last !== passing) continue;
+          const [lean, way] = k ? [haulAt(since), HAUL] : [leanAt(since), LEAN];
+          const [wx, wz] = [dir[0] * way.across - dir[2] * s * way.down, dir[2] * way.across + dir[0] * s * way.down];
+          const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
+          const y = ground(x, z);
+          // Lying down it follows the snow.
+          const rise = (ground(x + wx * GATE.pole, z + wz * GATE.pole) - y) / GATE.pole;
+          const place: V3 = [x, y + 0.02 * sin, z];
+          const post_ = (from: V3) => {
+            gl.uniformMatrix4fv(q.uTo, false, [
+              wz, 0, -wx, 0,
+              wx * sin, cos + rise * sin, wz * sin, 0,
+              wx * cos, -sin, wz * cos, 0,
+              ...from, 1,
+            ]);
+            show(pole, 1);
+          };
+          if (!passing) {
+            post_(place);
+            continue;
+          }
+          // It sweeps past close to the lens, as fast as the snow at its foot, and is smeared by the same shutter:
+          // drawn at several moments between the last picture and this one, each a part of the whole.
+          const c = [was.right, was.up, was.ahead].map((v) =>
+            v[0] * (place[0] - was.eye[0]) + v[1] * (place[1] - was.eye[1]) + v[2] * (place[2] - was.eye[2] + lapZ));
+          const [mx, my, mz] = place.map((v, i) => (eye[i] + r[i] * c[0] + up[i] * c[1] + f[i] * c[2] - v) * SHUTTER);
+          const smear = Math.abs(dot([mx, my, mz], r)) / 0.031;
+          const over = Math.min(MOMENTS, MOMENTS / Math.max(smear, 0.001));
+          gl.uniform1f(q.uThin, (1 - (1 + smear ** 3) ** (-1 / 3)) ** (1 / over));
+          gl.enable(gl.CULL_FACE);
+          for (let i = 0; i < MOMENTS; i += 1) {
+            const t = i / (MOMENTS - 1);
+            post_([place[0] + mx * t, place[1] + my * t, place[2] + mz * t]);
+          }
+          gl.disable(gl.CULL_FACE);
+          gl.uniform1f(q.uThin, 0);
         }
         gl.uniform1f(q.uNear, 0);
+        if (passing) return;
         q = use(clothP);
         bind(0, cloth_);
+        bind(1, fallTexture);
         gl.uniform1i(q.uCloth, 0);
-        // Always laid out left to right, so that the print reads.
-        const left = s > 0 ? post : { x: post.x + dir[0] * GATE.wide, z: post.z + dir[2] * GATE.wide };
-        gl.uniform3f(q.uO, left.x, ground(left.x, left.z) + GATE.low, left.z);
-        gl.uniform3f(q.uX, dir[0] * s, 0, dir[2] * s);
-        gl.uniform2f(q.uSize, GATE.wide, GATE.tall);
+        gl.uniform1i(q.uFall, 1);
+        const level = s > 0 ? ground(post.x, post.z) : ground(post.x + dir[0] * GATE.wide, post.z + dir[2] * GATE.wide);
+        gl.uniform3f(q.uO, post.x, level, post.z);
+        gl.uniform3f(q.uX, ...dir);
+        gl.uniform1f(q.uSide, s);
+        gl.uniform1f(q.uSince, since);
         gl.uniform1f(q.uTime, time + turn * 3.1);
-        gl.uniform1f(q.uGust, 0.8 + 2.6 * push * Math.exp(-free * 2.6));
-        gl.uniform3f(q.uBow, s > 0 ? 0 : 1, bow[0], bow[1]);
         gl.uniform1f(q.uNear, near);
         // The hem is cut out of the print: let the edge fade over its last pixel.
         gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -463,7 +504,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
           gl.uniform1f(q.uHalf, i);
           // On its edge the ski bends into the arc it cuts, until the whole of that edge lies on the snow.
           gl.uniform1f(q.uBend, Math.min(0.5 * Math.abs(bendAt(at) * Math.sin(k.roll)), SIDECUT * Math.abs(Math.tan(k.roll))));
-          gl.uniform3f(q.uBow, 0, 0, 0);
           gl.uniformMatrix4fv(q.uTo, false, [...across, 0, ...above, 0, ...along, 0, ...place, 1]);
           show(part, 1);
         });
@@ -581,7 +621,6 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.uniform1f(q.uGloss, 0.12);
       gl.uniform1f(q.uSki, 0);
       gl.uniform1f(q.uNear, 0);
-      gl.uniform3f(q.uBow, 0, 0, 0);
       const stand = (way: number, x: number, y: number, z: number) =>
         gl.uniformMatrix4fv(q.uTo, false, [
           way, 0, 0, 0,
@@ -637,6 +676,8 @@ export async function createRunEngine(canvas: HTMLCanvasElement, pictures: RunPi
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       plume(up, 1);
+      gate(now, true);
+      gate(now - 1, true);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     },
