@@ -33,6 +33,8 @@ const FPS = CLIP_FRAMES / TURN_SECONDS;
 const LIVING = 2.4;
 /** Seconds without a new picture before the still one takes over. */
 const PATIENCE = 4;
+/** Seconds a frame takes when the still picture is better than the run. */
+const CRAWL = 0.05;
 
 /** Where the racer is in a given picture of the clip, counted from the start of the run. */
 const placeOf = (picture: number) => {
@@ -83,6 +85,10 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
     return faces[Math.max(0, Math.floor(turn / N)) % faces.length];
   };
 
+  /** Pixels of the run to one of the page: at best, and at least. */
+  const sharp = Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);
+  const least = Math.min(sharp, small ? 1 : 0.6);
+
   let gone = false;
   let wanted = false;
   let seen = false;
@@ -98,6 +104,8 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
   let ratio = 1;
   let slow = 0;
   let frames = 0;
+  /** Seconds a frame may take before something is done about it. */
+  let limit = 0.026;
 
   const fail = () => {
     if (gone) return;
@@ -153,13 +161,18 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
       } else if (waited > PATIENCE) return fail();
     }
 
-    // Too heavy for this screen: fewer pixels first, then the still picture.
+    // Too heavy for this screen: fewer pixels first. If they do not help, the screen itself is slow, as a phone saving
+    // its battery is at 30 a second: then all the pixels come back. Only a run that crawls gives way to the still.
     frames += 1;
-    if (frames > 20 && real < 0.25) slow = slow * 0.96 + real * 0.04;
-    if (frames > 90 && slow > 0.026) {
-      if (ratio <= 0.6) fail();
-      else {
-        ratio = Math.max(0.6, ratio * 0.78);
+    if (frames > 20) slow += Math.min(real, 0.25) / 40;
+    if (frames === 60) {
+      if (slow > limit) {
+        if (ratio > least) ratio = Math.max(least, ratio * 0.7);
+        else if (slow > CRAWL) return fail();
+        else {
+          ratio = sharp;
+          limit = CRAWL;
+        }
         size();
       }
       frames = 0;
@@ -220,7 +233,7 @@ export async function openRun({ canvas, view, onGate, onFail }: RunOptions): Pro
     },
   };
 
-  ratio = Math.min(window.devicePixelRatio || 1, small ? 2 : 1.5);
+  ratio = sharp;
   size();
   try {
     await reel.cue(opening);

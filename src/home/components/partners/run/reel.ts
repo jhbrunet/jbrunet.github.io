@@ -87,8 +87,13 @@ function unpack(file: ArrayBuffer): Track {
   return { codec, description, samples, width: view.getUint16(entry + 32), height: view.getUint16(entry + 34) };
 }
 
-/** How many samples are on their way at any time. Few, since every open picture takes one of the decoder's own. */
-const IN_HAND = 9;
+/**
+ * How many samples are on their way at any time. Few, since every open picture takes one of the decoder's own. But
+ * some phones hand over nothing until they hold many more, so where no picture comes the number grows, up to `most`.
+ */
+const IN_HAND = { first: 9, more: 4, most: 45 };
+/** Milliseconds: a decoder with no picture for this long is given up for a plain video, and a video that never loads. */
+const LATE = { decoder: 2500, stalled: 1200, video: 8000 };
 
 /** Some browsers decode, but do not take a decoded picture as a texture. */
 function takesPictures() {
@@ -122,18 +127,24 @@ async function decoded(src: string): Promise<Reel | null> {
   /** The next sample to hand in, counted through the run like the pictures. */
   let next = 0;
   let wanted = 0;
+  let hand = IN_HAND.first;
+  let missed = 0;
   let gone = false;
   let told: (() => void) | null = null;
   const numberOf = (frame: VideoFrame) => Math.round((frame.timestamp / 1e6) * FPS);
 
   const feed = () => {
     if (gone || decoder?.state !== 'configured') return;
-    while (next - wanted < IN_HAND) {
+    while (next - wanted < hand) {
       const { data, shown, key } = samples[next % CLIP_FRAMES];
       const n = next - (next % CLIP_FRAMES) + shown;
       decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp: Math.round((n / FPS) * 1e6), data }));
       next += 1;
     }
+  };
+  const feedMore = () => {
+    hand = Math.min(IN_HAND.most, hand + IN_HAND.more);
+    feed();
   };
   const drop = () => {
     ready.forEach((frame) => frame.close());
@@ -165,9 +176,14 @@ async function decoded(src: string): Promise<Reel | null> {
   return {
     cue: (n) =>
       new Promise((ok, no) => {
-        const late = setTimeout(() => no(new Error('clip')), 8000);
+        const more = setInterval(feedMore, 120);
+        const late = setTimeout(() => {
+          clearInterval(more);
+          no(new Error('clip'));
+        }, LATE.decoder);
         told = () => {
           told = null;
+          clearInterval(more);
           clearTimeout(late);
           ok();
         };
@@ -178,7 +194,12 @@ async function decoded(src: string): Promise<Reel | null> {
       wanted = want;
       while (ready.length && numberOf(ready[0]) < want) ready.shift()?.close();
       feed();
-      if (!ready.length || numberOf(ready[0]) !== want) return null;
+      if (!ready.length || numberOf(ready[0]) !== want) {
+        missed += 1;
+        if (missed % 8 === 0) feedMore();
+        return null;
+      }
+      missed = 0;
       current?.close();
       current = ready.shift() ?? null;
       return current && { n: want, picture: current };
@@ -203,7 +224,14 @@ async function played(src: string, onBlocked: () => void): Promise<Reel> {
       v.playsInline = true;
       v.preload = 'auto';
       v.disablePictureInPicture = true;
-      v.onloadeddata = () => ok(v);
+      // Some phones load nothing before the first play.
+      const nudge = setTimeout(() => void v.play().then(() => v.pause(), () => undefined), 700);
+      const late = setTimeout(() => no(new Error('clip')), LATE.video);
+      v.onloadeddata = () => {
+        clearTimeout(nudge);
+        clearTimeout(late);
+        ok(v);
+      };
       v.onerror = () => no(new Error('clip'));
       v.src = src;
       v.load();
@@ -273,7 +301,57 @@ async function played(src: string, onBlocked: () => void): Promise<Reel> {
   };
 }
 
+/** Picture by picture where that works. Where it does not, or stops working, a plain video goes on from the same place. */
 export async function openReel(src: string, onBlocked: () => void): Promise<Reel> {
-  const reel = await decoded(src).catch(() => null);
-  return reel ?? played(src, onBlocked);
+  let reel: Reel | null = await decoded(src).catch(() => null);
+  let plain = !reel;
+  reel ??= await played(src, onBlocked);
+  let playing = false;
+  let gone = false;
+  /** When the last new picture came. */
+  let came = 0;
+  const swap = async (n: number) => {
+    plain = true;
+    reel?.destroy();
+    reel = null;
+    const video = await played(src, onBlocked);
+    await video.cue(n);
+    if (gone) {
+      video.destroy();
+      return;
+    }
+    reel = video;
+    if (playing) video.play();
+  };
+  return {
+    async cue(n) {
+      try {
+        await reel?.cue(n);
+      } catch (error) {
+        if (plain) throw error;
+        await swap(n);
+      }
+    },
+    take(want) {
+      const got = reel?.take(want) ?? null;
+      const now = performance.now();
+      if (got) came = now;
+      // (if the video fails too, the run waits in vain and goes back to its still)
+      else if (!plain && playing && now - came > LATE.stalled) swap(want).catch(() => undefined);
+      return got;
+    },
+    play() {
+      playing = true;
+      came = performance.now();
+      reel?.play();
+    },
+    pause() {
+      playing = false;
+      reel?.pause();
+    },
+    destroy() {
+      gone = true;
+      reel?.destroy();
+    },
+  };
 }
