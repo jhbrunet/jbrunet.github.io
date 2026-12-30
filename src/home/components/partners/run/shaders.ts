@@ -185,9 +185,9 @@ void main(){vec4 t=texture(uTrees,v,-.6);
  */
 export const SOLID_VS = `${VS}
 in vec3 a,n;in float t;in vec4 i;out vec3 N,W;out vec2 along;flat out int paint;flat out vec3 tint;out float dist,deep;flat out float low;
-uniform mat4 uTo;uniform vec3 uFoot;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
+uniform mat4 uTo;uniform vec3 uFoot,uTip;uniform vec4 uLens;uniform float uLapZ,uNear,uBend;
 void main(){vec3 q=a;q.y+=uBend*q.z*q.z;
- vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
+ vec3 p=(uTo*vec4(q,1.)).xyz+i.xyz+uTip*a.y*a.y;p.z+=uLapZ;N=mat3(uTo)*n;W=p;paint=int(min(t,8.)+.5);float m=max(t-8.,0.);
  tint=vec3(mod(m,256.),mod(floor(m/256.),256.),floor(m/65536.))/255.;tint*=tint;along=vec2(sign(a.x),a.z);dist=length(p-uEye);
  // how much of a ski on its edge is in the snow: nothing at the edge change, a seventh of its width at full lean
  deep=uLens.w>0.&&a.y<.02&&a.z<.95?.3*smoothstep(.2,.8,abs(uTo[0].y))*smoothstep(.85,.6,a.z):0.;low=-sign(uTo[0].y);gl_Position=land(p);
@@ -236,13 +236,13 @@ void main(){v=vec2(a.x,1.-a.y);ivec2 k=ivec2(vec2(uSide>0.?a.x:1.-a.x,a.y)*vec2(
  if(uNear>0.&&uFlat.z==0.){vec4 c=land(p+normalize(uEye-p)*min(uNear,.4*dist));gl_Position.z=c.z/c.w*gl_Position.w;}}`;
 
 export const CLOTH_FS = `${FS}
-in vec2 v;in vec3 N,W;in float dist;uniform sampler2D uCloth;uniform vec4 uFlat;uniform vec3 uEye;
+in vec2 v;in vec3 N,W;in float dist;uniform sampler2D uCloth;uniform vec4 uFlat;uniform vec3 uEye;uniform float uThin;
 void main(){vec4 t=texture(uCloth,v,-.8);if(uFlat.z>0.){o=vec4(step(.5,t.a)*.95);return;}
  float a=clamp((t.a-.5)/max(fwidth(t.a),.0001)+.5,0.,1.);if(a<.02)discard;
  // the side that is seen; some sun comes through from the other
  vec3 n=normalize(N+vec3(0.,1e-6,0.));if(dot(n,uEye-W)<0.)n=-n;float s=dot(n,SUN),lit=max(s,-.35*s);
  vec3 c=lin(t.rgb/max(t.a,.001))*(vec3(1.10,1.035,.95)*lit*1.12+vec3(.26,.30,.36));
- o=vec4(show(air(tone(c),dist)),a);}`;
+ o=vec4(show(air(tone(c),dist)),a);if(uThin>0.)o=vec4(o.rgb,1.)*a*(1.-uThin);}`;
 
 /** Safety net, posts and lift cable: thin things, drawn as how much of each pixel they cover. */
 export const NET_VS = `${VS}
@@ -299,7 +299,7 @@ void main(){vec2 p=vec2(uSide>0.?v.x:1.-v.x,clamp(v.y,.003,.997)*.5);
  * the turn threw it, so the plume bends with the turn and hangs where the racer was.
  */
 export const SPRAY_VS = `${VS}
-in vec2 a;in vec4 i;out vec2 v;out float fade,seed,grain,shade,feet;out vec3 w;uniform sampler2D uLine,uShade;uniform vec4 uShadeBox;uniform float uU,uPix,uLayer;uniform vec3 uR,uTop;uniform float uHalf;
+in vec2 a;in vec4 i;out vec2 v;out float fade,seed,grain,shade,feet;out vec3 w;uniform sampler2D uLine,uShade;uniform vec4 uShadeBox;uniform float uU,uPix,uLayer;uniform vec3 uR,uTop,uAlong;uniform float uHalf;uniform vec4 uSlap;
 const float LIFE=1.05,SPEED=${f(COURSE.speed)},TURN=${f(TURN_LENGTH)},DOWN=${f(COURSE.spacing)};
 vec4 at(float u){float t=fract(u*.5)*1024.-.5,k=floor(t);vec4 A=texelFetch(uLine,ivec2(int(mod(k,1024.)),1),0),B=texelFetch(uLine,ivec2(int(mod(k+1.,1024.)),1),0);
  if(B.y<A.y-1.)B.y+=2.*DOWN;vec4 r=mix(A,B,t-k);if(k<0.)r.y-=2.*DOWN;r.y+=floor(u*.5)*2.*DOWN;return r;}
@@ -318,6 +318,10 @@ void main(){float now=uU*TURN/SPEED,age=fract(now/LIFE-i.x)*LIFE;float ub=uU-age
  vec4 N=at(uU);fade*=1.-min(1.,abs(N.w)*5.)*(1.-smoothstep(-.50,.40,dot(x.xz-N.xy,vec2(-cos(N.z),sin(N.z))*sign(N.w))));seed=i.x*37.;v=a*2.-1.;
  // close to the racer the cloud lies in their shade, as the snow does
  shade=uFlat.z>0.?0.:min(1.,2.2*textureLod(uShade,(x.xz-uShadeBox.xy)*uShadeBox.zw,3.5).g);feet=ground(N.xy);
+ if(uSlap.w>=0.){ // the slap of a pole: snow from under its upper half, up and to both sides
+  age=uSlap.w;p=uSlap.xyz+uAlong*(.45+.55*i.y);p.y=ground(p.xz)+.02;vel=vec3(b-.5,0.,c-.5)*3.6+uAlong*.5*i.y+vec3(0.,.8+4.2*i.w*i.w,0.);
+  k=mix(6.,2.,grain);q=(1.-exp(-k*age))/k;x=p+vel*q;x.y-=(age-q)/k*9.81*mix(.42,1.,grain);low=ground(x.xz);fell=smoothstep(low-.02,low+.05,x.y);x.y=max(x.y,low+.01);
+  r=grain>.5?max(.003+.005*c*c,length(x-uEye)*uPix*.6):.05+1.3*q*(.6+.8*b);fade=fell*smoothstep(0.,.012,age)*pow(max(0.,1.-age/.2),1.2)*(grain>.5?.95:.75);shade=0.;}
  float t=i.x*40.;vec2 z=mat2(cos(t),-sin(t),sin(t),cos(t))*v;
  w=x+(uR*z.x+uTop*z.y)*r;gl_Position=fade>.003&&(uLayer<0.||uLayer==grain)?land(w):vec4(2.,2.,2.,1.);}`;
 
