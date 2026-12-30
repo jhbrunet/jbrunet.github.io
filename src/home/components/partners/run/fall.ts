@@ -18,25 +18,29 @@ import { UPRIGHT } from './world';
  */
 const POLE = { long: 1.8, mass: 0.25 * 1.8 };
 const TURNS = (POLE.mass * POLE.long ** 2) / 3;
-const spring = [(lean: number) => (4.4 + 2.9 * lean) * Math.tanh(lean / 0.02), (lean: number) => 300 * lean];
+const spring = [(lean: number) => (4.4 + 2.9 * lean) * Math.tanh(lean / 0.02), (lean: number) => 500 * lean];
 /** The part of a pole's speed that is lost every second. */
-const slow = [0.5, 8];
+const slow = [0.5, 10];
 /** The hinge closes with a knock each time the pole comes upright: the faster, the more of its speed it loses there. */
 const knock = (speed: number) => 1 / (1 + speed / 2);
 /** The tip lags behind and swings nine times a second, as the poles in the film do. */
 const WHIP = { beat: 2 * Math.PI * 9.2, fade: 0.1, share: 0.05 };
 /** Where the racer's arm meets the pole, which way it pushes, and how much faster than the arm the pole flies off. */
-const BODY = { high: 0.95, across: 0.88, down: 0.475, strike: 1.1 };
-/** The lean at which the pole lies on the snow, and the part of its speed that it is thrown back with. */
+const BODY = { high: 0.95, across: 0.88, down: 0.475, strike: 1.17 };
+/**
+ * The lean at which the pole lies on the snow. It slaps down and bends, and the bend throws it back: that takes half a
+ * beat of its own swing. So long it lies there (seconds), and then it leaves with this part of its speed.
+ */
 const FLAT = 1.53;
-const BOUNCE = 0.8;
+const LIES = Math.PI / WHIP.beat;
+const BOUNCE = 0.95;
 /** The cloth weighs what a real panel of 75 by 50 cm does. */
 const PANEL = 0.06;
 /**
  * Its sleeves slide along the poles, so far at most (metres). Rubber cords hold them up, and only their weight brings
  * them down again: a pole that springs back throws the cloth outwards, so it comes up high and then settles.
  */
-const SLIDE = { down: 0.4, up: 0.2, cord: 0.05, rub: 0.0015 };
+const SLIDE = { down: 0.55, up: 0.2, cord: 0.05, rub: 0.0015 };
 /** Folds of the cloth stay this far apart, while it is folded (from, to). */
 const FOLD = { apart: 0.07, from: 0.085, to: 0.26 };
 
@@ -135,6 +139,8 @@ export async function dropGate(breathe: () => Promise<unknown>): Promise<Fall> {
   const cloth = new Float32Array(count * 4 * rows);
   const poles = new Float32Array(12 * rows);
   let slap: Fall['slap'] | undefined;
+  /** How fast the pole came down, in radians a second, until it is thrown back. */
+  let thrown = 0;
   const pull = [0.2 * UPRIGHT.z * 9.81, -UPRIGHT.y * 9.81, UPRIGHT.z * 9.81];
   for (let row = 0; row < rows; row += 1) {
     for (let k = 0; k < count; k += 1) {
@@ -187,13 +193,20 @@ export async function dropGate(breathe: () => Promise<unknown>): Promise<Fall> {
             }
           }
         }
-        if (way[1] < Math.cos(FLAT)) {
-          // It slaps the snow and is thrown back.
-          const down = (way[1] - was[1]) / h;
+        if (!k && way[1] < Math.cos(FLAT)) {
+          // It slaps the snow.
+          if (!slap) thrown = Math.hypot(way[0] - was[0], way[1] - was[1], way[2] - was[2]) / h;
           way[1] = Math.cos(FLAT);
           unit(way);
-          if (down < 0) was[1] = way[1] + down * BOUNCE * h;
           slap ??= { since: now, way: [...way] };
+        }
+        if (!k && slap && thrown) {
+          const up = now > slap.since + LIES ? thrown * BOUNCE * h : 0;
+          const [x, y, z] = slap.way;
+          const level = Math.hypot(x, z);
+          [way[0], way[1], way[2]] = [x, y, z];
+          [was[0], was[1], was[2]] = [x + (x / level) * y * up, y - level * up, z + (z / level) * y * up];
+          if (up) thrown = 0;
         }
         for (let c = 0; c < 3; c += 1) {
           const jolt = ((way[c] - was[c]) / h - before[c]) * GATE.pole * WHIP.share;

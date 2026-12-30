@@ -1,4 +1,4 @@
-import { bendAt, clamp, headingAt, lineAt, mix, smooth, type V3 } from './course';
+import { bendAt, clamp, headingAt, lineAt, mix, sideOf, smooth, type V3 } from './course';
 
 /**
  * The camera is a second skier: a few metres behind, close to the snow, on a line of their own that cuts inside
@@ -33,6 +33,8 @@ const SWING = { change: 1.58, gate: -4.95, third: 0.12 };
 const BREATH = { sin: 0.92, cos: -0.46 };
 /** The camera leans this long after the racer, in turns. */
 const LATE = 0.05;
+/** On a phone it does not follow the racer so soon once the gate is hit, or the pole would be gone before it stands again: from, most, over. */
+const STAY = { from: 0.65, most: 0.82, over: 1.35, aim: 0.075 };
 /** How far it leans at the apex, in radians. */
 const BANK = 0.02;
 /** The racer's heading as they change edge, their steepest. */
@@ -61,7 +63,11 @@ export function shotAt(u: number, lens: Lens, ground: (x: number, z: number) => 
   // It looks at the racer.
   const wide = clamp((aspect - 0.6) / 0.9);
   // A narrow picture has no room beside the racer, so there the camera looks into the turn, where the gate is.
-  const into = mix(0.1, 0, wide) * (bendAt(u) / bendAt(0.5));
+  const stay = [0, 1].reduce((sum, ago) => {
+    const w = u - Math.floor(u) + ago;
+    return sum - sideOf(Math.floor(u) - ago) * smooth(STAY.from, STAY.most, w) * (1 - smooth(STAY.most, STAY.over, w));
+  }, 0);
+  const into = mix(0.1, 0, wide) * (bendAt(u) / bendAt(0.5)) + mix(STAY.aim, 0, wide) * stay;
   const yaw = Math.atan2(at.x - x, behind) * mix(0.95, 1, wide) + into;
   const drop = (lens.height + ground(x, z) - ground(at.x, at.z)) / Math.hypot(behind, at.x - x);
   const pitch = Math.atan(drop) - Math.atan(lens.feet / lens.focal);

@@ -83,7 +83,7 @@ const PASSED = 1.3;
 /** The arm touches the pole so many seconds after the boots are level with it. */
 const TOUCH = 0.014;
 /** From so many seconds after the touch the gate is drawn as the lens sees it sweep past, a pole in so many moments. */
-const LETGO = 0.12;
+const LETGO = 0.14;
 const MOMENTS = 20;
 /** The cloth in as many as it takes to have one every so many pixels, and what may show through all of them. */
 const LAYERS = { most: 18, every: 2, clear: 0.03 };

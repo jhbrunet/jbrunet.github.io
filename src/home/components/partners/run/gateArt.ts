@@ -148,31 +148,64 @@ async function single(ctx: CanvasRenderingContext2D, name: string, gate: GateDes
   await printMark(ctx, who, gate.ink, family, { x: w * 0.07, y: top + tall * 0.13, w: w * 0.86, h: tall * 0.74 });
 }
 
-/** Backers printed under the first one, two by two, on each lap. */
-const LAP = 4;
+interface Plan {
+  /** Where the club's own part ends, and how tall its first backer is, as shares of the cloth's height. */
+  split: number;
+  first: number;
+  /** How many of the others there are on each lap, and how far under the split their middle is. */
+  lap: number;
+  mid: number;
+  /** Ways to set them out: so many side by side, each in a box of this size, the rows this far apart. */
+  ways: { across: number; w: number; h: number; gap: number }[];
+}
 
-/** A club and the companies behind it: the club on top, its first backer large, four more under it on each lap. */
-async function club(ctx: CanvasRenderingContext2D, who: Supporter, backers: Backer[], lap: number, family: string) {
+const WIDE: Plan = { split: 0.38, first: 0.215, lap: 4, mid: 0.433, ways: [{ across: 2, w: 0.322, h: 0.108, gap: 0.05 }] };
+/** On a phone the whole cloth is some 130 pixels wide, so there they come two at a time: side by side, or if they are long one above the other. */
+const PHONE: Plan = {
+  split: 0.31,
+  first: 0.2,
+  lap: 2,
+  mid: 0.458,
+  ways: [
+    { across: 1, w: 0.54, h: 0.155, gap: 0.045 },
+    { across: 2, w: 0.43, h: 0.21, gap: 0 },
+  ],
+};
+/** A cloth printed narrower than this is for a phone. */
+const SMALL = 800;
+
+/** A club and the companies behind it: the club on top, its first backer large, a few more under it on each lap. */
+async function club(ctx: CanvasRenderingContext2D, who: Supporter, backers: Backer[], lap: number, plan: Plan, family: string) {
   const { w, h } = SHEET;
   const { gate } = who;
-  const split = h * 0.38;
+  const split = h * plan.split;
   await printMark(ctx, { name: who.name, logo: gate.logo }, gate.ink, family, { x: w * 0.1, y: h * 0.06, w: w * 0.8, h: split - h * 0.085 });
   ctx.fillStyle = gate.band?.color ?? '#ffffff';
   ctx.fillRect(0, split, w, h - split);
   ctx.fillStyle = gate.band?.edge ?? gate.cloth;
   ctx.fillRect(0, split, w, h * 0.017);
   const [first, ...others] = backers;
-  const shown = others.slice(lap * LAP, lap * LAP + LAP);
-  await printMark(ctx, first, first.color ?? gate.cloth, family, { x: w * 0.13, y: split + h * 0.045, w: w * 0.74, h: h * (shown.length ? 0.215 : 0.46) });
-  const top = split + h * 0.3;
-  const cell = { w: (w * 0.92) / 2, h: h * 0.108 };
-  const rows = Math.ceil(shown.length / 2);
+  const shown = others.slice(lap * plan.lap, (lap + 1) * plan.lap);
+  await printMark(ctx, first, first.color ?? gate.cloth, family, { x: w * 0.13, y: split + h * 0.045, w: w * 0.74, h: h * (shown.length ? plan.first : 0.46) });
+  if (!shown.length) return;
+  // The way that prints the smallest of them largest. (A lettered name fills its box.)
+  const logos = await Promise.all(shown.map(({ logo }) => (logo ? loadImage(logo) : null)));
+  const least = (way: Plan['ways'][number]) =>
+    Math.min(...logos.map((img) => {
+      const long = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : (way.w * w) / (way.h * h);
+      return Math.min((way.w * w) ** 2 / long, (way.h * h) ** 2 * long);
+    }));
+  const way = plan.ways.reduce((a, b) => (least(b) > least(a) ? b : a));
+  const cell = (w * 0.92) / way.across;
+  const box = { w: w * way.w, h: h * way.h };
+  const pitch = box.h + h * way.gap;
+  const rows = Math.ceil(shown.length / way.across);
+  const top = split + h * plan.mid - (pitch * rows - h * way.gap) / 2;
   for (const [i, backer] of shown.entries()) {
-    const row = Math.floor(i / 2);
-    const inRow = Math.min(2, shown.length - row * 2);
-    const x = w * 0.04 + ((2 - inRow) * cell.w) / 2 + (i % 2) * cell.w;
-    const y = top + row * (cell.h + h * 0.05) + (rows === 1 ? cell.h * 0.5 : 0);
-    await printMark(ctx, backer, gate.cloth, family, { x: x + cell.w * 0.15, y, w: cell.w * 0.7, h: cell.h });
+    const row = Math.floor(i / way.across);
+    const inRow = Math.min(way.across, shown.length - row * way.across);
+    const x = w * 0.04 + ((way.across - inRow) * cell) / 2 + (i % way.across) * cell + (cell - box.w) / 2;
+    await printMark(ctx, backer, gate.cloth, family, { x, y: top + row * pitch, ...box });
   }
 }
 
@@ -225,14 +258,15 @@ export interface ArtOptions {
 export async function printSupporter(who: Supporter, { width, family }: ArtOptions): Promise<GateFaces> {
   const folds = await loadImage('/media/supporters/cloth-folds.webp');
   const { backers } = who;
-  const laps = backers?.length ? Math.max(1, Math.ceil((backers.length - 1) / LAP)) : 1;
+  const plan = width < SMALL ? PHONE : WIDE;
+  const laps = backers?.length ? Math.max(1, Math.ceil((backers.length - 1) / plan.lap)) : 1;
   const cloths: HTMLCanvasElement[] = [];
   for (let lap = 0; lap < laps; lap += 1) {
     const { canvas, ctx } = surface(SHEET.w, SHEET.h);
     ctx.fillStyle = who.gate.cloth;
     ctx.fillRect(0, 0, SHEET.w, SHEET.h);
     if (who.gate.pattern === 'hex') honeycomb(ctx);
-    if (backers?.length) await club(ctx, who, backers, lap, family);
+    if (backers?.length) await club(ctx, who, backers, lap, plan, family);
     else await single(ctx, who.name, who.gate, family);
     cloths.push(hang(canvas, folds, width));
   }

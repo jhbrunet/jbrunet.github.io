@@ -21,7 +21,7 @@ import type { Locale } from './runStore';
  *   pattern: 'hex'                                   // a quiet honeycomb woven into the cloth
  *
  * Optional, beside `gate`: `backers`, the companies that help through this supporter. The first one is
- * printed large every time. The others follow it four at a time, a new four on every lap.
+ * printed large every time. The others follow it four at a time (two on a phone), new ones on every lap.
  *
  * Two entries make a loop of two gates. The blank "Your name here" gate lives in the hero, not in the run.
  */

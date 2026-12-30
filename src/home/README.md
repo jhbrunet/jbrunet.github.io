@@ -51,15 +51,21 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - `fall.ts` is the gate going down and coming up again: pole, cloth, pole, worked out as one system when the run loads
   (about 0.2 seconds, in small pieces) and kept as a table, so it can be shown at any moment. It needs nothing but
   `course.ts`, `gateArt.ts` and `world.ts`. The arm reaches the inside pole just after the boots are level with it
-  (`TOUCH` in `engine.ts`); the pole turns on its spring, slaps the snow after 0.09 seconds and is upright after 0.25,
-  4 degrees past it, then rests. **The cloth stays fastened to both poles**: the owner of the site wants that.
+  (`TOUCH` in `engine.ts`); the pole turns on its spring, slaps the snow after 0.085 seconds, lies
+  there for 0.055 (half a beat of its own whip, `LIES`) while the racer moves on, and is upright after 0.27, 7 degrees
+  past it, then rests. **The cloth stays fastened to both poles**: the owner of the site wants that.
   - From the film (240 pictures a second): when and how fast the pole goes down, that its tip whips nine times a second,
-    that the cloth folds along the diagonal, and that the outside pole is tugged about 5 degrees and swings back.
+    that the cloth folds along the diagonal, and that the outside pole is tugged about 5 degrees (here 9) and swings back.
   - From the FIS rules for flex poles and gate panels: 1.8 m of pole, 250 g a metre, one hinge at the snow, the
     strength of its spring, a panel of 75 by 50 cm.
-  - Estimated, for the film does not show it: the slap, how hard the pole bounces (`BOUNCE`), the way up, and the
-    sleeves that slide along the poles (`SLIDE`). They take up the longer way between the poles while one is down, and
+  - Estimated, for the film does not show it: the slap, how long the pole lies, how hard it bounces (`BOUNCE`), the way
+    up, and the sleeves that slide along the poles (`SLIDE`). They take up the longer way between the poles while one is down, and
     fly up as the pole springs back. That is also what keeps the racer's head free: look at it before changing them.
+- The pole comes up between the camera and the racer, so for five or six pictures it crosses them. That is where a real
+  follow camera is, not a fault of the pole: another way to fall does not change it. Only a longer rest would, and then
+  the gate is behind the camera before the pole stands. On a phone the camera waits a little for it (`STAY` in `camera.ts`).
+- A club's backers are printed four at a time under the first one, and two at a time on a phone (`WIDE` and `PHONE` in
+  `gateArt.ts`), so that each name can be read there. All 16 have had their turn after 18 seconds, on a phone after 36.
 - Once the gate is passed (`LETGO` in `engine.ts`) poles and cloth are drawn over the racer, at several moments between
   two pictures, so that they are smeared as the camera's shutter would.
 - `PACE` in `course.ts` is the speed ramp: 0.41 of real speed at the gate, real speed in between, one turn in 2.25
