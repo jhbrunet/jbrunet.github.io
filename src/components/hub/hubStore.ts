@@ -36,7 +36,6 @@ export interface TargetPrefill {
   penalty: number;
   run1Display?: string;
   targetPts?: number;
-  nonce: number;
 }
 
 export const DEFAULT_PENALTY_ROWS: ManualCompetitorRow[] = [
@@ -46,6 +45,10 @@ export const DEFAULT_PENALTY_ROWS: ManualCompetitorRow[] = [
   { bib: '4', name: 'RACER D', list_points: '31.40', time_display: '1:44.12', status: 'QLF' },
   { bib: '5', name: 'RACER E', list_points: '35.90', time_display: '1:44.95', status: 'QLF' },
 ];
+
+/** FIS season by its end year; it runs from 1 July to 30 June. */
+export const CURRENT_SEASON = 2027;
+export const CURRENT_SEASON_START_ISO = `${CURRENT_SEASON - 1}-07-01`;
 
 const LS_PINNED_KEY = 'jb_hub_pinned_v1';
 const LS_MY_FIS_KEY = 'jb_hub_my_fis_v1';
@@ -104,7 +107,6 @@ interface HubStoreState {
 
   // LIVE Board State (preserved across mode switches)
   liveDate: string;
-  liveFisOnly: boolean;
   liveFilter: LiveFilter;
   liveDiscipline: LiveDisciplineFilter;
   liveGender: LiveGenderFilter;
@@ -132,7 +134,6 @@ interface HubStoreState {
 
   // CALC Suite State (preserved across mode switches)
   calcSubTab: CalcSubTab;
-  prefillTarget: TargetPrefill | null;
   targetDisc: string;
   leaderTime: string;
   targetPenalty: string;
@@ -143,6 +144,7 @@ interface HubStoreState {
   simSeason: number;
   simScores: number[];
   simCurrentPts: string;
+  simHasBase: boolean;
   simReverseTarget: string;
   simAthleteLabel: string | null;
 
@@ -174,8 +176,6 @@ interface HubStoreState {
 
   // Actions — LIVE
   setLiveDate: (date: string) => void;
-  setLiveFisOnly: (fisOnly: boolean) => void;
-  toggleLiveFisOnly: () => void;
   setLiveFilter: (filter: LiveFilter) => void;
   setLiveDiscipline: (disc: LiveDisciplineFilter) => void;
   setLiveGender: (gender: LiveGenderFilter) => void;
@@ -202,15 +202,17 @@ interface HubStoreState {
     field: 'targetDisc' | 'leaderTime' | 'targetPenalty' | 'targetPts' | 'run1Time',
     value: string
   ) => void;
-  openTargetCalc: (params: Omit<TargetPrefill, 'nonce'>) => void;
+  openTargetCalc: (params: TargetPrefill) => void;
   setSimDisc: (disc: string) => void;
   setSimSeason: (season: number) => void;
   setSimScores: (scores: number[]) => void;
   setSimCurrentPts: (pts: string) => void;
+  setSimHasBase: (hasBase: boolean) => void;
   setSimReverseTarget: (target: string) => void;
   openListSimFromAthlete: (params: {
     discipline: string;
     currentPts: number | null;
+    hasBasePoints: boolean;
     results: number[];
     athleteName: string;
   }) => void;
@@ -236,6 +238,12 @@ interface HubStoreState {
   setH2hSearchOpen: (open: boolean) => void;
 }
 
+const NO_RACE_DATA = {
+  cachedRaceKey: null,
+  cachedLiveData: null,
+  cachedFisData: null,
+};
+
 export const useHubStore = create<HubStoreState>((set, get) => ({
   mode: 'LIVE',
   health: null,
@@ -246,7 +254,6 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   pinnedTokens: [],
 
   liveDate: getTodayIso(),
-  liveFisOnly: true,
   liveFilter: 'ALL',
   liveDiscipline: 'ALL',
   liveGender: 'ALL',
@@ -272,7 +279,6 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   selectedRacerKey: null,
 
   calcSubTab: 'TARGET',
-  prefillTarget: null,
   targetDisc: 'GS',
   leaderTime: '1:49.47',
   targetPenalty: '24.25',
@@ -280,16 +286,17 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   run1Time: '56.96',
 
   simDisc: 'GS',
-  simSeason: 2027,
+  simSeason: CURRENT_SEASON,
   simScores: [42.95, 54.35],
-  simCurrentPts: '',
-  simReverseTarget: '35.00',
+  simCurrentPts: '58.38',
+  simHasBase: true,
+  simReverseTarget: '45.00',
   simAthleteLabel: null,
 
   penDisc: 'GS',
   penGender: 'M',
   penCat: 'FIS',
-  penSeason: 2027,
+  penSeason: CURRENT_SEASON,
   penRows: DEFAULT_PENALTY_ROWS,
   penOut: null,
   penSourceLabel: null,
@@ -369,6 +376,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: nextSeason,
         raceCategoryOverride: nextCat,
+        ...(isSame ? {} : NO_RACE_DATA),
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -402,6 +410,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: nextSeason,
         raceCategoryOverride: nextCat,
+        ...(isSame ? {} : NO_RACE_DATA),
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -427,6 +436,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: null,
         raceCategoryOverride: null,
+        ...(isSame ? {} : NO_RACE_DATA),
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -450,6 +460,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
             },
         raceSeasonOverride: null,
         raceCategoryOverride: null,
+        ...(isSame ? {} : NO_RACE_DATA),
         selectedRacerKey: isSame ? cur.selectedRacerKey : null,
         raceSearch: isSame ? cur.raceSearch : '',
         raceStatusFilter: isSame ? cur.raceStatusFilter : 'ALL',
@@ -500,8 +511,6 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
   },
 
   setLiveDate: (liveDate) => set({ liveDate }),
-  setLiveFisOnly: (liveFisOnly) => set({ liveFisOnly }),
-  toggleLiveFisOnly: () => set((s) => ({ liveFisOnly: !s.liveFisOnly })),
   setLiveFilter: (liveFilter) => set({ liveFilter }),
   setLiveDiscipline: (liveDiscipline) => set({ liveDiscipline }),
   setLiveGender: (liveGender) => set({ liveGender }),
@@ -530,6 +539,7 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
       selectedRace: sel,
       raceSeasonOverride: opts?.season !== undefined ? opts.season : null,
       raceCategoryOverride: opts?.category !== undefined ? opts.category : null,
+      ...(isSame ? {} : NO_RACE_DATA),
       selectedRacerKey: isSame ? get().selectedRacerKey : null,
       raceSearch: isSame ? get().raceSearch : '',
       raceStatusFilter: isSame ? get().raceStatusFilter : 'ALL',
@@ -636,23 +646,34 @@ export const useHubStore = create<HubStoreState>((set, get) => ({
           : state.targetPts,
       run1Time:
         params.run1Display !== undefined ? params.run1Display : state.run1Time,
-      prefillTarget: { ...params, nonce: Date.now() },
       calcSubTab: 'TARGET',
       mode: 'CALC',
     });
   },
 
-  setSimDisc: (simDisc) => set({ simDisc }),
+  // List points belong to one discipline, so they do not carry over to another
+  setSimDisc: (simDisc) =>
+    set((s) =>
+      s.simDisc === simDisc ? {} : { simDisc, simCurrentPts: '', simAthleteLabel: null }
+    ),
   setSimSeason: (simSeason) => set({ simSeason }),
   setSimScores: (simScores) => set({ simScores }),
   setSimCurrentPts: (simCurrentPts) => set({ simCurrentPts }),
+  setSimHasBase: (simHasBase) => set({ simHasBase }),
   setSimReverseTarget: (simReverseTarget) => set({ simReverseTarget }),
-  openListSimFromAthlete: ({ discipline, currentPts, results, athleteName }) => {
+  openListSimFromAthlete: ({
+    discipline,
+    currentPts,
+    hasBasePoints,
+    results,
+    athleteName,
+  }) => {
     set({
       simDisc: discipline,
-      simSeason: 2027,
-      simScores: results.length > 0 ? results : [42.95, 54.35],
+      simSeason: CURRENT_SEASON,
+      simScores: results,
       simCurrentPts: currentPts !== null ? currentPts.toFixed(2) : '',
+      simHasBase: hasBasePoints,
       simReverseTarget:
         currentPts !== null
           ? Math.max(5, Number((currentPts - 5).toFixed(2))).toFixed(2)

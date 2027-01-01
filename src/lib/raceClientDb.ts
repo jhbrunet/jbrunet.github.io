@@ -1,7 +1,9 @@
 import type { FisRaceResponse, LiveRaceResponse } from '@/components/hub/types';
 
-const DB_NAME = 'jbrunet_timing_hub_db_v1';
-const DB_VERSION = 2;
+const DB_NAME = 'jbrunet_timing_hub_db_v2';
+/** Could hold club and youth races saved before the Timing Room became FIS and CJP only. */
+const RETIRED_DB_NAME = 'jbrunet_timing_hub_db_v1';
+const DB_VERSION = 1;
 const STORE_LIVE = 'live_races';
 const STORE_FIS = 'fis_races';
 const MAX_LIVE_ENTRIES = 60;
@@ -33,6 +35,7 @@ function openDb(): Promise<IDBDatabase | null> {
 
   dbPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
+      window.indexedDB.deleteDatabase(RETIRED_DB_NAME);
       const req = window.indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;

@@ -15,9 +15,11 @@ _REPO_ROOT = str(Path(__file__).resolve().parent.parent)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from api.hub.coverage import sweep_stored_races
 from api.hub.ficr_client import fetch_ficr_race
 from api.hub.fis_client import (
     NotFoundError,
+    RaceNotCoveredError,
     UpstreamError,
     UpstreamRateLimitError,
     fetch_athlete_detail,
@@ -67,6 +69,14 @@ app = FastAPI(
     docs_url="/api/hub/docs",
     openapi_url="/api/hub/openapi.json",
 )
+
+
+@app.exception_handler(RaceNotCoveredError)
+async def _race_not_covered_handler(_request: Request, exc: RaceNotCoveredError) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={"ok": False, "error": "race_not_covered", "detail": str(exc)},
+    )
 
 
 @app.exception_handler(NotFoundError)
@@ -190,6 +200,7 @@ def hub_health() -> HealthResponse:
     idx = get_bulk_index()
     hdr = idx.header
     fis_status = "ok" if idx.source != "fallback_embedded" else "degraded"
+    sweep = sweep_stored_races()
     db_stats = race_db.get_stats()
     rg_stats = rate_guard.snapshot_stats()
     return HealthResponse(
@@ -223,6 +234,8 @@ def hub_health() -> HealthResponse:
             upstream_requests=rg_stats["upstream_requests"],
             coalesced_requests=rg_stats["coalesced_requests"],
             db_routed_hits=rg_stats["db_routed_hits"],
+            sweep_state=sweep["state"],
+            sweep_deleted=sweep["deleted"],
         ),
     )
 
@@ -423,6 +436,7 @@ def hub_calc_list_sim(req: ListSimRequest) -> ListSimResponse:
         results=req.results,
         current_list_points=req.current_list_points,
         base_list_points=req.base_list_points,
+        has_base_points=req.has_base_points,
     )
     return ListSimResponse(**out)
 

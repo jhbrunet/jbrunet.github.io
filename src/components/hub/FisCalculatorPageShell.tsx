@@ -4,15 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRunStore, type Locale } from '@/data/runStore';
 import { CALC_GUIDE_COPY } from '@/data/seoData';
-import { computeRacePointsLocal } from '@/lib/fisMathClient';
+import { computeRacePointsLocal, parseTypedTimeToMs } from '@/lib/fisMathClient';
 import {
   formatDecimal,
   formatTimeDisplayLocale,
   parseLocaleNumber,
 } from '@/lib/formatLocale';
 import { CalcSuite } from './CalcSuite';
-import { HUB_COPY } from './hubCopy';
+import { FisListBadge } from './FisListBadge';
 import { useHubStore } from './hubStore';
+import { TimeInput } from './TimeInput';
 import type { HealthResponse } from './types';
 
 interface FisCalculatorPageShellProps {
@@ -31,18 +32,20 @@ const QUICK_COPY = {
     racePtsLabel: 'RACE PTS',
     totalPtsLabel: 'TOTAL FIS SCORE',
     diffLabel: 'GAP',
-    invalidMsg: 'Enter valid times (e.g. 1:40.00 or 52.34) and penalty ≥ 0.',
+    invalidMsg: 'Enter both times (14000 or 1:40.00) and a penalty of 0 or more.',
+    fasterMsg: 'Your time is faster than the winner’s. Check both times.',
   },
   fr: {
     kicker: 'CALCUL INSTANTANÉ · P = ((Tx / T0) − 1) × F + PÉNALITÉ',
     discLabel: 'DISCIPLINE',
-    leaderLabel: 'TEMPS VAINQUEUR (T0)',
+    leaderLabel: 'VAINQUEUR (T0)',
     racerLabel: 'VOTRE TEMPS (Tx)',
     penaltyLabel: 'PÉNALITÉ COURSE',
     racePtsLabel: 'PTS COURSE',
     totalPtsLabel: 'SCORE FIS TOTAL',
     diffLabel: 'ÉCART',
-    invalidMsg: 'Entrez des temps valides (ex. 1:40,00 ou 52,34) et une pénalité ≥ 0.',
+    invalidMsg: 'Entrez les deux temps (14000 ou 1:40,00) et une pénalité de 0 ou plus.',
+    fasterMsg: 'Votre temps est plus rapide que celui du vainqueur. Vérifiez les deux temps.',
   },
 } as const;
 
@@ -51,11 +54,9 @@ export function FisCalculatorPageShell({
 }: FisCalculatorPageShellProps) {
   const setLocale = useRunStore((s) => s.setLocale);
   const health = useHubStore((s) => s.health);
-  const healthErr = useHubStore((s) => s.healthErr);
   const setHealth = useHubStore((s) => s.setHealth);
 
   const copy = CALC_GUIDE_COPY[routeLocale];
-  const hubCopy = HUB_COPY[routeLocale];
   const qc = QUICK_COPY[routeLocale];
 
   const [quickDisc, setQuickDisc] = useState<string>('GS');
@@ -73,6 +74,10 @@ export function FisCalculatorPageShell({
       penalty: pen,
     });
   }, [quickDisc, quickLeader, quickRacer, quickPenalty]);
+
+  const isFasterThanWinner =
+    (parseTypedTimeToMs(quickRacer) ?? Infinity) <
+    (parseTypedTimeToMs(quickLeader) ?? 0);
 
   // Align client shell chrome (TimingRail) with the route's canonical SSR language
   useEffect(() => {
@@ -100,20 +105,6 @@ export function FisCalculatorPageShell({
     };
   }, [health, setHealth]);
 
-  const isDegraded = Boolean(
-    health?.upstream_sources &&
-      (health.upstream_sources.live_timing !== 'ok' ||
-        health.upstream_sources.fis_ski !== 'ok')
-  );
-
-  const healthToneClass = healthErr
-    ? 'is-danger'
-    : isDegraded
-    ? 'is-warning'
-    : health
-    ? 'is-positive'
-    : '';
-
   return (
     <div className="hub-container hub-cockpit fis-calc-page">
       <header className="hub-header hub-cockpit-header fis-calc-header">
@@ -131,18 +122,7 @@ export function FisCalculatorPageShell({
               {copy.switchLocaleLabel}
             </Link>
 
-            <span className={`hub-health-pill ${healthToneClass}`}>
-              <span className="hub-status-sq" aria-hidden="true" />
-              <span className="hub-health-text">
-                {health
-                  ? `${health.fis_list.list_name}${
-                      isDegraded ? ` · ${hubCopy.degradedTag}` : ''
-                    }`
-                  : healthErr
-                  ? hubCopy.listOffline
-                  : hubCopy.listLoading}
-              </span>
-            </span>
+            <FisListBadge locale={routeLocale} />
           </div>
         </div>
 
@@ -199,23 +179,22 @@ export function FisCalculatorPageShell({
 
           <label className="fis-quick-field">
             <span className="hub-field-label">{qc.leaderLabel}</span>
-            <input
-              type="text"
-              inputMode="decimal"
+            <TimeInput
+              locale={routeLocale}
               className="hub-input tabular-nums"
               value={quickLeader}
-              onChange={(e) => setQuickLeader(e.target.value)}
+              onChange={setQuickLeader}
             />
           </label>
 
           <label className="fis-quick-field">
             <span className="hub-field-label">{qc.racerLabel}</span>
-            <input
-              type="text"
-              inputMode="decimal"
+            <TimeInput
+              locale={routeLocale}
               className="hub-input tabular-nums"
               value={quickRacer}
-              onChange={(e) => setQuickRacer(e.target.value)}
+              onChange={setQuickRacer}
+              hint=""
             />
           </label>
 
@@ -231,7 +210,7 @@ export function FisCalculatorPageShell({
           </label>
         </div>
 
-        {quickOut ? (
+        {quickOut && !isFasterThanWinner ? (
           <div className="fis-quick-readout tabular-nums" aria-live="polite">
             <div className="fis-quick-metric">
               <span className="hub-field-label">{qc.diffLabel}</span>
@@ -253,7 +232,9 @@ export function FisCalculatorPageShell({
             </div>
           </div>
         ) : (
-          <p className="fis-quick-error">{qc.invalidMsg}</p>
+          <p className="fis-quick-error" role="status">
+            {isFasterThanWinner ? qc.fasterMsg : qc.invalidMsg}
+          </p>
         )}
       </section>
 

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import urllib.request
 
 from api.hub.cache import shared_cache
 from api.hub.fis_client import NotFoundError, UpstreamError
+from api.hub.race_db import race_db
 from api.index import app
 
 
@@ -154,7 +156,10 @@ class TestApiEndpointsASGI(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertTrue(all_data["sources"]["live_timing_ok"])
             self.assertTrue(all_data["sources"]["fis_calendar_ok"])
-            self.assertGreater(all_data["count"], 30)
+            # The fixture day has 30+ races; only FIS and CJP ones are listed
+            self.assertGreaterEqual(all_data["count"], 5)
+            self.assertFalse({r["source_type"] for r in all_data["races"]} & {"C2", "N"})
+            self.assertFalse([r["name"] for r in all_data["races"] if re.search(r"U1\d|WHISTLER CUP", r["name"], re.I)])
 
             status2, _, fis_data = call_asgi("GET", "/api/hub/races", "date=2026-04-11&fis_only=true")
             self.assertEqual(status2, 200)
@@ -329,7 +334,6 @@ class TestApiEndpointsASGI(unittest.TestCase):
 
     def test_08_live_delta_polling_and_cold_fallback(self) -> None:
         from api.hub.live_sync import set_sync_clock
-        from api.hub.race_db import race_db
 
         sim_clock = [1796587200.0]  # 2026-12-06 UTC
 
@@ -370,7 +374,7 @@ class TestApiEndpointsASGI(unittest.TestCase):
             # 2. Active live race exercises cold m>0 fallback, 45-byte heartbeat delta,
             #    SQLite warm reuse across memory clear, and partial racer finish delta
             live_309 = (FIXTURES / "aj_309223.txt").read_bytes().replace(
-                b"=794867214.33868=N=30|", b"=794867214.33868=Y=5|", 1
+                b"=794867214.33868=N=30|", b"=794867214.33868=Y=5|hFCODE=0484|", 1
             )
             live_urls: List[str] = []
 
@@ -419,7 +423,7 @@ class TestApiEndpointsASGI(unittest.TestCase):
 
             # 3. Live On Course elapsed time advances across heartbeat & recalculates on finish delta
             live_base = (
-                b"1=0=1000.0=Y=5|clearC|hNR=0|hN=U=LIVE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                b"1=0=1000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=LIVE SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
                 b"hST=12/6/2026 10:00 AM|hHT=0|hE|"
                 b"b=1|m=LEADER, One|t=CAN|fp=2500|r1=50.00=50000|r2=50.00=50000|tt=1:40.00|"
                 b"b=2|m=SECOND, Two|t=CAN|fp=3000|r1=50.50=50500|r2=50.50=50500|tt=1:41.00|"
@@ -481,123 +485,35 @@ class TestApiEndpointsASGI(unittest.TestCase):
         finally:
             set_sync_clock(time.time)
 
-    def test_09_c2_and_n_routing_and_deltas(self) -> None:
-        from api.hub.live_sync import set_sync_clock
-
-        sim_clock = [1796587200.0]
+    def test_09_club_and_nastar_races_are_refused_and_never_stored(self) -> None:
         fetched_urls: List[str] = []
-        c2_live_bytes = (FIXTURES / "aj_club_304208.txt").read_bytes().replace(b"=N=30|", b"=Y=5|", 1)
-        n_live_bytes = (FIXTURES / "aj_nastar_309135.txt").read_bytes().replace(b"=N=30|", b"=Y=5|", 1)
 
-        def _c2_n_router(url: str, **kwargs: Any) -> bytes:
+        def _router(url: str, **kwargs: Any) -> bytes:
             fetched_urls.append(url)
-            if "aj_club2020.php?r=994208&m=0.0" in url:
-                return c2_live_bytes
-            if "aj_club2020.php?r=994208&m=" in url:
-                return (
-                    b"1=771104984.0=794897081.88=Y=5|"
-                    b"hN=C2=Ski the North 2026|hE|"
-                    b"*=R|I=wnRzw|r=0=25.00|r=1=25.00|f=50.00|endR|"
-                )
-            if "aj_nastarrace.php?r=999135&m=0.0" in url:
-                return n_live_bytes
-            if "aj_nastarrace.php?r=999135&m=" in url:
-                return (
-                    b"1=777294746.7=794897082.66=Y=5|"
-                    b"r=xx999|b=9999|n=FAST NASTAR|c=50|d=A|h=Jay VT|endC|"
-                    b"*=R|x=xx999|y=O=19.50=19.50=P=Y|endR|"
-                )
             if "aj_race.php?r=304208" in url:
-                # Simulates real aj_race.php missing *=R / *=CD for C2 race
                 return (
                     b"1=0=794897158.43=N=30|hNR=0|hN=C2=Ski the North 2026|"
                     b"hT=Dual Course=Combined|hC=Canada=BC|hR=Troll Resort|hST=2/14/2026 9:45 AM|"
-                    b"hID=304208|hE|*=C|I=wnRzw|b=111|n=Teslin WONG|c=U12|t=SSSC|endC|"
+                    b"hID=304208|hE|*=C|I=wnRzw|b=111|n=RACER|c=U12|t=SSSC|endC|"
                 )
             return self._fixture_router(url, **kwargs)
 
-        set_sync_clock(lambda: sim_clock[0])
-        try:
-            with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=_c2_n_router), mock.patch(
-                "api.hub.fis_client.fetch_url_bytes", side_effect=_c2_n_router
-            ):
-                # 1. Explicit source_type=C2 routes directly to aj_club2020.php & handles live m>0 delta
-                st_c2, _, d_c2 = call_asgi("GET", "/api/hub/races/994208/live", "source_type=C2")
-                self.assertEqual(st_c2, 200)
-                self.assertEqual(d_c2["source_type"], "C2")
-                self.assertEqual(d_c2["penalty"]["status"], "NON_FIS")
-                self.assertEqual(len(d_c2["racers"]), 117)
-                self.assertTrue(any("aj_club2020.php?r=994208&m=0.0" in u for u in fetched_urls))
+        with mock.patch("api.hub.live_timing.fetch_url_bytes", side_effect=_router), mock.patch(
+            "api.hub.fis_client.fetch_url_bytes", side_effect=_router
+        ):
+            # Known club source: refused without asking live-timing.com for the racers
+            for lt_id, src in ((304208, "C2"), (309135, "N")):
+                status, headers, data = call_asgi("GET", f"/api/hub/races/{lt_id}/live", f"source_type={src}")
+                self.assertEqual((status, data["error"]), (404, "race_not_covered"))
+                self.assertEqual(headers.get("cache-control"), "no-store")
+            self.assertEqual(fetched_urls, [])
 
-                # C2 delta even without repeating source_type param (remembers C2 from DB!)
-                sim_clock[0] += 10.0
-                st_c2d, _, d_c2d = call_asgi("GET", "/api/hub/races/994208/live", "m=771104984.0")
-                self.assertEqual(st_c2d, 200)
-                self.assertTrue(d_c2d["is_delta"])
-                self.assertEqual(d_c2d["source_type"], "C2")
-                self.assertEqual(len(d_c2d["racers"]), 117)
-                wn = next(r for r in d_c2d["racers"] if r["bib"] == 111)
-                self.assertEqual(wn["rank"], 1)
-                self.assertEqual(wn["total_ms"], 50000)
+            # Unknown race: refused from the feed header
+            status, _, data = call_asgi("GET", "/api/hub/races/304208/live")
+            self.assertEqual((status, data["error"]), (404, "race_not_covered"))
 
-                # Live NASTAR delta preserves all 325 + adds new racer
-                st_nl, _, d_nl = call_asgi("GET", "/api/hub/races/999135/live", "source_type=N")
-                self.assertEqual(st_nl, 200)
-                self.assertEqual(len(d_nl["racers"]), 325)
-                sim_clock[0] += 10.0
-                st_nld, _, d_nld = call_asgi("GET", "/api/hub/races/999135/live", "m=777294746.7")
-                self.assertEqual(st_nld, 200)
-                self.assertTrue(d_nld["is_delta"])
-                self.assertEqual(d_nld["source_type"], "N")
-                self.assertEqual(len(d_nld["racers"]), 326)
-                fast = next(r for r in d_nld["racers"] if r["bib"] == 9999)
-                self.assertEqual(fast["rank"], 1)
-                self.assertEqual(fast["total_ms"], 19500)
-
-                # 2. Daily race summary auto-lookup routes C2 (304920) & N (309135) without source_type,
-                #    and completed archived races finalize in DB so repeat requests make 0 upstream calls
-                fetched_urls.clear()
-                st_day, _, _ = call_asgi("GET", "/api/hub/races", "date=2026-04-11&fis_only=false")
-                self.assertEqual(st_day, 200)
-
-                st_304920, _, d_304920 = call_asgi("GET", "/api/hub/races/304920/live")
-                self.assertEqual(st_304920, 200)
-                self.assertEqual(d_304920["source_type"], "C2")
-                self.assertTrue(any("aj_club2020.php?r=304920" in u for u in fetched_urls))
-                self.assertFalse(any("aj_race.php?r=304920" in u for u in fetched_urls))
-
-                st_n, _, d_n = call_asgi("GET", "/api/hub/races/309135/live")
-                self.assertEqual(st_n, 200)
-                self.assertEqual(d_n["source_type"], "N")
-                self.assertEqual(len(d_n["racers"]), 325)
-                self.assertTrue(d_n["sync"]["is_finalized"])
-                self.assertTrue(any("aj_nastarrace.php?r=309135" in u for u in fetched_urls))
-                self.assertFalse(any("aj_race.php?r=309135" in u for u in fetched_urls))
-
-                # Repeat call on finalized NASTAR 309135 -> 0 upstream calls!
-                cnt_before = len(fetched_urls)
-                st_n2, _, d_n2 = call_asgi("GET", "/api/hub/races/309135/live", "m=777294746.7")
-                self.assertEqual(st_n2, 200)
-                self.assertEqual(len(fetched_urls), cnt_before)
-                self.assertEqual(d_n2["sync"]["source"], "database_final")
-
-                # 3. Auto-upgrade from aj_race.php -> aj_club2020.php on completely cold C2 request
-                shared_cache.clear(clear_disk=True)
-                shared_cache.set_bytes(
-                    "alfp2027f_zip",
-                    (FIXTURES / "ALFP2027F.zip").read_bytes(),
-                    ttl_seconds=3600,
-                    persist_tmp=True,
-                )
-                fetched_urls.clear()
-                st_auto, _, d_auto = call_asgi("GET", "/api/hub/races/304208/live")
-                self.assertEqual(st_auto, 200)
-                self.assertEqual(d_auto["source_type"], "C2")
-                self.assertGreater(d_auto["penalty"]["finishers_count"], 50)
-                self.assertTrue(any("aj_race.php?r=304208" in u for u in fetched_urls))
-                self.assertTrue(any("aj_club2020.php?r=304208" in u for u in fetched_urls))
-        finally:
-            set_sync_clock(time.time)
+        self.assertIsNone(race_db.find_race_any_source(304208))
+        self.assertIsNone(race_db.find_race_any_source(309135))
 
     def test_10_m2_contract_and_regression_fixes(self) -> None:
         # 1. GET /api/hub/health includes upstream_sources dict

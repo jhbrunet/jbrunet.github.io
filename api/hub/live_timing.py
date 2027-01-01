@@ -32,6 +32,7 @@ from api.hub.fis_math import (
     get_discipline_params,
     infer_category_from_race_text,
     is_fis_points_race,
+    is_hub_race,
     normalize_category,
     normalize_discipline,
     parse_time_to_ms,
@@ -761,11 +762,12 @@ def _probe_aj_race_zone_status(
 
 
 def _filter_and_annotate_board(board: Dict[str, Any], fis_only: bool) -> Dict[str, Any]:
+    """Keep the races the site covers: FIS races, plus CJP unless `fis_only` asks for scoring races."""
     races_raw = board.get("races") or []
     filtered: List[Dict[str, Any]] = []
     for r in races_raw:
         fis_eligible = is_fis_points_race(r)
-        if fis_only and not fis_eligible:
+        if not (fis_eligible or (is_hub_race(r) and not fis_only)):
             continue
         item = dict(r)
         item["is_fis_points_race"] = fis_eligible
@@ -1016,6 +1018,7 @@ def fetch_races_for_date(
                 for r in lt_races
                 if r.get("lt_id") is not None
                 and r.get("source_type") in ("U", "C")
+                and is_hub_race(r)
                 and r.get("zone_status") in ("R", "L")
                 and "cancel" not in (r.get("message") or "").strip().lower()
                 and not _has_final_results_report(r.get("pdf_reports") or [])
@@ -3189,8 +3192,8 @@ def fetch_live_race(
     compact: bool = False,
 ) -> Dict[str, Any]:
     """
-    Fetch & intelligently sync live-timing.com race stream across U/C (aj_race.php),
-    C2 (aj_club2020.php), and N (aj_nastarrace.php) backed by persistent race_db:
+    Fetch & intelligently sync live-timing.com U/C race streams (aj_race.php) backed by
+    persistent race_db. FIS races and CJP only: others raise RaceNotCoveredError.
     - Finished/finalized races pull 100% from DB with zero upstream calls.
     - Active races route already-finished athletes through DB, updating only active/changed
       athletes & shifted derived fields (diffs, ranks, points), with singleflight coalescing,

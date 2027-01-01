@@ -417,7 +417,7 @@ class TestRealFixturesAndParsers(unittest.TestCase):
                 self.assertEqual(shared_cache.get_json("isolation_test")["items"], [1, 2])
 
                 base_bytes = (
-                    b"1=0=100.0=Y=5|clearC|hNR=0|hN=U=CONC SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                    b"1=0=100.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=CONC SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
                     b"hST=11/15/2026 10:00 AM|hE|"
                     b"b=1|m=ONE, A|t=CAN|fp=2500|r1=50.00=50000|r2=0=0|"
                     b"b=2|m=TWO, B|t=CAN|fp=3000|r1=50.50=50500|r2=0=0|"
@@ -756,22 +756,22 @@ class TestRealFixturesAndParsers(unittest.TestCase):
             gc.collect()
             self.assertEqual(len(c._key_locks), 0)
 
-        # 2. Concurrent cold-start get_bulk_index downloads ALFP2027F.zip ONLY ONCE
+        # 2. Concurrent cold-start get_bulk_index downloads the FIS list ONLY ONCE
         zip_bytes = (FIXTURES / "ALFP2027F.zip").read_bytes()
         call_count = 0
 
-        def _slow_fetch(*_a: Any, **_kw: Any) -> bytes:
+        def _slow_download(*_a: Any, **_kw: Any) -> Any:
             nonlocal call_count
             call_count += 1
             time.sleep(0.05)
-            return zip_bytes
+            return zip_bytes, parse_alfp_zip_bytes(zip_bytes, source="remote_zip")
 
         with tempfile.TemporaryDirectory(prefix="hub_bulk_lock_") as tdir:
             orig_dir = shared_cache.cache_dir
             shared_cache.cache_dir = Path(tdir)
             shared_cache.clear(clear_disk=True)
             try:
-                with mock.patch("api.hub.fis_client.fetch_url_bytes", side_effect=_slow_fetch):
+                with mock.patch("api.hub.fis_client.download_current_fis_list", side_effect=_slow_download):
                     with ThreadPoolExecutor(max_workers=4) as ex:
                         results = list(ex.map(lambda _: get_bulk_index(allow_network=True), range(4)))
                 self.assertEqual(call_count, 1)
@@ -793,7 +793,7 @@ class TestRealFixturesAndParsers(unittest.TestCase):
 
         # 1. UTC rollover: yesterday (today - 1 day) is still eligible for LIVE in parse_daily_races
         yest_stream = (
-            f"MS=1000.0~hMS=950.0|hN=U=EVENING WEST COAST SL|hT=Slalom=Men|hC=CAN=BC|hR=Whistler|"
+            f"MS=1000.0~hMS=950.0|hFCODE=9990|hN=U=EVENING WEST COAST SL|hT=Slalom=Men|hC=CAN=BC|hR=Whistler|"
             f"hST={yesterday.month}/{yesterday.day}/{yesterday.year} 4:30 PM|hID=600001|hE|hZ=R|~"
         ).encode("utf-8")
         _, yest_races = parse_daily_races(yest_stream, date_str=yesterday.isoformat(), today=today)
@@ -803,45 +803,45 @@ class TestRealFixturesAndParsers(unittest.TestCase):
         daily_stream = (
             "MS=5000.0~"
             # 600101: Run 1 done, Run 2 NOT started yet, only Run 1 Results + Run 2 Start List PDFs
-            f"hMS=1000.0|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|hST={today_us} 9:30 AM|"
+            f"hMS=1000.0|hFCODE=9990|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|hST={today_us} 9:30 AM|"
             "hID=600101|hP=pdf=Run 1 Results|hP=pdf=Run 2 Start List|hE|hZ=R|~"
             # 600102: Run 2 in progress (not done yet), brief hold > 180s
-            f"hMS=4500.0|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|hST={today_us} 10:00 AM|"
+            f"hMS=4500.0|hFCODE=9990|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|hST={today_us} 10:00 AM|"
             "hID=600102|hE|hZ=R|~"
             # 600103: Run 1 not started yet (start list only)
-            f"hMS=1000.0|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|hST={today_us} 11:00 AM|"
+            f"hMS=1000.0|hFCODE=9990|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|hST={today_us} 11:00 AM|"
             "hID=600103|hE|hZ=R|~"
             # 600104: Genuinely finished 2-run race (no PDFs yet, all Run 2 complete)
-            f"hMS=1000.0|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|hST={today_us} 8:30 AM|"
+            f"hMS=1000.0|hFCODE=9990|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|hST={today_us} 8:30 AM|"
             "hID=600104|hE|hZ=R|~"
             # 600105: Already has final Race Results PDF -> never probed, stays 'R'
-            f"hMS=1000.0|hN=U=FINAL PDF SL|hT=Slalom=Men|hC=CAN=BC|hR=Panorama|hST={today_us} 8:00 AM|"
+            f"hMS=1000.0|hFCODE=9990|hN=U=FINAL PDF SL|hT=Slalom=Men|hC=CAN=BC|hR=Panorama|hST={today_us} 8:00 AM|"
             "hID=600105|hP=pdf=Race Results|hE|hZ=R|~"
         ).encode("utf-8")
 
         aj_600101_intermission = (
-            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
+            f"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=INTERMISSION GS|hT=Giant Slalom=Men|hC=CAN=QC|hR=MSA|"
             f"hST={today_us} 9:30 AM|hE|"
             "b=1|m=ONE, Fast|t=CAN|fp=2500|r1=52.10=52100|r2=0=0|tt=52.10|"
             "b=2|m=TWO, Mid|t=CAN|fp=3000|r1=52.80=52800|r2=0=0|tt=52.80|endC|"
         ).encode("iso-8859-1")
 
         aj_600102_run2_partial = (
-            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|"
+            f"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=RUN2 IN PROGRESS SL|hT=Slalom=Women|hC=CAN=QC|hR=MSA|"
             f"hST={today_us} 10:00 AM|hE|"
             "b=1|m=LEADER, RunOne|t=CAN|fp=2000|r1=48.00=48000|r2=0=0|"
             "b=2|m=SECOND, Done|t=CAN|fp=2500|r1=49.00=49000|r2=48.50=48500|tt=1:37.50|endC|"
         ).encode("iso-8859-1")
 
         aj_600103_startlist = (
-            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|"
+            f"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=START LIST ONLY SL|hT=Slalom=Men|hC=USA=VT|hR=Stowe|"
             f"hST={today_us} 11:00 AM|hE|"
             "b=1|m=WAIT, One|t=USA|fp=2500|r1=0=0|r2=0=0|"
             "b=2|m=WAIT, Two|t=USA|fp=3000|r1=0=0|r2=0=0|endC|"
         ).encode("iso-8859-1")
 
         aj_600104_finished = (
-            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|"
+            f"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=FINISHED GS|hT=Giant Slalom=Women|hC=CAN=AB|hR=Nakiska|"
             f"hST={today_us} 8:30 AM|hE|"
             "b=1|m=WIN, One|t=CAN|fp=2500|r1=50.00=50000|r2=50.10=50100|tt=1:40.10|"
             "b=2|m=TWO, Done|t=CAN|fp=3000|r1=50.50=50500|r2=DNF=2147483617|endC|"
@@ -900,7 +900,7 @@ class TestRealFixturesAndParsers(unittest.TestCase):
             for i in range(31, 36)
         ]
         top30_cut_stream = (
-            f"1=0=5000.0=N=30|clearC|hNR=0|hN=U=WC TOP30 SL|hT=Slalom=Men|hC=AUT=|hR=Kitz|hST={today_us} 10:00 AM|hE|"
+            f"1=0=5000.0=N=30|clearC|hNR=0|hFCODE=9990|hN=U=WC TOP30 SL|hT=Slalom=Men|hC=AUT=|hR=Kitz|hST={today_us} 10:00 AM|hE|"
             + "".join(top30_blocks)
             + "endC|"
         ).encode("iso-8859-1")
@@ -977,12 +977,12 @@ class TestRealFixturesAndParsers(unittest.TestCase):
             try:
                 seen_urls: list[str] = []
                 base_t0 = (
-                    b"1=0=1000.0=Y=5|clearC|hNR=0|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                    b"1=0=1000.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
                     b"hST=11/15/2026 10:00 AM|hE|"
                     b"b=1|m=ONE, A|t=CAN|ms=995.0|fp=2500|r1=On Course=2147483500|r2=0=0|endC|"
                 )
                 full_t20 = (
-                    b"1=0=1020.0=Y=5|clearC|hNR=0|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
+                    b"1=0=1020.0=Y=5|clearC|hNR=0|hFCODE=9990|hN=U=DRIFT SL|hT=Slalom=Men|hC=CAN=QC|hR=MSA|"
                     b"hST=11/15/2026 10:00 AM|hE|"
                     b"b=1|m=ONE, A|t=CAN|ms=1010.0|fp=2500|r1=50.00=50000|r2=0=0|"
                     b"b=2|m=TWO, B|t=CAN|ms=1018.0|fp=3000|r1=On Course=2147483500|r2=0=0|endC|"

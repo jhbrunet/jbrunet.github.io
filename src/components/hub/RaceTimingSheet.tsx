@@ -22,7 +22,7 @@ interface RaceTimingSheetProps {
   timeMode: TimeDisplayMode;
   mobileFiltersOpen: boolean;
   isLiveFeed: boolean;
-  isLiveSourceKind: boolean;
+  showRuleControls: boolean;
   isHiddenMode: boolean;
   isFisArchive: boolean;
   displayedSeason: number;
@@ -76,7 +76,7 @@ export function RaceTimingSheet({
   timeMode,
   mobileFiltersOpen,
   isLiveFeed,
-  isLiveSourceKind,
+  showRuleControls,
   isHiddenMode,
   isFisArchive,
   displayedSeason,
@@ -290,7 +290,7 @@ export function RaceTimingSheet({
               </div>
             </div>
 
-            {isLiveSourceKind && (
+            {showRuleControls && (
               <div className="hub-drawer-section hub-drawer-rules-section">
                 <div className="hub-drawer-rules-head">
                   <span className="hub-drawer-section-lbl">

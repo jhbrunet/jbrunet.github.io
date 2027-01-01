@@ -46,6 +46,9 @@ class TimingDbHealthInfo(BaseModel):
     upstream_requests: int = 0
     coalesced_requests: int = 0
     db_routed_hits: int = 0
+    # Clean-up of stored races the site does not cover: done, running, skipped or unavailable
+    sweep_state: str = "done"
+    sweep_deleted: int = 0
 
 
 class HealthResponse(BaseModel):
@@ -476,6 +479,7 @@ class ListSimRequest(BaseModel):
     results: List[float] = Field(default_factory=list)
     current_list_points: Optional[float] = None
     base_list_points: Optional[float] = None
+    has_base_points: bool = True
 
 
 class ListSimResponse(BaseModel):
@@ -487,6 +491,7 @@ class ListSimResponse(BaseModel):
     multiplier: float
     penalty_flag: str
     penalty_note: str
+    base_points_held: bool = False
     simulated_points: Optional[float] = None
     current_list_points: Optional[float] = None
     delta_vs_current: Optional[float] = None

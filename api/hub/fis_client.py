@@ -1,4 +1,4 @@
-"""Official fis-ski.com HTTP client, ALFP2027F.zip bulk indexer, and pure-XPath HTML parsers."""
+"""Official fis-ski.com HTTP client, current FIS points list indexer, and pure-XPath HTML parsers."""
 
 import csv
 import datetime as dt
@@ -18,6 +18,7 @@ import gzip
 from lxml import html as lxml_html
 
 from api.hub.cache import shared_cache
+from api.hub.coverage import fis_results_are_covered
 from api.hub.fis_math import (
     DEFAULT_CATEGORIES,
     DEFAULT_DISCIPLINES,
@@ -35,7 +36,8 @@ from api.hub.rate_guard import RateLimitBlockedError, extract_host, rate_guard
 
 
 USER_AGENT = "JulianBrunetTimingHub/1.0 (+https://jbrunet.com)"
-ALFP_ZIP_URL = "https://www.fis-ski.com/DB/v2/download/fis-list/ALFP2027F.zip"
+# List number then two-digit season: ALFP2627F.zip is list 26 of season 2026/27, ALFP127F.zip is list 1.
+FIS_LIST_ZIP_URL = "https://www.fis-ski.com/DB/v2/download/fis-list/ALFP{number}{season:02d}F.zip"
 CALENDAR_AJAX_URL = "https://www.fis-ski.com/DB/fis_events/ajax/calendarfunctions/load_calendar.html"
 EVENT_DETAILS_URL = "https://www.fis-ski.com/DB/general/event-details.html"
 RACE_RESULTS_URL = "https://www.fis-ski.com/DB/general/results.html"
@@ -76,6 +78,17 @@ class NotFoundError(LookupError):
     """Raised when a requested race or athlete does not exist."""
 
 
+class RaceNotCoveredError(NotFoundError):
+    """
+    Raised for a race that exists but is neither a FIS race nor a CJP, so the site does not show it.
+    `code_missing` is True when the only problem is that no FIS code was found.
+    """
+
+    def __init__(self, message: str, code_missing: bool = False) -> None:
+        super().__init__(message)
+        self.code_missing = code_missing
+
+
 def fetch_url_bytes(
     url: str,
     cache_key: Optional[str],
@@ -85,6 +98,7 @@ def fetch_url_bytes(
     persist_tmp: bool = True,
     retries: int = 2,
     headers: Optional[Dict[str, str]] = None,
+    method: str = "GET",
 ) -> bytes:
     """Fetch URL bytes with memory+/tmp TTL cache, singleflight coalescing, and rate-limit protection."""
     can_cache = bool(use_cache and cache_key and ttl_seconds > 0)
@@ -118,7 +132,7 @@ def fetch_url_bytes(
                 ) from blocked
 
             try:
-                req = urllib.request.Request(url, headers=req_headers)
+                req = urllib.request.Request(url, headers=req_headers, method=method)
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     raw_data = resp.read()
                     content_enc = (resp.headers.get("Content-Encoding") or "").lower()
@@ -159,7 +173,7 @@ def fetch_url_bytes(
 
         raise UpstreamError(f"Network error fetching {url}: {last_err}") from last_err
 
-    sf_key = f"http:{cache_key or 'nocache'}:{url}"
+    sf_key = f"http:{method}:{cache_key or 'nocache'}:{url}"
     data, _coalesced = rate_guard.singleflight.do(sf_key, _perform_fetch)
     return data
 
@@ -212,7 +226,7 @@ def _xpath_text(node: Any, expr: str) -> str:
 
 
 class FisBulkIndex:
-    """In-memory relational index built from ALFP2027F.zip (all 10 TSV files)."""
+    """In-memory relational index built from one FIS points list zip (all 10 TSV files)."""
 
     def __init__(self, source: str = "fallback_embedded") -> None:
         self.source: str = source
@@ -339,26 +353,25 @@ class FisBulkIndex:
 
 
 def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBulkIndex:
-    """Parse ALL 10 TSV files inside ALFP2027F.zip using UTF-8 and csv.QUOTE_NONE."""
+    """
+    Parse ALL 10 TSV files inside a FIS points list zip using UTF-8 and csv.QUOTE_NONE.
+    FIS prefixes nine of them with list and season (AL2627com.csv), so files are matched by ending.
+    """
     idx = FisBulkIndex(source=source)
     with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
         names = zf.namelist()
         idx.parsed_files = sorted(names)
 
-        def read_tsv(filename: str) -> List[Dict[str, str]]:
-            target = None
-            for n in names:
-                if n.lower() == filename.lower() or n.lower().endswith("/" + filename.lower()):
-                    target = n
-                    break
+        def read_tsv(ending: str) -> List[Dict[str, str]]:
+            target = next((n for n in names if n.lower().endswith(ending)), None)
             if target is None:
                 return []
             raw = zf.read(target).decode("utf-8", errors="replace")
             reader = csv.DictReader(io.StringIO(raw), delimiter="\t", quoting=csv.QUOTE_NONE)
             return list(reader)
 
-        # 1. AL2027hdr.csv
-        hdr_rows = read_tsv("AL2027hdr.csv")
+        # 1. hdr.csv
+        hdr_rows = read_tsv("hdr.csv")
         if hdr_rows:
             h = hdr_rows[0]
             idx.header = {
@@ -375,8 +388,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
             parsed = to_decimal(raw_val)
             return parsed if parsed is not None else default
 
-        # 2. AL2027dis.csv
-        for row in read_tsv("AL2027dis.csv"):
+        # 2. dis.csv
+        for row in read_tsv("dis.csv"):
             d_code = (row.get("Disciplinecode") or "").strip().upper()
             g_code = (row.get("Gender") or "").strip().upper()
             if not d_code:
@@ -397,9 +410,9 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
             if d_code not in idx.disciplines:
                 idx.disciplines[d_code] = entry
 
-        # 3 & 4. Fiscategory.txt + AL2027cat.csv
+        # 3 & 4. Fiscategory.txt + cat.csv
         al_levels: Dict[str, int] = {}
-        for row in read_tsv("Fiscategory.txt"):
+        for row in read_tsv("fiscategory.txt"):
             if (row.get("Sectorcode") or "").strip().upper() == "AL":
                 cat_code = (row.get("Catcode") or "").strip().upper()
                 if cat_code:
@@ -408,7 +421,7 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                     except ValueError:
                         al_levels[cat_code] = 3
 
-        for row in read_tsv("AL2027cat.csv"):
+        for row in read_tsv("cat.csv"):
             cat_code = (row.get("Catcode") or "").strip().upper()
             if not cat_code:
                 continue
@@ -423,8 +436,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                 base = DEFAULT_CATEGORIES.get(cat_code, {"min": Decimal("23.00"), "max": Decimal("999.00")})
                 idx.categories[cat_code] = {"min": base["min"], "max": base["max"], "level": lvl}
 
-        # 5. AL2027com.csv
-        for row in read_tsv("AL2027com.csv"):
+        # 5. com.csv
+        for row in read_tsv("com.csv"):
             try:
                 cid = int(row["Competitorid"])
             except (KeyError, TypeError, ValueError):
@@ -469,8 +482,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                         seen_prefixes.add(p3)
                         idx.by_prefix3.setdefault(p3, []).append(cid)
 
-        # 6. AL2027pts.csv (guard blank Disciplinecode!)
-        for row in read_tsv("AL2027pts.csv"):
+        # 6. pts.csv (guard blank Disciplinecode!)
+        for row in read_tsv("pts.csv"):
             disc = (row.get("Disciplinecode") or "").strip().upper()
             if not disc:
                 continue
@@ -497,8 +510,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                 ranks_map[disc] = pos
             flags_map[disc] = flag
 
-        # 7. AL2027evt.csv
-        for row in read_tsv("AL2027evt.csv"):
+        # 7. evt.csv
+        for row in read_tsv("evt.csv"):
             try:
                 eid = int(row["Eventid"])
             except (KeyError, TypeError, ValueError):
@@ -512,8 +525,8 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
                 "end_date": (row.get("Enddate") or "").strip(),
             }
 
-        # 8. AL2027rac.csv
-        for row in read_tsv("AL2027rac.csv"):
+        # 8. rac.csv
+        for row in read_tsv("rac.csv"):
             try:
                 rid = int(row["Raceid"])
             except (KeyError, TypeError, ValueError):
@@ -544,15 +557,15 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
             if rac_rec["season"] is not None and codex_str.isdigit():
                 idx.races_by_season_codex[(rac_rec["season"], int(codex_str))] = rac_rec
 
-        # 9. AL2027res.csv
-        for row in read_tsv("AL2027res.csv"):
+        # 9. res.csv
+        for row in read_tsv("res.csv"):
             rid_str = (row.get("Raceid") or "").strip()
             if rid_str.isdigit():
                 rid = int(rid_str)
                 idx.results_count_by_race[rid] = idx.results_count_by_race.get(rid, 0) + 1
 
-        # 10. AL2027team.csv
-        for row in read_tsv("AL2027team.csv"):
+        # 10. team.csv
+        for row in read_tsv("team.csv"):
             cid_str = (row.get("Competitorid") or "").strip()
             if cid_str.isdigit():
                 tid = int(cid_str)
@@ -566,8 +579,114 @@ def parse_alfp_zip_bytes(zip_bytes: bytes, source: str = "remote_zip") -> FisBul
     return idx
 
 
+def estimate_fis_list(today: dt.date) -> Tuple[int, int]:
+    """
+    (season, list number) expected to be valid on `today`: list 1 starts on the first Thursday
+    of July and a new list follows every Thursday (2026/27 calendar).
+    """
+    season = fis_season_for_date(today)
+    july_first = dt.date(season - 1, 7, 1)
+    first_thursday = july_first + dt.timedelta(days=(3 - july_first.weekday()) % 7)
+    if today < first_thursday:
+        season -= 1
+        july_first = dt.date(season - 1, 7, 1)
+        first_thursday = july_first + dt.timedelta(days=(3 - july_first.weekday()) % 7)
+    return season, (today - first_thursday).days // 7 + 1
+
+
+def _fis_list_url(season: int, number: int) -> str:
+    return FIS_LIST_ZIP_URL.format(number=number, season=season % 100)
+
+
+def _download_fis_list(season: int, number: int) -> bytes:
+    return fetch_url_bytes(
+        _fis_list_url(season, number), cache_key=None, ttl_seconds=0, timeout=12, retries=2
+    )
+
+
+def _fis_list_exists(season: int, number: int) -> bool:
+    try:
+        fetch_url_bytes(
+            _fis_list_url(season, number), cache_key=None, ttl_seconds=0, timeout=6, method="HEAD"
+        )
+        return True
+    except NotFoundError:
+        return False
+
+
+def _parse_fis_list_zip(zip_bytes: bytes, source: str) -> FisBulkIndex:
+    idx = parse_alfp_zip_bytes(zip_bytes, source=source)
+    if not idx.athletes_by_cid or not idx.points_by_cid:
+        raise ValueError("FIS points list has no competitors")
+    return idx
+
+
+def download_current_fis_list(today: dt.date) -> Tuple[bytes, FisBulkIndex]:
+    """
+    Download the FIS points list valid on `today`. Starts from the expected number, then trusts the
+    validity dates inside the file, so a change in the FIS publishing calendar still finds the list.
+    """
+    season, number = estimate_fis_list(today)
+    try:
+        zip_bytes = _download_fis_list(season, number)
+    except NotFoundError:
+        # Fewer lists out than expected: find the last one (numbers have no gaps)
+        low, high = 0, number - 1
+        while low < high:
+            middle = (low + high + 1) // 2
+            if _fis_list_exists(season, middle):
+                low = middle
+            else:
+                high = middle - 1
+        if low == 0:
+            raise
+        number = low
+        zip_bytes = _download_fis_list(season, number)
+    idx = _parse_fis_list_zip(zip_bytes, "remote_zip")
+
+    today_iso = today.isoformat()
+    step = 0
+    if idx.header["valid_from"] > today_iso:
+        step = -1
+    elif idx.header["valid_to"] < today_iso:
+        step = 1
+    for _ in range(4 if step else 0):
+        if step < 0 and idx.header["valid_from"] <= today_iso:
+            break
+        if step > 0 and idx.header["valid_to"] >= today_iso:
+            break
+        if number + step < 1:
+            break
+        try:
+            next_bytes = _download_fis_list(season, number + step)
+        except NotFoundError:
+            break
+        next_idx = _parse_fis_list_zip(next_bytes, "remote_zip")
+        if step > 0 and next_idx.header["valid_from"] > today_iso:
+            break
+        number += step
+        zip_bytes, idx = next_bytes, next_idx
+    return zip_bytes, idx
+
+
+def _fis_list_ttl_seconds(idx: FisBulkIndex, now: dt.datetime) -> int:
+    """Keep a list for up to six hours, but never past its last valid day; retry sooner once expired."""
+    try:
+        expiry = dt.datetime.combine(
+            dt.date.fromisoformat(idx.header["valid_to"]) + dt.timedelta(days=1), dt.time()
+        )
+    except ValueError:
+        return 3600
+    remaining = int((expiry - now).total_seconds())
+    return min(6 * 3600, remaining) if remaining > 0 else 1800
+
+
+_last_good_index: Optional[FisBulkIndex] = None
+
+
 def get_bulk_index(allow_network: bool = True) -> FisBulkIndex:
-    """Return cached FisBulkIndex (memory -> /tmp zip -> remote ALFP2027F.zip -> embedded fallback)."""
+    """Return the current FIS points list (memory -> /tmp zip -> fis-ski.com -> last good list -> embedded tables)."""
+    global _last_good_index
     mem_idx = shared_cache.get_mem("alfp2027f_index")
     if isinstance(mem_idx, FisBulkIndex):
         return mem_idx
@@ -580,35 +699,32 @@ def get_bulk_index(allow_network: bool = True) -> FisBulkIndex:
         cached_zip = shared_cache.get_bytes("alfp2027f_zip")
         if cached_zip is not None:
             try:
-                idx = parse_alfp_zip_bytes(cached_zip, source="tmp_cache")
-                shared_cache.set_mem("alfp2027f_index", idx, 3600)
-                return idx
+                idx = _parse_fis_list_zip(cached_zip, "tmp_cache")
+                now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+                _last_good_index = idx
+                # An expired copy is only a fallback: look for a newer list first
+                if idx.header["valid_to"] >= now.date().isoformat() or not allow_network:
+                    shared_cache.set_mem("alfp2027f_index", idx, min(3600, _fis_list_ttl_seconds(idx, now)))
+                    return idx
             except (zipfile.BadZipFile, OSError, KeyError, ValueError):
                 pass
 
-        if allow_network:
-            try:
-                zip_bytes = fetch_url_bytes(
-                    ALFP_ZIP_URL,
-                    cache_key="alfp2027f_zip",
-                    ttl_seconds=3600,
-                    timeout=12,
-                    use_cache=False,
-                    persist_tmp=True,
-                    retries=2,
-                )
-                idx = parse_alfp_zip_bytes(zip_bytes, source="remote_zip")
-                shared_cache.set_bytes("alfp2027f_zip", zip_bytes, 3600, persist_tmp=True)
-                shared_cache.set_mem("alfp2027f_index", idx, 3600)
-                return idx
-            except Exception:
-                pass
-
         if not allow_network:
-            return FisBulkIndex(source="fallback_embedded")
+            return _last_good_index or FisBulkIndex(source="fallback_embedded")
 
-        fallback = FisBulkIndex(source="fallback_embedded")
-        shared_cache.set_mem("alfp2027f_index", fallback, 15)
+        try:
+            now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+            zip_bytes, idx = download_current_fis_list(now.date())
+            ttl = _fis_list_ttl_seconds(idx, now)
+            shared_cache.set_bytes("alfp2027f_zip", zip_bytes, ttl, persist_tmp=True)
+            shared_cache.set_mem("alfp2027f_index", idx, ttl)
+            _last_good_index = idx
+            return idx
+        except Exception:
+            pass
+
+        fallback = _last_good_index or FisBulkIndex(source="fallback_embedded")
+        shared_cache.set_mem("alfp2027f_index", fallback, 60 if _last_good_index else 15)
         return fallback
 
 
@@ -1146,7 +1262,7 @@ def parse_results_html(
     if event_race_category:
         category = normalize_category(event_race_category)
 
-    # Enrich from AL2027rac.csv if race_id exists in List #472
+    # Enrich from the FIS list if it holds this race
     rac_meta = bulk_idx.races_by_id.get(race_id) if bulk_idx else None
     if rac_meta:
         if rac_meta.get("category"):
@@ -1388,6 +1504,9 @@ def fetch_fis_race(race_id: int) -> Dict[str, Any]:
     """Fetch and parse official fis-ski.com results.html + listbyfispoints.html with permanent DB archival."""
     cached_db = race_db.get_fis_race(race_id)
     if cached_db is not None:
+        if not fis_results_are_covered(cached_db):
+            race_db.delete_fis_race(race_id)
+            raise RaceNotCoveredError(f"FIS race {race_id} is not covered")
         rate_guard.record_db_routed_hit()
         return cached_db
 
@@ -1454,6 +1573,10 @@ def fetch_fis_race(race_id: int) -> Dict[str, Any]:
             bulk_idx=bulk_idx,
             event_race_category=event_race_cat,
         )
+        if not fis_results_are_covered(parsed):
+            shared_cache.delete(f"fis_res:{race_id}")
+            shared_cache.delete(f"fis_listbyfp:{race_id}")
+            raise RaceNotCoveredError(f"FIS race {race_id} is not covered")
         today_iso = dt.date.today().isoformat()
         race_date_str = str(parsed.get("date") or "").strip()
         is_past_date = bool(

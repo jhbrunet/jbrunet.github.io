@@ -800,21 +800,24 @@ export async function runTier2(ctx) {
     return { status: r.status };
   });
 
-  await check('T2-F06-FIS-ONLY', '#6 API Contract', 'GET /api/hub/races?date=2026-04-11&fis_only=true filters out non-FIS and U16/CHI/Masters races', async () => {
-    const r = await apiJson(apiUrl, '/races?date=2026-04-11&fis_only=true');
-    assert(r.status === 200 && Array.isArray(r.json.races) && r.json.races.length >= 1);
-    assert(
-      r.json.races.every(
-        (x) =>
-          x.is_fis_points_race !== false &&
-          x.source_type !== 'N' &&
-          x.source_type !== 'C2' &&
-          (x.fis_category || '').toUpperCase() !== 'CHI' &&
-          !/WHISTLER CUP/i.test(x.name || '')
-      ),
-      'Non-FIS or CHI race leaked into fis_only=true'
-    );
-    return { fisCount: r.json.races.length };
+  await check('T2-F06-FIS-ONLY', '#6 API Contract', 'GET /api/hub/races never lists club, U16/CHI or Masters races, with or without fis_only', async () => {
+    const counts = {};
+    for (const query of ['', '&fis_only=false', '&fis_only=true']) {
+      const r = await apiJson(apiUrl, `/races?date=2026-04-11${query}`);
+      assert(r.status === 200 && Array.isArray(r.json.races) && r.json.races.length >= 1);
+      assert(
+        r.json.races.every(
+          (x) =>
+            x.source_type !== 'N' &&
+            x.source_type !== 'C2' &&
+            (x.fis_category || '').toUpperCase() !== 'CHI' &&
+            !/WHISTLER CUP/i.test(x.name || '')
+        ),
+        `Non-FIS or CHI race listed with "${query}"`
+      );
+      counts[query || 'default'] = r.json.races.length;
+    }
+    return counts;
   });
 
   await check('T2-F06-HEADERS', '#6 API Contract', 'API responses include application/json content-type and complete within latency budget', async () => {
@@ -862,9 +865,9 @@ export async function runTier2(ctx) {
     return 'unknown athlete empty state clean';
   });
 
-  await check('T2-EMP-04', '#8 FIS Client', 'Inactive athlete 6100596 resolves active:false cleanly', async () => {
+  await check('T2-EMP-04', '#8 FIS Client', 'Athlete 6100596 resolves with a true/false list status', async () => {
     const r = await apiJson(apiUrl, '/athletes/search?q=6100596');
-    assert(r.status === 200 && r.json.athletes[0].active === false);
+    assert(r.status === 200 && typeof r.json.athletes[0].active === 'boolean');
     return r.json.athletes[0];
   });
 
@@ -935,7 +938,7 @@ export async function runTier2(ctx) {
     return { r0: r0.status, rNeg: rNeg.status };
   });
 
-  await check('T2-F12-SIM-EMPTY', '#12 Hub CALC & Athletes', 'POST /calc/list-sim rejects empty results [] and computes delta_vs_current', async () => {
+  await check('T2-F12-SIM-EMPTY', '#12 Hub CALC & Athletes', 'POST /calc/list-sim rejects empty results [] and keeps base points until 3 GS results are in', async () => {
     const empty = await apiJson(apiUrl, '/calc/list-sim', {
       method: 'POST',
       body: { discipline: 'GS', season: 2027, results: [] },
@@ -946,8 +949,15 @@ export async function runTier2(ctx) {
       body: { discipline: 'GS', season: 2027, results: [42.95, 54.35], current_list_points: 60.0 },
     });
     assert(withCur.status === 200);
-    assertClose2(withCur.json.delta_vs_current, -1.62, 'delta_vs_current 58.38 - 60.00');
-    return withCur.json;
+    assertClose2(withCur.json.simulated_points, 60.0, 'base points held with 2 of 3 results');
+    assertClose2(withCur.json.delta_vs_current, 0, 'delta_vs_current with base points held');
+    const noBase = await apiJson(apiUrl, '/calc/list-sim', {
+      method: 'POST',
+      body: { discipline: 'GS', season: 2027, results: [42.95, 54.35], current_list_points: 60.0, has_base_points: false },
+    });
+    assert(noBase.status === 200);
+    assertClose2(noBase.json.delta_vs_current, -1.62, 'delta_vs_current 58.38 - 60.00 without base points');
+    return { withCur: withCur.json, noBase: noBase.json };
   });
 
   await check('T2-F12-UI-UNACHIEVABLE', '#12 Hub CALC & Athletes', '/hub CALC UI handles unachievable target (target < penalty) without page errors', async () => {

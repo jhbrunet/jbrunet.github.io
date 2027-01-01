@@ -2,8 +2,8 @@ import type { Locale } from './runStore';
 import { PERSON_IDENTITY, SITE_URL } from './seoData';
 
 export const LEGAL_EFFECTIVE_DATE = {
-  en: 'December 8, 2026',
-  fr: '8 décembre 2026',
+  en: 'December 27, 2026',
+  fr: '27 décembre 2026',
 } as const;
 
 export const PRIVACY_OFFICER = {
@@ -56,12 +56,12 @@ export const LEGAL_SUBPROCESSORS: SubprocessorRow[] = [
   {
     provider: 'Upstash / Vercel KV',
     purpose: {
-      en: 'Storage of anonymous aggregate interest counters (/api/hub/interest)',
-      fr: 'Stockage des compteurs d’intérêt agrégés anonymes (/api/hub/interest)',
+      en: 'Storage of anonymous aggregate interest counters (/api/hub/interest) and of public FIS and CJP race results for the Timing Room',
+      fr: 'Stockage des compteurs d’intérêt agrégés anonymes (/api/hub/interest) et des résultats publics de courses FIS et CJP pour la Salle de Chrono',
     },
     dataHandled: {
-      en: 'Integer counts per concept only — zero names, emails, or personal identifiers',
-      fr: 'Nombres entiers par thème uniquement — aucun nom, courriel ou identifiant personnel',
+      en: 'Interest counters: whole numbers per topic, no personal data. Race results: racer name, club, nation, age category, FIS and national codes, bib, times, status, and points. No visitor data',
+      fr: 'Compteurs d’intérêt : nombres entiers par thème, aucune donnée personnelle. Résultats de courses : nom, club, nation, catégorie d’âge, codes FIS et national, dossard, temps, statut et points des coureurs. Aucune donnée sur les visiteurs',
     },
     region: {
       en: 'United States (outside Québec)',
@@ -122,6 +122,7 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Voluntary Direct Email: If you email coach@jbrunet.com for coaching, club, media, or partnership inquiries, we receive only the email address and details you choose to share.',
           'Anonymous Interest Counters (/api/hub/interest): Tapping an interest button increments an aggregate integer counter per topic. The API strictly rejects personal fields (name, email, phone).',
+          'Public Race Results: The Timing Room keeps the results of the FIS races and provincial junior championships (CJP) that are opened on the site: each racer’s name, club, nation, age category, FIS and national codes, bib, times, status, and points, as published by Live-Timing.com, FIS, or FICR Italy. We add only the provisional points the site calculates. We do not collect anything from the racers themselves.',
           'Technical Hosting Logs: Standard web server and edge logs (IP address, request path, timestamp, status code) are transiently processed by our hosting provider (Vercel) to protect against abuse and maintain uptime.',
         ],
       },
@@ -134,14 +135,15 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'localStorage preferences: language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), keyboard shortcut preference (jb_shortcuts_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), and local vote toggle state (jb_interest_votes_v1).',
           'sessionStorage: one-time homepage intro state (jb_intro_played_v1).',
-          'IndexedDB cache (jbrunet_timing_hub_db_v1): local cache of recent public race timing snapshots so sheets load instantaneously offline or on weak resort networks.',
+          'IndexedDB cache (jbrunet_timing_hub_db_v2): local cache of the FIS and CJP races you opened recently, so sheets load instantaneously offline or on weak resort networks.',
           'You can clear all local data at any time through your browser’s site-data settings without losing access to any public tool.',
         ],
       },
       {
         id: 'minors',
-        heading: '3. Minors Under 14 (Québec Law 25, s. 4.1)',
+        heading: '3. Minors and Youth Races (Québec Law 25, s. 4.1)',
         paragraphs: [
+          'The Timing Room does not show or keep youth races. It covers FIS races and provincial junior championships (CJP) only, which are for racers in the U18 age group and older. Club, U16 and younger, and masters races are refused, and their results are not stored. Some FIS and CJP racers are under 18; a racer or a parent can write to us about their results at any time (see section 5).',
           'Our public FIS points calculators and timing tools are accessible to ski racers of all ages without submitting any personal information. In compliance with section 4.1 of Québec Law 25, we do not knowingly collect personal information directly from minors under 14 years of age without the consent of a parent or holder of parental authority. Any coaching inquiry concerning a minor under 14 must be initiated by a parent or legal guardian.',
         ],
       },
@@ -149,7 +151,7 @@ export const PRIVACY_POLICY_COPY: Record<
         id: 'cross-border',
         heading: '4. Cross-Border Transfers & Safeguards (Law 25, s. 17)',
         paragraphs: [
-          'Because jbrunet.com uses cloud infrastructure hosted primarily in the United States and global edge locations (Vercel, Upstash/Vercel KV, and email routing), technical request logs or voluntary emails may transit or be stored outside Québec. Before relying on these providers, we evaluate their security posture, TLS encryption in transit, minimal-data architecture, and contractual privacy commitments.',
+          'Because jbrunet.com uses cloud infrastructure hosted primarily in the United States and global edge locations (Vercel, Upstash/Vercel KV, and email routing), technical request logs, public race results, or voluntary emails may transit or be stored outside Québec. Before relying on these providers, we evaluate their security posture, TLS encryption in transit, minimal-data architecture, and contractual privacy commitments.',
         ],
       },
       {
@@ -157,6 +159,7 @@ export const PRIVACY_POLICY_COPY: Record<
         heading: '5. Retention, Security & Your Rights (Law 25, s. 32)',
         paragraphs: [
           'Voluntary coaching and partnership emails are retained only as long as reasonably necessary to respond to your inquiry, manage an active coaching relationship, or meet applicable legal obligations, after which they are securely deleted. Transient edge logs follow Vercel’s standard short retention window.',
+          'Results of finished FIS and CJP races are kept without a fixed end date, as a public sports record. A racer, or the parent or guardian of a racer under 18, can ask us to correct them or take them off the site by writing to coach@jbrunet.com.',
           'Under Québec Law 25 and PIPEDA, you have the right to request access to personal information we hold about you, request rectification of inaccurate data, or withdraw consent to ongoing email correspondence. We respond to all written privacy requests within 30 days. You may also file a complaint with the Commission d’accès à l’information du Québec (CAI) or the Office of the Privacy Commissioner of Canada.',
         ],
       },
@@ -183,6 +186,7 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Courriels directs volontaires : si vous écrivez à coach@jbrunet.com pour du coaching, un club, les médias ou un partenariat, nous ne recevons que l’adresse courriel et les renseignements que vous choisissez de transmettre.',
           'Compteurs d’intérêt anonymes (/api/hub/interest) : un clic sur une carte d’intérêt incrémente uniquement un compteur entier agrégé par thème. L’API rejette strictement tout champ personnel (nom, courriel, téléphone).',
+          'Résultats de courses publics : la Salle de Chrono conserve les résultats des courses FIS et des championnats juniors provinciaux (CJP) ouvertes sur le site : nom, club, nation, catégorie d’âge, codes FIS et national, dossard, temps, statut et points de chaque coureur, tels que publiés par Live-Timing.com, la FIS ou FICR Italie. Nous y ajoutons seulement les points provisoires calculés par le site. Nous ne recueillons rien auprès des coureurs eux-mêmes.',
           'Journaux techniques d’hébergement : des journaux serveur transitoires (adresse IP, chemin demandé, horodatage, code de statut) sont traités par notre hébergeur (Vercel) pour la sécurité et la continuité de service.',
         ],
       },
@@ -195,14 +199,15 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Préférences localStorage : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), préférence de raccourcis clavier (jb_shortcuts_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1) et état local de vote (jb_interest_votes_v1).',
           'sessionStorage : état d’animation d’entrée unique par session (jb_intro_played_v1).',
-          'Cache IndexedDB (jbrunet_timing_hub_db_v1) : copie locale des instantanés publics de chronométrage récents afin d’accélérer le chargement hors ligne ou sur réseau faible.',
+          'Cache IndexedDB (jbrunet_timing_hub_db_v2) : copie locale des courses FIS et CJP que vous avez ouvertes récemment, afin d’accélérer le chargement hors ligne ou sur réseau faible.',
           'Vous pouvez effacer ces données locales en tout temps dans les paramètres de votre navigateur sans perdre l’accès aux outils publics.',
         ],
       },
       {
         id: 'mineurs',
-        heading: '3. Mineurs de moins de 14 ans (Loi 25, art. 4.1)',
+        heading: '3. Mineurs et courses de jeunes (Loi 25, art. 4.1)',
         paragraphs: [
+          'La Salle de Chrono n’affiche ni ne conserve les courses de jeunes. Elle couvre seulement les courses FIS et les championnats juniors provinciaux (CJP), réservés aux coureurs de la catégorie U18 et plus. Les courses de club, U16 et moins, et de maîtres sont refusées et leurs résultats ne sont pas conservés. Certains coureurs FIS et CJP ont moins de 18 ans ; un coureur ou un parent peut nous écrire en tout temps au sujet de ses résultats (voir la section 5).',
           'Nos calculateurs de points FIS et outils de chronométrage publics sont accessibles aux skieurs de tout âge sans aucune saisie de renseignements personnels. Conformément à l’article 4.1 de la Loi 25, nous ne recueillons sciemment aucun renseignement personnel directement auprès d’un mineur de moins de 14 ans sans le consentement du titulaire de l’autorité parentale ou du tuteur. Toute demande de coaching visant un mineur de moins de 14 ans doit être effectuée par un parent ou tuteur légal.',
         ],
       },
@@ -210,7 +215,7 @@ export const PRIVACY_POLICY_COPY: Record<
         id: 'transferts',
         heading: '4. Communication hors Québec et mesures de protection (Loi 25, art. 17)',
         paragraphs: [
-          'Puisque jbrunet.com s’appuie sur des infrastructures infonuagiques principalement situées aux États-Unis et sur des nœuds mondiaux (Vercel, Upstash/Vercel KV et acheminement courriel), les journaux techniques ou courriels volontaires peuvent transiter ou être hébergés à l’extérieur du Québec. Nous privilégions une architecture à collecte minimale, le chiffrement TLS en transit et des fournisseurs offrant des garanties contractuelles et techniques reconnues.',
+          'Puisque jbrunet.com s’appuie sur des infrastructures infonuagiques principalement situées aux États-Unis et sur des nœuds mondiaux (Vercel, Upstash/Vercel KV et acheminement courriel), les journaux techniques, les résultats de courses publics ou les courriels volontaires peuvent transiter ou être hébergés à l’extérieur du Québec. Nous privilégions une architecture à collecte minimale, le chiffrement TLS en transit et des fournisseurs offrant des garanties contractuelles et techniques reconnues.',
         ],
       },
       {
@@ -218,6 +223,7 @@ export const PRIVACY_POLICY_COPY: Record<
         heading: '5. Conservation, sécurité et vos droits (Loi 25, art. 32)',
         paragraphs: [
           'Les courriels volontaires liés au coaching ou aux partenariats sont conservés uniquement pendant la durée nécessaire au suivi de votre demande, à la relation de coaching ou aux obligations légales applicables, puis supprimés de façon sécuritaire. Les journaux techniques transitoires suivent la fenêtre de rétention courte standard de Vercel.',
+          'Les résultats des courses FIS et CJP terminées sont conservés sans date de fin fixe, à titre de résultats sportifs publics. Un coureur, ou le parent ou tuteur d’un coureur de moins de 18 ans, peut demander leur correction ou leur retrait du site en écrivant à coach@jbrunet.com.',
           'En vertu de la Loi 25 et de la LPRPDE, vous disposez du droit de demander l’accès aux renseignements personnels détenus à votre sujet, leur rectification s’ils sont inexacts, ou le retrait de votre consentement à des échanges ultérieurs. Nous répondons par écrit à toute demande dans un délai maximal de 30 jours. Vous pouvez également déposer une plainte auprès de la Commission d’accès à l’information du Québec (CAI).',
         ],
       },

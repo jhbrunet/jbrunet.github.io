@@ -21,7 +21,7 @@
 - [Julian Brunet — Official Profile & Alpine Career (EN)](https://www.jbrunet.com/) & [Profil officiel (FR)](https://www.jbrunet.com/fr): Interactive 8-gate career chronology, FIS points progression curve, coaching background, and links to all FIS tools.
 - [FIS Points Calculator (2026/27 — English)](https://www.jbrunet.com/fis-points-calculator): Free 2026/27 alpine ski racing FIS points calculator featuring instant race points calculation (`P = ((Tx / T0) - 1) * F`), Run 2 target time solver, Best-3 SL/GS next-list simulator, and 2026/27 FIS penalty sandbox (`+8.00` adder & category floors).
 - [Calculateur de Points FIS (2026/27 — Français)](https://www.jbrunet.com/calculateur-points-fis): Calculateur gratuit de points FIS ski alpin 2026/27 en français (points de course, pénalité FIS +8,00, temps cible 2e manche, simulateur de liste Best-3 et guide complet des valeurs F).
-- [FIS Live Timing & Live Points Hub (EN)](https://www.jbrunet.com/hub) & [Salle Chrono FIS (FR)](https://www.jbrunet.com/fr/chrono): Real-time alpine ski race board aggregating Live-Timing.com, FIS Live, FICR Italy, and official FIS results with live provisional 2026/27 penalty estimation and FIS athlete lookup.
+- [FIS Live Timing & Live Points Hub (EN)](https://www.jbrunet.com/hub) & [Salle Chrono FIS (FR)](https://www.jbrunet.com/fr/chrono): Real-time alpine ski race board aggregating Live-Timing.com, FIS Live, FICR Italy, and official FIS results with live provisional 2026/27 penalty estimation and FIS athlete lookup. Covers FIS races (ENL to World Cup) and provincial junior championships (CJP, times and ranks only); club, youth, and masters races are excluded.
 - [Alpine Ski Coaching & FIS Strategy (EN)](https://www.jbrunet.com/coaching) & [Coaching ski alpin & Stratégie FIS (FR)](https://www.jbrunet.com/fr/coaching): Private coaching around Mont Garceau, GS/SL video review, and 2026/27 FIS points planning. Not open yet: visitors anonymously choose what opens first (legacy `/shop` permanently redirects 301 → `/coaching`).
 - [Verified FIS Dossier, Partners & Contact (EN)](https://www.jbrunet.com/partners) & [Dossier FIS & Contact (FR)](https://www.jbrunet.com/fr/partenaires): Printable 1-page verified alpine dossier, official social channels, and direct email contact.
 - [Privacy Policy (Québec Law 25 — EN)](https://www.jbrunet.com/privacy) & [Politique de confidentialité (Loi 25 — FR)](https://www.jbrunet.com/confidentialite): Minimal-data, zero-form privacy disclosures and Privacy Officer contact (Julian Brunet, coach@jbrunet.com).
@@ -33,8 +33,9 @@
 - Official F-Values & Max Points:
   - Slalom (SL): F = 730, Max = 165.00, 2026/27 List = Best 3
   - Giant Slalom (GS): F = 1010, Max = 220.00, 2026/27 List = Best 3
-  - Super-G (SG): F = 1190, Max = 270.00, 2026/27 List = Best 2 (+20% single-result surcharge)
-  - Downhill (DH): F = 1250, Max = 330.00, 2026/27 List = Best 2 (+20% single-result surcharge)
-  - Alpine Combined (AC): F = 1360, Max = 270.00, 2026/27 List = Best 2 (+20% single-result surcharge)
+  - Super-G (SG): F = 1190, Max = 270.00, 2026/27 List = Best 2
+  - Downhill (DH): F = 1250, Max = 330.00, 2026/27 List = Best 2
+  - Alpine Combined (AC): F = 1360, Max = 270.00, 2026/27 List = Best 2
 - 2026/27 Penalty Formula: `Penalty = (A + B - C) / 10 + Z + Adder`, with `Z = 0.00` (historical correction factor, zero under current FIS ICR rules) and `+8.00` adder on Level 2–4 races (L0 OWG/WSC/WC min 0.00; L1 NAC/EC/WJC/SAC/ANC/FEC min 15.00; L1-EQUA min 23.00; L2 NC min 20.00; L3 FIS/NJR/UNI min 23.00; L3-CHL CHL/CIT/CITWC min 40.00; L4 ENL min 60.00).
+- Next-List Rule (FIS Points Rules 2026/27, art. 4.2): base points stay until all counting results are in (3 in SL/GS, 2 in SG/DH/AC) and their average is better. Racers without base points get their average +20% with one result missing, +44% with two missing.
 - 2026/27 FIS Points List Cadence: Weekly publication (published Tuesdays, valid Thursdays).

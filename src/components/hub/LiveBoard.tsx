@@ -14,7 +14,6 @@ import {
 import {
   formatDateTimeIso,
   formatRunPhase,
-  isFisPointsRace,
   normalizeRaceText,
 } from './raceTelemetryUtils';
 import type { RaceSelection, RacesListResponse, RaceSummary } from './types';
@@ -108,6 +107,11 @@ function isActiveBoardDate(boardDate: string, todayIso: string): boolean {
   return Math.abs(bMs - tMs) <= 86_400_000;
 }
 
+/** The only races without a FIS category on the board are provincial junior championships. */
+function getBoardCategory(race: RaceSummary): string | null {
+  return race.fis_category || (race.is_fis_points_race === false ? 'CJP' : null);
+}
+
 const LIVE_BOARD_POLL_MS = 25_000;
 const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
 
@@ -122,9 +126,6 @@ export function LiveBoard({
 
   const date = useHubStore((s) => s.liveDate);
   const setDate = useHubStore((s) => s.setLiveDate);
-  const fisOnly = useHubStore((s) => s.liveFisOnly);
-  const setFisOnly = useHubStore((s) => s.setLiveFisOnly);
-  const toggleFisOnly = useHubStore((s) => s.toggleLiveFisOnly);
   const filter = useHubStore((s) => s.liveFilter);
   const setFilter = useHubStore((s) => s.setLiveFilter);
   const discFilter = useHubStore((s) => s.liveDiscipline);
@@ -187,7 +188,7 @@ export function LiveBoard({
       }
       try {
         const res = await fetch(
-          `/api/hub/races?date=${encodeURIComponent(targetDate)}&fis_only=false`,
+          `/api/hub/races?date=${encodeURIComponent(targetDate)}`,
           { cache: 'no-store', signal: controller.signal }
         );
         if (!res.ok) {
@@ -342,10 +343,8 @@ export function LiveBoard({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [search, setSearch]);
 
-  const baseRaces = useMemo(() => {
-    if (!data) return [];
-    return fisOnly ? data.races.filter(isFisPointsRace) : data.races;
-  }, [data, fisOnly]);
+  // The server lists FIS and provincial junior (CJP) races only
+  const baseRaces = useMemo(() => data?.races ?? [], [data]);
 
   const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
     let live = 0;
@@ -391,7 +390,7 @@ export function LiveBoard({
           r.ficr_id,
           r.discipline,
           r.discipline_code,
-          r.fis_category,
+          getBoardCategory(r),
           r.lt_id !== null ? String(r.lt_id) : '',
         ]
           .filter(Boolean)
@@ -575,9 +574,6 @@ export function LiveBoard({
         data.sources.ficr_ok === false)
   );
   const hasBoardRaces = baseRaces.length > 0;
-  const hasHiddenNonFisRaces = Boolean(
-    fisOnly && data && data.races.length > 0 && baseRaces.length === 0
-  );
 
   return (
     <section className="hub-panel hub-live-panel" aria-label={t.boardAria}>
@@ -674,19 +670,6 @@ export function LiveBoard({
       {/* Multi-Dimensional Filter Rail */}
       <div className="hub-live-filters-stack">
         <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
-          <button
-            type="button"
-            data-fis-only-toggle="true"
-            className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
-            onClick={toggleFisOnly}
-            aria-pressed={fisOnly}
-            aria-label={t.fisOnlyAria}
-            title={t.fisOnlyTitle}
-          >
-            <span className="hub-fis-toggle-sq" aria-hidden="true" />
-            <span>{t.fisOnlyToggle}</span>
-          </button>
-
           {(
             [
               ['LIVE', liveCount > 0 ? `${t.filters.LIVE} (${liveCount})` : t.filters.LIVE],
@@ -842,7 +825,7 @@ export function LiveBoard({
       {!loading && !error && filteredRaces.length === 0 && (
         <div className="hub-state-box">
           <div>
-            {hasHiddenNonFisRaces && !hasActiveSubFilters ? t.emptyFisOnly : t.empty}
+            {hasBoardRaces || hasActiveSubFilters ? t.empty : t.emptyDay}
           </div>
           <div className="hub-empty-actions">
             {hasActiveSubFilters && (
@@ -852,15 +835,6 @@ export function LiveBoard({
                 onClick={resetAllFilters}
               >
                 {t.resetFiltersBtn}
-              </button>
-            )}
-            {hasHiddenNonFisRaces && (
-              <button
-                type="button"
-                className="hub-btn hub-btn-secondary"
-                onClick={() => setFisOnly(false)}
-              >
-                {t.showAllRacesBtn}
               </button>
             )}
             <button
@@ -932,7 +906,7 @@ export function LiveBoard({
                   const metaTags = [
                     discCode,
                     race.gender,
-                    race.fis_category,
+                    getBoardCategory(race),
                     race.country,
                   ]
                     .map((part) => (part || '').trim())

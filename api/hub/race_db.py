@@ -26,9 +26,10 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from api.hub.cache import shared_cache
+from api.hub.fis_math import is_hub_race
 
 
 LIFECYCLE_PRE_RACE = "PRE_RACE"
@@ -64,7 +65,9 @@ BETWEEN_RUNS_STATUSES = frozenset({"RUN1_FINISHED", "PENDING_R2", "PENDING_R3"})
 
 _GZIP_PREFIX = "gz:"
 _KV_PREFIX = "jbrunet:hub:v3"
-_SQLITE_CACHE_VERSION = 3
+_SQLITE_CACHE_VERSION = 4
+_SWEEP_KEY = "sweep:covered-races"
+_SWEEP_STAGES = ("race", "fis", "done")
 
 
 def is_terminal_status(status: str) -> bool:
@@ -431,8 +434,11 @@ class _UpstashKvAdapter:
             cmds.append(["EXPIRE", akey, ttl])
         self._pipeline(cmds)
 
-    def delete_race(self, source_type: str, lt_id: int) -> None:
-        self._pipeline([["DEL", self._meta_key(source_type, lt_id), self._athletes_key(source_type, lt_id)]])
+    def delete_race(self, source_type: str, lt_id: int) -> bool:
+        res = self._pipeline(
+            [["DEL", self._meta_key(source_type, lt_id), self._athletes_key(source_type, lt_id)]]
+        )
+        return bool(res) and res[0] is not None
 
     def get_json(self, key: str) -> Optional[Any]:
         res = self._pipeline([["GET", f"{_KV_PREFIX}:{key}"]])
@@ -447,6 +453,24 @@ class _UpstashKvAdapter:
             self._pipeline([["SET", full_key, blob]])
         else:
             self._pipeline([["SET", full_key, blob, "EX", str(max(1, int(ttl_seconds)))]])
+
+    def delete_json(self, key: str) -> bool:
+        res = self._pipeline([["DEL", f"{_KV_PREFIX}:{key}"]])
+        return bool(res) and res[0] is not None
+
+    def scan_page(self, stage: str, cursor: str) -> Optional[Tuple[str, List[Any]]]:
+        """One page of stored race metas ("race") or official result sheets ("fis"); cursor "0" ends."""
+        pattern = f"{_KV_PREFIX}:race:*:meta" if stage == "race" else f"{_KV_PREFIX}:fis:v3:race:*"
+        res = self._pipeline([["SCAN", cursor, "MATCH", pattern, "COUNT", "200"]])
+        if not res or not isinstance(res[0], list) or len(res[0]) != 2:
+            return None
+        next_cursor, keys = str(res[0][0]), res[0][1] or []
+        if not keys:
+            return next_cursor, []
+        blobs = self._pipeline([["MGET", *keys[i : i + 25]] for i in range(0, len(keys), 25)])
+        if blobs is None or any(not isinstance(b, list) for b in blobs):
+            return None
+        return next_cursor, [_decode_blob(b) for chunk in blobs for b in chunk if b]
 
 
 # ---------------------------------------------------------------------------
@@ -640,14 +664,15 @@ class _TursoHttpAdapter:
         for i in range(0, len(stmts), 60):
             self._exec_batch(stmts[i : i + 60])
 
-    def delete_race(self, source_type: str, lt_id: int) -> None:
+    def delete_race(self, source_type: str, lt_id: int) -> bool:
         self._ensure_schema()
-        self._exec_batch(
+        res = self._exec_batch(
             [
                 ("DELETE FROM hub_race_athletes WHERE source_type = ? AND lt_id = ?", (source_type, lt_id)),
                 ("DELETE FROM hub_races WHERE source_type = ? AND lt_id = ?", (source_type, lt_id)),
             ]
         )
+        return res is not None and len(res) == 2
 
     def get_json(self, key: str) -> Optional[Any]:
         self._ensure_schema()
@@ -672,6 +697,26 @@ class _TursoHttpAdapter:
                 )
             ]
         )
+
+    def delete_json(self, key: str) -> bool:
+        self._ensure_schema()
+        res = self._exec_batch([("DELETE FROM hub_kv WHERE k = ?", (key,))])
+        return res is not None and len(res) == 1
+
+    def scan_page(self, stage: str, cursor: str) -> Optional[Tuple[str, List[Any]]]:
+        """One page of stored race metas ("race") or official result sheets ("fis"); cursor "0" ends."""
+        self._ensure_schema()
+        sql = (
+            "SELECT rowid AS rid, meta_blob AS blob FROM hub_races WHERE rowid > ? ORDER BY rowid LIMIT 100"
+            if stage == "race"
+            else "SELECT rowid AS rid, v AS blob FROM hub_kv WHERE rowid > ? AND k LIKE 'fis:v3:race:%' ORDER BY rowid LIMIT 100"
+        )
+        res = self._exec_batch([(sql, (int(cursor),))])
+        if not res:
+            return None
+        rows = res[0]
+        next_cursor = str(rows[-1]["rid"]) if len(rows) == 100 else "0"
+        return next_cursor, [_decode_blob(r.get("blob")) for r in rows]
 
 
 def _detect_remote_adapter() -> Optional[Any]:
@@ -847,6 +892,8 @@ class RaceDatabase:
         ] = {}
         self._mem_source_hints: Dict[int, Tuple[str, Optional[Dict[str, Any]]]] = {}
         self._remote_override: Optional[Any] = None
+        # (recheck time, last report) once the stored-race sweep has finished
+        self._sweep_done: Optional[Tuple[float, Dict[str, Any]]] = None
 
     def _resolve_db_path(self) -> Path:
         env_path = (os.environ.get("HUB_DB_PATH") or "").strip()
@@ -1657,6 +1704,80 @@ class RaceDatabase:
                 except Exception:
                     pass
 
+    def delete_fis_race(self, race_id: int) -> None:
+        with self._lock:
+            self._ensure_conn().execute(
+                "DELETE FROM fis_races_archive WHERE race_id = ?", (int(race_id),)
+            )
+        rem = self._remote()
+        if rem is not None:
+            try:
+                rem.delete_json(f"fis:v3:race:{int(race_id)}")
+            except Exception:
+                pass
+
+    def sweep_excluded(
+        self,
+        *,
+        keep_race: Callable[[Dict[str, Any]], bool],
+        keep_fis_results: Callable[[Dict[str, Any]], bool],
+        budget_seconds: float = 2.5,
+        repeat_after_seconds: int = 7 * 86400,
+    ) -> Dict[str, Any]:
+        """
+        Delete remote races that `keep_race` / `keep_fis_results` reject. Each call works for at most
+        `budget_seconds` and saves its place, so a health check can drive it to the end. The local
+        SQLite copy needs no sweep: raising _SQLITE_CACHE_VERSION empties it.
+        """
+        rem = self._remote()
+        if rem is None:
+            return {"state": "done", "deleted": 0}
+        if self._sweep_done is not None and time.time() < self._sweep_done[0]:
+            return dict(self._sweep_done[1])
+
+        state = rem.get_json(_SWEEP_KEY)
+        if not isinstance(state, dict) or state.get("stage") not in _SWEEP_STAGES:
+            state = {"stage": "race", "cursor": "0", "deleted": 0}
+        if state["stage"] != "done":
+            token = rem.acquire_lock("sweep", 0, 15000)
+            if token is None:
+                return {"state": "running", "deleted": int(state["deleted"])}
+            deadline = time.monotonic() + budget_seconds
+            try:
+                while state["stage"] != "done" and time.monotonic() < deadline:
+                    page = rem.scan_page(state["stage"], str(state["cursor"]))
+                    if page is None:
+                        return {"state": "unavailable", "deleted": int(state["deleted"])}
+                    next_cursor, payloads = page
+                    for payload in payloads:
+                        if not isinstance(payload, dict):
+                            continue
+                        if state["stage"] == "race":
+                            if keep_race(payload):
+                                continue
+                            gone = rem.delete_race(str(payload["source_type"]), int(payload["lt_id"]))
+                        else:
+                            if keep_fis_results(payload):
+                                continue
+                            gone = rem.delete_json(f"fis:v3:race:{int(payload['race_id'])}")
+                        if not gone:
+                            return {"state": "unavailable", "deleted": int(state["deleted"])}
+                        state["deleted"] += 1
+                    state["cursor"] = next_cursor
+                    if next_cursor == "0":
+                        state["stage"] = _SWEEP_STAGES[_SWEEP_STAGES.index(state["stage"]) + 1]
+            finally:
+                rem.set_json(_SWEEP_KEY, state, ttl_seconds=repeat_after_seconds)
+                rem.release_lock("sweep", 0, token)
+
+        report = {
+            "state": "done" if state["stage"] == "done" else "running",
+            "deleted": int(state["deleted"]),
+        }
+        if report["state"] == "done":
+            self._sweep_done = (time.time() + 600.0, report)
+        return report
+
     # --- Daily Race Boards Archive ---
 
     def get_daily_board(self, date_str: str, allow_expired: bool = False) -> Optional[Dict[str, Any]]:
@@ -1712,7 +1833,7 @@ class RaceDatabase:
             if not isinstance(races, list):
                 continue
             for r in races:
-                if not isinstance(r, dict):
+                if not isinstance(r, dict) or not is_hub_race(r):
                     continue
                 zone = str(r.get("zone_status") or "").strip().upper()
                 if zone in ("R", "L") and (
