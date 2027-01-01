@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "db:migrate": "node scripts/db-migrate.mjs",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/db-migrate.mjs",
     "verify:gate": "node scripts/verify-gate.mjs",
     "verify:ui-freeze": "node scripts/verify-ui-freeze.mjs",
     "ui:shots": "node scripts/ui-shots.mjs",
