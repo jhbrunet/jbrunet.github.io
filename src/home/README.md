@@ -66,8 +66,8 @@ The redesigned home page, taken from `t3/main-page-visual-review` and kept apart
 - The pole comes up between the camera and the racer, so for five or six pictures it crosses them. That is where a real
   follow camera is, not a fault of the pole: another way to fall does not change it. Only a longer rest would, and then
   the gate is behind the camera before the pole stands. On a phone the camera waits a little for it (`STAY` in `camera.ts`).
-- A club's backers are printed four at a time under the first one, and two at a time on a phone (`WIDE` and `PHONE` in
-  `gateArt.ts`), so that each name can be read there. All 16 have had their turn after 18 seconds, on a phone after 36.
+- A club's backers are printed three at a time under the first one, and two at a time on a phone (`WIDE` and `PHONE` in
+  `gateArt.ts`), so that each name can be read there. All 9 have had their turn after 13.5 seconds, on a phone after 22.5.
 - Once the gate is passed (`LETGO` in `engine.ts`) poles and cloth are drawn over the racer, at several moments between
   two pictures, so that they are smeared as the camera's shutter would.
 - `PACE` in `course.ts` is the speed ramp: 0.41 of real speed at the gate, real speed in between, one turn in 2.25

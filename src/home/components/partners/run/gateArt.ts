@@ -159,7 +159,7 @@ interface Plan {
   ways: { across: number; w: number; h: number; gap: number }[];
 }
 
-const WIDE: Plan = { split: 0.38, first: 0.215, lap: 4, mid: 0.433, ways: [{ across: 2, w: 0.322, h: 0.108, gap: 0.05 }] };
+const WIDE: Plan = { split: 0.38, first: 0.215, lap: 3, mid: 0.433, ways: [{ across: 2, w: 0.35, h: 0.115, gap: 0.048 }] };
 /** On a phone the whole cloth is some 130 pixels wide, so there they come two at a time: side by side, or if they are long one above the other. */
 const PHONE: Plan = {
   split: 0.31,

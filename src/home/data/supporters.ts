@@ -21,7 +21,7 @@ import type { Locale } from './runStore';
  *   pattern: 'hex'                                   // a quiet honeycomb woven into the cloth
  *
  * Optional, beside `gate`: `backers`, the companies that help through this supporter. The first one is
- * printed large every time. The others follow it four at a time (two on a phone), new ones on every lap.
+ * printed large every time. The others follow it three at a time (two on a phone), new ones on every lap.
  *
  * Two entries make a loop of two gates. The blank "Your name here" gate lives in the hero, not in the run.
  */
@@ -68,26 +68,19 @@ export const SUPPORTERS: Supporter[] = [
     href: 'https://clubgarceau.ca/',
     role: { en: 'The club where I coach', fr: 'Le club où j’entraîne' },
     gate: { cloth: '#273b5e', ink: '#ffffff', logo: logo('garceau'), band: { color: '#ffffff', edge: '#d15139' } },
-    // Patio Design first: it is the largest. The others are the names on the club's own page
-    // (clubgarceau.ca/fr/sponsors, last archived on March 8, 2026). Confirm them with the club each season.
+    // Patio Design first, followed by the rest of the club's current sponsor banner in banner order.
+    // Confirm them with the club each season.
     backers: [
       { name: 'Patio Design', href: 'https://patiodesign.ca/', logo: logo('patio-design'), color: '#da291c' },
-      { name: 'ACDF Architecture', href: 'https://acdf.ca/', logo: logo('acdf') },
-      { name: 'Aviseo', href: 'https://aviseo.ca/', logo: logo('aviseo') },
-      { name: 'BIRDZ', href: 'https://birdz.ca/', logo: logo('birdz') },
-      { name: 'Cadrin & Co', href: 'https://www.cadrin-co.com/' },
-      { name: 'Centre dentaire et d’implantologie Boucherville', href: 'https://www.dentisteboucherville.com/', logo: logo('boucherville') },
-      { name: 'Couche-Tard', href: 'https://www.couche-tard.com/', logo: logo('couche-tard') },
-      { name: 'Délices d’Autrefois', href: 'https://delicesdautrefois.ca/', logo: logo('delices') },
-      { name: 'Desjardins', href: 'https://www.desjardins.com/', logo: logo('desjardins') },
-      { name: 'HEC3', href: 'https://www.hec3.com/', logo: logo('hec3') },
-      { name: 'JOVACO', href: 'https://www.jovaco.com/', logo: logo('jovaco') },
-      { name: 'McGill St-Laurent', href: 'https://mcgillstlaurent.com/', logo: logo('mcgill-st-laurent') },
-      { name: 'Monette Barakett', href: 'https://monette-barakett.com/', logo: logo('monette-barakett') },
-      { name: 'Richard Jolicoeur architecte', href: 'https://richardjolicoeurarchitecte.ca/', logo: logo('richard-jolicoeur') },
       { name: 'Stingray', href: 'https://www.stingray.com/', logo: logo('stingray') },
-      { name: 'Surfacex', href: 'https://surfacex.com/', logo: logo('surfacex') },
-      { name: 'Technoflex International', href: 'https://technoflexintl.com/', logo: logo('technoflex') },
+      { name: 'Lafantaisie', href: 'https://quailafantaisie.com/', logo: logo('lafantaisie') },
+      { name: 'Dupin·Després Immobilier', href: 'https://dupindespres.com/', logo: logo('dupin-despres') },
+      { name: 'Ricochet', href: 'https://groupericochet.com/', logo: logo('ricochet') },
+      { name: 'Dynamix', href: 'https://lescouleursdynamix.com/', logo: logo('dynamix') },
+      { name: 'abc stratégies d’assurance', href: 'https://www.abcstrategies.ca/', logo: logo('abc-strategies') },
+      { name: 'Solterra', href: 'https://www.solterra.ca/', logo: logo('solterra') },
+      { name: 'Mackenzie Placements', href: 'https://www.mackenzieinvestments.com/', logo: logo('mackenzie') },
+      { name: 'Kodem', href: 'https://www.kodem.ca/', logo: logo('kodem') },
     ],
   },
 ];
