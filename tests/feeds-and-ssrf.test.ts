@@ -21,7 +21,11 @@ import {
   checkFeedKillSwitch,
   getAllFeedKillSwitchStates,
 } from '@/lib/feeds/killSwitches';
-import { FeedUpstreamError, LiveSingleFlightPoller } from '@/lib/feeds/singleFlightLive';
+import {
+  FeedUpstreamError,
+  LiveSingleFlightPoller,
+  RaceNotCoveredError,
+} from '@/lib/feeds/singleFlightLive';
 import {
   buildAttributionUrl,
   isPrivateOrReservedIp,
@@ -256,7 +260,7 @@ describe('Live-Timing Daily Board & Race Parsers (Real & E2E Fixtures)', () => {
     expect(julian2027?.expected_fis_points).toBe(42.95);
   });
 
-  it('parses 1-run DH intermediates (aj_300126.txt), French weather-shortened (aj_309205.txt), C2 & NASTAR', () => {
+  it('parses 1-run DH intermediates (aj_300126.txt) and refuses non-FIS amicale, C2 club, and NASTAR races', () => {
     const dh = parseAjRaceBytes(readFix('aj_300126.txt'), '300126', { season: 2026 });
     expect(dh.num_runs).toBe(1);
     const kenzie = dh.racers.find((r) => r.bib === 3);
@@ -269,20 +273,10 @@ describe('Live-Timing Daily Board & Race Parsers (Real & E2E Fixtures)', () => {
     const scarlett = dh.racers.find((r) => r.bib === 8);
     expect(scarlett?.speeds.sp11).toBe(97.21);
 
-    const weatherShort = parseAjRaceBytes(readFix('aj_309205.txt'), '309205');
-    expect(weatherShort.num_runs).toBe(1);
-    const camille = weatherShort.racers.find((r) => r.bib === 3);
-    expect(camille?.name).toBe('Médard, Camille');
-    expect(camille?.status).toBe('QLF');
-    expect(camille?.total_ms).toBe(95750);
-
-    const c2 = parseAjRaceBytes(readFix('aj_club_304208.txt'), '304208');
-    expect(c2.is_fis_points_race).toBe(false);
-    expect(c2.racers.length).toBeGreaterThan(20);
-
-    const nastar = parseAjRaceBytes(readFix('aj_nastar_309135.txt'), '309135');
-    expect(nastar.is_fis_points_race).toBe(false);
-    expect(nastar.racers.length).toBeGreaterThan(20);
+    // Amicale, Club2020 (C2) and NASTAR (N) races are refused with RaceNotCoveredError and return no names
+    expect(() => parseAjRaceBytes(readFix('aj_309205.txt'), '309205')).toThrow(RaceNotCoveredError);
+    expect(() => parseAjRaceBytes(readFix('aj_club_304208.txt'), '304208')).toThrow(RaceNotCoveredError);
+    expect(() => parseAjRaceBytes(readFix('aj_nastar_309135.txt'), '309135')).toThrow(RaceNotCoveredError);
   });
 
   it('handles sentinels, 3-run hNR=3, resort hHT=1/2 suppression, Art 4.4.6 tiebreak, and mojibake cleaning', () => {
@@ -498,7 +492,12 @@ describe('FIS Live XML/PHP, Alpine Canada Live & VOLA USSA Zod Adapters', () => 
   });
 
   it('namespaces live race single-flight cache keys by season and category without cross-season poisoning', async () => {
-    const ajBytes = readFix('aj_309223.txt');
+    const ajBytes = Buffer.from(
+      readFix('aj_309223.txt')
+        .toString('latin1')
+        .replace('hN=U=', 'hFCODE=0484|hN=U='),
+      'latin1'
+    );
     const sharedPoller = new LiveSingleFlightPoller({ redis: null });
     let upstreamFetches = 0;
     const mockFetch: typeof fetch = async () => {

@@ -1,7 +1,47 @@
 import { inflateRawSync } from 'node:zlib';
 
 export const DEFAULT_FIS_POINTS_LIST_URL =
-  'https://www.fis-ski.com/DB/v2/download/fis-list/ALFP2027F.zip';
+  'https://www.fis-ski.com/DB/v2/download/fis-list/ALFP2627F.zip';
+
+const FIS_LIST_USER_AGENT = 'JulianBrunetTimingHub/1.0 (+https://jbrunet.com)';
+const MAX_LIST_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+
+export function fisSeasonForDate(date: Date = new Date()): number {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  return month >= 7 ? year + 1 : year;
+}
+
+/**
+ * (season, listNumber) expected to be valid on `today`:
+ * List 1 starts on the first Thursday of July and a new list follows every Thursday (2026/27 calendar).
+ */
+export function estimateFisList(today: Date = new Date()): {
+  season: number;
+  listNumber: number;
+} {
+  const utcDay = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  );
+  let season = fisSeasonForDate(utcDay);
+  const firstThursdayOfJuly = (s: number) => {
+    const julyFirst = new Date(Date.UTC(s - 1, 6, 1));
+    const offset = (4 - julyFirst.getUTCDay() + 7) % 7; // Thursday = 4
+    return new Date(Date.UTC(s - 1, 6, 1 + offset));
+  };
+  let firstThu = firstThursdayOfJuly(season);
+  if (utcDay.getTime() < firstThu.getTime()) {
+    season -= 1;
+    firstThu = firstThursdayOfJuly(season);
+  }
+  const diffDays = Math.floor((utcDay.getTime() - firstThu.getTime()) / 86_400_000);
+  return { season, listNumber: Math.floor(diffDays / 7) + 1 };
+}
+
+export function buildFisListZipUrl(season: number, listNumber: number): string {
+  const seasonTwoDigit = String(season % 100).padStart(2, '0');
+  return `https://www.fis-ski.com/DB/v2/download/fis-list/ALFP${listNumber}${seasonTwoDigit}F.zip`;
+}
 
 export interface ParsedFisListMeta {
   list_id: number;
@@ -51,7 +91,7 @@ const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const FIS_CODE_RE = /^\d{5,8}$/;
 const NATION_CODE_RE = /^[A-Z]{3}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TARGET_ENTRY_RE = /^(?:.*\/)?al\d{4}(hdr|dis|com|pts)\.csv$/i;
+const TARGET_ENTRY_RE = /^(?:.*\/)?.*?(hdr|dis|com|pts)\.csv$/i;
 
 function isValidZipArchive(buf: Buffer): boolean {
   return (
@@ -461,9 +501,9 @@ function parseFlatDelimitedList(text: string): ParsedFisPointsArchive {
   const seasonCode =
     Number.parseInt(cell(firstRow, table.columns, 'seasoncode'), 10) || 2027;
   const listId =
-    Number.parseInt(cell(firstRow, table.columns, 'listid'), 10) || 472;
+    Number.parseInt(cell(firstRow, table.columns, 'listid'), 10) || 478;
   const listNumber =
-    Number.parseInt(cell(firstRow, table.columns, 'listnumber'), 10) || 20;
+    Number.parseInt(cell(firstRow, table.columns, 'listnumber'), 10) || 26;
   const validFrom = normalizeIsoDate(
     cell(firstRow, table.columns, 'validfrom'),
     `${seasonCode - 1}-07-01`
@@ -559,4 +599,108 @@ export function parseFisPointsArchive(rawBytes: Buffer): ParsedFisPointsArchive 
     return parseZipEntries(entries);
   }
   return parseFlatDelimitedList(rawBytes.toString('utf8'));
+}
+
+async function fetchFisListBytes(
+  url: string,
+  opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
+): Promise<Buffer | null> {
+  const fetcher = opts?.fetchFn ?? fetch;
+  const res = await fetcher(url, {
+    headers: {
+      'User-Agent': FIS_LIST_USER_AGENT,
+      Accept: 'application/zip, text/csv, text/plain, */*',
+    },
+    signal: AbortSignal.timeout(opts?.timeoutMs ?? 20_000),
+    cache: 'no-store',
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`FIS points list download returned HTTP ${res.status}`);
+  }
+  const contentLength = Number(res.headers.get('content-length') || '0');
+  if (Number.isFinite(contentLength) && contentLength > MAX_LIST_DOWNLOAD_BYTES) {
+    throw new Error('FIS points list download exceeds maximum allowed size');
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length === 0 || buf.length > MAX_LIST_DOWNLOAD_BYTES) {
+    throw new Error('FIS points list download was empty or exceeded size limit');
+  }
+  return buf;
+}
+
+async function fisListZipExists(
+  url: string,
+  opts?: { fetchFn?: typeof fetch; timeoutMs?: number }
+): Promise<boolean> {
+  const fetcher = opts?.fetchFn ?? fetch;
+  const res = await fetcher(url, {
+    method: 'HEAD',
+    headers: { 'User-Agent': FIS_LIST_USER_AGENT },
+    signal: AbortSignal.timeout(opts?.timeoutMs ?? 6_000),
+    cache: 'no-store',
+  });
+  if (res.status === 404) return false;
+  if (res.ok) return true;
+  throw new Error(`FIS points list HEAD check returned HTTP ${res.status}`);
+}
+
+/**
+ * Download and parse the FIS points list valid on `today`.
+ * Starts from the expected Thursday number, binary-searches down on 404 if fewer lists are out,
+ * and steps by validity dates inside `hdr.csv` so schedule shifts still resolve the current list.
+ */
+export async function downloadCurrentFisList(opts?: {
+  today?: Date;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<{ url: string; rawBytes: Buffer; parsed: ParsedFisPointsArchive }> {
+  const today = opts?.today ?? new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const { season, listNumber: estimated } = estimateFisList(today);
+  let number = estimated;
+  let url = buildFisListZipUrl(season, number);
+  let rawBytes = await fetchFisListBytes(url, opts);
+
+  if (rawBytes === null) {
+    let low = 0;
+    let high = number - 1;
+    while (low < high) {
+      const mid = Math.floor((low + high + 1) / 2);
+      const exists = await fisListZipExists(buildFisListZipUrl(season, mid), opts);
+      if (exists) low = mid;
+      else high = mid - 1;
+    }
+    if (low === 0) {
+      throw new Error(`No FIS points list found for season ${season}`);
+    }
+    number = low;
+    url = buildFisListZipUrl(season, number);
+    rawBytes = await fetchFisListBytes(url, opts);
+    if (rawBytes === null) {
+      throw new Error(`FIS points list ${number} vanished during download`);
+    }
+  }
+
+  let parsed = parseFisPointsArchive(rawBytes);
+  let step = 0;
+  if (parsed.list.valid_from > todayIso) step = -1;
+  else if (parsed.list.valid_to < todayIso) step = 1;
+
+  for (let i = 0; i < (step ? 4 : 0); i += 1) {
+    if (step < 0 && parsed.list.valid_from <= todayIso) break;
+    if (step > 0 && parsed.list.valid_to >= todayIso) break;
+    if (number + step < 1) break;
+    const candidateUrl = buildFisListZipUrl(season, number + step);
+    const nextBytes = await fetchFisListBytes(candidateUrl, opts);
+    if (nextBytes === null) break;
+    const nextParsed = parseFisPointsArchive(nextBytes);
+    if (step > 0 && nextParsed.list.valid_from > todayIso) break;
+    number += step;
+    url = candidateUrl;
+    rawBytes = nextBytes;
+    parsed = nextParsed;
+  }
+
+  return { url, rawBytes, parsed };
 }

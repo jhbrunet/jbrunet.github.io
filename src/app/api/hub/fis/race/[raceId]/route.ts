@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isFisPointsRace } from '@/lib/fis/math';
 import { dbQuery, isDatabaseConfigured } from '@/lib/server/db';
 import { getFrozenRacePayload } from '@/lib/server/raceFreeze';
 
@@ -48,6 +49,29 @@ export async function GET(
       );
       const row = res?.rows[0];
       if (row) {
+        if (
+          !isFisPointsRace({
+            sourceType: 'FIS_CALENDAR',
+            fisRaceId: cleanId,
+            category: row.category,
+            discipline: row.discipline,
+          })
+        ) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: 'race_not_covered',
+              detail: `FIS race ${cleanId} is not covered`,
+            },
+            {
+              status: 404,
+              headers: {
+                'Cache-Control': 'no-store',
+                'X-Robots-Tag': 'noindex, nofollow, noarchive',
+              },
+            }
+          );
+        }
         const snapshot =
           row.frozen_payload ||
           (await getFrozenRacePayload(row.race_id))?.payload ||

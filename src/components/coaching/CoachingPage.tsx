@@ -1,0 +1,159 @@
+import Image from 'next/image';
+import type { ReactNode } from 'react';
+import { SiteHeader } from '@/components/SiteHeader';
+import { SiteLegalFooter } from '@/components/SiteLegalFooter';
+import { COURSE_SOCIALS, COURSE_STORY } from '@/components/courseStory';
+import { COACHING_COPY, COACH_EMAIL } from '@/data/coachingData';
+import type { Locale } from '@/data/runStore';
+import '@/styles/course.css';
+import '@/styles/coaching.css';
+import { buildCoachingJsonLd, serializeJsonLd } from '@/data/seoData';
+import { CoursesToSet } from './CoursesToSet';
+import { RunClip } from './RunClip';
+
+/** *Stars* turn italic, as on the home page. */
+function rich(text: string): ReactNode {
+  return text
+    .split(/(\*[^*]+\*)/)
+    .map((part, i) => (part.startsWith('*') ? <em key={i}>{part.slice(1, -1)}</em> : part));
+}
+
+function Gate({ className, sizes, preload = false }: { className: string; sizes: string; preload?: boolean }) {
+  return (
+    <Image
+      src="/media/hero/run-gate.webp"
+      alt=""
+      width={605}
+      height={1334}
+      quality={85}
+      sizes={sizes}
+      preload={preload}
+      className={className}
+    />
+  );
+}
+
+/** Two ski tracks along one curve. */
+const EARLY = [
+  'M150 -10C420 30 772 60 782 300C788 452 600 560 330 650',
+  'M150 6C412 46 754 74 764 300C770 440 588 546 318 634',
+];
+const LATE = 'M150 -2C360 110 640 236 800 420C900 536 760 612 560 650';
+
+export function CoachingPage({ locale }: { locale: Locale }) {
+  const { hero, method, proof, courses } = COACHING_COPY[locale];
+  const { contact } = COURSE_STORY[locale];
+
+  return (
+    <div className="course-shell">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildCoachingJsonLd(locale)) }}
+      />
+      <SiteHeader routeLocale={locale} currentPath={locale === 'fr' ? '/fr/coaching' : '/coaching'} />
+      <main id="start-gate" className="course-main vt-page-main">
+        <div className="course coaching">
+          <section className="unset is-snow" aria-labelledby="coaching-title">
+            <div className="unset-hill" aria-hidden="true">
+              <Gate className="unset-gate is-third" sizes="6vw" />
+              <Gate className="unset-gate is-second" sizes="12vw" />
+              <Gate className="unset-gate is-first" sizes="(max-width: 959px) 44vw, 25vw" preload />
+            </div>
+            <h1 id="coaching-title">
+              <span className="unset-kicker">{hero.kicker}</span>{' '}
+              <span className="unset-title">{rich(hero.title)}</span>
+            </h1>
+            <div className="unset-foot">
+              <p>{hero.lead}</p>
+              <a href="#courses" className="story-link is-down">
+                {hero.cta}
+              </a>
+            </div>
+          </section>
+
+          <section className="method is-snow" aria-labelledby="method-title">
+            <div className="method-text">
+              <h2 id="method-title">{rich(method.title)}</h2>
+              <p>{method.copy}</p>
+            </div>
+            <figure className="turn">
+              <svg viewBox="0 0 1000 640" className="turn-lines" role="img" aria-label={method.drawing}>
+                <path d={LATE} className="turn-late" />
+                {EARLY.map((d) => (
+                  <path key={d} d={d} className="turn-early" />
+                ))}
+                <circle cx="684" cy="141" r="9" className="turn-press is-early" />
+                <circle cx="833" cy="485" r="9" className="turn-press is-late" />
+              </svg>
+              <Gate className="turn-gate" sizes="(max-width: 959px) 24vw, 14vw" />
+              <figcaption>
+                <span className="turn-label is-early">{method.early}</span>{' '}
+                <span className="turn-label is-late">{method.late}</span>
+              </figcaption>
+            </figure>
+            <ul className="method-steps">
+              {method.steps.map((step) => (
+                <li key={step.title}>
+                  <h3>{step.title}</h3>
+                  <p>{step.copy}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="proof is-night" aria-labelledby="proof-title">
+            <div className="proof-text">
+              <h2 id="proof-title">{rich(proof.title)}</h2>
+              <p>{proof.copy}</p>
+            </div>
+            <RunClip src="/media/coaching/gs-2023.mp4" poster="/media/coaching/gs-2023-poster.webp" {...proof.clip} />
+            <p className="season-mark tabular-nums">
+              <b>{proof.mark}</b> <span>{proof.markLabel}</span>
+            </p>
+          </section>
+
+          <section id="courses" className="courses is-night" aria-labelledby="courses-title">
+            <header className="courses-head">
+              <h2 id="courses-title">{rich(courses.title)}</h2>
+              <div>
+                <p>{courses.lead}</p>
+                <p className="courses-terms">{courses.terms}</p>
+              </div>
+              <Image
+                src="/media/coaching/set-course.webp"
+                alt={courses.photo}
+                width={768}
+                height={704}
+                loading="lazy"
+                quality={85}
+                sizes="(max-width: 959px) 100vw, 42vw"
+                className="courses-photo"
+              />
+            </header>
+            <CoursesToSet locale={locale} />
+            <span className="finish-line" aria-hidden="true" />
+          </section>
+
+          <section id="contact" className="contact is-snow" aria-labelledby="contact-title">
+            <h2 id="contact-title">{rich(contact.title)}</h2>
+            <a href={`mailto:${COACH_EMAIL}`} className="coach-mail">
+              {COACH_EMAIL}
+            </a>
+            <div className="contact-foot">
+              <ul aria-label={contact.socialsLabel}>
+                {COURSE_SOCIALS.map((social) => (
+                  <li key={social.href}>
+                    <a href={social.href} target="_blank" rel="noopener noreferrer">
+                      {social.label} <span className="sr-only">{contact.newTab}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        </div>
+        <SiteLegalFooter routeLocale={locale} />
+      </main>
+    </div>
+  );
+}

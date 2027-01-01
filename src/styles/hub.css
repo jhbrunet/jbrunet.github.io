@@ -189,6 +189,28 @@
   grid-column: 1 / -1;
 }
 
+/* Fields whose longest option would be cut off in a half-width phone column */
+@media (max-width: 639px) {
+  .hub-field-wide-sm {
+    grid-column: 1 / -1;
+  }
+}
+
+.hub-time-note {
+  font-family: var(--font-body);
+  font-size: var(--text-micro);
+  line-height: 1.35;
+  color: var(--color-ink-muted);
+}
+
+.hub-time-note:empty {
+  display: none;
+}
+
+.hub-time-note.is-invalid {
+  color: var(--color-signal-warning);
+}
+
 /* >= 16px (var(--text-body)) on mobile prevents iOS Safari auto-zoom on focus */
 .hub-input,
 .hub-select {
@@ -341,31 +363,6 @@
   border-color: var(--color-accent);
   background-color: var(--color-accent);
   color: var(--color-bg);
-}
-
-.hub-filter-btn.hub-fis-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-}
-
-.hub-fis-toggle-sq {
-  width: 7px;
-  height: 7px;
-  border: 1px solid currentColor;
-  background-color: transparent;
-  flex-shrink: 0;
-}
-
-.hub-filter-btn.hub-fis-toggle.is-active {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-bg);
-}
-
-.hub-filter-btn.hub-fis-toggle.is-active .hub-fis-toggle-sq {
-  background-color: var(--color-bg);
 }
 
 .hub-state-box {
@@ -885,7 +882,7 @@
 .hub-form-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: var(--space-2);
 }
 
@@ -5546,7 +5543,7 @@ html[data-theme='snow'] .hub-cockpit .hub-racer-row.is-dnf .hub-racer-name {
   display: grid;
   grid-template-columns: minmax(210px, 1.3fr) repeat(3, minmax(120px, 1fr));
   gap: var(--space-3);
-  align-items: end;
+  align-items: start;
 }
 
 .fis-quick-field {

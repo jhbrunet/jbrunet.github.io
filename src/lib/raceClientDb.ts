@@ -5,8 +5,10 @@ import type {
 } from '@/components/hub/types';
 import type { TeamRosterPin } from '@/lib/timing/timingEngine';
 
-export const HUB_IDB_NAME = 'jbrunet_timing_hub_db_v1';
-export const HUB_IDB_VERSION = 3;
+export const HUB_IDB_NAME = 'jbrunet_timing_hub_db_v2';
+/** Could hold club and youth races saved before the Timing Room became FIS and CJP only. */
+const RETIRED_DB_NAME = 'jbrunet_timing_hub_db_v1';
+export const HUB_IDB_VERSION = 1;
 export const STORE_USER_PREFS = 'user_prefs';
 export const STORE_RECENT_RACES = 'recent_races';
 const MAX_RECENT_RACES = 16;
@@ -77,6 +79,7 @@ function openDb(): Promise<IDBDatabase | null> {
 
   dbPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
+      window.indexedDB.deleteDatabase(RETIRED_DB_NAME);
       const req = window.indexedDB.open(HUB_IDB_NAME, HUB_IDB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;

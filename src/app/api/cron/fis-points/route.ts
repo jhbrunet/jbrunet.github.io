@@ -4,8 +4,9 @@ import { invalidateAthleteLookupCache } from '@/lib/server/athleteLookupCache';
 import { acquireCronLock } from '@/lib/server/cronLock';
 import { isDatabaseConfigured, withTransaction } from '@/lib/server/db';
 import {
-  DEFAULT_FIS_POINTS_LIST_URL,
+  downloadCurrentFisList,
   parseFisPointsArchive,
+  type ParsedFisPointsArchive,
   type StrippedFisAthlete,
 } from '@/lib/server/fisPointsParser';
 
@@ -215,61 +216,67 @@ async function handleFisPointsSync(
 
   const startedAt = Date.now();
   try {
-    const feedUrl =
-      process.env.FIS_POINTS_LIST_URL?.trim() || DEFAULT_FIS_POINTS_LIST_URL;
-    const parsedUrl = new URL(feedUrl);
-    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-      return jsonResponse(
-        { ok: false, error: 'invalid_feed_url', detail: 'Unsupported feed URL protocol.' },
-        500
-      );
-    }
+    const explicitFeedUrl = process.env.FIS_POINTS_LIST_URL?.trim() || '';
+    let parsed: ParsedFisPointsArchive;
 
-    const upstreamRes = await fetch(feedUrl, {
-      headers: {
-        'User-Agent': USER_AGENT,
-        Accept: 'application/zip, text/csv, text/plain, */*',
-      },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      cache: 'no-store',
-    });
+    if (explicitFeedUrl) {
+      const parsedUrl = new URL(explicitFeedUrl);
+      if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+        return jsonResponse(
+          { ok: false, error: 'invalid_feed_url', detail: 'Unsupported feed URL protocol.' },
+          500
+        );
+      }
 
-    if (!upstreamRes.ok) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: 'upstream_fetch_failed',
-          detail: `FIS points list download returned HTTP ${upstreamRes.status}.`,
+      const upstreamRes = await fetch(explicitFeedUrl, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'application/zip, text/csv, text/plain, */*',
         },
-        502
-      );
-    }
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        cache: 'no-store',
+      });
 
-    const contentLength = Number(upstreamRes.headers.get('content-length') || '0');
-    if (Number.isFinite(contentLength) && contentLength > MAX_DOWNLOAD_BYTES) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: 'upstream_too_large',
-          detail: 'FIS points list download exceeds maximum allowed size.',
-        },
-        502
-      );
-    }
+      if (!upstreamRes.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'upstream_fetch_failed',
+            detail: `FIS points list download returned HTTP ${upstreamRes.status}.`,
+          },
+          502
+        );
+      }
 
-    const rawBytes = Buffer.from(await upstreamRes.arrayBuffer());
-    if (rawBytes.length === 0 || rawBytes.length > MAX_DOWNLOAD_BYTES) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: 'invalid_payload_size',
-          detail: 'FIS points list download was empty or exceeded size limit.',
-        },
-        502
-      );
-    }
+      const contentLength = Number(upstreamRes.headers.get('content-length') || '0');
+      if (Number.isFinite(contentLength) && contentLength > MAX_DOWNLOAD_BYTES) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'upstream_too_large',
+            detail: 'FIS points list download exceeds maximum allowed size.',
+          },
+          502
+        );
+      }
 
-    const parsed = parseFisPointsArchive(rawBytes);
+      const rawBytes = Buffer.from(await upstreamRes.arrayBuffer());
+      if (rawBytes.length === 0 || rawBytes.length > MAX_DOWNLOAD_BYTES) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'invalid_payload_size',
+            detail: 'FIS points list download was empty or exceeded size limit.',
+          },
+          502
+        );
+      }
+
+      parsed = parseFisPointsArchive(rawBytes);
+    } else {
+      const current = await downloadCurrentFisList({ timeoutMs: FETCH_TIMEOUT_MS });
+      parsed = current.parsed;
+    }
     if (parsed.athletes.length === 0) {
       return jsonResponse(
         {

@@ -15,7 +15,7 @@ import type {
 } from 'schema-dts';
 import { SITE_URL, toAbsoluteUrl, toFragmentId } from '@/lib/routes';
 import type { Locale } from './runStore';
-import { INTEREST_TOPICS } from './shopData';
+import { COACHING_COPY, COURSE_ORDER } from './coachingData';
 
 export { SITE_URL };
 
@@ -192,7 +192,7 @@ export const CALC_GUIDE_COPY = {
       'C = Sum of the Race Points of the exact 5 finishers used in A.',
       'Z = Official FIS Correction Value, set to 0.00 across all alpine disciplines on 2026/27 FIS points lists.',
       '2026/27 +8.00 Adder: FIS Level 2–4 races (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) add +8.00 points to (A + B − C) / 10 + Z BEFORE clamping to the category minimum floor (e.g. 20.00 for NC/NJC, 23.00 for standard FIS, 40.00 for CHL/CIT, 60.00 for ENL).',
-      '2026/27 Best-3 Tech Lists & Weekly Cadence: Slalom (SL) and Giant Slalom (GS) list points average your 3 best scores (2 scores = +20% / ^; 1 score = +44% / ^^). Speed disciplines (SG, DH, AC) remain Best 2 (with a +20% surcharge on a single valid result), and official 2026/27 FIS lists update weekly (published Tuesdays, valid Thursdays).',
+      '2026/27 Best-3 Tech Lists & Weekly Cadence: Slalom (SL) and Giant Slalom (GS) list points average your 3 best scores; speed disciplines (SG, DH, AC) average the best 2. Base points from last season stay on the list until all those results are in and their average is better. Only racers without base points get a surcharge for missing results: +20% for one, +44% for two. Official 2026/27 FIS lists update weekly (published Tuesdays, valid Thursdays).',
     ],
     catTableTitle: '2026/27 FIS Category Penalty Floors & Adders',
     catTableCols: ['LEVEL', 'CATEGORIES', 'RACE TIER', 'MIN PENALTY', '2026/27 ADDER'],
@@ -217,7 +217,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'What changed on the 2026/27 FIS points list (Best-3 rule)?',
-        a: 'Starting in 2026/27, Slalom (SL) and Giant Slalom (GS) FIS list points average an athlete’s best 3 valid results instead of 2: having only 2 results triggers a +20% surcharge (×1.20), and having only 1 result triggers +44% (×1.44). Super-G, Downhill, and Alpine Combined remain Best 2 (with +20% applied to a single valid speed result), and official FIS lists now update weekly (published Tuesdays, valid Thursdays).',
+        a: 'Starting in 2026/27, Slalom (SL) and Giant Slalom (GS) FIS list points average an athlete’s best 3 valid results instead of 2. Super-G, Downhill, and Alpine Combined remain Best 2. An athlete who already has base points keeps them until all those results are in and their average is better. An athlete without base points, usually in a first FIS season, gets the average of the results so far plus +20% (×1.20) if one is missing or +44% (×1.44) if two are missing. Official FIS lists now update weekly (published Tuesdays, valid Thursdays).',
       },
       {
         q: 'Can I calculate live FIS points during an active ski race?',
@@ -286,7 +286,7 @@ export const CALC_GUIDE_COPY = {
       'C = Somme des points de course des 5 mêmes skieurs classés retenus pour A.',
       'Z = Valeur de correction officielle de la FIS, fixée à 0,00 dans toutes les disciplines alpines sur les listes 2026/27.',
       'Additionneur +8,00 (2026/27) : les courses FIS de niveaux 2 à 4 (NC, NJC, FIS, NJR, JUN, UNI, CHL/CIT, ENL) ajoutent +8,00 points à (A + B − C) / 10 + Z AVANT d’appliquer le plancher minimal de la catégorie (ex. 20,00 NC/NJC, 23,00 FIS standard, 40,00 CHL/CIT, 60,00 ENL).',
-      'Liste technique sur 3 résultats & fréquence hebdomadaire (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats (+20 % avec 2 résultats ; +44 % avec 1 résultat). En vitesse (SG, DH, AC), on conserve les 2 meilleurs résultats (majoration de +20 % avec un seul résultat valide) et les listes officielles 2026/27 sont publiées chaque semaine (mardi, valides le jeudi).',
+      'Liste technique sur 3 résultats & fréquence hebdomadaire (2026/27) : en Slalom (SL) et Géant (GS), la liste FIS fait désormais la moyenne des 3 meilleurs résultats ; en vitesse (SG, DH, AC), des 2 meilleurs. Les points de base de la saison passée restent sur la liste jusqu’à ce que tous ces résultats soient comptés et que leur moyenne soit meilleure. Seuls les coureurs sans points de base ont une majoration pour les résultats manquants : +20 % pour un, +44 % pour deux. Les listes officielles 2026/27 sont publiées chaque semaine (mardi, valides le jeudi).',
     ],
     catTableTitle: 'Planchers de pénalité par catégorie FIS 2026/27',
     catTableCols: ['NIVEAU', 'CATÉGORIES', 'CIRCUIT', 'PÉNALITÉ MIN', 'ADD. 2026/27'],
@@ -311,7 +311,7 @@ export const CALC_GUIDE_COPY = {
       },
       {
         q: 'Qu’est-ce qui change avec la règle des 3 meilleurs résultats sur les listes FIS 2026/27 ?',
-        a: 'À partir de la saison 2026/27, le calcul des points de liste FIS en Slalom (SL) et Slalom Géant (GS) repose sur la moyenne des 3 meilleurs résultats valides (au lieu de 2) : avec 2 résultats, +20 % (×1,20) s’applique ; avec 1 seul résultat, +44 % (×1,44). Le Super-G, la Descente et le Combiné restent sur 2 résultats (avec +20 % si un seul résultat valide existe) et les listes FIS paraissent chaque semaine (publiées le mardi, valides le jeudi).',
+        a: 'À partir de la saison 2026/27, le calcul des points de liste FIS en Slalom (SL) et Slalom Géant (GS) repose sur la moyenne des 3 meilleurs résultats valides (au lieu de 2). Le Super-G, la Descente et le Combiné restent sur 2 résultats. Un athlète qui a déjà des points de base les garde jusqu’à ce que tous ces résultats soient comptés et que leur moyenne soit meilleure. Un athlète sans points de base, le plus souvent à sa première saison FIS, reçoit la moyenne de ses résultats majorée de +20 % (×1,20) s’il en manque un, ou de +44 % (×1,44) s’il en manque deux. Les listes FIS paraissent chaque semaine (publiées le mardi, valides le jeudi).',
       },
       {
         q: 'Peut-on estimer les points FIS en direct pendant une course ?',
@@ -360,7 +360,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     faqs: [
       {
         q: 'Which live alpine ski timing feeds does the jbrunet.com Hub support?',
-        a: 'The Timing Room aggregates live FIS alpine races from Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA, and official FIS calendar results, calculating provisional 2026/27 FIS penalties and expected race points in real time.',
+        a: 'The Timing Room aggregates live FIS alpine races from Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA, and official FIS calendar results, calculating provisional 2026/27 FIS penalties and expected race points in real time. It covers every FIS level from ENL to World Cup, plus provincial junior championships (CJP) with times and ranks only. Club, youth, and masters races are not included.',
       },
       {
         q: 'Can I look up any alpine ski racer’s FIS points history?',
@@ -386,7 +386,7 @@ export const HUB_SEO_FOOTER_BY_LOCALE = {
     faqs: [
       {
         q: 'Quels flux de chronométrage alpin en direct sont pris en charge ?',
-        a: 'La Salle de Chrono agrège les courses alpines FIS depuis Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA et le calendrier officiel FIS pour estimer en direct la pénalité 2026/27 et les points attendus.',
+        a: 'La Salle de Chrono agrège les courses alpines FIS depuis Alpine Canada Live, Live-Timing.com, FIS Live (live.fis-ski.com), VOLA USSA et le calendrier officiel FIS pour estimer en direct la pénalité 2026/27 et les points attendus. Elle couvre tous les niveaux FIS, de ENL à la Coupe du monde, et les championnats juniors provinciaux (CJP), temps et rangs seulement. Les courses de club, de jeunes et de maîtres ne sont pas incluses.',
       },
       {
         q: 'Puis-je consulter l’historique de points FIS de n’importe quel skieur alpin ?',
@@ -699,12 +699,6 @@ export function buildPartnersJsonLd(locale: Locale = 'en'): Graph {
   };
 }
 
-const COACHING_SERVICE_IDS = new Set([
-  'private-on-snow',
-  'video-line-review',
-  'fis-points-strategy',
-]);
-
 export function buildCoachingJsonLd(locale: Locale = 'en'): Graph {
   const isFr = locale === 'fr';
   const path = isFr ? '/fr/coaching' : '/coaching';
@@ -725,16 +719,16 @@ export function buildCoachingJsonLd(locale: Locale = 'en'): Graph {
     },
   };
 
-  const serviceNodes: Service[] = INTEREST_TOPICS.filter((topic) =>
-    COACHING_SERVICE_IDS.has(topic.id)
-  ).map((topic): Service => {
-    const isOnSnow = topic.id === 'private-on-snow';
+  const coachingItems = COACHING_COPY[locale].items;
+  const serviceNodes: Service[] = COURSE_ORDER.map((id): Service => {
+    const item = coachingItems[id];
+    const isOnSnow = id === 'private-on-snow';
     return {
       '@type': 'Service',
-      '@id': `${pageUrl}#service-${topic.id}`,
-      name: topic.title[locale],
-      serviceType: serviceTypeMap[topic.id]?.[locale] ?? topic.category[locale],
-      description: `${topic.summary[locale]} ${topic.deliverables[locale].join('; ')}.`,
+      '@id': `${pageUrl}#service-${id}`,
+      name: item.title,
+      serviceType: serviceTypeMap[id]?.[locale] ?? item.title,
+      description: item.copy,
       url: pageUrl,
       provider: { '@id': `${SITE_URL}/#person` },
       audience: {

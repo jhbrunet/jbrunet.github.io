@@ -35,7 +35,6 @@ import {
 import {
   formatDateTimeIso,
   formatRunPhase,
-  isFisPointsRace,
   normalizeRaceText,
 } from './raceTelemetryUtils';
 import type {
@@ -150,6 +149,11 @@ function isActiveBoardDate(boardDate: string, todayIso: string): boolean {
 
 const SAMPLE_RACE_DATE = '2026-04-11';
 
+/** The only races without a FIS category on the board are provincial junior championships. */
+function getBoardCategory(race: RaceSummary): string | null {
+  return race.fis_category || (race.is_fis_points_race === false ? 'CJP' : null);
+}
+
 const LIVE_BOARD_POLL_MS = 25_000;
 const LIVE_BOARD_MIN_REFETCH_MS = 15_000;
 
@@ -168,9 +172,6 @@ export const LiveBoard = memo(function LiveBoard({
 
   const date = useHubStore((s) => s.liveDate);
   const setDate = useHubStore((s) => s.setLiveDate);
-  const fisOnly = useHubStore((s) => s.liveFisOnly);
-  const setFisOnly = useHubStore((s) => s.setLiveFisOnly);
-  const toggleFisOnly = useHubStore((s) => s.toggleLiveFisOnly);
   const filter = useHubStore((s) => s.liveFilter);
   const setFilter = useHubStore((s) => s.setLiveFilter);
   const discFilter = useHubStore((s) => s.liveDiscipline);
@@ -296,7 +297,7 @@ export const LiveBoard = memo(function LiveBoard({
       }
       try {
         const res = await fetch(
-          `/api/hub/races?date=${encodeURIComponent(targetDate)}&fis_only=false`,
+          `/api/hub/races?date=${encodeURIComponent(targetDate)}`,
           { cache: 'no-store', signal: controller.signal }
         );
         if (!res.ok) {
@@ -564,9 +565,10 @@ export const LiveBoard = memo(function LiveBoard({
     if (activeDate !== SAMPLE_RACE_DATE) setJumpFellBack(false);
   }, [activeDate]);
 
+  // The server lists FIS and provincial junior (CJP) races only
   const baseRaces = useMemo(() => {
     if (!activeData) return [];
-    const merged = activeData.races.map((rawRace) => {
+    return activeData.races.map((rawRace) => {
       const id = rawRace.daily_race_id;
       const localLink = id ? locallyLinkedMap[id] : undefined;
       if (localLink) {
@@ -626,8 +628,7 @@ export const LiveBoard = memo(function LiveBoard({
       }
       return rawRace;
     });
-    return fisOnly ? merged.filter(isFisPointsRace) : merged;
-  }, [activeData, fisOnly, locallyLinkedMap, localStartListMap]);
+  }, [activeData, locallyLinkedMap, localStartListMap]);
 
   const { liveCount, resultsCount, cancelledCount } = useMemo(() => {
     let live = 0;
@@ -966,7 +967,6 @@ export const LiveBoard = memo(function LiveBoard({
     search.trim().length > 0;
 
   const activeFilterCount =
-    (fisOnly ? 1 : 0) +
     (filter !== 'ALL' ? 1 : 0) +
     (discFilter !== 'ALL' ? 1 : 0) +
     (genderFilter !== 'ALL' ? 1 : 0);
@@ -975,7 +975,6 @@ export const LiveBoard = memo(function LiveBoard({
     filter !== 'ALL' ? t.filters[filter] : '',
     discFilter !== 'ALL' ? t.disciplineNames[discFilter] : '',
     genderFilter !== 'ALL' ? t.genders[genderFilter] : '',
-    fisOnly ? '' : t.nonFisIncluded,
   ].filter(Boolean);
 
   const showDegradedStrip = Boolean(
@@ -985,12 +984,7 @@ export const LiveBoard = memo(function LiveBoard({
         activeData.sources.fis_live_ok === false ||
         activeData.sources.aca_live_ok === false)
   );
-  const hasHiddenNonFisRaces = Boolean(
-    fisOnly &&
-      activeData &&
-      activeData.races.length > 0 &&
-      baseRaces.length === 0
-  );
+  const hasBoardRaces = baseRaces.length > 0;
   const boardTally =
     !loading && activeData
       ? `${
@@ -1147,18 +1141,6 @@ export const LiveBoard = memo(function LiveBoard({
 
           <div className="hub-live-filters">
             <div className="hub-filter-bar" role="group" aria-label={t.filtersAria}>
-              <button
-                type="button"
-                data-fis-only-toggle="true"
-                className={`hub-filter-btn hub-fis-toggle ${fisOnly ? 'is-active' : ''}`}
-                onClick={() => runBoardTransition(toggleFisOnly)}
-                aria-pressed={fisOnly}
-                aria-label={t.fisOnlyAria}
-                title={t.fisOnlyTitle}
-              >
-                <span className="hub-fis-toggle-sq" aria-hidden="true" />
-                <span>{t.fisOnlyToggle}</span>
-              </button>
               <span className="hub-filter-label" aria-hidden="true">
                 {t.statusGroupLabel}
               </span>
@@ -1248,7 +1230,6 @@ export const LiveBoard = memo(function LiveBoard({
       <div className="hub-board-meta-strip">
         <span className="hub-board-tally tabular-nums">
           {boardTally || `— ${t.racesCountUnit}`}
-          {fisOnly && <span className="hub-board-tally-fis"> · {t.fisOnlyToggle}</span>}
         </span>
         <CacheStalenessBadge
           origin={isPreCachedBoardActive ? 'indexeddb' : 'network'}
@@ -1277,7 +1258,6 @@ export const LiveBoard = memo(function LiveBoard({
               onClick={() =>
                 runBoardTransition(() => {
                   resetAllFilters();
-                  setFisOnly(true);
                 })
               }
             >
@@ -1379,11 +1359,7 @@ export const LiveBoard = memo(function LiveBoard({
       {!loading && !error && filteredCount === 0 && (
         <div className="hub-state-box">
           <div>
-            {hasActiveSubFilters
-              ? t.empty
-              : hasHiddenNonFisRaces
-              ? t.emptyFisOnly
-              : t.emptyDay}
+            {hasBoardRaces || hasActiveSubFilters ? t.empty : t.emptyDay}
           </div>
           <div className="hub-empty-actions">
             {hasActiveSubFilters && (
@@ -1393,15 +1369,6 @@ export const LiveBoard = memo(function LiveBoard({
                 onClick={() => runBoardTransition(resetAllFilters)}
               >
                 {t.resetFiltersBtn}
-              </button>
-            )}
-            {hasHiddenNonFisRaces && (
-              <button
-                type="button"
-                className="hub-btn hub-btn-secondary"
-                onClick={() => runBoardTransition(() => setFisOnly(false))}
-              >
-                {t.showAllRacesBtn}
               </button>
             )}
             <button
@@ -1476,7 +1443,7 @@ export const LiveBoard = memo(function LiveBoard({
                   const metaTags = [
                     discCode,
                     raceGender ? t.genders[raceGender] : race.gender,
-                    race.fis_category,
+                    getBoardCategory(race),
                     race.country,
                   ]
                     .map((part) => (part || '').trim())

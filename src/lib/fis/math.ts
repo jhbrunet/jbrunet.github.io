@@ -110,18 +110,27 @@ export const FIS_POINTS_CATEGORIES = new Set<string>([
   'OWG',
   'WSC',
   'WC',
+  'COM',
+  'WQUA',
   'WJC',
   'YOG',
   'NAC',
   'EC',
+  'ECOM',
+  'EQUA',
   'SAC',
   'ANC',
   'FEC',
   'COC',
-  'EQUA',
+  'UVS',
   'NC',
   'NJC',
+  'AWG',
+  'CISM',
+  'CORP',
+  'EYOF',
   'FIS',
+  'FQUA',
   'NJR',
   'JUN',
   'UNI',
@@ -129,7 +138,6 @@ export const FIS_POINTS_CATEGORIES = new Set<string>([
   'CIT',
   'CITWC',
   'ENL',
-  'CORP',
 ]);
 
 export const NON_FIS_POINTS_CATEGORIES = new Set<string>([
@@ -143,15 +151,28 @@ export const NON_FIS_POINTS_CATEGORIES = new Set<string>([
   'K1',
   'K2',
   'MAS',
+  'FMC',
+  'MASTER',
   'MASTERS',
+  'FISI',
+  'NAT',
+  'USSA',
+  'USSS',
+  'ACA',
   'OPEN',
   'NASTAR',
   'CLUB',
   'REC',
   'KIDS',
   'YOUTH',
+  'YSL',
   'TRA',
+  'EXI',
+  'DAR',
+  'PAR',
   'PARA',
+  'WPAS',
+  'NGP',
   'SPC',
 ]);
 
@@ -415,46 +436,162 @@ export function inferCategoryFromRaceText(text?: string | null): string | null {
   return null;
 }
 
-export function isFisPointsRace(input: {
+const NON_FIS_YOUTH_RE =
+  /\b(?:u-?(?:16|15|14|13|12|11|10|9|8|7|6)|under[- ]?(?:16|15|14|13|12|11|10|8)|children(?:'?s)?|kinder(?:\s*kombi)?|kombi|ysl|ragazzi|ragazze|allievi|allieve|cuccioli|super\s*baby|pulcini|benjamins?|minimes?|poussins?|microbs?|sch[üu]ler|parents?\s*[-/&]?\s*enfants?|whistler\s+cup)\b|\(\s*baby\s*\)|\bcat\.?\s*baby\b|\bbaby\s+(?:sprint|cup|sl|gs|m|f|u\d+)\b/i;
+const NON_FIS_MASTERS_RE = /\b(?:masters?|fmc)\b/i;
+const NON_FIS_PARA_RE = /\b(?:para(?:lympic|[- ]?alpine)?|wpas|ipc|adaptive|disabled\s+athletes?)\b/i;
+const NON_FIS_MISC_RE =
+  /\b(?:official\s+training|(?:dh|downhill|sg|super[- ]?g)\s+training|training\s+run|exhibition|non[- ]?scored|high\s*school|middle\s*school|varsity|junior\s*varsity|jv|nastar|fun\s*race|town\s*series|banked\s+slalom|amicale|snowboard\w*|sbx|pgs|psl|ski[- ]?cross|slopestyle|big\s*air|half\s*pipe|moguls?)\b/i;
+const USSS_MASTERS_CODE_RE = /^M\d{3,}$/i;
+const USSS_PARA_CODE_RE = /^P\d{3,}$/i;
+
+// CJP: "Championnat junior provincial", Quebec's U19+ provincial circuit.
+// Scored with provincial points, shown with times & ranks only (no FIS points) unless it also carries a FIS code.
+const CJP_RE = /\bcjp\b|\b(?:championnats?|circuit|coupe)\s+juniors?\s+provincia(?:l|le|ux)\b/i;
+
+export const HUB_BLOCK_NOT_FIS = 'not_fis' as const;
+export const HUB_BLOCK_NO_CODE = 'no_fis_code' as const;
+export type HubBlockReason = typeof HUB_BLOCK_NOT_FIS | typeof HUB_BLOCK_NO_CODE;
+
+export interface RaceCoverageInput {
   category?: string | null;
+  fisCategory?: string | null;
   raceName?: string | null;
+  name?: string | null;
+  discipline?: string | null;
+  gender?: string | null;
   fisCodex?: string | number | null;
+  fisLiveCodex?: string | number | null;
+  nationalCodex?: string | null;
   sourceType?: string | null;
   fisRaceId?: string | number | null;
-}): boolean {
-  const normCat = normalizeCategory(input.category);
-  if (normCat && NON_FIS_POINTS_CATEGORIES.has(normCat)) {
-    return false;
+  eventId?: string | number | null;
+}
+
+function hasValidFisId(input: RaceCoverageInput): boolean {
+  const codexStr =
+    input.fisCodex !== undefined && input.fisCodex !== null ? String(input.fisCodex).trim() : '';
+  if (/^\d{3,6}$/.test(codexStr) && Number.parseInt(codexStr, 10) > 0) {
+    return true;
+  }
+  const liveCodexStr =
+    input.fisLiveCodex !== undefined && input.fisLiveCodex !== null
+      ? String(input.fisLiveCodex).trim()
+      : '';
+  if (liveCodexStr.length > 0) {
+    return true;
+  }
+  if (
+    input.fisRaceId !== undefined &&
+    input.fisRaceId !== null &&
+    String(input.fisRaceId).trim() !== ''
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** True when the race is youth, masters, para, training, club, snowboard or fun racing, whatever its codes say. */
+export function isExcludedRace(input: RaceCoverageInput): boolean {
+  const src = foldAsciiUpper(input.sourceType ?? '');
+  if (src === 'C2' || src === 'N') {
+    return true;
   }
 
-  const inferred = inferCategoryFromRaceText(input.raceName);
+  const rawCat = String(input.category ?? input.fisCategory ?? '').trim().toUpperCase();
+  const normCat = normalizeCategory(rawCat);
+  if (
+    (rawCat && NON_FIS_POINTS_CATEGORIES.has(rawCat)) ||
+    (normCat && NON_FIS_POINTS_CATEGORIES.has(normCat))
+  ) {
+    return true;
+  }
+
+  const raceName = String(input.raceName ?? input.name ?? '');
+  const discipline = String(input.discipline ?? '');
+  const gender = String(input.gender ?? '');
+  const natCodex = String(input.nationalCodex ?? '').trim().toUpperCase();
+  const text = `${raceName} ${discipline}`;
+
+  const inferred = inferCategoryFromRaceText(raceName);
   if (inferred && NON_FIS_POINTS_CATEGORIES.has(inferred)) {
+    return true;
+  }
+
+  if (NON_FIS_YOUTH_RE.test(text) || NON_FIS_YOUTH_RE.test(gender)) return true;
+  if (NON_FIS_MASTERS_RE.test(text) || NON_FIS_MASTERS_RE.test(gender)) return true;
+  if (NON_FIS_PARA_RE.test(text) || NON_FIS_PARA_RE.test(gender)) return true;
+  if (natCodex && (USSS_MASTERS_CODE_RE.test(natCodex) || USSS_PARA_CODE_RE.test(natCodex))) {
+    return true;
+  }
+  if (NON_FIS_MISC_RE.test(text) || discipline.toLowerCase().includes('training')) {
+    return true;
+  }
+  return false;
+}
+
+export function isFisPointsRace(input: RaceCoverageInput): boolean {
+  if (isExcludedRace(input)) {
     return false;
   }
 
+  const src = foldAsciiUpper(input.sourceType ?? '');
+  const hasFis = hasValidFisId(input);
+
+  // Live-timing.com standard races (U / C) require an explicit FIS identifier
+  if (src === 'U' || src === 'C') {
+    if (!hasFis) return false;
+    const rawCat = String(input.category ?? input.fisCategory ?? '').trim().toUpperCase();
+    const normCat = normalizeCategory(rawCat);
+    if (rawCat) {
+      return FIS_POINTS_CATEGORIES.has(rawCat) || Boolean(normCat && FIS_POINTS_CATEGORIES.has(normCat));
+    }
+    return true;
+  }
+
+  if (src === 'F' || src === 'FIS' || src === 'FIS_LIVE' || src === 'FIS_CALENDAR') {
+    const rawCat = String(input.category ?? input.fisCategory ?? '').trim().toUpperCase();
+    const normCat = normalizeCategory(rawCat);
+    if (rawCat) {
+      return FIS_POINTS_CATEGORIES.has(rawCat) || Boolean(normCat && FIS_POINTS_CATEGORIES.has(normCat));
+    }
+    return hasFis || Boolean(input.eventId) || src === 'FIS_LIVE' || src === 'FIS' || src === 'F';
+  }
+
+  const rawCat = String(input.category ?? input.fisCategory ?? '').trim().toUpperCase();
+  const normCat = normalizeCategory(rawCat);
   if (normCat && FIS_POINTS_CATEGORIES.has(normCat)) {
     return true;
   }
+
+  const inferred = inferCategoryFromRaceText(input.raceName ?? input.name);
   if (inferred && FIS_POINTS_CATEGORIES.has(inferred)) {
     return true;
   }
 
-  const codexStr = input.fisCodex !== undefined && input.fisCodex !== null ? String(input.fisCodex).trim() : '';
-  const hasValidCodex = /^\d{3,6}$/.test(codexStr) && Number.parseInt(codexStr, 10) > 0;
-  if (hasValidCodex) {
-    return true;
-  }
+  return hasFis;
+}
 
-  if (input.fisRaceId !== undefined && input.fisRaceId !== null && String(input.fisRaceId).trim() !== '') {
-    return true;
+/** True for a Championnat junior provincial (CJP) race on live-timing.com / ACA Live. */
+export function isCjpRace(input: RaceCoverageInput): boolean {
+  const src = foldAsciiUpper(input.sourceType ?? 'U') || 'U';
+  if (src !== 'U' && src !== 'C' && src !== 'ACA_LIVE') {
+    return false;
   }
+  const raceName = String(input.raceName ?? input.name ?? '');
+  return CJP_RE.test(raceName) && !isExcludedRace(input);
+}
 
-  const src = foldAsciiUpper(input.sourceType ?? '');
-  if (src === 'F' || src === 'FIS' || src === 'FIS_LIVE') {
-    return true;
-  }
+/** The site covers FIS races and CJP only. Anything else is neither listed, opened nor stored. */
+export function isHubRace(input: RaceCoverageInput): boolean {
+  return isFisPointsRace(input) || isCjpRace(input);
+}
 
-  return false;
+/** Null when the race may be shown, else why not. */
+export function hubRaceBlockReason(input: RaceCoverageInput): HubBlockReason | null {
+  if (isHubRace(input)) return null;
+  if (isExcludedRace(input) || hasValidFisId(input)) return HUB_BLOCK_NOT_FIS;
+  return HUB_BLOCK_NO_CODE;
 }
 
 export function getDisciplineParams(discipline: string): DisciplineParams {
@@ -1206,6 +1343,8 @@ export interface ListSimInput {
   season?: number;
   results: number[];
   current_list_points?: number | null;
+  base_list_points?: number | null;
+  has_base_points?: boolean;
 }
 
 export interface ListSimResult {
@@ -1218,8 +1357,9 @@ export interface ListSimResult {
   raw_average: number;
   multiplier: number;
   penalty_multiplier: number;
-  penalty_flag: '' | '+' | '^' | '^^';
+  penalty_flag: '' | '+' | '^' | '*';
   penalty_note: string;
+  base_points_held: boolean;
   simulated_points: number;
   current_list_points: number | null;
   delta_vs_current: number | null;
@@ -1249,30 +1389,55 @@ export function simulateNextList(input: ListSimInput): ListSimResult {
 
   const counting = sortedCents.slice(0, slotsRequired);
   const n = counting.length;
+  const missing = slotsRequired - n;
   const sumCents = counting.reduce((acc, c) => acc + c, B0);
   const rawAvgCents = divHalfUp(sumCents, BigInt(n));
 
-  let multPct = B100;
-  let penaltyFlag: '' | '+' | '^' | '^^' = '';
-  if (n < slotsRequired) {
-    if (slotsRequired === 3 && n === 2) {
-      multPct = B120;
-      penaltyFlag = '^';
-    } else if (slotsRequired === 3 && n === 1) {
-      multPct = B144;
-      penaltyFlag = '^^';
-    } else if (slotsRequired === 2 && n === 1) {
-      multPct = B120;
-      penaltyFlag = '+';
-    }
+  const parsePts = (label: string, raw: number | null | undefined): bigint | null => {
+    if (raw === undefined || raw === null) return null;
+    const c = toCents(raw);
+    if (c < B0) throw new Error(`${label} cannot be negative`);
+    return c;
+  };
+
+  const curCents = parsePts('current_list_points', input.current_list_points);
+  const hasBase = input.has_base_points !== false;
+  let baseCents = parsePts('base_list_points', input.base_list_points);
+  if (baseCents === null && hasBase) {
+    baseCents = curCents;
   }
 
-  const simCents = divHalfUp(sumCents * multPct, BigInt(n) * B100);
+  const held = baseCents !== null && (missing > 0 || rawAvgCents >= baseCents);
+
+  let multPct = B100;
+  let penaltyFlag: '' | '+' | '^' | '*' = '';
+  let simCents: bigint;
+  let penaltyNote: string;
+
+  if (held && baseCents !== null) {
+    simCents = baseCents;
+    penaltyFlag = '*';
+    penaltyNote =
+      missing > 0
+        ? `Base points stay until ${slotsRequired} results are in (${n}/${slotsRequired} for ${discMeta.code} ${season}).`
+        : `Base points stay: they are better than the ${slotsRequired}-result average.`;
+  } else if (missing === 0) {
+    simCents = rawAvgCents;
+    penaltyFlag = '';
+    penaltyNote = `Full ${slotsRequired}-result average (${discMeta.code}, season ${season}).`;
+  } else if (missing === 1) {
+    multPct = B120;
+    simCents = divHalfUp(sumCents * multPct, BigInt(n) * B100);
+    penaltyFlag = slotsRequired === 3 ? '^' : '+';
+    penaltyNote = `No base points: +20% for one missing result (${n}/${slotsRequired} for ${discMeta.code} ${season}).`;
+  } else {
+    multPct = B144;
+    simCents = divHalfUp(sumCents * multPct, BigInt(n) * B100);
+    penaltyFlag = '+';
+    penaltyNote = `No base points: +44% (x1.44) for two missing results (${n}/${slotsRequired} for ${discMeta.code} ${season}).`;
+  }
+
   const simulated = centsToNum(simCents);
-  const curCents =
-    input.current_list_points !== undefined && input.current_list_points !== null
-      ? toCents(input.current_list_points)
-      : null;
   const multVal = Number((Number(multPct) / 100).toFixed(2));
 
   return {
@@ -1286,9 +1451,8 @@ export function simulateNextList(input: ListSimInput): ListSimResult {
     multiplier: multVal,
     penalty_multiplier: multVal,
     penalty_flag: penaltyFlag,
-    penalty_note: penaltyFlag
-      ? `Multiplier ${multVal}x (${penaltyFlag})`
-      : 'Full counting slots met',
+    penalty_note: penaltyNote,
+    base_points_held: held,
     simulated_points: simulated,
     current_list_points: curCents !== null ? centsToNum(curCents) : null,
     delta_vs_current: curCents !== null ? centsToNum(simCents - curCents) : null,

@@ -4,6 +4,7 @@ import {
   getCategoryParams,
   getDisciplineParams,
   inferCategoryFromRaceText,
+  isExcludedRace,
   isFisPointsRace,
   normalizeCategory,
   normalizeDiscipline,
@@ -29,6 +30,7 @@ import {
   fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
+  RaceNotCoveredError,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
@@ -66,6 +68,20 @@ export function parseVolaPayload(
 
   const data = parsed.data;
   const season = opts?.season ?? data.season ?? 2027;
+  const codex = String(data.codex || '').trim();
+  const raceName = cleanLtText(data.title);
+  const coverageInput = {
+    category: data.category,
+    raceName,
+    discipline: data.discipline,
+    gender: data.gender,
+    fisCodex: codex,
+    sourceType: 'VOLA_USSA',
+  };
+  if (isExcludedRace(coverageInput) || !isFisPointsRace(coverageInput)) {
+    throw new RaceNotCoveredError(`VOLA USSA race ${raceId} is not covered`);
+  }
+
   const discCode: DisciplineCode = normalizeDiscipline(data.discipline) ?? 'SL';
   const discMeta = getDisciplineParams(discCode);
   const resolvedCategory =
@@ -78,8 +94,6 @@ export function parseVolaPayload(
     discCode === 'DH' || discCode === 'SG'
       ? 1
       : data.num_runs ?? 2;
-  const codex = String(data.codex || '');
-  const raceName = cleanLtText(data.title);
 
   const racers: NormalizedRacer[] = data.results.map((c) => {
     const bib = Number.parseInt(String(c.bib), 10) || 0;

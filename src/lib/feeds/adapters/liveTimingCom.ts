@@ -3,8 +3,13 @@ import {
   formatMs,
   getCategoryParams,
   getDisciplineParams,
+  HUB_BLOCK_NO_CODE,
+  hubRaceBlockReason,
   inferCategoryFromRaceText,
+  isCjpRace,
+  isExcludedRace,
   isFisPointsRace,
+  isHubRace,
   normalizeCategory,
   normalizeDiscipline,
   parseTimeToMs,
@@ -30,6 +35,7 @@ import {
   fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
+  RaceNotCoveredError,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
@@ -214,23 +220,30 @@ export function parseDailyRaces(
     const fisCodex = cleanLtText(fields.hFCODE || '');
     const natCodex = cleanLtText(fields.hUCODE || '');
 
+    const rawGenderLabel = htParts[1] ? cleanLtText(htParts[1]) : gender;
     const inferredCat = inferCategoryFromRaceText(raceName);
+    const coverageInput = {
+      category: inferredCat,
+      raceName,
+      discipline: rawDiscLabel,
+      gender: rawGenderLabel,
+      fisCodex,
+      nationalCodex: natCodex,
+      sourceType,
+    };
+    const fisPointsFlag =
+      sourceType !== 'N' &&
+      sourceType !== 'C2' &&
+      isFisPointsRace(coverageInput);
+    const cjpFlag = !fisPointsFlag && isCjpRace(coverageInput);
     const category =
       sourceType === 'N'
         ? 'NASTAR'
         : sourceType === 'C2'
         ? inferredCat || 'CLUB'
+        : cjpFlag
+        ? 'CJP'
         : inferredCat || (fisCodex ? 'FIS' : 'CLUB');
-
-    const fisPointsFlag =
-      sourceType !== 'N' &&
-      sourceType !== 'C2' &&
-      isFisPointsRace({
-        category,
-        raceName,
-        fisCodex,
-        sourceType,
-      });
 
     const ltIdNum = /^\d{4,10}$/.test(ltId) ? Number.parseInt(ltId, 10) : null;
     if (ltIdNum === null) continue;
@@ -350,6 +363,8 @@ export function parseAjRaceBytes(
     category?: string;
     provider?: 'livetiming_com' | 'alpinecanadalive';
     enrichedPoints?: Map<string, number>;
+    fisCodexHint?: string | null;
+    requireFisOrCjp?: boolean;
   }
 ): NormalizedLiveRace {
   const text = decodeLtBytes(bytes);
@@ -470,23 +485,53 @@ export function parseAjRaceBytes(
   const region = cleanLtText(hcParts[1] || '').toUpperCase();
   const resort = cleanLtText(hdr.hR || '');
   const startTime = cleanLtText(hdr.hST || '');
-  const fisCodex = cleanLtText(hdr.hFCODE || '');
+  const fisCodex = cleanLtText(hdr.hFCODE || '') || (opts?.fisCodexHint || '').trim();
+  const natCodex = cleanLtText(hdr.hUCODE || '');
 
   const season = opts?.season ?? 2027;
-  const resolvedCategory =
-    normalizeCategory(opts?.category) ||
-    inferCategoryFromRaceText(raceName) ||
-    (sourceType === 'N' ? 'NASTAR' : sourceType === 'C2' ? 'CLUB' : 'FIS');
-  const catMeta = getCategoryParams(resolvedCategory, season);
+  const inferredCat = inferCategoryFromRaceText(raceName);
+  const isClubFeed =
+    sourceType === 'N' ||
+    sourceType === 'C2' ||
+    nastarRoster.size > 0 ||
+    c2Roster.size > 0;
+  const coverageInput = {
+    category: inferredCat,
+    raceName,
+    discipline: rawDiscText,
+    gender: htParts[1] ? cleanLtText(htParts[1]) : gender,
+    fisCodex,
+    nationalCodex: natCodex,
+    sourceType,
+  };
+
+  if (isClubFeed || isExcludedRace(coverageInput)) {
+    throw new RaceNotCoveredError(
+      `Live-timing race ${ltId} is neither a FIS race nor a CJP`
+    );
+  }
+
+  const cjpRace = isCjpRace(coverageInput);
+  if (opts?.requireFisOrCjp && !isHubRace(coverageInput)) {
+    throw new RaceNotCoveredError(
+      `Live-timing race ${ltId} is neither a FIS race nor a CJP`,
+      { codeMissing: hubRaceBlockReason(coverageInput) === HUB_BLOCK_NO_CODE }
+    );
+  }
+
   const fisPointsEligible =
-    sourceType !== 'N' &&
-    sourceType !== 'C2' &&
-    isFisPointsRace({
-      category: resolvedCategory,
-      raceName,
-      fisCodex,
-      sourceType,
-    });
+    Boolean(fisCodex) || !cjpRace
+      ? isFisPointsRace({
+          ...coverageInput,
+          sourceType: fisCodex ? sourceType : undefined,
+        })
+      : false;
+  const isProvincialCjp = cjpRace && !fisPointsEligible;
+
+  const resolvedCategory = isProvincialCjp
+    ? 'CJP'
+    : normalizeCategory(opts?.category) || inferredCat || 'FIS';
+  const catMeta = getCategoryParams(resolvedCategory, season);
 
   const hNR = Number.parseInt(hdr.hNR || '0', 10);
   const isExplicitSingleRun =
@@ -758,8 +803,8 @@ export function parseAjRaceBytes(
   for (const r of racers) {
     const cr = resultByBib.get(String(r.bib));
     if (cr && r.status === 'QLF' && r.total_ms !== null) {
-      r.race_points = cr.race_points;
-      r.expected_fis_points = cr.expected_fis_points;
+      r.race_points = isProvincialCjp ? null : cr.race_points;
+      r.expected_fis_points = isProvincialCjp ? null : cr.expected_fis_points;
     }
   }
 
@@ -809,8 +854,32 @@ export function parseAjRaceBytes(
       status: r.status,
     }));
 
-  const penaltyBlock =
-    hideTimesMode > 0
+  const penaltyBlock = isProvincialCjp
+    ? {
+        status: 'NON_FIS',
+        provisional_calc: null,
+        raw_calc: null,
+        adder: 0.0,
+        z_value: 0.0,
+        applied_penalty: null,
+        category_min: 0.0,
+        category_max: 0.0,
+        clamped: false,
+        double_max_triggered: false,
+        sum_a: null,
+        sum_b: null,
+        sum_c: null,
+        a_pool: [],
+        b_pool: [],
+        finishers_count: penResult.penalty.finishers_count,
+        starters_count: racers.length,
+        fis_finishers_top10_count: 0,
+        fis_starters_count: 0,
+        confidence_note:
+          'Provincial race (CJP): scored with provincial points, no FIS points.',
+        threats: [],
+      }
+    : hideTimesMode > 0
       ? {
           status: 'HIDDEN',
           provisional_calc: null,
@@ -869,7 +938,7 @@ export function parseAjRaceBytes(
       resort,
       start_time: startTime,
       fis_codex: fisCodex,
-      category: catMeta.code,
+      category: isProvincialCjp ? 'CJP' : catMeta.code,
       season,
       f_value: discMeta.f_value,
       max_points: discMeta.max_points,
@@ -960,11 +1029,22 @@ export async function fetchLiveTimingDailyBoard(opts?: {
   });
 }
 
+function parseStartTimeToIsoDate(raw: string): string | null {
+  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(raw);
+  if (!m) return null;
+  const month = Number.parseInt(m[1], 10);
+  const day = Number.parseInt(m[2], 10);
+  const year = Number.parseInt(m[3], 10);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 export async function fetchLiveTimingRace(
   ltId: string,
   opts?: {
     season?: number;
     category?: string;
+    sourceType?: string;
     provider?: 'livetiming_com' | 'alpinecanadalive';
     bypassCache?: boolean;
     fetchFn?: typeof fetch;
@@ -978,6 +1058,13 @@ export async function fetchLiveTimingRace(
   const cleanId = ltId.trim();
   if (!/^\d{4,10}$/.test(cleanId)) {
     throw new FeedNotFoundError(`Invalid Live-Timing race id: ${ltId}`);
+  }
+
+  const explicitSrc = (opts?.sourceType || '').trim().toUpperCase();
+  if (explicitSrc === 'C2' || explicitSrc === 'N') {
+    throw new RaceNotCoveredError(
+      `Live-timing race ${cleanId} is neither a FIS race nor a CJP`
+    );
   }
 
   const provider = opts?.provider ?? 'livetiming_com';
@@ -1016,12 +1103,39 @@ export async function fetchLiveTimingRace(
         }
       );
 
+      // Check day list for FIS codex if missing in aj_race.php header (live-timing.com puts hFCODE on aj_races.php)
+      const textHead = decodeLtBytes(bytes.subarray(0, 1500));
+      const hasHeaderFcode = /(?:^|\|)hFCODE=\d{3,6}(?:\||$)/.test(textHead);
+      let fisCodexHint: string | null = linkedRace?.codex ?? null;
+      if (!hasHeaderFcode && !fisCodexHint) {
+        const stMatch = /(?:^|\|)hST=([^|]+)/.exec(textHead);
+        const raceDateIso = stMatch ? parseStartTimeToIsoDate(stMatch[1]) : null;
+        if (raceDateIso) {
+          try {
+            const boardRes = await fetchLiveTimingDailyBoard({
+              date: raceDateIso,
+              provider,
+              fetchFn: opts?.fetchFn,
+              dnsLookupFn: opts?.dnsLookupFn,
+              poller: opts?.poller,
+              killSwitchEnv: opts?.killSwitchEnv,
+            });
+            const ltNum = Number.parseInt(cleanId, 10);
+            const match = boardRes.data.races.find((r) => r.lt_id === ltNum);
+            if (match?.fis_codex) {
+              fisCodexHint = match.fis_codex;
+            }
+          } catch {
+            // Day list unavailable; proceed with header-based check
+          }
+        }
+      }
+
       // Discover discipline + FIS codes for Postgres FIS points enrichment before scoring
       let enrichedPoints: Map<string, number> | undefined;
       if (opts?.enrichFromDb !== false) {
         const codes = extractFisCodesFromAjBytes(bytes);
         if (codes.length > 0) {
-          const textHead = decodeLtBytes(bytes.subarray(0, 1024));
           const htMatch = /hT=([^=|]+)/.exec(textHead);
           const disc = normalizeDiscipline(htMatch?.[1]) ?? 'SL';
           enrichedPoints = await lookupFisPointsBatch(codes, disc);
@@ -1033,6 +1147,8 @@ export async function fetchLiveTimingRace(
         category: opts?.category,
         provider,
         enrichedPoints,
+        fisCodexHint,
+        requireFisOrCjp: true,
       });
 
       if (!linkedRace && normalized.is_fis_points_race && opts?.enrichFromDb !== false) {

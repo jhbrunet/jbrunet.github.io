@@ -4,6 +4,7 @@ import {
   getCategoryParams,
   getDisciplineParams,
   inferCategoryFromRaceText,
+  isExcludedRace,
   isFisPointsRace,
   normalizeCategory,
   normalizeDiscipline,
@@ -28,6 +29,7 @@ import {
   fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
+  RaceNotCoveredError,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
@@ -444,6 +446,32 @@ export function parseFisLiveMainXml(
     }
   }
 
+  const isFisEligible =
+    !isExcludedRace({
+      category: catMeta.code,
+      raceName,
+      discipline: discCode,
+      gender,
+      fisCodex: codex,
+      fisLiveCodex: codex,
+      sourceType: 'FIS_LIVE',
+      fisRaceId,
+    }) &&
+    isFisPointsRace({
+      category: catMeta.code,
+      raceName,
+      discipline: discCode,
+      gender,
+      fisCodex: codex,
+      fisLiveCodex: codex,
+      sourceType: 'FIS_LIVE',
+      fisRaceId,
+    });
+
+  if (!isFisEligible) {
+    throw new RaceNotCoveredError(`FIS Live race al${codex} is not covered`);
+  }
+
   const payload: NormalizedLiveRace = {
     lt_id: codex,
     provider: 'fis_live',
@@ -456,13 +484,7 @@ export function parseFisLiveMainXml(
     num_runs: numRuns,
     hide_times_mode: 0,
     restriction_notice: null,
-    is_fis_points_race: isFisPointsRace({
-      category: catMeta.code,
-      raceName,
-      fisCodex: codex,
-      sourceType: 'FIS_LIVE',
-      fisRaceId,
-    }),
+    is_fis_points_race: isFisEligible,
     attribution: {
       provider: 'fis_live',
       label: FEED_PROVIDER_META.fis_live.label,

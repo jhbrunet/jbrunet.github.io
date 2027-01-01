@@ -4,7 +4,10 @@ import {
   getCategoryParams,
   getDisciplineParams,
   inferCategoryFromRaceText,
+  isCjpRace,
+  isExcludedRace,
   isFisPointsRace,
+  isHubRace,
   normalizeCategory,
   normalizeDiscipline,
   parseTimeToMs,
@@ -29,6 +32,7 @@ import {
   fetchAllowlistedFeedBytes,
   FeedNotFoundError,
   FeedUpstreamError,
+  RaceNotCoveredError,
   type LiveSingleFlightPoller,
   type SingleFlightResult,
 } from '@/lib/feeds/singleFlightLive';
@@ -82,20 +86,37 @@ export function parseAcaPayload(
 
   const data = parsed.data;
   const season = opts?.season ?? data.season ?? 2027;
+  const codex = String(data.codex || '').trim();
+  const raceName = cleanLtText(data.name);
+  const coverageInput = {
+    category: data.category,
+    raceName,
+    discipline: data.discipline,
+    gender: data.gender,
+    fisCodex: codex,
+    sourceType: 'ACA_LIVE',
+  };
+  if (isExcludedRace(coverageInput) || !isHubRace(coverageInput)) {
+    throw new RaceNotCoveredError(
+      `Alpine Canada Live race ${raceId} is neither a FIS race nor a CJP`
+    );
+  }
+  const fisPointsFlag = isFisPointsRace(coverageInput);
+  const isProvincialCjp = isCjpRace(coverageInput) && !fisPointsFlag;
+
   const discCode: DisciplineCode = normalizeDiscipline(data.discipline) ?? 'SL';
   const discMeta = getDisciplineParams(discCode);
-  const resolvedCategory =
-    normalizeCategory(opts?.category) ||
-    normalizeCategory(data.category) ||
-    inferCategoryFromRaceText(data.name) ||
-    'FIS';
+  const resolvedCategory = isProvincialCjp
+    ? 'CJP'
+    : normalizeCategory(opts?.category) ||
+      normalizeCategory(data.category) ||
+      inferCategoryFromRaceText(data.name) ||
+      'FIS';
   const catMeta = getCategoryParams(resolvedCategory, season);
   const numRuns =
     discCode === 'DH' || discCode === 'SG'
       ? 1
       : data.num_runs ?? 2;
-  const codex = String(data.codex || '');
-  const raceName = cleanLtText(data.name);
 
   const racers: NormalizedRacer[] = data.competitors.map((c) => {
     const bib = Number.parseInt(String(c.bib), 10) || 0;
@@ -185,8 +206,8 @@ export function parseAcaPayload(
   for (const r of racers) {
     const cr = resMap.get(String(r.bib));
     if (cr && r.status === 'QLF') {
-      r.race_points = cr.race_points;
-      r.expected_fis_points = cr.expected_fis_points;
+      r.race_points = isProvincialCjp ? null : cr.race_points;
+      r.expected_fis_points = isProvincialCjp ? null : cr.expected_fis_points;
     }
   }
 
@@ -202,12 +223,7 @@ export function parseAcaPayload(
     num_runs: numRuns,
     hide_times_mode: 0,
     restriction_notice: null,
-    is_fis_points_race: isFisPointsRace({
-      category: catMeta.code,
-      raceName,
-      fisCodex: codex,
-      sourceType: 'ACA_LIVE',
-    }),
+    is_fis_points_race: fisPointsFlag,
     attribution: {
       provider: 'alpinecanadalive',
       label: FEED_PROVIDER_META.alpinecanadalive.label,
@@ -225,7 +241,7 @@ export function parseAcaPayload(
       resort: cleanLtText(data.resort),
       start_time: cleanLtText(data.start_time),
       fis_codex: codex,
-      category: catMeta.code,
+      category: isProvincialCjp ? 'CJP' : catMeta.code,
       season,
       f_value: discMeta.f_value,
       max_points: discMeta.max_points,
@@ -233,17 +249,42 @@ export function parseAcaPayload(
       z_value: 0.0,
       source_type: 'ACA_LIVE',
     },
-    penalty: {
-      ...pen.penalty,
-      threats: racers
-        .filter((r) => r.is_on_course)
-        .map((r) => ({
-          bib: r.bib,
-          name: r.name,
-          fis_points: r.fis_points,
-          status: r.status,
-        })),
-    },
+    penalty: isProvincialCjp
+      ? {
+          status: 'NON_FIS',
+          provisional_calc: null,
+          raw_calc: null,
+          adder: 0.0,
+          z_value: 0.0,
+          applied_penalty: null,
+          category_min: 0.0,
+          category_max: 0.0,
+          clamped: false,
+          double_max_triggered: false,
+          sum_a: null,
+          sum_b: null,
+          sum_c: null,
+          a_pool: [],
+          b_pool: [],
+          finishers_count: pen.penalty.finishers_count,
+          starters_count: racers.length,
+          fis_finishers_top10_count: 0,
+          fis_starters_count: 0,
+          confidence_note:
+            'Provincial race (CJP): scored with provincial points, no FIS points.',
+          threats: [],
+        }
+      : {
+          ...pen.penalty,
+          threats: racers
+            .filter((r) => r.is_on_course)
+            .map((r) => ({
+              bib: r.bib,
+              name: r.name,
+              fis_points: r.fis_points,
+              status: r.status,
+            })),
+        },
     leader_time_ms: pen.leader_time_ms,
     leader_time_display: formatMs(pen.leader_time_ms),
     racers,
@@ -374,6 +415,8 @@ export async function fetchAlpineCanadaLiveRace(
         category: opts?.category,
         provider: 'alpinecanadalive',
         enrichedPoints,
+        fisCodexHint: linkedRace?.codex ?? null,
+        requireFisOrCjp: true,
       });
 
       if (!linkedRace && finalPayload.is_fis_points_race && opts?.enrichFromDb !== false) {

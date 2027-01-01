@@ -187,7 +187,6 @@ export async function runTier1(ctx) {
     assert(best.pts === 34.95 && rows.every((r) => r === best || r.size < best.size), `34.95 is not the headline row: ${JSON.stringify(rows)}`);
     return rows;
   });
-
   await check('T1-F02-05', '#2 Split Telemetry', 'Gates 02, 03, 05, 06, 08 each show their own result when scrolled to', async () => {
     const checks = [
       { num: '02', expect: /A lost winter[\s\S]*FIS starts/i },
@@ -658,11 +657,11 @@ export async function runTier1(ctx) {
     return r.json.fis_list;
   });
 
-  await check('T1-F08-02', '#8 FIS Client', 'athletes/search?q=6100596 falls back to inactive Julian Brunet (256564)', async () => {
+  await check('T1-F08-02', '#8 FIS Client', 'athletes/search?q=6100596 resolves Julian Brunet (256564) with a list status', async () => {
     const r = await apiJson(apiUrl, '/athletes/search?q=6100596');
     assert(r.status === 200 && Array.isArray(r.json?.athletes) && r.json.athletes.length >= 1, `Missing 6100596: ${r.text}`);
     const j = r.json.athletes.find((a) => String(a.fis_code) === '6100596');
-    assert(j && String(j.competitor_id) === '256564' && j.active === false, `Inactive athlete invalid: ${JSON.stringify(j)}`);
+    assert(j && String(j.competitor_id) === '256564' && typeof j.active === 'boolean', `Athlete 6100596 invalid: ${JSON.stringify(j)}`);
     return j;
   });
 
@@ -838,19 +837,14 @@ export async function runTier1(ctx) {
     return 'MSA race card visible';
   });
 
-  await check('T1-F10-03', '#10 Hub LIVE', 'FIS ONLY toggle is ON by default and filters (FIS ONLY, CAN/USA, ALL) update race list cleanly', async () => {
-    const fisToggleState = await cdp.evaluate(`(() => {
-      const btn = document.querySelector('[data-fis-only-toggle="true"]');
-      return btn ? { pressed: btn.getAttribute('aria-pressed'), text: btn.innerText.trim() } : null;
-    })()`);
-    assert(fisToggleState && fisToggleState.pressed === 'true', `Expected FIS ONLY active by default, got ${JSON.stringify(fisToggleState)}`);
-    const defaultText = await getBodyText(cdp);
-    assert(/SUPER SERIE|SKIBEC/i.test(defaultText), 'Default FIS ONLY filter hid MSA FIS race');
-    assert(!/U12 Provincial|WHISTLER CUP|Daily NASTAR/i.test(defaultText), 'Non-FIS race leaked under default FIS ONLY filter');
+  await check('T1-F10-03', '#10 Hub LIVE', 'Board lists FIS races only, and filters (CAN/USA, ALL) update the race list cleanly', async () => {
+    const boardText = await getBodyText(cdp);
+    assert(/SUPER SERIE|SKIBEC/i.test(boardText), 'MSA FIS race missing from the board');
+    assert(!/U12 Provincial|WHISTLER CUP|Daily NASTAR/i.test(boardText), 'Non-FIS race listed on the board');
     await clickButtonMatching(cdp, 'CAN/USA');
     await clickButtonMatching(cdp, '^ALL$');
     await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 2000, 40);
-    return { fisToggleState, interactive: true };
+    return { interactive: true };
   });
 
   await check('T1-F10-04', '#10 Hub LIVE', 'Quick-load MSA 309223 or date selection triggers HTTP 200 API fetch', async () => {
@@ -1005,7 +999,7 @@ export async function runTier1(ctx) {
     return 'sim UI 58.38 verified';
   });
 
-  await check('T1-F12-04', '#12 Hub CALC & Athletes', 'ATHLETES lookup UI finds inactive 6100596 and renders bio points', async () => {
+  await check('T1-F12-04', '#12 Hub CALC & Athletes', 'ATHLETES lookup UI finds 6100596 and renders its list status and points', async () => {
     await switchHubTab(cdp, 'ATHLETES');
     await fillFieldMatching(cdp, 'Search FIS|FIS code', '6100596');
     await clickButtonMatching(cdp, 'SEARCH ATHLETE|^SEARCH$');
@@ -1013,7 +1007,11 @@ export async function runTier1(ctx) {
     await clickButtonMatching(cdp, 'BRUNET');
     await waitForCondition(cdp, () => /58\.38/.test(document.body.innerText) && /93\.52/.test(document.body.innerText), 3000, 50);
     const txt = await getBodyText(cdp);
-    assert(/BRUNET/i.test(txt) && /58\.38/.test(txt) && /93\.52/.test(txt) && /NOT ACTIVE|Not active|INACTIVE/i.test(txt), `Athlete 6100596 UI missing data`);
+    // The status changes from one FIS list to the next, so the page is checked against the API.
+    const listed = (await apiJson(apiUrl, '/athletes/search?q=6100596')).json.athletes[0];
+    const showsInactive = /NOT ACTIVE|INACTIVE/i.test(txt);
+    assert(/BRUNET/i.test(txt) && /58\.38/.test(txt) && /93\.52/.test(txt), `Athlete 6100596 UI missing data`);
+    assert(showsInactive === (listed.active === false), `Athlete 6100596 status does not match the FIS list (active=${listed.active})`);
     return '6100596 UI verified';
   });
 

@@ -7,6 +7,7 @@ import {
 } from '@/lib/feeds/killSwitches';
 import type { DailyRaceItem } from '@/lib/feeds/schemas';
 import { defaultLivePoller } from '@/lib/feeds/singleFlightLive';
+import { isFisPointsRace, isHubRace } from '@/lib/fis/math';
 import { dbQuery, isDatabaseConfigured } from '@/lib/server/db';
 import { buildAttributionUrl, type TimingFeedProvider } from '@/lib/server/feedUrlValidator';
 import type { RaceFeedLinkSummary, RaceFreezeState } from '@/components/hub/types';
@@ -407,9 +408,22 @@ export async function GET(request: Request) {
   });
 
   const payload = boardResult.data;
-  const races = fisOnly
-    ? payload.races.filter((r) => r.is_fis_points_race || Boolean(r.codex))
-    : payload.races;
+  const coveredRaces = payload.races.filter((r) => {
+    const coverageInput = {
+      category: r.fis_category ?? r.category,
+      raceName: r.name,
+      discipline: r.discipline,
+      gender: r.gender,
+      fisCodex: r.fis_codex,
+      fisLiveCodex: r.fis_live_codex,
+      fisRaceId: r.fis_race_id,
+      nationalCodex: r.national_codex,
+      sourceType: r.source_type,
+      eventId: r.event_id,
+    };
+    return fisOnly ? isFisPointsRace(coverageInput) : isHubRace(coverageInput);
+  });
+  const races = coveredRaces;
 
   return NextResponse.json(
     {

@@ -26,6 +26,19 @@ export class FeedNotFoundError extends Error {
   }
 }
 
+export class RaceNotCoveredError extends FeedNotFoundError {
+  readonly errorCode = 'race_not_covered';
+  readonly codeMissing: boolean;
+  constructor(
+    message = 'Race is neither a FIS race nor a CJP',
+    opts?: { codeMissing?: boolean }
+  ) {
+    super(message);
+    this.name = 'RaceNotCoveredError';
+    this.codeMissing = Boolean(opts?.codeMissing);
+  }
+}
+
 export class FeedUpstreamError extends Error {
   readonly status: number;
   constructor(message = 'Upstream live timing feed unavailable', status = 502) {

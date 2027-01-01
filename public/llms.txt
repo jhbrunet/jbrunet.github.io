@@ -24,8 +24,8 @@
 - [Calculateur de Points FIS (2026/27 — Français)](https://www.jbrunet.com/calculateur-points-fis): Calculateur gratuit de points FIS ski alpin 2026/27 (`0 $ CAD`) en français (points de course, pénalité FIS +8,00 avant plancher, temps cible 2e manche, simulateur de liste sur les 3 meilleurs résultats et guide complet des valeurs F).
 - [2026/27 FIS Points Rules & U18 Transition Guide (EN)](https://www.jbrunet.com/guides/fis-points-2026-27): Authoritative guide covering Best-3 Tech (`+20%`/`+44%`), Speed Best-2, `+8.00` adder-before-floor (`L0`–`L4`, `L1-EQUA` `23.00`, `L3-CHL` `40.00`), `Z = 0.00`, first-year U18 Québec/Canada parent transition, and Eastern Canadian FIS venues.
 - [Guide des points FIS 2026/27 & Transition U18 (FR)](https://www.jbrunet.com/fr/guides/points-fis-2026-27): Guide complet en français sur les 3 meilleurs résultats techniques (`+20 %`/`+44 %`), vitesse sur 2 résultats, additionneur `+8,00` avant plancher (`L0`–`L4`, `L1-EQUA` `23,00`, `L3-CHL` `40,00`), `Z = 0,00`, transition U18 Québec/Canada et sites de course de l'Est du Canada.
-- [FIS Live Timing & Live Points Hub (EN)](https://www.jbrunet.com/hub) & [Salle de Chrono FIS (FR)](https://www.jbrunet.com/fr/chrono): Free (`$0 CAD`) real-time alpine ski race board aggregating Alpine Canada Live, Live-Timing.com, FIS Live, VOLA USSA, and official FIS calendar results with live provisional 2026/27 penalty estimation and FIS U18+ athlete lookup.
-- [Alpine Ski Coaching & FIS Strategy (EN)](https://www.jbrunet.com/coaching) & [Coaching ski alpin & Stratégie FIS (FR)](https://www.jbrunet.com/fr/coaching): Private on-snow coaching around Mont Garceau, remote GS/SL video line-geometry review, and 2026/27 FIS points strategy for FIS U18+ athletes (age 16+).
+- [FIS Live Timing & Live Points Hub (EN)](https://www.jbrunet.com/hub) & [Salle de Chrono FIS (FR)](https://www.jbrunet.com/fr/chrono): Free (`$0 CAD`) real-time alpine ski race board aggregating Alpine Canada Live, Live-Timing.com, FIS Live, VOLA USSA, and official FIS calendar results with live provisional 2026/27 penalty estimation and FIS U18+ athlete lookup. Covers FIS races (ENL to World Cup) and provincial junior championships (CJP, times and ranks only); club, youth, and masters races are excluded.
+- [Alpine Ski Coaching & FIS Strategy (EN)](https://www.jbrunet.com/coaching) & [Coaching ski alpin & Stratégie FIS (FR)](https://www.jbrunet.com/fr/coaching): Private coaching around Mont Garceau, GS/SL video review, and 2026/27 FIS points planning for FIS U18+ athletes. Not open yet: visitors anonymously choose what opens first (legacy `/shop` permanently redirects 301 → `/coaching`).
 - [Verified FIS Dossier, Partners & Contact (EN)](https://www.jbrunet.com/partners) & [Dossier FIS vérifié & Contact (FR)](https://www.jbrunet.com/fr/partenaires): Printable 1-page verified alpine dossier, official social channels, and direct email contact (`coach@jbrunet.com`).
 - [Privacy Policy (Québec Law 25 — EN)](https://www.jbrunet.com/privacy) & [Politique de confidentialité (Loi 25 — FR)](https://www.jbrunet.com/fr/confidentialite): Minimal-data, zero-form, zero-tracking-cookie privacy disclosures (Law 25 s. 3.1, s. 4.1, s. 17, s. 27 portability, s. 28.1 de-indexation, s. 32 30-day SLA) and Privacy Officer contact (Julian Brunet, `coach@jbrunet.com`).
 - [Terms of Use & FIS Non-Affiliation (EN)](https://www.jbrunet.com/terms) & [Conditions d'utilisation (FR)](https://www.jbrunet.com/fr/conditions): Independent project disclaimer — not affiliated with FIS, Alpine Canada Alpin, Live-Timing.com, or U.S. Ski & Snowboard (VOLA); all points and timing readouts are provisional estimates.
@@ -38,20 +38,21 @@
 - Total FIS Race Score: `Race Points (P) + Race Penalty`
 - Inverse Run 2 Target Time: `T_target = T0 * (1 + (TargetScore - Penalty) / F)`
 - Official F-Values, Max Caps & 2026/27 List Slots:
-  - Slalom (SL): `F = 730`, `Max = 165.00`, `2xMax = 330.00`, `2026/27 List = Best 3` (2 valid results = `+20%` / `×1.20`; 1 valid result = `+44%` / `×1.44`)
-  - Giant Slalom (GS): `F = 1010`, `Max = 220.00`, `2xMax = 440.00`, `2026/27 List = Best 3` (2 valid results = `+20%` / `×1.20`; 1 valid result = `+44%` / `×1.44`)
-  - Super-G (SG): `F = 1190`, `Max = 270.00`, `2xMax = 540.00`, `2026/27 List = Best 2` (1 valid result = `+20%` / `×1.20`)
-  - Downhill (DH): `F = 1250`, `Max = 330.00`, `2xMax = 660.00`, `2026/27 List = Best 2` (1 valid result = `+20%` / `×1.20`)
-  - Alpine Combined (AC): `F = 1360`, `Max = 270.00`, `2xMax = 540.00`, `2026/27 List = Best 2` (1 valid result = `+20%` / `×1.20`)
+  - Slalom (SL): `F = 730`, `Max = 165.00`, `2xMax = 330.00`, `2026/27 List = Best 3`
+  - Giant Slalom (GS): `F = 1010`, `Max = 220.00`, `2xMax = 440.00`, `2026/27 List = Best 3`
+  - Super-G (SG): `F = 1190`, `Max = 270.00`, `2xMax = 540.00`, `2026/27 List = Best 2`
+  - Downhill (DH): `F = 1250`, `Max = 330.00`, `2xMax = 660.00`, `2026/27 List = Best 2`
+  - Alpine Combined (AC): `F = 1360`, `Max = 270.00`, `2xMax = 540.00`, `2026/27 List = Best 2`
 - 2026/27 Penalty Formula: `Penalty = clamp((A + B - C) / 10 + Z + Adder, category_min, category_max)` with `Z = 0.00`:
   - `A` = Sum of the 5 lowest FIS list points among the top 10 finishers (each capped at discipline `Max`).
   - `B` = Sum of the 5 lowest FIS list points among all starters (each capped at discipline `Max`).
   - `C` = Sum of the Race Points of the 5 finishers used in `A`.
   - `+8.00` Adder Rule: Level 2–4 races add `+8.00` to `(A + B - C) / 10 + Z` BEFORE clamping to the category minimum floor (`L0 OWG/WSC/WC` min `0.00`, `+0.00`; `L1 NAC/EC/WJC/YOG/SAC/ANC/FEC/COC` min `15.00`, `+0.00`; `L1-EQUA EQUA` min `23.00`, `+0.00`; `L2 NC/NJC` min `20.00`, `+8.00`; `L3 FIS/NJR/JUN/UNI` min `23.00`, `+8.00`; `L3-CHL CHL/CIT/CITWC` min `40.00`, `+8.00`; `L4 ENL` min `60.00`, `+8.00`). Races with fewer than 3 FIS-pointed finishers in the top 10 use the `2xMax` ceiling (`max_points * 2`).
+- Next-List Rule (FIS Points Rules 2026/27, art. 4.2): base points stay until all counting results are in (3 in SL/GS, 2 in SG/DH/AC) and their average is better. Racers without base points get their average `+20%` (`×1.20`) with one result missing, `+44%` (`×1.44`) with two missing.
 - 2026/27 FIS Points List Cadence: Weekly publication (published Tuesdays, valid Thursdays; synced Wed 06:00 UTC).
 
 ## Scope, Privacy & Supported Timing Feeds
-- Athlete & Tool Scope: Strictly FIS U18+ alpine racing (no U14/U16 ingestion or athlete HTML profile pages; zero birthdates or club affiliations persisted).
+- Athlete & Tool Scope: Strictly FIS U18+ alpine racing and provincial junior championships (CJP, times and ranks only); club, youth (U16 and younger), and masters races are excluded and never stored (no athlete HTML profile pages; zero birthdates or club affiliations persisted in `fis_athletes`).
 - Supported Live Feeds (4 North American Feeds Only): Alpine Canada Live (`alpinecanadalive.org` / `live-timing.ca`), `live-timing.com`, FIS Live (`live.fis-ski.com`), and VOLA USSA (`vola.ussalivetiming.com`).
 - On-Device Start-List Parsing: PDF and CSV start lists are parsed locally inside an isolated browser Web Worker; raw files, athlete names, birthdates, and clubs are never uploaded.
 - Official Source Attribution: Always verify official race results, penalties, and points lists at https://www.fis-ski.com/.

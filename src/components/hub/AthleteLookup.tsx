@@ -6,7 +6,7 @@ import { BrandLogoMark } from '@/components/BrandLogoMark';
 import type { Locale } from '@/data/runStore';
 import { AthleteTrajectoryChart } from './AthleteTrajectoryChart';
 import { HUB_COPY } from './hubCopy';
-import { useHubStore } from './hubStore';
+import { CURRENT_SEASON_START_ISO, useHubStore } from './hubStore';
 import { PointsDeltaBadge } from './PointsDeltaBadge';
 import { formatDateIso } from './raceTelemetryUtils';
 import type {
@@ -309,19 +309,26 @@ export function AthleteLookup({ locale, initialQuery }: AthleteLookupProps) {
     const recentList = Array.isArray(detail.recent_results)
       ? detail.recent_results
       : [];
+    // Only this season's results count towards the next list
     const discResults = recentList
       .filter(
         (r) =>
           normalizeShortDisc(r.discipline) === disc &&
           r.fis_points !== null &&
-          Number.isFinite(r.fis_points)
+          Number.isFinite(r.fis_points) &&
+          formatDateIso(r.date) >= CURRENT_SEASON_START_ISO
       )
       .map((r) => r.fis_points as number)
+      .sort((a, b) => a - b)
       .slice(0, 6);
+    const currentPts = detail.current_points?.[disc] ?? null;
 
     openListSimFromAthlete({
       discipline: disc,
-      currentPts: detail.current_points?.[disc] ?? null,
+      currentPts,
+      // The FIS list marks "+" or "^" when results are missing and there are no base points
+      hasBasePoints:
+        currentPts !== null && !/[+^]/.test(detail.current_flags?.[disc] ?? ''),
       results: discResults,
       athleteName: detail.profile.name,
     });

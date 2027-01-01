@@ -1,0 +1,719 @@
+/* ==========================================================================
+   COACHING — /coaching and /fr/coaching
+   Loaded after course.css and built from its parts. The home page is a run being
+   skied; this one is a course not yet set. It opens in daylight at a single gate,
+   shows how a turn is taken, then hands over three courses that are only drawn.
+   ========================================================================== */
+
+.coaching section[id] {
+  scroll-margin-top: var(--header-height);
+}
+
+.coaching h1 em {
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* ---------- Not open yet ---------- */
+.unset {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-5);
+  min-height: calc(100svh - var(--header-height));
+  padding: clamp(40px, 8svh, 96px) var(--edge) clamp(28px, 6.8svh, 73px);
+  overflow: clip;
+}
+
+.unset h1 {
+  position: relative;
+  margin: 0;
+  color: var(--color-snow-dye);
+  mix-blend-mode: multiply;
+}
+
+.unset-kicker {
+  display: block;
+  margin-bottom: clamp(16px, 3svh, 32px);
+  font-family: var(--font-body);
+  font-size: clamp(17px, 1.3vw, 20px);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-ink);
+}
+
+.unset-title {
+  display: block;
+  max-width: 5.6em;
+  margin-left: -0.03em;
+  font-family: var(--font-display);
+  font-size: min(15.5vw, 31svh, 260px);
+  font-weight: 700;
+  line-height: 0.88;
+  letter-spacing: -0.035em;
+  text-transform: none;
+}
+
+:lang(fr) .unset-title {
+  font-size: min(12.6vw, 29svh, 216px);
+}
+
+.unset-foot {
+  position: relative;
+  max-width: 27em;
+}
+
+.unset-foot p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 1.75vw, 28px);
+  line-height: 1.32;
+  text-wrap: pretty;
+}
+
+.unset-foot .story-link {
+  margin-top: var(--space-3);
+}
+
+.story-link.is-down::after {
+  content: '\00a0↓' / '';
+}
+
+/* One gate stands. The ones above it on the hill are only an intention. */
+.unset-hill {
+  position: absolute;
+  inset: 0;
+}
+
+.unset-gate {
+  position: absolute;
+  width: auto;
+}
+
+.unset-gate.is-first {
+  right: calc(var(--edge) * 0.35 + 3vw);
+  bottom: 5svh;
+  height: min(78svh, 58vw);
+}
+
+.unset-gate.is-second {
+  right: 31vw;
+  top: 9svh;
+  height: min(24svh, 18vw);
+  opacity: 0.24;
+}
+
+.unset-gate.is-third {
+  right: 43vw;
+  top: 6svh;
+  height: min(11svh, 8vw);
+  opacity: 0.16;
+}
+
+/* The French title is a longer line, so the far gate climbs above it. */
+:lang(fr) .unset-gate.is-second {
+  top: 3svh;
+  height: 12svh;
+}
+
+:lang(fr) .unset-gate.is-third {
+  display: none;
+}
+
+/* ---------- One turn, two lines ---------- */
+.method {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-6) var(--space-5);
+  align-items: center;
+  padding: var(--air) var(--edge);
+}
+
+.method-text p,
+.proof-text > p {
+  max-width: 30em;
+  margin-top: var(--space-4);
+  font-size: clamp(17px, 1.3vw, 20px);
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
+.turn {
+  position: relative;
+  margin-right: calc(var(--edge) * -1);
+  aspect-ratio: 1000 / 640;
+}
+
+.turn-lines {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* The tracks come out of the snow and run back into it. */
+  mask-image: linear-gradient(90deg, transparent 14%, black 42%);
+}
+
+.turn-lines path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.turn-early {
+  stroke: var(--color-snow-dye);
+  stroke-width: 2.5;
+}
+
+.turn-late {
+  stroke: var(--color-ink-subtle);
+  stroke-width: 2;
+  stroke-dasharray: 2 8;
+  stroke-linecap: round;
+}
+
+.turn-press.is-early {
+  fill: var(--color-snow-dye);
+}
+
+.turn-press.is-late {
+  fill: var(--color-snow);
+  stroke: var(--color-ink-subtle);
+  stroke-width: 2;
+}
+
+.turn-gate {
+  position: absolute;
+  left: 52%;
+  top: 8%;
+  width: auto;
+  height: 58%;
+}
+
+.turn-label {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.turn-label.is-early {
+  left: 73.5%;
+  top: 11%;
+  max-width: 14em;
+  font-weight: 600;
+  color: var(--color-snow-dye);
+}
+
+.turn-label.is-late {
+  left: 87%;
+  top: 74%;
+  max-width: 9em;
+  color: var(--color-ink-muted);
+}
+
+.method-steps {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+.method-steps li {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line-emphasis);
+}
+
+.coaching h3 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.25vw, 34px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.method-steps p {
+  max-width: 24em;
+  margin-top: var(--space-2);
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Still racing ---------- */
+.proof {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-5);
+  padding: var(--air) var(--edge) 0;
+}
+
+.proof .season-mark {
+  grid-column: 1;
+  align-self: end;
+  text-align: left;
+}
+
+.proof .season-mark span {
+  max-width: 17em;
+}
+
+/* Runs off the right edge, like the racer, up to the size the footage can take. */
+.run-clip {
+  --bleed: min(var(--edge), 280px);
+  grid-area: 1 / 2 / -1 / auto;
+  margin-right: calc(var(--bleed) * -1);
+}
+
+.run-clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.run-clip figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  align-items: center;
+  padding-right: var(--bleed);
+  font-size: 16px;
+  color: var(--color-ink-muted);
+}
+
+.run-clip button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: nowrap;
+  background: none;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+/* ---------- Three courses to set ---------- */
+.courses {
+  position: relative;
+  padding: var(--air) 0 0;
+}
+
+.courses-head {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-rows: 1fr auto;
+  gap: var(--space-4) var(--space-5);
+  padding-inline: var(--edge);
+}
+
+/* The far hill goes into the night, the course stays lit. */
+.courses-photo {
+  display: block;
+  grid-area: 1 / 2 / -1 / auto;
+  width: calc(100% + min(var(--edge), 280px));
+  max-width: none;
+  height: auto;
+  mask-image: linear-gradient(180deg, transparent 0, black 22%);
+}
+
+.courses-head p {
+  max-width: 26em;
+  font-size: clamp(17px, 1.3vw, 20px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.courses-head .courses-terms {
+  margin-top: var(--space-2);
+  color: var(--color-ink-subtle);
+}
+
+.to-set-course {
+  padding-top: var(--air);
+}
+
+.to-set-course:last-child {
+  padding-bottom: var(--air);
+}
+
+.to-set-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding-inline: var(--edge);
+}
+
+.to-set-text h3 {
+  font-size: clamp(34px, 4.4vw, 68px);
+  line-height: 1.04;
+}
+
+.to-set-text p {
+  max-width: 32em;
+  margin-top: var(--space-3);
+  font-size: clamp(17px, 1.3vw, 20px);
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  text-wrap: pretty;
+}
+
+.to-set-left {
+  flex: none;
+  text-align: right;
+}
+
+.to-set-left b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(64px, 8.4vw, 136px);
+  font-weight: 700;
+  line-height: 0.82;
+  letter-spacing: -0.035em;
+}
+
+.to-set-left span {
+  display: block;
+  margin-top: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--color-ink-muted);
+}
+
+.strip {
+  display: block;
+  width: 100%;
+  height: clamp(190px, 20vw, 300px);
+  overflow: visible;
+}
+
+.strip-lines,
+.strip-spot {
+  overflow: visible;
+}
+
+.strip-lines path {
+  fill: none;
+  stroke: var(--color-line-emphasis);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.strip-lines .strip-ahead {
+  stroke-dasharray: 2 9;
+}
+
+.strip-lines .strip-skied {
+  stroke: var(--color-ink);
+  stroke-width: 2;
+}
+
+.strip-gate {
+  scale: var(--gate-scale, 1);
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+.strip-gate .strip-flag {
+  fill: currentColor;
+  stroke: none;
+}
+
+.strip-gate.is-ahead {
+  color: var(--color-line-emphasis);
+  stroke-width: 1.5;
+}
+
+.strip-gate.is-ahead .strip-flag {
+  fill: var(--color-bg);
+  stroke: currentColor;
+}
+
+.strip-gate.is-blue {
+  color: var(--flag-blue);
+}
+
+.strip-gate.is-orange {
+  color: var(--flag-orange);
+}
+
+.to-set-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  min-height: 56px;
+  padding-inline: var(--edge);
+}
+
+.gate-button {
+  min-height: 56px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-ink);
+  border-radius: 0;
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  background-color: var(--color-ink);
+  color: var(--color-bg);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) linear, color var(--dur-fast) linear,
+    border-color var(--dur-fast) linear;
+}
+
+.gate-button.is-mine {
+  border-color: var(--color-line-emphasis);
+  font-weight: 400;
+  background-color: transparent;
+  color: var(--color-ink);
+}
+
+.gate-button[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.to-set-status {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+}
+
+.to-set-status .is-failed {
+  color: var(--flag-orange);
+}
+
+/* ---------- One address ---------- */
+.coach-mail {
+  display: block;
+  width: fit-content;
+  margin-top: var(--space-5);
+  padding-block: var(--space-2);
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.4vw, 52px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-emphasis);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: color var(--dur-fast) linear;
+}
+
+@media (hover: hover) {
+  .gate-button:hover {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    color: var(--color-bg);
+  }
+
+  .coach-mail:hover {
+    color: var(--color-accent);
+  }
+}
+
+/* ---------- Motion: the turn is drawn by the scroll, a new gate by the hand that set it ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .strip-gate.is-new {
+    animation: gatePlanted 620ms var(--ease-physical) both;
+  }
+
+  @supports (animation-timeline: view()) {
+    .turn-lines {
+      animation: trackSkied linear both;
+      animation-timeline: view();
+      animation-range: entry 55% contain 60%;
+    }
+  }
+}
+
+@keyframes gatePlanted {
+  0% {
+    opacity: 0;
+    translate: 0 -46px;
+    rotate: -8deg;
+  }
+  45% {
+    opacity: 1;
+    translate: 0 3px;
+    rotate: 9deg;
+  }
+  72% {
+    rotate: -4deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+/* ---------- Tablets and phones ---------- */
+@media (max-width: 959px) {
+  .unset {
+    min-height: min(calc(100svh - var(--header-height)), 860px);
+  }
+
+  .unset-title,
+  :lang(fr) .unset-title {
+    max-width: none;
+    font-size: min(23vw, 168px);
+  }
+
+  .unset-gate.is-first {
+    right: 0;
+    bottom: max(31svh, 262px);
+    height: 37svh;
+  }
+
+  .unset-gate.is-second,
+  :lang(fr) .unset-gate.is-second {
+    right: 4vw;
+    top: 2svh;
+    height: 13svh;
+  }
+
+  .unset-gate.is-third {
+    display: none;
+  }
+
+  .method {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+
+  .turn {
+    margin-inline: calc(var(--edge) * -1);
+    padding-bottom: 76px;
+    aspect-ratio: auto;
+  }
+
+  .turn-lines {
+    height: auto;
+    aspect-ratio: 1000 / 640;
+  }
+
+  .turn-gate {
+    top: 4%;
+    height: 46%;
+  }
+
+  /* Off the drawing, in its two colours. */
+  .turn figcaption {
+    position: absolute;
+    inset: auto var(--edge) 0;
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .turn .turn-label {
+    position: static;
+    max-width: none;
+  }
+
+  .method-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .proof,
+  .courses-head {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .run-clip,
+  .courses-photo {
+    grid-area: auto;
+    width: auto;
+    margin-inline: calc(var(--edge) * -1);
+  }
+
+  .run-clip figcaption {
+    padding-left: var(--edge);
+  }
+
+  .courses-photo {
+    width: calc(100% + var(--edge) * 2);
+    aspect-ratio: 5 / 4;
+    object-fit: cover;
+    object-position: 50% 0;
+  }
+
+  .to-set-row {
+    display: block;
+  }
+
+  .to-set-left {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    margin-top: var(--space-4);
+    text-align: left;
+  }
+
+  .to-set-left b {
+    font-size: clamp(72px, 20vw, 132px);
+  }
+
+  .to-set-left span {
+    margin: 0;
+  }
+
+  .strip {
+    --gate-scale: 0.72;
+    height: 170px;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 959px) {
+  .unset-title {
+    font-size: 17vw;
+  }
+
+  :lang(fr) .unset-title {
+    font-size: 14.5vw;
+  }
+}
+
+@media (max-width: 599px) {
+  /* One word a line, so the title never runs into the gate. */
+  .unset-title,
+  :lang(fr) .unset-title {
+    max-width: 4em;
+  }
+
+  /* "encore" reaches further right than "open", so the gate steps back. */
+  :lang(fr) .unset-gate.is-first {
+    height: 27svh;
+  }
+
+  .strip {
+    --gate-scale: 0.56;
+  }
+
+  .to-set-act {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .to-set-act .story-link {
+    margin-top: calc(var(--space-2) * -1);
+  }
+}
+
+@media (max-width: 359px) {
+  .unset-gate.is-first {
+    height: 31svh;
+  }
+
+  .unset-gate.is-second {
+    display: none;
+  }
+}

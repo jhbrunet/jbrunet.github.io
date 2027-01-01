@@ -4,8 +4,8 @@ import type { Locale } from './runStore';
 import { buildBreadcrumbJsonLd, PERSON_IDENTITY, SITE_URL } from './seoData';
 
 export const LEGAL_EFFECTIVE_DATE = {
-  en: 'December 17, 2026',
-  fr: '17 décembre 2026',
+  en: 'December 27, 2026',
+  fr: '27 décembre 2026',
 } as const;
 
 export const PRIVACY_OFFICER = {
@@ -58,12 +58,12 @@ export const LEGAL_SUBPROCESSORS: SubprocessorRow[] = [
   {
     provider: 'Neon / PostgreSQL',
     purpose: {
-      en: 'Private server-side FIS U18+ athlete/list lookup (fis_athletes, fis_lists), nightly FIS calendar daily_races & race_feed_links, and 30-day bare race_startlists',
-      fr: 'Répertoire privé côté serveur FIS U18+ (fis_athletes, fis_lists), calendrier quotidien daily_races et race_feed_links, et listes de départ brutes race_startlists (30 jours)',
+      en: 'Private server-side FIS U18+ athlete/list lookup (fis_athletes, fis_lists), nightly FIS calendar daily_races, archived public FIS & CJP race results, race_feed_links, and 30-day bare race_startlists',
+      fr: 'Répertoire privé côté serveur FIS U18+ (fis_athletes, fis_lists), calendrier quotidien daily_races, résultats publics archivés de courses FIS et CJP, race_feed_links et listes de départ brutes race_startlists (30 jours)',
     },
     dataHandled: {
-      en: 'Publicly published FIS U18+ competition identifiers, points, and bare bib/FIS code arrays ([{ b, f }]) ONLY — birthdates, birth years, and clubs are stripped at ingestion; zero visitor PII stored',
-      fr: 'Identifiants de compétition FIS U18+, points et paires dossard/code FIS brutes ([{ b, f }]) UNIQUEMENT — dates de naissance, années de naissance et clubs supprimés à l’ingestion ; aucune donnée personnelle de visiteur',
+      en: 'Publicly published FIS U18+ competition identifiers, points, archived FIS/CJP race results (racer name, nation, age category, FIS/national codes, bib, times, status, and points), and bare bib/FIS code arrays ([{ b, f }]) ONLY — birthdates, birth years, and clubs are stripped from fis_athletes at ingestion; zero visitor PII stored',
+      fr: 'Identifiants de compétition FIS U18+, points, résultats publics archivés FIS/CJP (nom, nation, catégorie d’âge, codes FIS et national, dossard, temps, statut et points) et paires dossard/code FIS brutes ([{ b, f }]) UNIQUEMENT — dates de naissance, années de naissance et clubs supprimés de fis_athletes à l’ingestion ; aucune donnée personnelle de visiteur',
     },
     region: {
       en: 'United States (us-east-1, outside Québec)',
@@ -139,6 +139,7 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Voluntary Direct Email: If you email coach@jbrunet.com for coaching, club, media, privacy, or partnership inquiries, we receive only the email address and message content you choose to share.',
           'Private Stripped FIS U18+ Directory: Our server-side lookup database stores only official public FIS U18+ codes, athlete names, nations, gender, and FIS points needed for live penalty calculations. Birthdates, birth years, and ski clubs are stripped at ingestion, athlete lookup APIs (/api/internal/athletes) are non-crawlable (robots.txt Disallow + X-Robots-Tag: noindex, nofollow, noarchive) and rate-limited, and zero public athlete HTML profile pages exist.',
+          'Public Race Results: The Timing Room keeps the results of the FIS races and provincial junior championships (CJP) that are opened on the site: each racer’s name, nation, age category, FIS and national codes, bib, times, status, and points, as published by Alpine Canada Live, Live-Timing.com, FIS Live, or VOLA USSA. We add only the provisional points the site calculates. We do not collect anything from the racers themselves.',
           'Anonymous Interest Counters (/api/hub/interest) & Cookieless Web Vitals (/api/internal/vitals): Tapping a coaching interest toggle or passive Core Web Vitals telemetry increments only anonymous, aggregated counters (zero cookies, zero IP/athlete/user identifiers; PII fields strictly rejected).',
           'Technical Hosting Logs: Standard HTTP edge metadata (IP address, request path, timestamp, status code) is transiently processed by Vercel for abuse protection, rate limiting, and uptime.',
         ],
@@ -152,16 +153,16 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           '100% On-Device Start-List PDF/CSV Web Worker: When you import a FIS U18+ PDF or CSV start list in the Timing Room, pdfjs-dist runs inside an isolated client-side Web Worker (with eval and PDF scripting disabled). Raw PDF/CSV files, competitor names, birth years, and clubs never leave your device and are discarded immediately in browser memory; U14, U16, and non-FIS sheets are rejected locally. Only if you explicitly check the opt-in box does your browser send a bare [{ b, f }] JSON array (< 8 KB of bib numbers and 5–8 digit FIS codes) to /api/internal/startlist, persisted via INSERT ... ON CONFLICT DO NOTHING (no anonymous overwrites) once >= 80% valid FIS U18+ codes verify, and auto-purged after 30 days.',
           'localStorage preferences (7 functional keys only): language choice (jb_locale_v1), Snow/Dark theme (jb_hub_theme_v1), keyboard shortcut toggle (jb_shortcuts_v1), optional My FIS code shortcut (jb_hub_my_fis_v1), pinned racer tokens (jb_hub_pinned_v1), pinned team rosters (jb_hub_rosters_v1), and local interest vote state (jb_interest_votes_v1).',
-          'sessionStorage: None — jbrunet.com writes zero sessionStorage keys.',
-          'IndexedDB cache (jbrunet_timing_hub_db_v1, v3): scoped strictly to user_prefs (SET MY FIS code and pinned team rosters) and recent_races (up to 16 recently viewed public races, LRU-evicted) so active on-hill sheets open cleanly on weak resort cellular networks.',
+          'sessionStorage: one-time homepage intro state (jb_intro_played_v1).',
+          'IndexedDB cache (jbrunet_timing_hub_db_v2): scoped strictly to user_prefs (SET MY FIS code and pinned team rosters) and recent_races (up to 16 recently viewed public FIS and CJP races, LRU-evicted; the retired v1 store is automatically deleted) so active on-hill sheets open cleanly on weak resort cellular networks.',
           'You can clear all browser storage at any time via your browser site-data controls without losing access to any public calculator or timing tool.',
         ],
       },
       {
         id: 'minors',
-        heading: '3. FIS U18+ Operational Scope & Minors Under 14 (Law 25, s. 4.1)',
+        heading: '3. FIS U18+ Scope, Minors and Youth Races (Québec Law 25, s. 4.1)',
         paragraphs: [
-          'jbrunet.com’s Timing Room, private FIS lookup directory, start-list importer, and private coaching services are strictly scoped to FIS U18+ alpine racing (athletes aged 16 and older; birth years 2010 and older for the 2026/27 season). U14 and U16 youth race sheets are excluded from FIS ingestion and rejected locally by our browser start-list worker.',
+          'The Timing Room does not show or keep youth races. It covers FIS races and provincial junior championships (CJP) only, which are for racers in the U18 age group and older (birth years 2010 and older for the 2026/27 season). Club, U16 and younger, and masters races are refused, excluded from ingestion and local start-list import, and their results are not stored. Some FIS and CJP racers are under 18; a racer or a parent can write to us about their results at any time (see section 5).',
           'In strict compliance with section 4.1 of Québec Law 25, we do not knowingly collect or retain personal information directly from minors under 14 years of age without verifiable parental or guardian consent. Public calculators require zero personal information from any user, and any coaching inquiry concerning an athlete under 18 (and strictly any matter touching an athlete under 14) must be initiated or confirmed by a parent or legal guardian.',
         ],
       },
@@ -169,7 +170,7 @@ export const PRIVACY_POLICY_COPY: Record<
         id: 'cross-border',
         heading: '4. Privacy Impact Assessment & Cross-Border Safeguards (Law 25, s. 3.3 & s. 17)',
         paragraphs: [
-          'Because jbrunet.com operates on cloud infrastructure located primarily in the United States and global edge nodes (Vercel, Neon/PostgreSQL in us-east-1, Upstash Redis in us-east-1, and aligned email routing on Google Workspace / Fastmail), transient HTTP logs, stripped public FIS U18+ lookups, or voluntary emails may transit or reside outside Québec.',
+          'Because jbrunet.com operates on cloud infrastructure located primarily in the United States and global edge nodes (Vercel, Neon/PostgreSQL in us-east-1, Upstash Redis in us-east-1, and aligned email routing on Google Workspace / Fastmail), transient HTTP logs, stripped public FIS U18+ lookups, public FIS/CJP race results, or voluntary emails may transit or reside outside Québec.',
           'Prior to launching our v3 architecture, the Privacy Officer completed a documented Privacy Impact Assessment (Law 25, s. 3.3 and s. 17) enforcing data minimization (zero DOB/club ingestion, bare bib/FIS code start lists), TLS encryption in transit, sliding-window rate limits, SSRF host allowlists, and vendor security safeguards, backed by a 5-year Confidentiality Incident Register.',
         ],
       },
@@ -178,6 +179,7 @@ export const PRIVACY_POLICY_COPY: Record<
         heading: '5. Retention & Your Law 25 Rights (s. 27 Portability, s. 28.1 De-indexation & s. 32 Access)',
         paragraphs: [
           'Voluntary coaching and partnership emails are retained strictly within Canada’s Anti-Spam Legislation (CASL) limits — up to 6 months for an unanswered inquiry (CASL s. 10(10)(e)), up to 2 years after the end of a coaching engagement (CASL s. 10(10)(a)), and 3 years for minimal consent/suppression proof (CASL s. 13) — before deletion or anonymization. Community bare start-list entries (race_startlists) expire automatically after 30 days, and transient edge logs follow Vercel’s short retention window.',
+          'Results of finished FIS and CJP races are kept without a fixed end date, as a public sports record. A racer, or the parent or guardian of a racer under 18, can ask us to correct them or take them off the site by writing to coach@jbrunet.com.',
         ],
         bullets: [
           'Right of Access & Rectification (Law 25, s. 32): Request confirmation, access to any personal information held about you, or correction of inaccurate data by emailing coach@jbrunet.com. Written response within 30 days.',
@@ -209,6 +211,7 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Courriels directs volontaires : si vous écrivez à coach@jbrunet.com pour du coaching, un club, les médias, une demande Loi 25 ou un partenariat, nous ne recevons que l’adresse courriel et les renseignements que vous choisissez de transmettre.',
           'Répertoire privé FIS U18+ épuré : notre base privée côté serveur ne conserve que les codes FIS publics U18+, noms, nations, genre et points FIS nécessaires aux calculs de pénalité. Les dates de naissance, années de naissance et clubs sont supprimés dès l’ingestion ; les routes API (/api/internal/athletes) sont non indexables (robots.txt Disallow + X-Robots-Tag: noindex, nofollow, noarchive) et limitées en débit, et aucune fiche HTML publique d’athlète n’existe.',
+          'Résultats de courses publics : la Salle de Chrono conserve les résultats des courses FIS et des championnats juniors provinciaux (CJP) ouvertes sur le site : nom, nation, catégorie d’âge, codes FIS et national, dossard, temps, statut et points de chaque coureur, tels que publiés par Alpine Canada Live, Live-Timing.com, FIS Live ou VOLA USSA. Nous y ajoutons seulement les points provisoires calculés par le site. Nous ne recueillons rien auprès des coureurs eux-mêmes.',
           'Compteurs d’intérêt anonymes (/api/hub/interest) et télémétrie Web Vitals sans témoin (/api/internal/vitals) : un clic sur une carte ou une mesure passive de performance incrémente uniquement des compteurs agrégés sans témoin, sans adresse IP ni identifiant utilisateur (tout champ personnel est rejeté).',
           'Journaux techniques d’hébergement : des métadonnées HTTP transitoires (adresse IP, chemin demandé, horodatage, code de statut) sont traitées par Vercel pour la protection contre les abus et la continuité de service.',
         ],
@@ -222,16 +225,16 @@ export const PRIVACY_POLICY_COPY: Record<
         bullets: [
           'Web Worker local PDF/CSV 100\u00a0% sur l’appareil : lorsque vous importez une liste de départ FIS U18+ (PDF ou CSV) dans la Salle de Chrono, pdfjs-dist s’exécute dans un Web Worker isolé côté client (sans eval ni script PDF). Les fichiers bruts, noms d’athlètes, années de naissance et clubs ne sont jamais téléversés vers nos serveurs et sont détruits immédiatement en mémoire ; les listes U14, U16 et hors FIS sont rejetées localement. Seulement si vous cochez explicitement l’option de partage, votre navigateur transmet un tableau JSON minimal [{ b, f }] (< 8 Ko de dossards et codes FIS à 5–8 chiffres) à /api/internal/startlist, enregistré via INSERT ... ON CONFLICT DO NOTHING (aucun écrasement anonyme) après validation ≥ 80\u00a0% FIS U18+, puis purgé automatiquement après 30 jours.',
           'Préférences localStorage (7 clés fonctionnelles exactes) : choix de langue (jb_locale_v1), thème Neige/Sombre (jb_hub_theme_v1), préférence de raccourcis clavier (jb_shortcuts_v1), raccourci optionnel Mon code FIS (jb_hub_my_fis_v1), coureurs épinglés (jb_hub_pinned_v1), listes d’équipe épinglées (jb_hub_rosters_v1) et état local de vote d’intérêt (jb_interest_votes_v1).',
-          'sessionStorage : Aucune clé — jbrunet.com n’enregistre aucune donnée dans sessionStorage.',
-          'Cache IndexedDB (jbrunet_timing_hub_db_v1, v3) : limité strictement à user_prefs (code Mon FIS et listes d’équipe épinglées) et recent_races (jusqu’à 16 courses publiques récentes par éviction LRU) pour accélérer l’ouverture sur les réseaux cellulaires en montagne.',
+          'sessionStorage : état d’animation d’entrée unique par session (jb_intro_played_v1).',
+          'Cache IndexedDB (jbrunet_timing_hub_db_v2) : limité strictement à user_prefs (code Mon FIS et listes d’équipe épinglées) et recent_races (jusqu’à 16 courses publiques FIS et CJP récentes par éviction LRU ; l’ancienne base v1 est supprimée automatiquement) pour accélérer l’ouverture sur les réseaux cellulaires en montagne.',
           'Vous pouvez effacer ces données locales en tout temps dans les paramètres de votre navigateur sans perdre l’accès aux outils publics.',
         ],
       },
       {
         id: 'mineurs',
-        heading: '3. Portée FIS U18+ et mineurs de moins de 14 ans (Loi 25, art. 4.1)',
+        heading: '3. Portée FIS U18+, mineurs et courses de jeunes (Loi 25, art. 4.1)',
         paragraphs: [
-          'La Salle de Chrono, le répertoire privé de recherche FIS, l’importateur local de listes de départ et les services de coaching visent exclusivement la catégorie FIS U18+ (athlètes de 16 ans et plus ; années de naissance 2010 et antérieures pour la saison 2026/27). Les catégories U14 et U16 sont exclues de l’ingestion serveur et bloquées localement dans le navigateur.',
+          'La Salle de Chrono n’affiche ni ne conserve les courses de jeunes. Elle couvre seulement les courses FIS et les championnats juniors provinciaux (CJP), réservés aux coureurs de la catégorie U18 et plus (années de naissance 2010 et antérieures pour la saison 2026/27). Les courses de club, U16 et moins, et de maîtres sont refusées, exclues de l’ingestion serveur et de l’importation locale, et leurs résultats ne sont pas conservés. Certains coureurs FIS et CJP ont moins de 18 ans ; un coureur ou un parent peut nous écrire en tout temps au sujet de ses résultats (voir la section 5).',
           'Conformément à l’article 4.1 de la Loi 25, nous ne recueillons sciemment aucun renseignement personnel directement auprès d’un mineur de moins de 14 ans sans le consentement vérifiable du titulaire de l’autorité parentale ou du tuteur. Nos calculateurs publics ne demandent aucune donnée personnelle, et toute demande de coaching visant un athlète mineur (et strictement tout mineur de moins de 14 ans) doit être effectuée ou confirmée par un parent ou tuteur légal.',
         ],
       },
@@ -239,7 +242,7 @@ export const PRIVACY_POLICY_COPY: Record<
         id: 'transferts',
         heading: '4. Évaluation des facteurs relatifs à la vie privée et transferts hors Québec (Loi 25, art. 3.3 et 17)',
         paragraphs: [
-          'Puisque jbrunet.com s’appuie sur des infrastructures infonuagiques principalement situées aux États-Unis et sur des nœuds mondiaux (Vercel, Neon/PostgreSQL dans us-east-1, Upstash Redis dans us-east-1 et messagerie alignée sur Google Workspace / Fastmail), les journaux techniques transitoires, les données FIS publiques épurées ou les courriels volontaires peuvent transiter ou être hébergés à l’extérieur du Québec.',
+          'Puisque jbrunet.com s’appuie sur des infrastructures infonuagiques principalement situées aux États-Unis et sur des nœuds mondiaux (Vercel, Neon/PostgreSQL dans us-east-1, Upstash Redis dans us-east-1 et messagerie alignée sur Google Workspace / Fastmail), les journaux techniques transitoires, les données FIS publiques épurées, les résultats de courses publics FIS/CJP ou les courriels volontaires peuvent transiter ou être hébergés à l’extérieur du Québec.',
           'Avant le déploiement de l’architecture v3, le Responsable RPRP a complété une Évaluation des facteurs relatifs à la vie privée (EFVP — Loi 25, art. 3.3 et 17) imposant la minimisation des données (retrait des dates de naissance et clubs, listes de départ réduites aux dossards/codes FIS), le chiffrement TLS en transit, la limitation de débit, le filtrage strict SSRF et un registre des incidents conservé pendant 5 ans.',
         ],
       },
@@ -248,6 +251,7 @@ export const PRIVACY_POLICY_COPY: Record<
         heading: '5. Conservation et vos droits Loi 25 (art. 27 portabilité, art. 28.1 désindexation et art. 32 accès)',
         paragraphs: [
           'Les courriels volontaires de coaching ou de partenariat sont conservés uniquement selon les plafonds de la Loi canadienne anti-pourriel (LCAP) — au plus 6 mois pour une demande sans suite (LCAP art. 10(10)e)), 2 ans après la fin d’une relation de coaching (LCAP art. 10(10)a)) et 3 ans pour les preuves minimales de consentement ou de retrait (LCAP art. 13) — avant suppression ou anonymisation. Les listes de départ communautaires (race_startlists) expirent automatiquement après 30 jours, et les journaux Vercel suivent une rétention technique courte.',
+          'Les résultats des courses FIS et CJP terminées sont conservés sans date de fin fixe, à titre de résultats sportifs publics. Un coureur, ou le parent ou tuteur d’un coureur de moins de 18 ans, peut demander leur correction ou leur retrait du site en écrivant à coach@jbrunet.com.',
         ],
         bullets: [
           'Droit d’accès et de rectification (Loi 25, art. 32) : demandez l’accès aux renseignements personnels détenus à votre sujet ou leur rectification en écrivant à coach@jbrunet.com. Réponse écrite sous 30 jours.',

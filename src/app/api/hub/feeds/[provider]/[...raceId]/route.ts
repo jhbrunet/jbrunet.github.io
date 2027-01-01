@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { dispatchFeedRace, isSupportedFeedProvider } from '@/lib/feeds';
-import { FeedNotFoundError, FeedUpstreamError } from '@/lib/feeds/singleFlightLive';
+import {
+  FeedNotFoundError,
+  FeedUpstreamError,
+  RaceNotCoveredError,
+} from '@/lib/feeds/singleFlightLive';
 
 export async function GET(
   request: Request,
@@ -66,6 +70,18 @@ export async function GET(
       }
     );
   } catch (err) {
+    if (err instanceof RaceNotCoveredError) {
+      return NextResponse.json(
+        { ok: false, error: 'race_not_covered', detail: err.message },
+        {
+          status: 404,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex, nofollow, noarchive',
+          },
+        }
+      );
+    }
     if (err instanceof FeedNotFoundError) {
       return NextResponse.json({ detail: err.message }, { status: 404 });
     }

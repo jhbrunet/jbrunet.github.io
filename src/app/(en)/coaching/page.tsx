@@ -1,20 +1,13 @@
 import type { Metadata } from 'next';
-import { ShopView } from '@/components/ShopView';
-import { SiteHeader } from '@/components/SiteHeader';
-import { SiteLegalFooter } from '@/components/SiteLegalFooter';
-import {
-  buildCoachingJsonLd,
-  serializeJsonLd,
-  SITE_URL,
-} from '@/data/seoData';
-import { buildClusterAlternates } from '@/lib/routes';
+import { CoachingPage } from '@/components/coaching/CoachingPage';
+import { SITE_URL } from '@/data/seoData';
 
 export const metadata: Metadata = {
   title: {
     absolute: 'Alpine Ski Coaching & FIS Strategy | Julian Brunet',
   },
   description:
-    'Private alpine ski coaching around Mont Garceau, remote GS/SL video line-geometry review, and 2026/27 FIS points strategy from Julian Brunet (Julian Hyun Brunet, FIS 6100596).',
+    'Private alpine ski coaching near Mont Garceau, GS and SL video review, and 2026/27 FIS points planning with Julian Brunet (FIS 6100596). Not open yet: set a gate to choose what opens first.',
   keywords: [
     'Julian Brunet coaching',
     'private alpine ski coaching Quebec',
@@ -23,43 +16,37 @@ export const metadata: Metadata = {
     'alpine ski video analysis',
     'jbrunet alpine lab',
   ],
-  alternates: buildClusterAlternates('coaching', 'en'),
+  alternates: {
+    canonical: '/coaching',
+    languages: {
+      en: '/coaching',
+      fr: '/fr/coaching',
+      'fr-CA': '/fr/coaching',
+      'x-default': '/coaching',
+    },
+  },
   openGraph: {
     url: `${SITE_URL}/coaching`,
     locale: 'en_CA',
     alternateLocale: ['fr_CA'],
     title: 'Alpine Ski Coaching & FIS Strategy — Julian Brunet',
     description:
-      'Private alpine coaching around Mont Garceau, remote GS/SL video review, and 2026/27 FIS points strategy — gauge interest anonymously or reach out directly.',
+      'Private coaching is not open yet. Set a gate, free and anonymous, to choose what opens first: on snow, on video or on points.',
     images: [
       {
-        url: '/media/og/og-shop.png',
+        url: '/media/og/og-coaching.png',
         width: 1200,
         height: 630,
-        alt: 'Julian Brunet Alpine Lab — Private Ski Coaching & FIS Strategy',
+        alt: 'Not open yet. Private ski coaching with Julian Brunet, Mont Garceau',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    images: ['/media/og/og-shop.png'],
+    images: ['/media/og/og-coaching.png'],
   },
 };
 
-const COACHING_JSONLD = serializeJsonLd(buildCoachingJsonLd('en'));
-
-export default function CoachingPage() {
-  return (
-    <div className="course-shell">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: COACHING_JSONLD }}
-      />
-      <SiteHeader routeLocale="en" currentPath="/coaching" />
-      <main id="start-gate" className="course-main">
-        <ShopView routeLocale="en" />
-        <SiteLegalFooter routeLocale="en" />
-      </main>
-    </div>
-  );
+export default function CoachingRoute() {
+  return <CoachingPage locale="en" />;
 }

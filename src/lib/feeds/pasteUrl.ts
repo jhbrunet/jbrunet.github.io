@@ -2,7 +2,11 @@ import { lookup } from 'node:dns/promises';
 import { NextResponse } from 'next/server';
 import { checkFeedKillSwitch, FEED_PROVIDER_META } from '@/lib/feeds/killSwitches';
 import { dispatchFeedRace } from '@/lib/feeds';
-import { FeedNotFoundError, FeedUpstreamError } from '@/lib/feeds/singleFlightLive';
+import {
+  FeedNotFoundError,
+  FeedUpstreamError,
+  RaceNotCoveredError,
+} from '@/lib/feeds/singleFlightLive';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 import {
   buildAttributionUrl,
@@ -129,6 +133,18 @@ export async function handlePasteUrlPost(
         liveRace = dispatched.result.data;
       }
     } catch (err) {
+      if (err instanceof RaceNotCoveredError) {
+        return NextResponse.json(
+          { ok: false, error: 'race_not_covered', detail: err.message },
+          {
+            status: 404,
+            headers: {
+              'Cache-Control': 'no-store',
+              'X-Robots-Tag': 'noindex, nofollow, noarchive',
+            },
+          }
+        );
+      }
       if (err instanceof FeedNotFoundError || err instanceof FeedUpstreamError) {
         return NextResponse.json({ detail: err.message }, { status: err.status });
       }

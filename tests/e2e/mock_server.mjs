@@ -834,18 +834,28 @@ function handleCalcListSim(body, mutant) {
       penaltyFlag = '^';
     } else if (slotsRequired === 3 && n === 1) {
       multPct = 144n;
-      penaltyFlag = '^^';
+      penaltyFlag = '+';
     } else if (slotsRequired === 2 && n === 1) {
       multPct = 120n;
       penaltyFlag = '+';
     }
   }
 
-  const simCents = divHalfUp(sumCents * multPct, BigInt(n) * 100n);
-  const simulated = centsToNum(simCents);
+  let simCents = divHalfUp(sumCents * multPct, BigInt(n) * 100n);
   const curCents = body.current_list_points !== undefined && body.current_list_points !== null
     ? toCents(body.current_list_points)
     : null;
+  // Base points stay until every counting result is in and the average beats them
+  const held =
+    body.has_base_points !== false &&
+    curCents !== null &&
+    (n < slotsRequired || simCents >= curCents);
+  if (held) {
+    simCents = curCents;
+    multPct = 100n;
+    penaltyFlag = '*';
+  }
+  const simulated = centsToNum(simCents);
   const multVal = Number((Number(multPct) / 100).toFixed(2));
 
   return {
@@ -862,6 +872,7 @@ function handleCalcListSim(body, mutant) {
       penalty_multiplier: multVal,
       penalty_flag: penaltyFlag,
       penalty_note: penaltyFlag ? `Multiplier ${multVal}x (${penaltyFlag})` : 'Full counting slots met',
+      base_points_held: held,
       simulated_points: simulated,
       current_list_points: curCents !== null ? centsToNum(curCents) : null,
       delta_vs_current: curCents !== null ? centsToNum(simCents - curCents) : null,
@@ -1684,7 +1695,7 @@ function buildHubHtml(mutant) {
   }
 
   async function fetchRaces(dateStr) {
-    const res = await fetch('/api/hub/races?date=' + encodeURIComponent(dateStr) + '&fis_only=false');
+    const res = await fetch('/api/hub/races?date=' + encodeURIComponent(dateStr));
     const data = await res.json();
     currentRaces = data.races || [];
     renderRacesList();
@@ -2462,7 +2473,6 @@ export async function startMockServer({ port = 0, mutant = null } = {}) {
 
     if (p === '/api/hub/races') {
       const dateStr = reqUrl.searchParams.get('date') || '2026-04-11';
-      const fisOnly = reqUrl.searchParams.get('fis_only') === 'true';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
         return sendJson(422, { detail: 'Invalid date format, expected YYYY-MM-DD' });
       }
@@ -2516,7 +2526,7 @@ export async function startMockServer({ port = 0, mutant = null } = {}) {
               !/whistler\s+cup|u-?(?:16|14|12|10|8)|masters?/i.test(`${raceName} ${disc} ${gender}`),
           };
         });
-        if (fisOnly) races = races.filter((r) => r.is_fis_points_race);
+        races = races.filter((r) => r.is_fis_points_race);
         return sendJson(200, {
           date: dateStr,
           count: races.length,
@@ -2573,7 +2583,7 @@ export async function startMockServer({ port = 0, mutant = null } = {}) {
           hide_times_mode: 0,
           has_pdf_report: false,
         });
-        if (fisOnly) races = races.filter((r) => Boolean(r.fis_codex) && r.source_type !== 'N');
+        races = races.filter((r) => Boolean(r.fis_codex) && r.source_type !== 'N');
         return sendJson(200, {
           date: dateStr,
           count: races.length,

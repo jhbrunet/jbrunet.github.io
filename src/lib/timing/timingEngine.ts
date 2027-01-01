@@ -7,7 +7,6 @@ import type {
   SortDir,
 } from '@/components/hub/hubStore';
 import {
-  isFisPointsRace,
   sortNormalizedRacers,
   type NormalizedRacer,
 } from '@/components/hub/raceTelemetryUtils';
@@ -431,7 +430,7 @@ export function queryLiveBoard(
 
   for (let i = 0; i < races.length; i++) {
     const r = races[i];
-    if (query.fisOnly && !isFisPointsRace(r)) continue;
+    if (query.fisOnly && r.is_fis_points_race === false) continue;
     baseCount += 1;
 
     const grp = classifyBoardUrgency(r, query.boardDate, query.todayIso);

@@ -25,8 +25,7 @@ export async function runTier4(ctx) {
     await cdp.navigate(`${baseUrl}/hub`);
     await fillFieldMatching(cdp, 'DATE', '2026-04-11');
     await waitForCondition(cdp, () => /SUPER SERIE|SKIBEC/i.test(document.body.innerText), 4000, 50);
-    const fisActive = await cdp.evaluate(`document.querySelector('[data-fis-only-toggle="true"]')?.getAttribute('aria-pressed') === 'true'`);
-    assert(fisActive, 'FIS ONLY filter should be ON by default on /hub');
+    assert(!/U12 Provincial|WHISTLER CUP|Daily NASTAR/i.test(await getBodyText(cdp)), 'Non-FIS race listed on /hub');
     await clickButtonMatching(cdp, '309223|0484');
     await waitForCondition(cdp, () => /109\.47|1:49\.47/.test(document.body.innerText), 4000, 50);
 
@@ -203,7 +202,7 @@ export async function runTier4(ctx) {
     return 'Workflow 5 complete';
   });
 
-  await check('T4-WF-06', 'Workflow 6', 'Inactive athlete 6100596 scouting + Season 2027 Best-3 GS vs Best-2 SG planning workflow', async () => {
+  await check('T4-WF-06', 'Workflow 6', 'Athlete 6100596 scouting + Season 2027 Best-3 GS vs Best-2 SG planning workflow', async () => {
     await cdp.setViewport(1440, 900);
     await cdp.navigate(`${baseUrl}/hub`);
     await switchHubTab(cdp, 'ATHLETES');
@@ -213,7 +212,7 @@ export async function runTier4(ctx) {
     await clickButtonMatching(cdp, 'BRUNET');
     await waitForCondition(cdp, () => /58\.38/.test(document.body.innerText) && /135\.54/.test(document.body.innerText), 3000, 50);
     const athTxt = await getBodyText(cdp);
-    assert(/58\.38/.test(athTxt) && /135\.54/.test(athTxt) && /Not active|NOT ACTIVE|INACTIVE/i.test(athTxt));
+    assert(/58\.38/.test(athTxt) && /135\.54/.test(athTxt), 'Athlete 6100596 points missing');
 
     await switchHubTab(cdp, 'CALC');
     await clickButtonMatching(cdp, '^LIST SIM$|^SIM\\. LISTE$').catch(() => {});
@@ -234,6 +233,7 @@ export async function runTier4(ctx) {
       fillFieldMatching(cdp, 'Sim Discipline|^Discipline$', 'SG', 'i', '#sim-form')
     );
     await clickButtonMatching(cdp, '^RESET$|^RÉINIT\\.$', 'i', '#sim-form').catch(() => {});
+    await fillFieldMatching(cdp, '^Base Points$', 'no', 'i', '#sim-form').catch(() => {});
     await fillFieldMatching(cdp, 'Race Scores|^Results$', '85.50', 'i', '#sim-form');
     await clickButtonMatching(cdp, '^ADD$|^AJOUTER$|SIMULATE LIST', 'i', '#sim-form');
     await waitForCondition(cdp, () => /102\.60/.test(document.body.innerText), 3000, 50);

@@ -13,6 +13,9 @@ export const HUB_COPY = {
   en: {
     pageTag: 'TIMING ROOM / FIS HUB',
     pageTitle: 'RACE-DAY TIMING',
+    listName: 'FIS LIST',
+    listValidTo: 'VALID TO',
+    listExpired: 'EXPIRED',
     listLoading: 'Syncing FIS list…',
     listOffline: 'FIS list: local cache',
     degradedTag: 'feed degraded',
@@ -73,10 +76,6 @@ export const HUB_COPY = {
         NA: 'CAN/USA',
         CANCELLED: 'Cancelled',
       },
-      fisOnlyToggle: 'FIS only',
-      fisOnlyAria: 'FIS only — filter to FIS points-scoring races',
-      fisOnlyTitle:
-        'FIS points races only (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.) — excludes U16 & under, Masters, Training, Club, NASTAR',
       disciplines: {
         ALL: 'All events',
         SL: 'SL',
@@ -125,14 +124,12 @@ export const HUB_COPY = {
       racesCountUnitOne: 'race',
       loading: 'Loading races...',
       empty: 'No races match these filters on this date.',
-      emptyDay: 'No races on this date.',
-      emptyFisOnly: 'No FIS points races on this date, but there are other races.',
+      emptyDay: 'No races on this date. This board lists FIS and provincial junior (CJP) races only.',
       errorPrefix: 'Races could not be loaded:',
       loadError: 'Failed to load races',
       retryBtn: 'Try again',
       resetFiltersBtn: 'Reset filters',
       resetFiltersShort: 'Reset',
-      showAllRacesBtn: 'Show non-FIS races',
       sourceLtDown: 'Live-Timing is having problems',
       sourceFisDown: 'FIS calendar is having problems',
       sourceFisLiveDown: 'FIS Live is having problems',
@@ -212,6 +209,7 @@ export const HUB_COPY = {
       cellStatus: 'FINISHERS',
       maxLabel: 'MAX',
       statusOfficial: 'OFFICIAL',
+      statusProvincial: 'NO FIS POINTS',
       loading: 'LOADING RACE TELEMETRY...',
       loadError: 'Failed to load race',
       adderBadge: '+8 ADDER',
@@ -360,6 +358,11 @@ export const HUB_COPY = {
       noPosChange: 'HELD POS',
       provisionalNotice:
         'PROVISIONAL ESTIMATE — Unofficial live telemetry & FIS points math. Verify official results on fis-ski.com.',
+      provincialNotice:
+        'PROVINCIAL JUNIOR RACE (CJP) — Times and ranks only. It is scored with provincial points, not FIS points. Unofficial live timing.',
+      notCoveredTitle: 'This race is not in the Timing Room.',
+      notCoveredBody:
+        'The Timing Room covers FIS races, from ENL to World Cup, and provincial junior championships (CJP). It does not show or keep club, youth or masters races.',
       rateLimitedHint:
         'Upstream timing feed is temporarily rate-limited or unreachable. Retry shortly, load the MSA Demo, or switch to the offline calculators.',
       openCalcBtn: 'OFFLINE CALCULATOR →',
@@ -555,6 +558,9 @@ export const HUB_COPY = {
   fr: {
     pageTag: 'SALLE DE CHRONO / HUB FIS',
     pageTitle: 'CHRONO JOUR DE COURSE',
+    listName: 'LISTE FIS',
+    listValidTo: 'VALIDE JUSQU’AU',
+    listExpired: 'EXPIRÉE LE',
     listLoading: 'Synchro liste FIS…',
     listOffline: 'Liste FIS\u00a0: cache local',
     degradedTag: 'flux dégradé',
@@ -615,10 +621,6 @@ export const HUB_COPY = {
         NA: 'CAN/USA',
         CANCELLED: 'Annulées',
       },
-      fisOnlyToggle: 'FIS seulement',
-      fisOnlyAria: 'FIS seulement — filtrer uniquement les courses à points FIS',
-      fisOnlyTitle:
-        'Courses à points FIS seulement (WC, OWG, WSC, EC, NAC, NC, FIS, NJR, CIT, ENL, etc.) — exclut U16 et moins, Maîtres, Entraînements, Club, NASTAR',
       disciplines: {
         ALL: 'Toutes',
         SL: 'SL',
@@ -667,14 +669,12 @@ export const HUB_COPY = {
       racesCountUnitOne: 'course',
       loading: 'Chargement des courses...',
       empty: 'Aucune course ne correspond à ces filtres à cette date.',
-      emptyDay: 'Aucune course à cette date.',
-      emptyFisOnly: 'Aucune course à points FIS à cette date, mais il y a d’autres courses.',
+      emptyDay: 'Aucune course à cette date. Ce tableau montre seulement les courses FIS et juniors provinciales (CJP).',
       errorPrefix: 'Impossible de charger les courses :',
       loadError: 'Échec du chargement des courses',
       retryBtn: 'Réessayer',
       resetFiltersBtn: 'Réinitialiser les filtres',
       resetFiltersShort: 'Réinitialiser',
-      showAllRacesBtn: 'Afficher les courses hors FIS',
       sourceLtDown: 'Live-Timing a des problèmes',
       sourceFisDown: 'Le calendrier FIS a des problèmes',
       sourceFisLiveDown: 'FIS Live a des problèmes',
@@ -754,6 +754,7 @@ export const HUB_COPY = {
       cellStatus: 'CLASSÉS',
       maxLabel: 'MAX',
       statusOfficial: 'OFFICIEL',
+      statusProvincial: 'SANS POINTS FIS',
       loading: 'CHARGEMENT TÉLÉMÉTRIE...',
       loadError: 'Échec du chargement de la course',
       adderBadge: '+8 AJOUT',
@@ -903,6 +904,11 @@ export const HUB_COPY = {
       noPosChange: 'MAINTIEN',
       provisionalNotice:
         'ESTIMATION PROVISOIRE — Chronométrage en direct et points FIS non officiels. Vérifiez les résultats officiels sur fis-ski.com.',
+      provincialNotice:
+        'COURSE JUNIOR PROVINCIALE (CJP) — Temps et rangs seulement. Elle compte pour les points provinciaux, pas pour les points FIS. Chronométrage non officiel.',
+      notCoveredTitle: 'Cette course n’est pas dans la Salle de Chrono.',
+      notCoveredBody:
+        'La Salle de Chrono couvre les courses FIS, de ENL à la Coupe du monde, et les championnats juniors provinciaux (CJP). Elle n’affiche ni ne conserve les courses de club, de jeunes ou de maîtres.',
       rateLimitedHint:
         'Le flux de chronométrage externe est temporairement limité ou indisponible. Réessayez bientôt, chargez la démo MSA ou utilisez les calculateurs hors ligne.',
       openCalcBtn: 'CALCULATEUR HORS LIGNE →',
