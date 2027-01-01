@@ -31,6 +31,8 @@
 - Commit and push your working branch to `origin` before finishing a task, and include the branch name in your final message.
 - Stop any dev server (`npm run dev`, `next dev`) started inside a shell before finishing, and confirm the server you started is no longer running.
 - Keep `.env` and `.env.local` untracked; let `scripts/worktree-setup.sh` copy them into new worktrees.
+- Never run `rm -rf` over SSH or on another machine; use `set -euo pipefail`, `"${VAR:?}"`, single-quoted heredocs/script files, and dated trash folders (`~/.trash/<YYYYMMDD>/`) over `rm -rf`.
+- Never edit the live `providerInstances` entry in `~/.t3/userdata/settings.json` for the provider you are currently running on.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
